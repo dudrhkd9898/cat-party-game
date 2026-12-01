@@ -20,6 +20,7 @@
   let joined = false;
   let rtt = 0;
   let retryTimer = null;
+  let lastErr = '';
 
   // 입력 상태
   const input = { x: 0, y: 0 };
@@ -72,12 +73,13 @@
   // ---------- 연결 ----------
   function connect() {
     clearTimeout(retryTimer);
-    setStatus('TV를 찾는 중…');
     if (!peer || peer.destroyed) {
+      setStatus('서버에 연결하는 중…');
       peer = new Peer(undefined, CatNet.peerOptions());
       peer.on('open', openConn);
       peer.on('error', (err) => {
-        if (err.type === 'peer-unavailable') setStatus('방을 찾을 수 없어요. 코드를 확인해 주세요.', 'bad');
+        lastErr = err.type;
+        if (err.type === 'peer-unavailable') setStatus('방을 찾을 수 없어요. TV 화면의 방 코드를 확인해 주세요.', 'bad');
         else setStatus('연결 문제: ' + err.type, 'bad');
         scheduleRetry();
       });
@@ -89,24 +91,80 @@
     }
   }
 
+  // ---------- 연결 진단 ----------
+  // 어느 단계에서 막히는지 화면 아래에 작게 보여준다
+  const diag = { attempt: 0, ice: '-', cand: { host: 0, srflx: 0, relay: 0 }, startedAt: 0 };
+  let diagTimer = null;
+
+  function renderDiag() {
+    const c = diag.cand;
+    const secs = diag.startedAt ? Math.round((performance.now() - diag.startedAt) / 1000) : 0;
+    $('netDiag').textContent =
+      `시도 ${diag.attempt}회 · ${secs}초 · 연결 단계 ${diag.ice} · 후보 host ${c.host} / srflx ${c.srflx} / relay ${c.relay}`;
+  }
+
+  function watchConn(c) {
+    diag.ice = 'new';
+    diag.cand = { host: 0, srflx: 0, relay: 0 };
+    diag.startedAt = performance.now();
+    clearInterval(diagTimer);
+    diagTimer = setInterval(() => {
+      const pc = c.peerConnection;
+      if (pc) {
+        diag.ice = pc.iceConnectionState;
+        // 내 휴대폰이 찾은 연결 경로 종류 세기
+        pc.getStats().then((stats) => {
+          const cand = { host: 0, srflx: 0, relay: 0 };
+          stats.forEach((r) => {
+            if (r.type === 'local-candidate' && cand[r.candidateType] !== undefined) cand[r.candidateType]++;
+          });
+          diag.cand = cand;
+        }).catch(() => {});
+      }
+      renderDiag();
+      if (joined) { clearInterval(diagTimer); return; }
+
+      const secs = (performance.now() - diag.startedAt) / 1000;
+      if (secs > 12 && !joined && lastErr !== 'peer-unavailable') {
+        setStatus('TV와 연결이 안 돼요. 같은 와이파이인지 확인해 주세요.', 'bad');
+      }
+      if (secs > 25 && !joined) {
+        clearInterval(diagTimer);
+        scheduleRetry(0);
+      }
+    }, 500);
+  }
+
   function openConn() {
     if (conn) { try { conn.close(); } catch (e) {} }
-    conn = peer.connect(CatNet.hostId(roomCode), { serialization: 'json', reliable: true });
-    conn.on('open', () => {
-      conn.send({ t: 'join', id: clientId, name: myName });
+    diag.attempt++;
+    if (lastErr !== 'peer-unavailable') setStatus('서버 연결됨 · TV에 연결하는 중…');
+    const c = peer.connect(CatNet.hostId(roomCode), { serialization: 'json', reliable: true });
+    conn = c;
+    watchConn(c);
+    c.on('open', () => {
+      if (conn !== c) return;
+      lastErr = '';
+      setStatus('TV와 연결됨 · 자리 받는 중…');
+      c.send({ t: 'join', id: clientId, name: myName });
     });
-    conn.on('data', onData);
-    conn.on('close', () => {
-      if (!joined) return;
+    c.on('data', onData);
+    c.on('error', (err) => {
+      if (conn !== c) return;
+      setStatus('TV와 직접 연결 실패: ' + (err.type || err.message), 'bad');
+      scheduleRetry();
+    });
+    c.on('close', () => {
+      if (conn !== c || !joined) return;
       joined = false;
       setStatus('연결이 끊겼어요. 다시 연결하는 중…', 'bad');
       scheduleRetry();
     });
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(delay = 2500) {
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(connect, 2500);
+    retryTimer = setTimeout(connect, delay);
   }
 
   function onData(msg) {

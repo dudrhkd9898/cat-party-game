@@ -70,6 +70,7 @@ body { touch-action: manipulation; }
 .big-btn:disabled { opacity: 0.5; }
 
 .msg { min-height: 24px; font-size: 18px; color: var(--bad); }
+.diag { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--ink-soft); word-break: keep-all; }
 .small { font-size: 15px; color: var(--ink-soft); }
 
 /* 컨트롤러 화면 */

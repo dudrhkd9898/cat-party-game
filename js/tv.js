@@ -24,6 +24,7 @@
     });
 
     peer.on('connection', (conn) => {
+      trackIncoming(conn);
       conn.on('data', (msg) => onMessage(conn, msg));
       conn.on('close', () => onClose(conn));
       conn.on('error', () => onClose(conn));
@@ -53,6 +54,26 @@
     qr.addData(url);
     qr.make();
     document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+
+  // 휴대폰이 접속을 시도하면 진행 상황을 TV에도 보여준다 (연결 문제 진단용)
+  let incoming = 0;
+  function trackIncoming(conn) {
+    incoming++;
+    const n = incoming;
+    const started = performance.now();
+    const timer = setInterval(() => {
+      const pc = conn.peerConnection;
+      const state = pc ? pc.iceConnectionState : 'new';
+      const secs = Math.round((performance.now() - started) / 1000);
+      if (conn.open || state === 'closed' || secs > 40) {
+        clearInterval(timer);
+        if (!conn.open) setNet(`휴대폰 연결 실패 (${state}). 같은 와이파이인지 확인해 주세요.`, 'bad');
+        else setNet('준비 완료! 참가를 기다리는 중', 'ok');
+        return;
+      }
+      setNet(`휴대폰 #${n} 연결 중… ${state} · ${secs}초`);
+    }, 500);
   }
 
   function setNet(text, kind) {

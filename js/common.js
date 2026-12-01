@@ -13,7 +13,18 @@ const CatNet = (() => {
   // 기본은 PeerJS 무료 공개 서버. 테스트용으로 ?peerhost=localhost&peerport=9000 처럼 바꿀 수 있음
   function peerOptions() {
     const p = new URLSearchParams(location.search);
-    const opts = { debug: 1 };
+    const opts = {
+      debug: 1,
+      config: {
+        // 직접 연결 경로를 찾는 데 쓰는 서버들. 여러 개를 둬서 하나가 막혀도 다른 걸 쓰게 함
+        iceServers: [
+          { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+        ],
+        sdpSemantics: 'unified-plan',
+      },
+    };
     if (p.get('peerhost')) {
       opts.host = p.get('peerhost');
       opts.port = Number(p.get('peerport') || 9000);
