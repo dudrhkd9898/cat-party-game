@@ -12,6 +12,7 @@ import { stuffedBox, createStitches, cast, fuzzFrame } from './from-quilt/sew.js
 import { noise } from './from-quilt/noise.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
+import { buildRockWorld, THEMES } from './rock-world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = new URLSearchParams(location.search);
@@ -36,29 +37,45 @@ scene.background = new THREE.Color('#9cc8e8');
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.42;
 
-// ---------- 퀼트 절벽 ----------
-const wall = sewQuilt(fabrics, { w: 18, d: 8, s: 0.8, nx: 22, nz: 10 }, (x, z) => 0.16 + 0.08 * noise(x / 1.7 + 4, z / 1.7), { uneven: true, seed: 7 });
-wall.group.rotation.x = Math.PI / 2;
-wall.group.traverse((o) => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } });
-wall.group.position.set(-0.5, 2.6, -1.25);
-scene.add(wall.group);
-
-// ---------- 쿠션 발판 (밟으면 푹 눌림) ----------
+// ---------- 배경: quilt(퀼트, 이전) | granite(바위 A) | snow(바위 C) ----------
+// 고르는 순서: 주소 ?bg= → 주소 끝 #granite 같은 표시(claude.ai 미리보기에서는 이것만 됨) → 페이지가 정한 기본값
+const BG_ASK = Q.get('bg') || location.hash.slice(1) || window.DEFAULT_BG;
+const BG = ['granite', 'snow', 'quilt'].includes(BG_ASK) ? BG_ASK : 'quilt';
 const CZ = 0.15;   // 고양이가 서는 깊이
 const LEDGES = [
   { x: -4.2, y: 0.0, w: 4.2, print: ['gingham', ['#c2473d']] },
   { x: 0.2, y: 0.5, w: 2.4, print: ['dots', ['#27405e']] },
   { x: 3.4, y: 1.55, w: 2.4, print: ['plaid', ['#7fa262', '#3f6f4c', '#e7d27a']] },
 ];
-const ledgeSt = createStitches(fabrics.thread(), 0.01);
-for (const L of LEDGES) {
-  L.mesh = cast(new THREE.Mesh(stuffedBox(L.w, 0.36, 1.9, 0.08), fabrics.cotton(L.print[0], L.print[1], { size: 0.9 })));
-  L.mesh.position.set(L.x, L.y - 0.18, -0.15);
-  L.left = L.x - L.w / 2; L.right = L.x + L.w / 2;
-  scene.add(L.mesh);
-  ledgeSt.run(V(L.left + 0.1, L.y + 0.03, 0.72), V(L.right - 0.1, L.y + 0.03, 0.72), { every: 0.12, long: 0.07, colour: '#efe6d2' });
+let wall = null, rock = null;
+if (BG === 'quilt') {
+  // 퀼트 절벽
+  wall = sewQuilt(fabrics, { w: 18, d: 8, s: 0.8, nx: 22, nz: 10 }, (x, z) => 0.16 + 0.08 * noise(x / 1.7 + 4, z / 1.7), { uneven: true, seed: 7 });
+  wall.group.rotation.x = Math.PI / 2;
+  wall.group.traverse((o) => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } });
+  wall.group.position.set(-0.5, 2.6, -1.25);
+  scene.add(wall.group);
+  // 쿠션 발판 (밟으면 푹 눌림)
+  const ledgeSt = createStitches(fabrics.thread(), 0.01);
+  for (const L of LEDGES) {
+    L.mesh = cast(new THREE.Mesh(stuffedBox(L.w, 0.36, 1.9, 0.08), fabrics.cotton(L.print[0], L.print[1], { size: 0.9 })));
+    L.mesh.position.set(L.x, L.y - 0.18, -0.15);
+    L.left = L.x - L.w / 2; L.right = L.x + L.w / 2;
+    scene.add(L.mesh);
+    ledgeSt.run(V(L.left + 0.1, L.y + 0.03, 0.72), V(L.right - 0.1, L.y + 0.03, 0.72), { every: 0.12, long: 0.07, colour: '#efe6d2' });
+  }
+  scene.add(ledgeSt.build());
+} else {
+  // 바위 암벽 (발판은 안 눌림)
+  rock = buildRockWorld(scene, LEDGES, BG);
 }
-scene.add(ledgeSt.build());
+document.querySelectorAll('[data-bg]').forEach((b) => {
+  b.setAttribute('aria-pressed', b.dataset.bg === BG);
+  b.addEventListener('click', () => {
+    if (Q.get('bg')) { const q = new URLSearchParams(location.search); q.set('bg', b.dataset.bg); q.delete('look'); location.search = q.toString(); return; }
+    location.hash = b.dataset.bg; location.reload();
+  });
+});
 
 // ---------- 빛 ----------
 const key = new THREE.DirectionalLight('#ffdcae', 3.4);
@@ -315,6 +332,7 @@ function flashOf(who, real) {
 }
 /** 쿠션이 눌린 깊이 */
 function dipOf(i, real) {
+  if (LEDGES[i].rigid) return 0;
   let v = 0;
   for (const e of EVENTS) if (e.kind === 'dip' && e.ledge === i) { const d = since(e, real); if (d >= 0 && d < 1.2) v += e.amp * Math.exp(-6 * d) * Math.cos(d * 15); }
   return v;
@@ -325,7 +343,7 @@ function zoomOf(real) {
 }
 
 // ---------- 솜뭉치 먼지와 별 (미리 만들어 두고 돌려 씀) ----------
-const puffMat = [fabrics.felt('#fff4e2'), fabrics.felt('#f3e3c8'), fabrics.felt('#ffffff')];
+const puffMat = (rock ? rock.T.dust : ['#fff4e2', '#f3e3c8', '#ffffff']).map((c) => fabrics.felt(c));
 const puffGeo = new THREE.IcosahedronGeometry(0.05, 1);
 const PUFFS = Array.from({ length: 90 }, (_, i) => { const m = new THREE.Mesh(puffGeo, puffMat[i % 3]); m.visible = false; scene.add(m); return m; });
 const starShape = new THREE.Shape();
@@ -454,11 +472,11 @@ shakeBtn?.addEventListener('click', () => { shakeOn = !shakeOn; shakeBtn.setAttr
 const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.3, 80);
 const post = createPost(renderer);
 // ---------- 보는 방식: 펠트·퀼트(원래) ↔ 픽셀 스프라이트 ----------
-let look = Q.get('look') === 'sprite' ? 'sprite' : 'felt';
+let look = (Q.get('look') || (BG === 'quilt' ? 'felt' : 'sprite')) === 'sprite' ? 'sprite' : 'felt';
 var sprite = createSpriteLook(renderer, scene, { orthoHeight: 2.8 });
 sprite.prepare(scene);
 // 스프라이트 모드: 배경 퀼트 벽은 한 톤 가라앉혀서 고양이가 떠 보이게
-{
+if (wall) {
   const cool = new THREE.Color('#5d6283');
   wall.group.traverse((o) => { const t = o.userData.toonMat; if (t && t.color && !t.userData.dimmed) { t.color.multiplyScalar(0.78).lerp(cool, 0.28); t.userData.dimmed = true; } });
 }
@@ -467,10 +485,11 @@ function setLook(l) {
   look = l;
   sprite.useToon(l === 'sprite');
   // 툰 재질은 주변광(환경맵)을 안 받으니, 그늘이 차가운 보랏빛이 되게 하늘빛을 바꿈
-  hemi.color.set(l === 'sprite' ? '#c9c2ff' : '#cfe0ff');
-  hemi.groundColor.set(l === 'sprite' ? '#9a7f9a' : '#8a6a50');
+  hemi.color.set(l === 'sprite' ? (rock ? rock.T.hemi[0] : '#c9c2ff') : '#cfe0ff');
+  hemi.groundColor.set(l === 'sprite' ? (rock ? rock.T.hemi[1] : '#9a7f9a') : '#8a6a50');
   hemi.intensity = l === 'sprite' ? 1.25 : 0.7;
   key.intensity = l === 'sprite' ? 2.6 : 3.4;
+  key.color.set(l === 'sprite' && rock ? rock.T.key : '#ffdcae');
   if (lookBtn) lookBtn.textContent = l === 'sprite' ? '펠트·퀼트로 보기' : '픽셀 스프라이트로 보기';
   document.body.classList.toggle('sprite', l === 'sprite');
 }
@@ -524,7 +543,7 @@ function tick() {
     const c = buddyAt(tPos), d = buddyAt(tPose);
     apply(buddy, { ...d, pos: c.pos }, tPose, rPos, 'buddy');
     if (nowEl.textContent !== b.label) nowEl.textContent = b.label;
-    LEDGES.forEach((L, i) => { const dp = dipOf(i, rPos); L.mesh.scale.y = 1 - dp / 0.36; L.mesh.position.y = L.y - 0.18 - dp / 2; });
+    LEDGES.forEach((L, i) => { if (L.rigid) return; const dp = dipOf(i, rPos); L.mesh.scale.y = 1 - dp / 0.36; L.mesh.position.y = L.y - 0.18 - dp / 2; });
     drawBursts(rPos, tPos);
     // 한 바퀴가 끝날 때 살짝 어두워졌다 밝아짐
     const edge = Math.min(tPos, END - tPos);
