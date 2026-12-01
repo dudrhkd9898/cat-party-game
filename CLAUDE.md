@@ -22,7 +22,7 @@
 | `art/mockup/` | 픽셀아트 시안과 그리는 코드 (`pix.js`: 팔레트, 디더, 스프라이트 / `scenes.js`: C 지도, A 클로즈업) |
 | `art/3d-compare/` | 3D 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`(고양이 제작 방법 6가지), `dist/pixel-methods.html`(화면 전체 픽셀 / 무늬만 픽셀 / 섞기), `dist/baked-light.html`(구운 픽셀 + 실시간 빛: 픽셀마다 색·면 방향·3D 위치를 굽고 빛과 그림자만 매 순간 계산), `dist/felt.html`(펠트 인형 감성: 코드로 짠 천 무늬, 바늘땀, 단추 눈, 스톱모션), `dist/proportions.html?n=2.5&pose=stand|hang`(펠트 고양이 등신 시안 한 장씩 그리기, 결과 이미지는 `art/proportions/`). 공통 코드는 `src/cats.js`, `src/rockpaint.js`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
 | `quilt-src/` | Patchwork Quilt 원본 v1.0.3 (참고용, 고치지 않음). 출처·라이선스는 `SOURCE.md`, `LICENSE`, `LICENCE-NOTES.md` |
-| `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용). 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
+| `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용), `/cat.html`(고양이 동작 시안: 2등신 펠트 고양이 네 발 점프, 움직임 방식 12장/24장/섞기/부드럽게 비교, `?mode=`). 펠트 고양이 인형 `src/felt-cat.js`(부품·관절·자세 `POSES`). 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
