@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>픽셀 방식 비교</title>
+<style>
+@font-face { font-family: 'GalmuriB'; src: url(data:font/woff2;base64,__FONT__) format('woff2'); }
+:root { --cream: #FFF6E6; --paper: #FFFDF8; --ink: #3A2E25; --soft: #7A6555; --line: #EADBC4; --accent: #C46F1C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; line-height: 1.55; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 18px 56px; }
+h1 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 26px; margin: 0 0 6px; letter-spacing: -0.3px; }
+.lead { margin: 0 0 16px; color: var(--soft); font-size: 15px; max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+button { font: inherit; font-size: 15px; padding: 10px 16px; min-height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+button:hover { background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.card { background: var(--paper); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #F4C9A0; }
+.smooth canvas { image-rendering: auto; }
+.cap { padding: 12px 16px 16px; }
+.cap h2 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 0 0 4px; }
+.cap h2 span { color: var(--accent); margin-right: 6px; }
+.cap p { margin: 0 0 8px; font-size: 14px; color: var(--soft); }
+.cap dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
+.cap dt { font-weight: 600; }
+.cap dd { margin: 0; }
+.note { margin-top: 22px; font-size: 13px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>픽셀은 어디서 생길까: 3가지 방식</h1>
+  <p class="lead">같은 암벽, 같은 점토 고양이를 세 가지 방식으로 그렸어요. 차이는 픽셀이 생기는 위치예요. 화면 전체를 낮은 해상도로 그려서 생기는지, 표면에 입힌 무늬가 픽셀인지예요.</p>
+  <div class="bar"><button id="orbitToggle" type="button">카메라 멈추기</button></div>
+  <div class="grid">
+    <section class="card" data-panel><canvas aria-label="화면 전체 픽셀 방식"></canvas><div class="cap">
+      <h2><span>A</span>화면 전체 픽셀</h2><p>영상(Cloud Blender 게임)과 지금 비교 페이지의 방식. 200×150으로 그려서 키움</p>
+      <dl><dt>좋은 점</dt><dd>레트로 게임 같은 통일감, 가장 가벼움</dd><dt>아쉬운 점</dt><dd>윤곽이 계단처럼 각지고 작은 디테일이 뭉개져요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="무늬만 픽셀 방식"></canvas><div class="cap">
+      <h2><span>B</span>무늬만 픽셀</h2><p>Pixel Village 방식. 바위 무늬를 1미터당 32픽셀로 코드로 그려 입히고, 입체감 정보로 낮은 노을빛을 받게 함. 화면은 고해상도</p>
+      <dl><dt>좋은 점</dt><dd>윤곽이 매끈하고 빛 번짐, 부드러운 그림자 같은 효과가 살아나요</dd><dt>아쉬운 점</dt><dd>가까운 벽은 픽셀이 크고 먼 벽은 작아서 픽셀 크기가 들쭉날쭉해요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="둘을 섞은 방식"></canvas><div class="cap">
+      <h2><span>C</span>섞기</h2><p>B의 무늬와 빛을 그대로 두고 화면만 320×240으로 그려서 키움</p>
+      <dl><dt>좋은 점</dt><dd>픽셀 느낌과 풍부한 빛을 둘 다 가져가요</dd><dt>아쉬운 점</dt><dd>무늬 픽셀과 화면 픽셀이 겹쳐서 장면에 따라 지글거릴 수 있어요</dd></dl></div></section>
+  </div>
+  <p class="note">고양이는 세 화면 모두 2번 점토 고양이예요. A는 4단계 계단식 명암, B와 C는 일반 재질에 영화 같은 색 보정과 빛 번짐을 넣었어요.</p>
+</main>
+<script>__PIX__</script>
+<script>__SCENES__</script>
+<script>__APP__</script>
+</body>
+</html>

@@ -20,7 +20,7 @@
 | `js/common.js` | 공통 설정: 고양이 4마리 색, 방 코드, PeerJS/ICE 설정 |
 | `vendor/` | PeerJS 1.5.5, qrcode-generator 2.0.4 (빌드 없이 그대로 불러씀) |
 | `art/mockup/` | 픽셀아트 시안과 그리는 코드 (`pix.js`: 팔레트, 디더, 스프라이트 / `scenes.js`: C 지도, A 클로즈업) |
-| `art/3d-compare/` | 3D 고양이 제작 방법 6가지 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
+| `art/3d-compare/` | 3D 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`(고양이 제작 방법 6가지), `dist/pixel-methods.html`(화면 전체 픽셀 / 무늬만 픽셀 / 섞기). 공통 코드는 `src/cats.js`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
