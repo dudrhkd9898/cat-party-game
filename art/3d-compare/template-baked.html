@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구운 픽셀 데모</title>
+<style>
+@font-face { font-family: 'GalmuriB'; src: url(data:font/woff2;base64,__FONT__) format('woff2'); }
+:root { --cream: #FFF6E6; --paper: #FFFDF8; --ink: #3A2E25; --soft: #7A6555; --line: #EADBC4; --accent: #C46F1C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; line-height: 1.55; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 18px 56px; }
+h1 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 26px; margin: 0 0 6px; letter-spacing: -0.3px; }
+.lead { margin: 0 0 16px; color: var(--soft); font-size: 15px; max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+button { font: inherit; font-size: 15px; padding: 10px 16px; min-height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+button:hover { background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.card { background: var(--paper); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #F4C9A0; }
+.smooth canvas { image-rendering: auto; }
+.cap { padding: 12px 16px 16px; }
+.cap h2 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 0 0 4px; }
+.cap h2 span { color: var(--accent); margin-right: 6px; }
+.cap p { margin: 0 0 8px; font-size: 14px; color: var(--soft); }
+.cap dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
+.cap dt { font-weight: 600; }
+.cap dd { margin: 0; }
+.big canvas { aspect-ratio: 16 / 9; }
+.card { margin-bottom: 18px; }
+canvas { aspect-ratio: 16 / 9; touch-action: none; }
+.sub { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 26px 0 10px; }
+.slider { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.slider input { width: 160px; height: 44px; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.cap .bar { margin-bottom: 10px; }
+main { max-width: 1000px; }
+.note { margin-top: 22px; font-size: 13px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>구운 픽셀 + 실시간 빛</h1>
+  <p class="lead">3D 장면을 처음에 딱 한 번 640×360 픽셀로 구워서, 픽셀마다 색·면 방향·3D 위치를 저장했어요. 그 뒤로는 3D를 다시 그리지 않고, 저장된 정보로 빛과 그림자만 매 순간 계산해요. 화면을 누르거나 끌면 그 자리에 등불이 놓여요.</p>
+  <section class="card big"><canvas id="baked" aria-label="구운 픽셀에 실시간 빛을 비춘 암벽과 고양이"></canvas>
+    <div class="cap">
+      <div class="bar">
+        <button type="button" data-time="day">낮</button>
+        <button type="button" data-time="sunset">노을</button>
+        <button type="button" data-time="night">밤</button>
+        <label class="slider">해 위치 <input id="sun" type="range" min="5" max="175" value="30"></label>
+      </div>
+      <div class="bar">
+        <button id="shadowToggle" type="button">그림자 끄기</button>
+        <button id="panToggle" type="button">화면 이동 멈추기</button>
+      </div>
+      <dl><dt>지글거림</dt><dd>없어요. 픽셀은 처음 구운 그대로이고, 화면은 픽셀 한 칸 단위로만 움직여요</dd>
+      <dt>그림자</dt><dd>픽셀마다 3D 위치가 있어서, 빛 쪽으로 따라가다 더 앞에 있는 픽셀을 만나면 그림자가 져요. 고양이 그림자가 벽에 떨어지는 걸 보세요</dd>
+      <dt>고양이 동작</dt><dd>흔들리는 장면 8장을 따로 구워 두고 번갈아 보여 줘요</dd></dl>
+    </div></section>
+  <h2 class="sub">비교: 매번 다시 그리는 방식 (A)</h2>
+  <section class="card"><canvas id="live" aria-label="매번 3D를 다시 그리는 방식"></canvas>
+    <div class="cap"><p>같은 장면을 매 순간 480×270으로 새로 그리고, 카메라를 같은 경로로 부드럽게 움직였어요. 바위 무늬 경계와 고양이 윤곽이 깜빡이는 게 지글거림이에요.</p></div></section>
+  <p class="note">이 데모는 굽기를 브라우저에서 시작할 때 해요. 실제 게임에서는 Blender나 이 코드로 미리 구운 파일을 불러오면 돼요.</p>
+</main>
+<script>__PIX__</script>
+<script>__SCENES__</script>
+<script>__APP__</script>
+</body>
+</html>
