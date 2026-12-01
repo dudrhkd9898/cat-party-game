@@ -2,37 +2,51 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>두 발 고양이 동작 시안</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; background: #1c1714; color: #f3e3c3; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
       #view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-      #bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
-        background: rgba(28, 20, 18, 0.7); padding: 8px 12px; border-radius: 6px; flex-wrap: wrap; justify-content: center; }
+      #fade { position: fixed; inset: 0; background: #2a1f1a; opacity: 0; pointer-events: none; }
+      #now { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #fff6e6; color: #5a2e28;
+        padding: 6px 16px; border-radius: 999px; font-weight: 700; font-size: 17px; box-shadow: 0 3px 0 #c9a98a; white-space: nowrap; }
+      #bar { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; align-items: center;
+        background: rgba(28, 20, 18, 0.72); padding: 7px 10px; border-radius: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 94vw; }
+      #bar .sep { opacity: 0.4; }
       button, a.btn { font: inherit; color: inherit; background: #3a2c26; border: 1px solid #6b544a; border-radius: 4px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
       button[aria-pressed="true"] { background: #b8433a; border-color: #b8433a; }
+      a.btn { background: #6a8a4a; border-color: #6a8a4a; color: #fff; }
       #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+      @media (max-width: 700px) {
+        html, body { font-size: 12px; }
+        #now { font-size: 14px; padding: 4px 12px; }
+        button, a.btn { padding: 3px 7px; }
+        #bar { gap: 4px; padding: 6px; }
+        #bar .sep { display: none; }
+      }
     </style>
   </head>
   <body>
     <div id="view"></div>
+    <div id="fade"></div>
     <div id="loading">고양이 꿰매는 중…</div>
+    <div id="now">…</div>
     <div id="bar">
-      <span id="now">…</span>
-      <span>|</span>
-      <span>움직임</span>
       <button data-mode="s12">초당 12장</button>
       <button data-mode="mix">섞기</button>
       <button data-mode="smooth">부드럽게</button>
-      <span>|</span>
+      <span class="sep">|</span>
+      <button data-cat="mine" hidden>내 고양이</button>
       <button data-cat="cheese">치즈</button>
       <button data-cat="mack">고등어</button>
       <button data-cat="berry">딸기</button>
       <button data-cat="tux">턱시도</button>
-      <span>|</span>
+      <span class="sep">|</span>
       <button id="slow" aria-pressed="false">느리게</button>
+      <button id="shake" aria-pressed="false">흔들림 끄기</button>
       <button id="fx">효과 끄기</button>
+      <a class="btn" href="./tune.html">고양이 꾸미기 →</a>
     </div>
     <script type="module" src="/src/biped-demo.js"></script>
   </body>

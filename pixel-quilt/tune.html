@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>고양이 꾸미기</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { --ink: #4a2a22; --paper: #fff6e6; --line: #e3cfae; --red: #c8493c; --green: #5f8a46; }
+      html, body { margin: 0; height: 100%; background: #2a1f1a; color: var(--ink); font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
+      #view { position: fixed; left: 0; top: 0; right: 360px; bottom: 0; touch-action: none; }
+      #view canvas { width: 100%; height: 100%; display: block; }
+      #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto; background: var(--paper); border-left: 3px dashed var(--line); padding: 12px 14px 90px; box-sizing: border-box; }
+      h1 { font-size: 18px; margin: 2px 0 8px; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+      button { font: inherit; color: var(--ink); background: #f3e1c2; border: 1px solid #d4b88f; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+      button[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+      button.main { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }
+      details { border-top: 1px dashed var(--line); padding: 6px 0; }
+      summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
+      label { display: grid; grid-template-columns: 1fr 46px; gap: 2px 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+      label input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--red); }
+      label output { text-align: right; font-variant-numeric: tabular-nums; opacity: 0.7; }
+      label.color { grid-template-columns: 1fr 52px; }
+      input[type=color] { width: 52px; height: 28px; border: 1px solid #d4b88f; border-radius: 6px; padding: 0; background: none; }
+      #actions { position: fixed; right: 0; bottom: 0; width: 360px; box-sizing: border-box; display: flex; gap: 6px; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); border-left: 3px dashed var(--line); }
+      #actions button { flex: 1; }
+      #toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%) scale(0.8); background: var(--ink); color: var(--paper); padding: 8px 16px; border-radius: 999px; opacity: 0; transition: 0.25s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
+      #toast.on { opacity: 1; transform: translateX(-50%) scale(1); }
+      #copybox { width: 100%; height: 90px; font: 11px monospace; display: none; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #f3e3c3; }
+      .hint { font-size: 12px; opacity: 0.7; margin: 0 0 6px; }
+      @media (max-width: 760px) {
+        #view { right: 0; bottom: 48vh; }
+        #panel { top: 52vh; width: 100%; border-left: 0; border-top: 3px dashed var(--line); padding-bottom: 80px; }
+        #actions { width: 100%; border-left: 0; }
+        h1 { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="loading">고양이 꿰매는 중…</div>
+    <div id="toast"></div>
+    <div id="panel">
+      <h1>고양이 꾸미기</h1>
+      <p class="hint">슬라이더를 움직이면 바로 바뀌어요. 고양이는 손가락으로 끌어서 돌려 볼 수 있어요.</p>
+      <div class="row" id="kinds">
+        <button data-kind="cheese">치즈</button><button data-kind="mack">고등어</button><button data-kind="berry">딸기</button><button data-kind="tux">턱시도</button>
+      </div>
+      <div class="row" id="poses">
+        <button data-pose="Idle_Loop">서기</button><button data-pose="Walk_Loop">걷기</button><button data-pose="hang">매달리기</button><button data-pose="Punch_Jab">냥펀치</button><button data-pose="Dance_Loop">춤</button><button data-pose="close">얼굴 크게</button>
+      </div>
+      <div id="sliders"></div>
+      <textarea id="copybox" readonly></textarea>
+    </div>
+    <div id="actions">
+      <button id="reset">처음으로</button>
+      <button id="copy">설정 복사</button>
+      <button id="go" class="main">동작 보기 →</button>
+    </div>
+    <script type="module" src="/src/tune.js"></script>
+  </body>
+</html>
