@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>퀼트 산 픽셀</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #1c1714; color: #f3e3c3; font: 14px/1.4 system-ui, sans-serif; }
+      body { display: grid; place-items: center; }
+      canvas { width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; image-rendering: pixelated; display: block; }
+      #bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+        background: rgba(28, 20, 18, 0.7); padding: 8px 12px; border-radius: 6px; flex-wrap: wrap; justify-content: center; }
+      button { font: inherit; color: inherit; background: #3a2c26; border: 1px solid #6b544a; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+      button[aria-pressed="true"] { background: #b8433a; border-color: #b8433a; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="loading">천 자르는 중…</div>
+    <div id="bar">
+      <button data-time="day">낮</button>
+      <button data-time="sunset">노을</button>
+      <button data-time="night">밤</button>
+      <label>해 위치 <input id="sun" type="range" min="10" max="170" value="55" /></label>
+      <button id="shadow">그림자 끄기</button>
+      <a href="./quilt.html" style="color:inherit">퀼트 버전 보기</a>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

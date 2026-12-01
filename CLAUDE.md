@@ -21,10 +21,12 @@
 | `vendor/` | PeerJS 1.5.5, qrcode-generator 2.0.4 (빌드 없이 그대로 불러씀) |
 | `art/mockup/` | 픽셀아트 시안과 그리는 코드 (`pix.js`: 팔레트, 디더, 스프라이트 / `scenes.js`: C 지도, A 클로즈업) |
 | `art/3d-compare/` | 3D 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`(고양이 제작 방법 6가지), `dist/pixel-methods.html`(화면 전체 픽셀 / 무늬만 픽셀 / 섞기), `dist/baked-light.html`(구운 픽셀 + 실시간 빛: 픽셀마다 색·면 방향·3D 위치를 굽고 빛과 그림자만 매 순간 계산), `dist/felt.html`(펠트 인형 감성: 코드로 짠 천 무늬, 바늘땀, 단추 눈, 스톱모션), `dist/proportions.html?n=2.5&pose=stand|hang`(펠트 고양이 등신 시안 한 장씩 그리기, 결과 이미지는 `art/proportions/`). 공통 코드는 `src/cats.js`, `src/rockpaint.js`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
+| `quilt-src/` | Patchwork Quilt 원본 v1.0.3 (참고용, 고치지 않음). 출처·라이선스는 `SOURCE.md`, `LICENSE`, `LICENCE-NOTES.md` |
+| `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용). 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
-빌드 단계 없는 순수 HTML/CSS/JS다. 프레임워크를 들이기 전에 사용자와 먼저 상의한다.
+TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-quilt/`만 Vite 사용). 프레임워크를 들이기 전에 사용자와 먼저 상의한다.
 
 ## 연결 방식
 
@@ -51,20 +53,21 @@
 
 ## 비주얼 규칙 (자세한 건 기획서 10장)
 
-- **퀼트 세계를 "구운 픽셀 + 실시간 빛"으로 그린다.** 컨셉, 스토리, 규칙은 그대로이고 산과 절벽을 퀼트(천 조각을 이어 꿰맨 것)로 만든다. 게임 요소를 퀼트로 옮긴 표가 기획서 10장에 있다.
-- 구운 픽셀: 3D 장면을 낮은 해상도로 한 번 구워 픽셀마다 색, 면 방향, 3D 위치(+ 솔기 그늘)를 저장하고, 실행 중에는 빛과 그림자만 매 순간 계산한다. 참고 구현은 `art/3d-compare/src/baked.js`(→ `dist/baked-light.html`).
-- 화면 480×270, 정수배로 키움(`image-rendering: pixelated`). 구운 그림은 화면보다 크게 만들고 화면 이동은 픽셀 한 칸 단위로만. 카메라 각도는 고정, C 지도와 A 클로즈업은 따로 굽는다.
-- 고양이는 펠트 인형. 뼈대로 자세를 잡고 **동작마다 장면을 구워** 스톱모션처럼 번갈아 보여 준다.
-- 빛은 따뜻하게, 어둡지 않게. 라운드가 진행되며 낮 → 노을 → 밤.
-- 글꼴: 갈무리(`art/mockup/fonts/`, OFL). 설계 크기의 정수배(12px Galmuri11, 10px Galmuri9)로 쓴다.
-- 탐색 기록(참고만): `art/mockup/`(2D 픽셀 시안), `art/3d-compare/dist/index.html`·`pixel-methods.html`·`felt.html`. 펠트 천 무늬·바늘땀·단추 눈을 코드로 만든 예는 `src/felt.js`에 있다.
+- **2026-12-01 확정: 퀼트 세계를 "퀼트 버전"(매끈한 3D + 원본 후처리)으로 그린다.** 같은 산을 구운 픽셀과 퀼트 버전으로 둘 다 만들어 비교한 뒤 사용자가 퀼트 버전을 골랐다. 컨셉, 스토리, 규칙은 그대로이고 산과 절벽을 퀼트(천 조각을 이어 꿰맨 것)로 만든다. 게임 요소를 퀼트로 옮긴 표가 기획서 10장에 있다.
+- 진짜 빛과 그림자로 매 순간 3D를 그리고, 원본 `post.js`의 솔기 그늘·초점 흐림·필름 색감을 쓴다. 무거운 효과는 끌 수 있게 한다(`?lens=0`, `?ao=0`, 화면의 "효과 끄기").
+- 보드 구도: C(산 전체 지도) → 차례인 고양이로 **카메라가 다가가** A(정면 클로즈업). 3D 카메라 이동으로 전환한다.
+- 고양이는 펠트 인형. 부품(머리, 몸, 팔다리, 꼬리)을 꿰맨 관절 인형으로 만들고, 동작은 스톱모션처럼 정해진 장 수로 끊어 보여 준다.
+- 빛은 탁상 스탠드처럼 따뜻하게, 어둡지 않게. 라운드가 진행되며 낮 → 노을 → 밤.
+- TV 쪽 기기 부담이 크므로 노트북을 TV에 연결하는 것을 기본으로 본다.
+- 글꼴: 갈무리(`art/mockup/fonts/`, OFL)로 정했었다. 픽셀 글꼴이라 퀼트 화면에 맞는지 다시 사용자와 확인한다.
+- 탐색 기록(참고만): `pixel-quilt/index.html`(같은 산의 구운 픽셀 버전), `art/3d-compare/src/baked.js`(→ `dist/baked-light.html`), `art/mockup/`(2D 픽셀 시안), `art/3d-compare/dist/index.html`·`pixel-methods.html`·`felt.html`. 새 작업에 픽셀 규칙(480×270 등)을 적용하지 않는다. 펠트 천 무늬·바늘땀·단추 눈을 코드로 만든 예는 `art/3d-compare/src/felt.js`에 있다.
 
 ## Patchwork Quilt에서 필요한 것만 가져오기
 
-블렌디(@blendi)의 Patchwork Quilt(https://patch.gg/blendi/patchwork-quilt; 코드 MIT, 그림 CC0, 물리 Rapier Apache-2.0, 인형 뼈대와 동작은 Patch 기본 뼈대 + Quaternius CC0)는 **그대로 쓰지 않고, 기획서 10장 "가져올 것" 표에 있는 기법과 동작만 가져와 픽셀 방식에 맞게 고친다.** 초점 흐림, 망토, 물리 엔진은 보류, 보풀·필름 입자·탁자와 방·키보드/패드 조작은 뺀다. 사용자가 "원본에서 필요한 것만 가져와 픽셀로 만들자"라고 하면 이 표를 따른다.
+블렌디(@blendi)의 Patchwork Quilt(https://patch.gg/blendi/patchwork-quilt; 코드 MIT, 그림 CC0, 물리 Rapier Apache-2.0, 인형 뼈대와 동작은 Patch 기본 뼈대 + Quaternius CC0)는 **그대로 쓰지 않고, 기획서 10장 "가져올 것" 표에 있는 기법과 동작만 가져와 고친다.** 망토, 물리 엔진은 보류, 탁자와 방·키보드/패드 조작은 뺀다.
 
 1. **Patch 도구 설치는 사용자 허락을 받고 한다.** 설치 안내: https://patch.gg/llms.txt (Windows PowerShell `irm https://patch.gg/install.ps1 | iex`, macOS/Linux `curl -fsSL https://patch.gg/install.sh | sh`, 또는 Node 20+에서 `npm i -g @patchgg/cli`). 설치 프로그램이 코딩 에이전트에 Patch MCP 서버, 스킬, "게임과 Blender는 Patch를 기본으로" 하는 지시를 추가한다는 점을 먼저 알린다. 로그인은 `pch login`, **사용자는 GitHub 계정으로 로그인하기로 했다**(컴퓨터를 옮겨도 같은 방법으로). 설치 후 에이전트를 다시 시작해야 Patch 도구가 보인다.
-2. `pch clone blendi/patchwork-quilt`로 원본을 `quilt-src/` 폴더에 받는다(참고용 원본, 고치지 않음). 가져다 쓰는 코드는 우리 코드 쪽으로 옮겨서 고치고, 옮긴 파일 맨 위에 원본 경로와 MIT 출처를 주석으로 남긴다. **작업과 배포는 이 GitHub 저장소에서** 한다. Patch 안에서 만든 리믹스에는 기본적으로 Patch 라이선스가 붙을 수 있으므로 Patch 안에서 작업하지 않는다.
+2. `pch clone blendi/patchwork-quilt`로 원본을 `quilt-src/` 폴더에 받는다(참고용 원본, 고치지 않음, `.git` 기록은 빼고 파일만). `pch clone`은 Git이 필요하다. 가져다 쓰는 코드는 우리 코드 쪽(`pixel-quilt/src/from-quilt/`)으로 옮겨서 고치고, 옮긴 파일과 출처는 그 폴더 `README.md`에 적는다. **작업과 배포는 이 GitHub 저장소에서** 한다. Patch 안에서 만든 리믹스에는 기본적으로 Patch 라이선스가 붙을 수 있으므로 Patch 안에서 작업하지 않는다.
 3. **받은 날짜와 함께 원본의 라이선스 파일과 `LICENCE-NOTES.md`를 보관**한다(`quilt-src/LICENSE`, `quilt-src/LICENCE-NOTES.md`, `quilt-src/SOURCE.md`에 출처 URL·받은 날짜·원본 버전). 상업 판매 시 MIT·Apache 문구 유지와 크레딧이 필요하다.
 4. 배포는 **GitHub + Netlify**. Patch 지시가 추가되더라도 `pch publish`는 사용자가 정하기 전에는 하지 않는다.
 5. **Cloud Blender는 유료(초 단위 크레딧)다.** 쓰기 전에 예상 비용을 말하고 허락을 받는다. 사용자는 Patch 신규 가입 크레딧이 있다. Blender는 PC에 무료로 설치해 쓸 수도 있다(`art/3d-compare/blender/cat_blender.py` 참고).
@@ -72,16 +75,15 @@
 
 ### 순서 (단계마다 사용자에게 화면을 보여 주고 확인받는다)
 
-1. 원본을 받아 그대로 실행해 사용자에게 보여 준다.
-2. **굽기 도구**를 정리한다: 장면을 넣으면 색, 면 방향, 3D 위치, 솔기 그늘을 구워 파일로 저장하고, 실시간 빛 화면이 그 파일을 불러온다(지금 `baked.js`는 브라우저에서 시작할 때 굽는다).
-3. **퀼트 암벽 A 클로즈업**: 원본의 천 조각·천 무늬·바늘땀(굵게)·리본으로 칸, 리본 길, 갈림길, 단추 휴식 바위, 망사 안개를 만들어 굽는다.
-4. **펠트 고양이 인형**: 원본 뼈대와 동작 데이터에 고양이 몸(귀, 꼬리, 단추 눈, 수놓은 코와 수염)을 입히고, 매달리기·오르기·추락·냥펀치를 동작별로 굽는다. 고양이 4마리.
-5. **퀼트 산 C 지도**를 굽고 C↔A 전환을 넣는다.
-6. 기존 TV 페이지(`index.html`, `js/tv.js`)와 휴대폰 연결에 붙인다.
+1. ~~원본을 받아 그대로 실행해 사용자에게 보여 준다.~~ (완료)
+2. ~~퀼트 산 시제품: 리본 길, 단추 휴식 바위, 펠트 해, 낮/노을/밤, C 지도 ↔ A 클로즈업 카메라 이동~~ (완료, `pixel-quilt/quilt.html`)
+3. **펠트 고양이 인형**: 원본 뼈대와 동작 데이터에 고양이 몸(귀, 꼬리, 단추 눈, 수놓은 코와 수염)을 입히고, 매달리기·오르기·추락·냥펀치 동작을 만든다. 고양이 4마리. 등신 시안은 `art/proportions/`.
+4. **퀼트 암벽 A 클로즈업** 다듬기: 천 조각 칸, 갈림길, 망사 안개.
+5. 기존 TV 페이지(`index.html`, `js/tv.js`)와 휴대폰 연결에 붙인다.
 
 ## 다음 할 일
 
-`docs/기획서.md` 12장의 체크리스트를 따른다. 지금 차례는 **Patchwork Quilt에서 필요한 것만 가져오기**(위 순서: 원본 받기 → 굽기 도구 → 퀼트 암벽 A → 펠트 고양이 → 퀼트 산 C) → 암벽 보드 규칙(주사위, 체력, 안개, 갈림길, 임시 등수 버튼) → 첫 미니게임 3개(오이 피하기, 털뭉치 하키, 왕을 잡아라)다.
+`docs/기획서.md` 12장의 체크리스트를 따른다. 지금 차례는 **펠트 고양이 인형**(위 순서 3번) → 퀼트 암벽 A 다듬기 → TV 페이지에 붙이기 → 암벽 보드 규칙(주사위, 체력, 안개, 갈림길, 임시 등수 버튼) → 첫 미니게임 3개(오이 피하기, 털뭉치 하키, 왕을 잡아라)다.
 
 ## 컴퓨터를 옮길 때
 
@@ -96,3 +98,4 @@
 ## 지금 진행 상황
 
 - 2026-12-01: claude.ai에서 기획, 연결 시제품, 비주얼 탐색을 마쳤다. 비주얼은 **퀼트 세계 + 구운 픽셀 + 실시간 빛**으로 결정(펠트 고해상도 방식은 원본을 본 뒤 픽셀이 낫다고 판단). Patchwork Quilt에서 가져올 것/보류/뺄 것은 기획서 10장 표대로. 다음은 "Patchwork Quilt에서 필요한 것만 가져오기" 1단계(원본 받기)부터.
+- 2026-12-01 (Claude Code): Patchwork Quilt v1.0.3을 `quilt-src/`에 받고(pch 2.1.0, 에이전트 설정 없이 설치 `PCH_NO_AGENT_INSTALL`), 원본을 실행해 보여 줬다. 필요한 코드(천 무늬, 퀼트, 리본, 후처리)만 `pixel-quilt/src/from-quilt/`로 옮겨 퀼트 산을 **구운 픽셀 버전과 퀼트 버전 둘 다** 만들어 비교했고, 사용자가 **퀼트 버전으로 확정**했다. 남은 일: `quilt-src/lib/patch-block.js` 라이선스 미확인, 폴더 이름 `pixel-quilt`를 `board/` 등으로 바꿀지, 글꼴 재확인. 다음은 펠트 고양이 인형.

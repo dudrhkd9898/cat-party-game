@@ -1,0 +1,15 @@
+// 두 페이지(픽셀 버전 index.html, 퀼트 버전 quilt.html)를 함께 빌드한다
+import { fileURLToPath } from 'node:url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+export default {
+  root: here,
+  base: './',
+  build: {
+    target: 'es2022',
+    outDir: `${here}dist`,
+    emptyOutDir: true,
+    rollupOptions: { input: { pixel: `${here}index.html`, quilt: `${here}quilt.html` } },
+  },
+};
