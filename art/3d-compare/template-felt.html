@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>펠트 인형 감성</title>
+<style>
+@font-face { font-family: 'GalmuriB'; src: url(data:font/woff2;base64,__FONT__) format('woff2'); }
+:root { --cream: #FFF6E6; --paper: #FFFDF8; --ink: #3A2E25; --soft: #7A6555; --line: #EADBC4; --accent: #C46F1C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; line-height: 1.55; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 18px 56px; }
+h1 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 26px; margin: 0 0 6px; letter-spacing: -0.3px; }
+.lead { margin: 0 0 16px; color: var(--soft); font-size: 15px; max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+button { font: inherit; font-size: 15px; padding: 10px 16px; min-height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+button:hover { background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.card { background: var(--paper); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #F4C9A0; }
+.smooth canvas { image-rendering: auto; }
+.cap { padding: 12px 16px 16px; }
+.cap h2 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 0 0 4px; }
+.cap h2 span { color: var(--accent); margin-right: 6px; }
+.cap p { margin: 0 0 8px; font-size: 14px; color: var(--soft); }
+.cap dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
+.cap dt { font-weight: 600; }
+.cap dd { margin: 0; }
+.big canvas { aspect-ratio: 16 / 9; }
+.card { margin-bottom: 18px; }
+canvas { aspect-ratio: 16 / 9; touch-action: none; image-rendering: auto; }
+.sub { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 26px 0 10px; }
+.slider { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.slider input { width: 160px; height: 44px; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.cap .bar { margin-bottom: 10px; }
+main { max-width: 1000px; }
+.note { margin-top: 22px; font-size: 13px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>펠트 인형 감성</h1>
+  <p class="lead">퀼트로 꿰맨 절벽에 펠트 고양이 인형이 매달린 장면이에요. 천 무늬(펠트, 리넨, 코듀로이, 깅엄, 체크, 땡땡이)는 모두 코드로 짰고, 바늘땀은 한 땀씩 실 조각으로 놓았어요. 고양이는 단추 눈, 수놓은 코와 수염, 배 솔기, 보풀이 있어요.</p>
+  <section class="card big"><canvas id="felt" aria-label="퀼트 절벽에 매달린 펠트 고양이 인형"></canvas>
+    <div class="cap">
+      <div class="bar">
+        <label class="slider">인형 움직임 <input id="fps" type="range" min="4" max="30" step="2" value="12"> <span id="fpsLabel">초당 12장</span></label>
+      </div>
+      <div class="bar">
+        <button id="aoToggle" type="button">주름 그림자 끄기</button>
+        <button id="lensToggle" type="button">초점 흐림 끄기</button>
+        <button id="orbitToggle" type="button">카메라 멈추기</button>
+      </div>
+      <dl><dt>스톱모션</dt><dd>인형은 초당 정해진 장 수로만 움직여서 손으로 찍은 인형극처럼 보여요. 카메라는 부드럽게 움직여요</dd>
+      <dt>주름 그림자</dt><dd>천 조각 사이 솔기와 오목한 곳을 어둡게 해서 솜이 든 느낌을 살려요</dd>
+      <dt>초점 흐림</dt><dd>고양이에만 초점을 맞춰서 작은 미니어처를 가까이서 찍은 것처럼 보여요</dd></dl>
+    </div></section>
+  <p class="note">픽셀 방식과 달리 고해상도로 그리는 방식이라 TV를 그리는 기기 성능을 더 써요. 휴대폰에서는 조금 버벅일 수 있어요.</p>
+</main>
+<script>__PIX__</script>
+<script>__SCENES__</script>
+<script>__APP__</script>
+</body>
+</html>

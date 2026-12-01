@@ -138,8 +138,8 @@ function buildVoxel() {
 
 // ---------- 2. 점토 (거리 함수 → 매끈한 면) ----------
 const CLAY_C = V(0.2, -1.4, 0.75), CLAY_S = 1.9;
-function clayMesh(material, res = 60, withColors = true) {
-  const mc = new MarchingCubes(res, material, false, withColors, 120000);
+function clayMesh(material, res = 60, withColors = true, withUvs = false) {
+  const mc = new MarchingCubes(res, material, withUvs, withColors, 120000);
   mc.isolation = 80;
   const half = mc.halfsize;
   const p = new THREE.Vector3();
@@ -370,4 +370,4 @@ function buildStage(scene) {
 }
 
 
-export { COL, gradientMap, toon, hash3, noise2, catSDF, catColor, faceBits, clayMesh, CLAY_C, CLAY_S, buildVoxel, buildClay, buildLowPoly, buildFur, buildSprite, buildBlender, buildStage };
+export { EYES, NOSE, TAIL, COL, gradientMap, toon, hash3, noise2, catSDF, catColor, faceBits, clayMesh, CLAY_C, CLAY_S, buildVoxel, buildClay, buildLowPoly, buildFur, buildSprite, buildBlender, buildStage };
