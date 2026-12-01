@@ -22,7 +22,7 @@
 | `art/mockup/` | 픽셀아트 시안과 그리는 코드 (`pix.js`: 팔레트, 디더, 스프라이트 / `scenes.js`: C 지도, A 클로즈업) |
 | `art/3d-compare/` | 3D 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`(고양이 제작 방법 6가지), `dist/pixel-methods.html`(화면 전체 픽셀 / 무늬만 픽셀 / 섞기), `dist/baked-light.html`(구운 픽셀 + 실시간 빛: 픽셀마다 색·면 방향·3D 위치를 굽고 빛과 그림자만 매 순간 계산), `dist/felt.html`(펠트 인형 감성: 코드로 짠 천 무늬, 바늘땀, 단추 눈, 스톱모션), `dist/proportions.html?n=2.5&pose=stand|hang`(펠트 고양이 등신 시안 한 장씩 그리기, 결과 이미지는 `art/proportions/`). 공통 코드는 `src/cats.js`, `src/rockpaint.js`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
 | `quilt-src/` | Patchwork Quilt 원본 v1.0.3 (참고용, 고치지 않음). 출처·라이선스는 `SOURCE.md`, `LICENSE`, `LICENCE-NOTES.md` |
-| `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용), `/cat.html`(고양이 동작 시안: 2등신 펠트 고양이 네 발 점프, 움직임 방식 12장/24장/섞기/부드럽게 비교, `?mode=`). 펠트 고양이 인형 `src/felt-cat.js`(부품·관절·자세 `POSES`). 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
+| `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용), `/cat.html`(고양이 동작 시안: 2등신 펠트 고양이 네 발 점프, 움직임 방식 12장/24장/섞기/부드럽게 비교, `?mode=`). `/biped.html`(**두 발 고양이 동작 시안**: 원본 인형 방식으로 만든 2등신 펠트 고양이가 서기→점프→매달리기→오르기→냥펀치→맞고 추락→일어나기, `?clip=이름&t=초&zoom=3` 한 자세 보기). 두 발 고양이 `src/felt-biped.js`(보이지 않는 뼈대 + 천 부품, 뼈 길이를 줄여 2등신), 동작 데이터 `public/figure/cat-moves.glb`(Quaternius UAL 1·2 무료판 CC0에서 34개 골라 만듦, 만드는 법·출처 `tools/README.md`). 네 발 고양이(이전 시안) `src/felt-cat.js`. 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
@@ -77,7 +77,7 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 
 1. ~~원본을 받아 그대로 실행해 사용자에게 보여 준다.~~ (완료)
 2. ~~퀼트 산 시제품: 리본 길, 단추 휴식 바위, 펠트 해, 낮/노을/밤, C 지도 ↔ A 클로즈업 카메라 이동~~ (완료, `pixel-quilt/quilt.html`)
-3. **펠트 고양이 인형**: 원본 뼈대와 동작 데이터에 고양이 몸(귀, 꼬리, 단추 눈, 수놓은 코와 수염)을 입히고, 매달리기·오르기·추락·냥펀치 동작을 만든다. 고양이 4마리. **비율은 2등신으로 확정**(시안 `art/proportions/cat_2_*.jpg`). 오르는 방식(매달리기 / 네 발 점프)은 검토 중.
+3. **펠트 고양이 인형**: 원본 뼈대와 동작 데이터에 고양이 몸(귀, 꼬리, 단추 눈, 수놓은 코와 수염)을 입히고, 매달리기·오르기·추락·냥펀치 동작을 만든다. 고양이 4마리. **비율은 2등신으로 확정**(시안 `art/proportions/cat_2_*.jpg`). 네 발 모델링이 별로라서 **두 발로 서는 고양이**로 바꿔 원본 인형 방식(뼈대 + 천 부품)을 쓰는 시안을 만들었다(`biped.html`, 사용자 확인 대기). 동작은 Quaternius UAL 무료판(CC0). 매달려 버티기·벽 타기 동작은 유료판(역시 CC0)에만 있어 지금은 코드로 팔을 들어 만든다.
 4. **퀼트 암벽 A 클로즈업** 다듬기: 천 조각 칸, 갈림길, 망사 안개.
 5. 기존 TV 페이지(`index.html`, `js/tv.js`)와 휴대폰 연결에 붙인다.
 
@@ -99,3 +99,4 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 
 - 2026-12-01: claude.ai에서 기획, 연결 시제품, 비주얼 탐색을 마쳤다. 비주얼은 **퀼트 세계 + 구운 픽셀 + 실시간 빛**으로 결정(펠트 고해상도 방식은 원본을 본 뒤 픽셀이 낫다고 판단). Patchwork Quilt에서 가져올 것/보류/뺄 것은 기획서 10장 표대로. 다음은 "Patchwork Quilt에서 필요한 것만 가져오기" 1단계(원본 받기)부터.
 - 2026-12-01 (Claude Code): Patchwork Quilt v1.0.3을 `quilt-src/`에 받고(pch 2.1.0, 에이전트 설정 없이 설치 `PCH_NO_AGENT_INSTALL`), 원본을 실행해 보여 줬다. 필요한 코드(천 무늬, 퀼트, 리본, 후처리)만 `pixel-quilt/src/from-quilt/`로 옮겨 퀼트 산을 **구운 픽셀 버전과 퀼트 버전 둘 다** 만들어 비교했고, 사용자가 **퀼트 버전으로 확정**했다. 남은 일: `quilt-src/lib/patch-block.js` 라이선스 미확인, 폴더 이름 `pixel-quilt`를 `board/` 등으로 바꿀지, 글꼴 재확인. 다음은 펠트 고양이 인형.
+- 2026-12-01 (claude.ai): 두 발 2등신 펠트 고양이 시안(`pixel-quilt/biped.html`, artifact https://claude.ai/artifact/6oosQJP9iHwCWtBT3dvTQt). 원본 동작 묶음(Patch starter man)에는 매달리기·냥펀치·추락이 없어서, 같은 뼈대의 Quaternius UAL 1·2 무료판(CC0)에서 동작 34개를 골라 `cat-moves.glb`로 만들었다(starter man 파일은 더 안 씀). 남은 결정: 두 발 고양이 채택 여부, 매달리기 동작을 유료판(Pro $9.99 / Source $14.99, CC0)으로 할지 코드로 계속할지.
