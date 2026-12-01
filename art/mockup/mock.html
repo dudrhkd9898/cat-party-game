@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><title>시안</title>
+<style>
+@font-face { font-family: 'G11'; src: url(fonts/Galmuri11.woff2); }
+@font-face { font-family: 'G11B'; src: url(fonts/Galmuri11-Bold.woff2); }
+@font-face { font-family: 'G9'; src: url(fonts/Galmuri9.woff2); }
+html, body { margin: 0; background: #000; }
+#wrap { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+canvas { width: 1920px; height: 1080px; image-rendering: pixelated; display: block; }
+#ui { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform: scale(4); transform-origin: 0 0; }
+.l { position: absolute; white-space: nowrap; color: #3A2E25; line-height: 1; -webkit-font-smoothing: none; }
+.b { font: 12px G11B; }
+.r { font: 12px G11; }
+.s { font: 10px G9; color: #7A5A55; }
+.c { transform: translateX(-50%); }
+.cost { font: 10px G9; color: #FFF6E6; background: #3A2E25; padding: 1px 2px 0; }
+.q { font: 12px G11B; color: #B8A8AE; }
+.tag { font: 10px G9; color: #3A2E25; background: rgba(255,246,230,0.85); padding: 1px 2px 0; }
+.name { font: 10px G9; color: #FFF6E6; background: #3A2E25; padding: 1px 2px 0; }
+.big { font: 12px G11B; transform: scale(2); transform-origin: 0 0; }
+.sun { color: #9A6A12; }
+.c.tag, .c.name { transform: translateX(-50%); }
+</style></head><body>
+<div id="wrap"><canvas id="cv" width="480" height="270"></canvas><div id="ui"></div></div>
+<script src="pix.js"></script><script src="scenes.js"></script>
+<script>
+document.fonts.load('12px G11').then(() => document.fonts.load('12px G11B')).then(() => document.fonts.load('10px G9')).then(() => {
+  const which = new URLSearchParams(location.search).get('scene') || 'map';
+  const { cv, labels } = which === 'map' ? SCENES.drawMap() : SCENES.drawClose();
+  document.getElementById('cv').getContext('2d').drawImage(cv.c, 0, 0);
+  const ui = document.getElementById('ui');
+  for (const l of labels) {
+    const d = document.createElement('div');
+    d.className = 'l ' + l.cls;
+    d.style.left = l.x + 'px'; d.style.top = l.y + 'px';
+    d.textContent = l.t; ui.appendChild(d);
+  }
+  document.body.dataset.ready = '1';
+});
+</script></body></html>

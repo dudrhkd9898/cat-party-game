@@ -5,6 +5,10 @@ TV(또는 프로젝터)가 게임판이고, 각자의 휴대폰이 컨트롤러�
 
 > 지금은 **연결 테스트 단계**입니다. TV와 휴대폰이 잘 연결되는지, 조작과 동작 센서가 잘 되는지 확인해요.
 
+- 게임 규칙과 결정 사항: [`docs/기획서.md`](docs/기획서.md)
+- 화면 시안: [`art/mockup/`](art/mockup/) (산 전체 지도 `map.png`, 정면 클로즈업 `close.png`)
+- Claude Code 작업 안내: [`CLAUDE.md`](CLAUDE.md)
+
 ## 파일 구성
 
 | 파일 | 역할 |
@@ -13,6 +17,8 @@ TV(또는 프로젝터)가 게임판이고, 각자의 휴대폰이 컨트롤러�
 | `play.html`, `js/pad.js`, `css/pad.css` | 휴대폰 컨트롤러 (조이스틱, 냥! 버튼, 흔들기, 점프) |
 | `js/common.js` | 둘이 함께 쓰는 설정 (고양이 색, 방 코드) |
 | `vendor/` | 외부 라이브러리 (PeerJS 1.5.5, qrcode-generator 2.0.4) |
+| `art/mockup/` | 픽셀아트 시안과 그리는 코드, 갈무리 글꼴(OFL) |
+| `tests/connection_test.py` | 연결 자동 테스트 |
 
 서버 없이 TV 화면과 휴대폰이 직접 연결됩니다(WebRTC). 처음 서로를 찾을 때만 PeerJS의 무료 공개 서버를 써요.
 
