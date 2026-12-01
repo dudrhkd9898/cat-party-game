@@ -4,7 +4,7 @@
 // 뼈대와 동작은 Quaternius Universal Animation Library 1·2 (Standard, CC0)에서 고른 것(public/figure/cat-moves.glb,
 // 만드는 법은 tools/README.md). Patch starter man도 같은 뼈대라 원본 인형 만드는 방식을 그대로 쓸 수 있다.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGLB } from './load-glb.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { createStitches, fuzz, cast } from './from-quilt/sew.js';
 import { CATS } from './felt-cat.js';
@@ -24,7 +24,7 @@ const bases = new Map();
 export async function loadCatRig(onProgress, k = K) {
   const id = JSON.stringify(k);
   if (bases.has(id)) return bases.get(id);
-  gltfP ??= new GLTFLoader().loadAsync(window.CAT_MOVES || './figure/cat-moves.glb', (e) => e.total && onProgress?.(e.loaded / e.total));
+  gltfP ??= loadGLB(window.CAT_MOVES || './figure/cat-moves.glb', onProgress);
   const gltf = await gltfP;
   const clips = {}, motion = {};
   for (const clip of gltf.animations) {

@@ -5,7 +5,7 @@
 //  3) 단추 눈, 코, 입, 꼬리를 붙인다.
 // 돌려주는 모양은 felt-biped.js의 makeBipedCat과 같아서 동작 시안에서 그대로 바꿔 쓸 수 있다.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGLB } from './load-glb.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { cast } from './from-quilt/sew.js';
 import { loadCatRig, shrink } from './felt-biped.js';
@@ -26,7 +26,7 @@ let dollP = null;
 /** 뼈대·동작 + 인형 몸을 불러온다 */
 export async function loadDollRig(onProgress) {
   const rig = await loadCatRig(onProgress, DOLL_K);
-  dollP ??= new GLTFLoader().loadAsync(window.CAT_DOLL || './figure/cat-doll.glb');
+  dollP ??= loadGLB(window.CAT_DOLL || './figure/cat-doll.glb');
   const doll = await dollP;
   const geo = {};
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
