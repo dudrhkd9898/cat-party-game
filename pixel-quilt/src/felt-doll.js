@@ -22,15 +22,19 @@ export const DOLL_KINDS = {
   tux:    { name: '턱시도', base: '#F4F1EA', patch: '#34333B', dark: '#25242B', pink: '#E7A3A3' },
 };
 
-let dollP = null;
-/** 뼈대·동작 + 인형 몸을 불러온다 */
-export async function loadDollRig(onProgress) {
+let dollP = null, userP = null;
+/**
+ * 뼈대·동작 + 인형 몸을 불러온다.
+ * user: Blender에서 다듬어 내보낸 glb 주소(있으면 치즈 고양이는 그걸로 만든다). 없으면 코드로 빚은 몸만.
+ */
+export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || null) {
   const rig = await loadCatRig(onProgress, DOLL_K);
   dollP ??= loadGLB(window.CAT_DOLL || './figure/cat-doll.glb');
   const doll = await dollP;
   const geo = {};
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
-  return { ...rig, geo };
+  if (user) userP ??= loadGLB(user);
+  return { ...rig, geo, user: user ? await userP : null };
 }
 
 const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
@@ -63,49 +67,53 @@ function recolor(geo, pal) {
   return g;
 }
 
-/** 각 정점이 어느 뼈를 얼마나 따라갈지 (쉬는 자세 기준, 머리·팔·다리·몸통 구역으로 나눔) */
+/** 정점 (x, y) 하나가 어느 뼈를 얼마나 따라갈지 (쉬는 자세 기준, 머리·팔·다리·몸통 구역으로 나눔). [[뼈, 무게]] 최대 4개 */
+function weightOf(x, y, J) {
+  const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01'].map((b) => [b, J[b].y]);
+  const sh = J.upperarm_l.x, hx = J.hand_l.x, armY = J.upperarm_l.y;
+  const hipY = J.thigh_l.y, calfY = J.calf_l.y, footY = J.foot_l.y;
+  const ax = Math.abs(x), s = x > 0 ? 'l' : 'r';
+  const w = {};
+  const add = (b, v) => { if (v > 1e-4) w[b] = (w[b] || 0) + v; };
+  const head = sstep(J.neck_01.y - 0.01, J.Head.y + 0.01, y);
+  const arm = (1 - head) * sstep(sh + 0.015, sh + 0.065, ax) * (1 - sstep(0.075, 0.1, Math.abs(y - armY)));
+  const leg = (1 - head) * (1 - arm) * (1 - sstep(hipY - 0.1, hipY - 0.01, y)) * sstep(0.015, 0.05, ax);
+  const torso = Math.max(0, 1 - head - arm - leg);
+  add('Head', head);
+  if (arm > 0) {
+    const t = (ax - sh) / (hx - sh);
+    const lo = sstep(0.4, 0.6, t), ha = sstep(0.88, 1.0, t);
+    add(`upperarm_${s}`, arm * (1 - lo)); add(`lowerarm_${s}`, arm * lo * (1 - ha)); add(`hand_${s}`, arm * lo * ha);
+  }
+  if (leg > 0) {
+    const c = 1 - sstep(calfY - 0.03, calfY + 0.04, y), f = 1 - sstep(footY - 0.01, footY + 0.035, y);
+    add(`thigh_${s}`, leg * (1 - c)); add(`calf_${s}`, leg * c * (1 - f)); add(`foot_${s}`, leg * c * f);
+  }
+  if (torso > 0) {
+    // 몸통은 높이에 따라 등뼈 마디 사이를 나눠 가짐
+    let k = 0;
+    while (k < spine.length - 1 && y > spine[k + 1][1]) k++;
+    if (k >= spine.length - 1) add(spine.at(-1)[0], torso);
+    else { const t = Math.min(1, Math.max(0, (y - spine[k][1]) / (spine[k + 1][1] - spine[k][1]))); add(spine[k][0], torso * (1 - t)); add(spine[k + 1][0], torso * t); }
+  }
+  const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const sum = top.reduce((a, [, v]) => a + v, 0) || 1;
+  return top.map(([b, v]) => [b, v / sum]);
+}
+
+/** 몸 전체의 스킨 무게 */
 function skinWeights(geo, J) {
   const pos = geo.getAttribute('position'), n = pos.count;
   const idx = new Uint16Array(n * 4), wts = new Float32Array(n * 4);
   const bi = Object.fromEntries(BONES.map((b, i) => [b, i]));
-  const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01'].map((b) => [b, J[b].y]);
-  const sh = J.upperarm_l.x, hx = J.hand_l.x, armY = J.upperarm_l.y;
-  const hipY = J.thigh_l.y, calfY = J.calf_l.y, footY = J.foot_l.y;
-  for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), y = pos.getY(i), ax = Math.abs(x), s = x > 0 ? 'l' : 'r';
-    const w = {};
-    const add = (b, v) => { if (v > 1e-4) w[b] = (w[b] || 0) + v; };
-    const head = sstep(J.neck_01.y - 0.01, J.Head.y + 0.01, y);
-    const arm = (1 - head) * sstep(sh + 0.015, sh + 0.065, ax) * (1 - sstep(0.075, 0.1, Math.abs(y - armY)));
-    const leg = (1 - head) * (1 - arm) * (1 - sstep(hipY - 0.1, hipY - 0.01, y)) * sstep(0.015, 0.05, ax);
-    const torso = Math.max(0, 1 - head - arm - leg);
-    add('Head', head);
-    if (arm > 0) {
-      const t = (ax - sh) / (hx - sh);
-      const lo = sstep(0.4, 0.6, t), ha = sstep(0.88, 1.0, t);
-      add(`upperarm_${s}`, arm * (1 - lo)); add(`lowerarm_${s}`, arm * lo * (1 - ha)); add(`hand_${s}`, arm * lo * ha);
-    }
-    if (leg > 0) {
-      const c = 1 - sstep(calfY - 0.03, calfY + 0.04, y), f = 1 - sstep(footY - 0.01, footY + 0.035, y);
-      add(`thigh_${s}`, leg * (1 - c)); add(`calf_${s}`, leg * c * (1 - f)); add(`foot_${s}`, leg * c * f);
-    }
-    if (torso > 0) {
-      // 몸통은 높이에 따라 등뼈 마디 사이를 나눠 가짐
-      let k = 0;
-      while (k < spine.length - 1 && y > spine[k + 1][1]) k++;
-      if (k >= spine.length - 1) add(spine.at(-1)[0], torso);
-      else { const t = Math.min(1, Math.max(0, (y - spine[k][1]) / (spine[k + 1][1] - spine[k][1]))); add(spine[k][0], torso * (1 - t)); add(spine[k + 1][0], torso * t); }
-    }
-    const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const sum = top.reduce((a, [, v]) => a + v, 0) || 1;
-    top.forEach(([b, v], j) => { idx[i * 4 + j] = bi[b]; wts[i * 4 + j] = v / sum; });
-  }
+  for (let i = 0; i < n; i++) weightOf(pos.getX(i), pos.getY(i), J).forEach(([b, v], j) => { idx[i * 4 + j] = bi[b]; wts[i * 4 + j] = v; });
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wts, 4));
 }
 
-/** 고양이 인형 하나 */
+/** 고양이 인형 하나 (Blender 파일이 있으면 치즈는 그걸로) */
 export function makeFeltDoll(fabrics, rig, kind = 'cheese') {
+  if (rig.user && kind === 'cheese') return makeFromBlender(fabrics, rig, rig.user, kind);
   const pal = DOLL_KINDS[kind] || DOLL_KINDS.cheese;
   const object = cloneSkeleton(rig.object);
   const B = {};
@@ -238,4 +246,155 @@ export function makeFeltDoll(fabrics, rig, kind = 'cheese') {
   /** 귀 납작 (0~1) */
   function earFlick(h) { for (const e of ears) { const s = e.userData.side; e.rotation.z = -s * 0.8 * h; e.rotation.x = -0.4 * h; } }
   return { object, B, pose, poseMix, swish, flash, ears, bob, tail, actions, motion: rig.motion, kind, clips: rig.clips, setHeadSquash, earFlick, doll: true };
+}
+
+// ============================================================
+// Blender에서 내보낸 인형(glb) 그대로 쓰기
+// 규칙(art/blender/README.md): 뼈 이름·자리는 시작 파일 그대로, 쉬는 자세(T자) 그대로.
+// - 뼈에 입힌 몸(스킨)은 우리 뼈대에 이름으로 다시 연결한다.
+// - 게임 뼈대에 없는 뼈(귀 ear_l/r, 꼬리 tail_01~03 등)는 그 자리에 새로 만들어 붙인다.
+// - 뼈에 붙인 부품(눈, 코, 입 등)은 그 뼈에 그대로 매단다.
+// - 정점 색(Col)이 있는 부품은 게임의 양모 펠트 재질로, 없는 부품은 Blender 재질 그대로.
+// ============================================================
+function makeFromBlender(fabrics, rig, gltf, kind) {
+  const object = cloneSkeleton(rig.object);
+  const B = {};
+  object.traverse((o) => { if (o.name) B[o.name] = o; });
+  shrink(B, DOLL_K);
+  object.updateMatrixWorld(true);
+  const src = gltf.scene;
+  src.updateMatrixWorld(true);
+  const m4 = new THREE.Matrix4();
+
+  // 게임 뼈대에 없는 뼈를 Blender 자리 그대로 만든다 (부모부터)
+  const joints = new Map();
+  src.traverse((o) => { if (o.isSkinnedMesh) for (const b of o.skeleton.bones) joints.set(b.name, b); });
+  const extra = [];
+  const depth = (o) => { let d = 0; while (o.parent) { d++; o = o.parent; } return d; };
+  for (const j of [...joints.values()].sort((a, b) => depth(a) - depth(b))) {
+    if (B[j.name]) continue;
+    const parent = B[j.parent?.name] || object;
+    const nb = new THREE.Object3D(); nb.name = j.name;
+    parent.updateMatrixWorld(true);
+    m4.copy(parent.matrixWorld).invert().multiply(j.matrixWorld).decompose(nb.position, nb.quaternion, nb.scale);
+    parent.add(nb); nb.updateMatrixWorld(true);
+    nb.userData.rest = nb.quaternion.clone();
+    B[j.name] = nb; extra.push(nb);
+  }
+  object.updateMatrixWorld(true);
+
+  const wool = fabrics.felt('#ffffff', { vertexColors: true, sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color('#fff3e2').multiplyScalar(0.55) });
+  const mats = [wool];
+  const matFor = (m) => {
+    if (m.geometry.getAttribute('color')) return wool;
+    const c = m.material.clone(); mats.push(c); return c;
+  };
+  const boneOf = (o) => { while (o) { if (B[o.name] && (joints.has(o.name) || o.isBone)) return o.name; o = o.parent; } return null; };
+  const meshes = [];
+  src.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  for (const m of meshes) {
+    if (m.isSkinnedMesh) {
+      // 쉬는 자세의 모양으로 바꾼 뒤 우리 뼈에 다시 입힘
+      const geo = m.geometry.clone();
+      geo.applyMatrix4(m.bindMatrix);
+      if (!geo.getAttribute('uv')) addBoxUV(geo);
+      const names = m.skeleton.bones.map((b) => b.name);
+      const bones = names.map((n) => B[n]);
+      fixLoose(geo, names, bones, B);
+      const sk = new THREE.SkinnedMesh(geo, matFor(m));
+      sk.frustumCulled = false; sk.castShadow = true; sk.receiveShadow = true;
+      object.add(sk);
+      sk.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+    } else {
+      // 뼈에 붙은 딱딱한 부품
+      const c = new THREE.Mesh(m.geometry, matFor(m));
+      c.castShadow = true;
+      m.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+      object.add(c); c.updateMatrixWorld(true);
+      const bn = boneOf(m.parent);
+      if (bn) B[bn].attach(c);
+    }
+  }
+
+  const bob = new THREE.Group(); bob.position.set(0, 0.99, 0.02);
+  object.add(bob); bob.updateMatrixWorld(true); B.Head.attach(bob);
+
+  /** 뼈에 안 입혀진 점(Blender가 neutral_bone에 붙인 점)은 구역 규칙으로 무게를 다시 정한다. 안 그러면 제자리에 남아 길게 늘어남 */
+  function fixLoose(geo, names, bones, B) {
+    const loose = new Set(names.map((n, i) => (n === 'neutral_bone' || !B[n] ? i : -1)).filter((i) => i >= 0));
+    if (!loose.size) return;
+    const J = {};
+    for (const b of BONES) J[b] = new THREE.Vector3().setFromMatrixPosition(B[b].matrixWorld);
+    const P = geo.getAttribute('position'), SI = geo.getAttribute('skinIndex'), SW = geo.getAttribute('skinWeight');
+    const idx = new Uint16Array(SI.count * 4), wts = new Float32Array(SI.count * 4);
+    let fixed = 0;
+    for (let i = 0; i < SI.count; i++) {
+      let bad = false;
+      for (let k = 0; k < 4; k++) { idx[i * 4 + k] = SI.getComponent(i, k); wts[i * 4 + k] = SW.getComponent(i, k); if (wts[i * 4 + k] > 0 && loose.has(idx[i * 4 + k])) bad = true; }
+      if (!bad) continue;
+      fixed++;
+      const ww = weightOf(P.getX(i), P.getY(i), J);
+      for (let k = 0; k < 4; k++) {
+        const e = ww[k];
+        if (!e) { wts[i * 4 + k] = 0; continue; }
+        let at = names.indexOf(e[0]);
+        if (at < 0) { names.push(e[0]); bones.push(B[e[0]]); at = names.length - 1; }
+        idx[i * 4 + k] = at; wts[i * 4 + k] = e[1];
+      }
+    }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wts, 4));
+    if (fixed) console.info(`뼈에 안 입혀진 점 ${fixed}개를 자동으로 입힘`);
+  }
+
+  // ---------- 동작 (makeFeltDoll과 같음) ----------
+  const mixer = new THREE.AnimationMixer(object);
+  const actions = {};
+  for (const [name, clip] of Object.entries(rig.clips)) actions[name] = mixer.clipAction(clip);
+  const on = new Set();
+  function poseMix(mix) {
+    const used = new Set();
+    for (const [name, t, w] of mix) {
+      const a = actions[name];
+      if (!a || w <= 0) continue;
+      if (!on.has(a)) { a.reset().play(); on.add(a); }
+      a.setEffectiveWeight(w);
+      const d = a.getClip().duration;
+      a.time = ((t % d) + d) % d;
+      used.add(a);
+    }
+    for (const a of [...on]) if (!used.has(a)) { a.stop(); on.delete(a); }
+    mixer.update(0);
+  }
+  const tails = ['tail_01', 'tail_02', 'tail_03'].map((n) => B[n]).filter(Boolean);
+  const side = (n) => (n.endsWith('_l') ? 1 : -1);
+  function swish(t, amt = 1) {
+    // 꼬리 마디를 몸 기준 좌우로 살랑, 위아래로 살짝
+    tails.forEach((b, i) => {
+      if (!i) return;
+      b.quaternion.copy(b.userData.rest)
+        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(t * 1.3 + i) * 0.08, 0, Math.sin(t * 2.4 - i * 0.7) * 0.3 * amt)));
+    });
+  }
+  function earFlick(h) {
+    for (const n of ['ear_l', 'ear_r']) {
+      const b = B[n]; if (!b) continue;
+      b.quaternion.copy(b.userData.rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.4 * h, 0, -side(n) * 0.8 * h)));
+    }
+  }
+  function flash(k) { for (const m of mats) if (m.emissive) { m.emissive.setRGB(1, 0.97, 0.9); m.emissiveIntensity = k * 0.35; } }
+  function setHeadSquash(q) { B.Head.scale.set(1 + q * 0.1, 1 - q * 0.15, 1 + q * 0.1); }
+  return { object, B, pose: (n, t) => poseMix([[n, t, 1]]), poseMix, swish, flash, ears: [], bob, tail: tails, actions, motion: rig.motion, kind, clips: rig.clips, setHeadSquash, earFlick, doll: true, blender: true };
+}
+
+/** UV가 없는 몸에 펠트 결을 붙이려고 상자 투영 UV를 만든다 */
+function addBoxUV(g) {
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const P = g.getAttribute('position'), N = g.getAttribute('normal'), uv = new Float32Array(P.count * 2), k = 4;
+  for (let i = 0; i < P.count; i++) {
+    const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i));
+    const [u, v] = ax > ay && ax > az ? [P.getZ(i), P.getY(i)] : ay > az ? [P.getX(i), P.getZ(i)] : [P.getX(i), P.getY(i)];
+    uv[i * 2] = u * k; uv[i * 2 + 1] = v * k;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }

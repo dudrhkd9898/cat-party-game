@@ -72,7 +72,7 @@ scene.add(key, key.target, new THREE.HemisphereLight('#cfe0ff', '#8a6a50', 0.7))
 // ---------- 고양이 ----------
 const S = 0.78;
 // 니들펠트 인형 (사용자 그림 기준). 이전 부품 조립 고양이는 felt-biped.js의 makeBipedCat
-const rig = await loadDollRig();
+const rig = await loadDollRig(undefined, Q.get('doll') === 'test' ? './figure/cat-doll-blender-test.glb' : undefined);
 let hero = null;
 function spawnHero(kind) {
   if (hero) scene.remove(hero.object);
