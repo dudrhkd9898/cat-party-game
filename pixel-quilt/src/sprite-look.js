@@ -1,0 +1,232 @@
+// 픽셀 스프라이트로 그리기 (GDC 2026 "How We Draw a 3D Sprite World: The Stylized Art of Never's End" 기법을 따라 함)
+// 같은 3D 장면을
+//  1) 화면 높이 약 360픽셀로 작게, 직교 카메라로 그리고(원근 없음),
+//  2) 명암을 3단계로 딱 끊고(툰), 그늘은 어둡게가 아니라 차가운 색으로,
+//  3) 물체 경계·깊이 차이·주름에 1픽셀 선을 긋고(선 색은 그 자리 색을 진하게),
+//  4) 카메라와 고양이 위치를 픽셀 칸에 맞춘 뒤(픽셀 스내핑),
+//  5) 큰 화면에 네모 픽셀 그대로 키운다.
+// 원래 재질(펠트·퀼트)은 그대로 두고, 이 모드일 때만 툰 재질로 바꿔 끼운다.
+import * as THREE from 'three';
+
+const LOW_H = 360;
+
+/** 툰 명암 3단계 (그늘, 중간, 밝음) */
+function makeRamp() {
+  const d = new Uint8Array([88, 88, 88, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
+  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** 물체 번호·깊이·면 방향을 그리는 재질 (선 긋기용). 뼈로 움직이는 몸, 여러 개 찍은 바늘땀도 따라감 */
+function makeIdMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uId: { value: 0 } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <batching_pars_vertex>
+      #include <skinning_pars_vertex>
+      varying vec3 vN;
+      varying float vZ;
+      void main() {
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <defaultnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        #include <project_vertex>
+        vN = normalize(transformedNormal);
+        vZ = -mvPosition.z;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uId;
+      varying vec3 vN;
+      varying float vZ;
+      void main() {
+        vec3 n = normalize(vN);
+        if (!gl_FrontFacing) n = -n;
+        gl_FragColor = vec4(uId, vZ, n.x, n.y);
+      }`,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** 저해상도 그림 + 물체 정보 → 1픽셀 선을 긋고 큰 화면으로 */
+function makeLineMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 }, innerDark: { value: 0.78 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform sampler2D tColor, tId;
+      uniform vec2 texel;
+      uniform float lineDark, innerDark;
+      varying vec2 vUv;
+      vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
+      void main() {
+        // 큰 화면의 이 픽셀이 속한 작은 픽셀의 한가운데를 읽음 (네모 픽셀 그대로)
+        vec2 uv = (floor(vUv / texel) + 0.5) * texel;
+        vec4 c = texture2D(tColor, uv);
+        vec4 d = texture2D(tId, uv);
+        float edge = 0.0, inner = 0.0;
+        if (d.x > 0.5) {
+          vec3 n = nrm(d);
+          vec2 offs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
+          for (int i = 0; i < 4; i++) {
+            vec4 e = texture2D(tId, uv + offs[i] * texel);
+            bool other = abs(e.x - d.x) > 0.5;
+            // 1) 물체 경계: 가까운 쪽에 선 (배경 쪽은 항상 멀다)
+            if (other && (e.x < 0.5 || d.y < e.y - 0.02)) edge = 1.0;
+            // 2) 같은 물체 안의 깊이 차이: 가파른 면일수록 기준을 넉넉하게
+            float slope = 1.0 / max(0.15, n.z);
+            if (!other && e.y - d.y > 0.06 * slope * max(1.0, d.y * 0.25)) edge = 1.0;
+            // 3) 주름(면 방향이 크게 꺾이는 곳): 옅은 안쪽 선
+            if (!other && dot(n, nrm(e)) < 0.55) inner = 1.0;
+          }
+        }
+        vec3 col = c.rgb;
+        // 선 색 = 그 자리 색을 진하고 살짝 진하게(채도 올림)
+        vec3 dark = pow(col, vec3(1.6)) * lineDark;
+        if (edge > 0.5) col = dark;
+        else if (inner > 0.5) col *= innerDark;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+}
+
+export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
+  const ramp = makeRamp();
+  const idMat = makeIdMaterial();
+  const lineMat = makeLineMaterial();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lineMat);
+  quad.frustumCulled = false;
+  const quadScene = new THREE.Scene(); quadScene.add(quad);
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+  let colorRT = null, idRT = null, lowW = 0, lowH = LOW_H;
+
+  function resize() {
+    const size = renderer.getSize(new THREE.Vector2());
+    // 큰 화면이 작은 그림의 정수 배가 되도록 높이를 고름 (1080 → 360, 800 → 400)
+    const k = Math.max(1, Math.round(size.y / LOW_H));
+    lowH = Math.round(size.y / k); lowW = Math.round(lowH * size.x / size.y);
+    colorRT?.dispose(); idRT?.dispose();
+    colorRT = new THREE.WebGLRenderTarget(lowW, lowH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: 0 });
+    colorRT.texture.colorSpace = THREE.SRGBColorSpace;
+    idRT = new THREE.WebGLRenderTarget(lowW, lowH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    lineMat.uniforms.tColor.value = colorRT.texture;
+    lineMat.uniforms.tId.value = idRT.texture;
+    lineMat.uniforms.texel.value.set(1 / lowW, 1 / lowH);
+    const aspect = lowW / lowH;
+    camera.top = orthoHeight / 2; camera.bottom = -orthoHeight / 2;
+    camera.left = -orthoHeight * aspect / 2; camera.right = orthoHeight * aspect / 2;
+    camera.updateProjectionMatrix();
+  }
+
+  // ---------- 재질 바꿔 끼우기 ----------
+  const pairs = [];   // [원래 재질, 툰 재질]
+  const cache = new Map();
+  function toonOf(m, noMap = false) {
+    const key = noMap ? m.uuid + ':nomap' : m;
+    if (cache.has(key)) return cache.get(key);
+    let t;
+    if (m.isMeshBasicMaterial || m.isShaderMaterial || m.isMeshNormalMaterial) t = m;   // 빛 안 받는 것(눈 반짝이 등)은 그대로
+    else {
+      t = new THREE.MeshToonMaterial({
+        color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+        map: noMap ? null : (m.map || null),   // 고양이 펠트 결(얼룩 무늬)은 픽셀에선 지글거려서 뺌
+        vertexColors: !!m.vertexColors,
+        gradientMap: ramp,
+        transparent: m.transparent, opacity: m.opacity, side: m.side,
+        emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0),
+      });
+      // 반질반질한 단추 눈은 아주 어둡게 + 반짝이는 따로 붙어 있음
+      if (m.clearcoat > 0.5) t.color.multiplyScalar(0.8);
+      pairs.push([m, t]);
+    }
+    cache.set(key, t);
+    return t;
+  }
+  let nextId = 1;
+  function prepare(root) {
+    root.traverse((o) => {
+      if (!o.isMesh || o.userData.spriteReady) return;
+      o.userData.spriteReady = true;
+      o.userData.feltMat = o.material;
+      // 고양이(뼈로 움직이는 몸)는 펠트 결 무늬 없이 색만
+      let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
+      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat)) : toonOf(o.material, cat);
+      // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
+      let p = o, id = 0;
+      while (p && !id) { id = p.userData.spriteId || 0; p = p.parent; }
+      o.userData.oid = id || nextId++;
+      const prev = o.onBeforeRender;
+      o.onBeforeRender = function (r, s, c, g, mat, grp) {
+        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid; idMat.uniformsNeedUpdate = true; }
+        prev?.call(this, r, s, c, g, mat, grp);
+      };
+    });
+  }
+  function useToon(on) {
+    scene.traverse((o) => { if (o.isMesh && o.userData.spriteReady) o.material = on ? o.userData.toonMat : o.userData.feltMat; });
+  }
+  /** 원래 재질의 번쩍임(맞았을 때)을 툰 재질에도 */
+  function syncFlash() { for (const [m, t] of pairs) if (m.emissive) { t.emissive.copy(m.emissive); t.emissiveIntensity = m.emissiveIntensity; } }
+
+  // ---------- 픽셀 스내핑 ----------
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const pixel = () => orthoHeight / lowH;
+  /** 카메라를 자리 잡고(바라볼 점, 앞쪽 방향), 화면 픽셀 칸에 맞춘다. 어떤 화면 크기에서도 같은 그림이 나오게 */
+  function placeCamera(target, dir) {
+    camera.position.copy(target).addScaledVector(dir, -20);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    camera.matrixWorld.extractBasis(right, up, fwd);
+    const ps = pixel();
+    const p = camera.position;
+    let x = p.dot(right) / ps, y = p.dot(up) / ps;
+    const z = p.dot(fwd);
+    x = Math.round(x); y = Math.round(y);
+    if (lowW & 1) x -= 0.5;
+    if (lowH & 1) y -= 0.5;
+    p.copy(right).multiplyScalar(x * ps).addScaledVector(up, y * ps).addScaledVector(fwd, z);
+    camera.updateMatrixWorld();
+  }
+  /** 물체 뿌리 위치를 픽셀 칸에 맞춰서 같은 자세면 항상 같은 모양이 나오게 */
+  function snap(obj) {
+    const ps = pixel(), p = obj.position;
+    const x = p.dot(right), y = p.dot(up);
+    p.addScaledVector(right, Math.round(x / ps) * ps - x).addScaledVector(up, Math.round(y / ps) * ps - y);
+  }
+
+  const clear = new THREE.Color();
+  function render() {
+    syncFlash();
+    const bg = scene.background;
+    // 1) 색 (툰)
+    renderer.setRenderTarget(colorRT);
+    renderer.clear();
+    renderer.render(scene, camera);
+    // 2) 물체 번호·깊이·면 방향 (배경은 0)
+    scene.background = null;
+    scene.overrideMaterial = idMat;
+    renderer.getClearColor(clear); const a = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(idRT);
+    renderer.clear();
+    idMat.uniforms.uId.value = 0;
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+    scene.background = bg;
+    renderer.setClearColor(clear, a);
+    // 3) 선 긋고 큰 화면으로
+    renderer.setRenderTarget(null);
+    renderer.render(quadScene, quadCam);
+  }
+
+  resize();
+  return { camera, prepare, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+}

@@ -11,6 +11,7 @@ import { sewQuilt } from './from-quilt/quilt.js';
 import { stuffedBox, createStitches, cast, fuzzFrame } from './from-quilt/sew.js';
 import { noise } from './from-quilt/noise.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { createSpriteLook } from './sprite-look.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = new URLSearchParams(location.search);
@@ -67,7 +68,8 @@ key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -9, right: 9, top: 7, bottom: -4, near: 2, far: 30 });
 key.shadow.camera.updateProjectionMatrix();
 key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02;
-scene.add(key, key.target, new THREE.HemisphereLight('#cfe0ff', '#8a6a50', 0.7));
+const hemi = new THREE.HemisphereLight('#cfe0ff', '#8a6a50', 0.7);
+scene.add(key, key.target, hemi);
 
 // ---------- 고양이 ----------
 const S = 0.78;
@@ -77,11 +79,14 @@ let hero = null;
 function spawnHero(kind) {
   if (hero) scene.remove(hero.object);
   hero = makeFeltDoll(fabrics, rig, kind);
+  hero.object.userData.spriteId = 9001;   // 스프라이트 모드: 고양이 한 마리 = 한 물체(바깥 테두리에만 선)
   scene.add(hero.object);
+  if (typeof sprite !== 'undefined' && sprite) { sprite.prepare(hero.object); sprite.useToon(look === 'sprite'); }
   document.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === kind));
 }
 spawnHero(Q.get('cat') || 'cheese');
 const buddy = makeFeltDoll(fabrics, rig, 'tux');
+buddy.object.userData.spriteId = 9002;
 scene.add(buddy.object);
 
 // ---------- 팔 다루기: 방향 맞추기, 두 마디 팔 굽히기(IK) ----------
@@ -448,6 +453,29 @@ shakeBtn?.addEventListener('click', () => { shakeOn = !shakeOn; shakeBtn.setAttr
 // ---------- 카메라와 후처리 ----------
 const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.3, 80);
 const post = createPost(renderer);
+// ---------- 보는 방식: 펠트·퀼트(원래) ↔ 픽셀 스프라이트 ----------
+let look = Q.get('look') === 'sprite' ? 'sprite' : 'felt';
+var sprite = createSpriteLook(renderer, scene, { orthoHeight: 2.8 });
+sprite.prepare(scene);
+// 스프라이트 모드: 배경 퀼트 벽은 한 톤 가라앉혀서 고양이가 떠 보이게
+{
+  const cool = new THREE.Color('#5d6283');
+  wall.group.traverse((o) => { const t = o.userData.toonMat; if (t && t.color && !t.userData.dimmed) { t.color.multiplyScalar(0.78).lerp(cool, 0.28); t.userData.dimmed = true; } });
+}
+const lookBtn = document.getElementById('look');
+function setLook(l) {
+  look = l;
+  sprite.useToon(l === 'sprite');
+  // 툰 재질은 주변광(환경맵)을 안 받으니, 그늘이 차가운 보랏빛이 되게 하늘빛을 바꿈
+  hemi.color.set(l === 'sprite' ? '#c9c2ff' : '#cfe0ff');
+  hemi.groundColor.set(l === 'sprite' ? '#9a7f9a' : '#8a6a50');
+  hemi.intensity = l === 'sprite' ? 1.25 : 0.7;
+  key.intensity = l === 'sprite' ? 2.6 : 3.4;
+  if (lookBtn) lookBtn.textContent = l === 'sprite' ? '펠트·퀼트로 보기' : '픽셀 스프라이트로 보기';
+  document.body.classList.toggle('sprite', l === 'sprite');
+}
+lookBtn?.addEventListener('click', () => setLook(look === 'sprite' ? 'felt' : 'sprite'));
+setLook(look);
 post.lens = 45;
 const fxBtn = document.getElementById('fx');
 const FX = { lens: post.lens, deep: post.deep };
@@ -460,6 +488,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   post.resize?.();
+  sprite.resize();
 });
 /** 카메라는 고양이를 살짝 늦게 따라간다(지난 0.6초 위치의 평균). 화면이 세로로 길면(휴대폰) 더 멀리서 */
 function camTarget(story) {
@@ -518,6 +547,15 @@ function tick() {
     camera.lookAt(c.x + ox * 0.5, c.y + 0.5 + oy * 0.5, 0);
     const zf = 30 - 4 * zoomOf(real) * (shakeOn ? 1 : 0.3);
     if (Math.abs(camera.fov - zf) > 0.01) { camera.fov = zf; camera.updateProjectionMatrix(); }
+  }
+  if (look === 'sprite') {
+    // 같은 카메라 방향으로 직교 카메라를 놓고 픽셀 칸에 맞춤 → 고양이·효과도 픽셀 칸에
+    const tgt = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(4).add(camera.position);
+    sprite.placeCamera(tgt, tgt.clone().sub(camera.position).normalize());
+    sprite.snap(hero.object); sprite.snap(buddy.object);
+    for (const m of [...PUFFS, ...STARS]) if (m.visible) sprite.snap(m);
+    sprite.render();
+    return;
   }
   post.develop.uTime.value = frame;
   post.render(scene, camera, camera.position.distanceTo(hero.object.position));

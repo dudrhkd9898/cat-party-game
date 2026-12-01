@@ -17,6 +17,8 @@
       button, a.btn { font: inherit; color: inherit; background: #3a2c26; border: 1px solid #6b544a; border-radius: 4px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
       button[aria-pressed="true"] { background: #b8433a; border-color: #b8433a; }
       a.btn { background: #6a8a4a; border-color: #6a8a4a; color: #fff; }
+      button.look { background: #6a8a4a; border-color: #6a8a4a; color: #fff; font-weight: 700; }
+      body.sprite #view canvas { image-rendering: pixelated; }
       #loading { position: fixed; inset: 0; display: grid; place-items: center; }
       @media (max-width: 700px) {
         html, body { font-size: 12px; }
@@ -45,6 +47,8 @@
       <button id="slow" aria-pressed="false">느리게</button>
       <button id="shake" aria-pressed="false">흔들림 끄기</button>
       <button id="fx">효과 끄기</button>
+      <span class="sep">|</span>
+      <button id="look" class="look">픽셀 스프라이트로 보기</button>
     </div>
     <script type="module" src="/src/biped-demo.js"></script>
   </body>
