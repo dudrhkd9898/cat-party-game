@@ -24,6 +24,7 @@
 | `quilt-src/` | Patchwork Quilt 원본 v1.0.3 (참고용, 고치지 않음). 출처·라이선스는 `SOURCE.md`, `LICENSE`, `LICENCE-NOTES.md` |
 | `pixel-quilt/` | 퀼트 산 시제품 (Three.js + Vite). `npm i && npm run dev` → http://localhost:5413/quilt.html(**퀼트 버전, 채택**), `/`(구운 픽셀 버전, 비교용), `/cat.html`(고양이 동작 시안: 2등신 펠트 고양이 네 발 점프, 움직임 방식 12장/24장/섞기/부드럽게 비교, `?mode=`). `/biped.html`(**두 발 고양이 동작 시안 2판**: 달리다 점프 → 매달렸다 끌어올라 가기 → 냥펀치 → 반격 맞고 뒤로 떨어지기 → 어질어질 일어나기 + 게임 주스(찌그러짐·늘어남, 히트스톱, 화면 흔들림, 솜뭉치 먼지, 별, 쿠션 눌림, 머리 출렁, 귀 납작, 번쩍). 효과는 모두 "시각 → 모습" 함수라 `window.__freezeT`로 멈춰 찍을 수 있다. `?clip=이름&t=초&zoom=3` 한 자세 보기, `?shake=0`, **`?bg=granite|snow|quilt`(또는 주소 끝 `#granite`) 배경 고르기, `?look=sprite` 또는 화면의 "픽셀 스프라이트로 보기" 버튼: 같은 장면을 픽셀 스프라이트 방식(`src/sprite-look.js`: 360p 직교 카메라, 툰 3단계 명암, 1px 외곽선, 픽셀 스내핑, nearest 확대)으로 비교**). `/tune.html`(**고양이 꾸미기**: 슬라이더로 머리·귀·눈·주둥이·몸·꼬리·털·색 조절, 브라우저에 저장되어 biped의 "내 고양이"로 나옴, "설정 복사"로 Claude에게 전달). (꾸미기는 이전 부품 조립 고양이용. 새 인형에는 아직 없음.) **지금 고양이: 니들펠트 인형 `src/felt-doll.js`** (사용자 그림 `art/reference/felt-cat-gemini-2026-12-01.png` 기준, 몸은 `tools/doll/make_cat.py`가 빚은 `public/figure/cat-doll.glb`, 뼈 비율 `tools/doll/proportions.json`). 이전 두 발 고양이 `src/felt-biped.js`(보이지 않는 뼈대 + 천 부품, 뼈 길이를 줄여 2등신), 동작 데이터 `public/figure/cat-moves.glb`(Quaternius UAL 1·2 무료판 CC0에서 34개 골라 만듦, 만드는 법·출처 `tools/README.md`). 네 발 고양이(이전 시안) `src/felt-cat.js`. 장면 `src/mountain.js`, 퀼트 버전 `src/quilt-view.js`, 원본에서 옮긴 코드 `src/from-quilt/` |
 | `art/blender/` | **Blender 시작 파일** `cat-doll-start.blend`(사용자가 직접 다듬음)와 사용법 `README.md`. 내보낸 glb는 `pixel-quilt/public/figure/cat-doll-blender.glb`로 넣으면 `felt-doll.js`의 `makeFromBlender`가 뼈 이름으로 연결해 그대로 씀. 시작 파일은 `pixel-quilt/tools/doll/make_blend.py`(pip `bpy`)로 만듦 |
+| `pixel-quilt/board.html` | **냥봉산 말판 시안 (지금 기준)**: 산 모양 지도 → 계단식 확대 → 주사위 → 칸마다 깡총 점프 → 갈림길 고르기 → 체력 바닥나면 매달렸다 휴식 바위로 추락 → 지도로. 코드 `src/board-demo.js`(연출 대본, 시각→모습), `src/rock-board.js`(산·칸 돌·분필 길·안개·하늘), `src/sprite-look.js`(픽셀 스프라이트). 글꼴 갈무리 `public/fonts/` |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
@@ -54,7 +55,7 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 
 ## 비주얼 규칙 (자세한 건 기획서 10장)
 
-- **2026-12-02 방향 바뀜: 펠트·퀼트 컨셉을 버리고 "진짜 암벽등반 + 픽셀 스프라이트"로 간다.** 사용자가 펠트·퀼트와 픽셀 스프라이트를 비교한 뒤 픽셀 쪽을 골랐다. 그리는 방식은 `pixel-quilt/src/sprite-look.js`(GDC 2026 Never's End 기법: 360p 직교 카메라, 3단계 툰 명암, 1px 외곽선, 픽셀 스내핑). 배경은 `src/rock-world.js`(각진 바위 덩어리 벽, 바위 턱 발판, 하늘 그라디언트, 먼 산). 바위 분위기 A(화강암+이끼, `bg=granite`)와 C(푸른 바위+눈, `bg=snow`) 중 선택 대기. 고양이 모양(그림 기준)은 그대로, 펠트 질감 설정만 뺀다. 아래 퀼트 관련 규칙은 기록으로만 남긴다.
+- **2026-12-02 방향 바뀜: 펠트·퀼트 컨셉을 버리고 "진짜 암벽등반 + 픽셀 스프라이트"로 간다.** 사용자가 펠트·퀼트와 픽셀 스프라이트를 비교한 뒤 픽셀 쪽을 골랐다. 그리는 방식은 `pixel-quilt/src/sprite-look.js`(GDC 2026 Never's End 기법: 360p 직교 카메라, 3단계 툰 명암, 1px 외곽선, 픽셀 스내핑). 배경은 `src/rock-world.js`(각진 바위 덩어리 벽, 바위 턱 발판, 하늘 그라디언트, 먼 산). 바위는 **A+C 섞기**(아래 이끼 화강암 → 위 눈)로 결정. **말판 연출: 횡스크롤이 아니라 말이 칸을 따라 깡총깡총 점프로만 이동**(걷기·달리기 없음), 칸은 절벽에서 튀어나온 돌, 위는 안개(기획서 10장). 고양이 모양(그림 기준)은 그대로, 펠트 질감 설정만 뺀다. 아래 퀼트 관련 규칙은 기록으로만 남긴다.
 
 - **2026-12-01 확정: 퀼트 세계를 "퀼트 버전"(매끈한 3D + 원본 후처리)으로 그린다.** 같은 산을 구운 픽셀과 퀼트 버전으로 둘 다 만들어 비교한 뒤 사용자가 퀼트 버전을 골랐다. 컨셉, 스토리, 규칙은 그대로이고 산과 절벽을 퀼트(천 조각을 이어 꿰맨 것)로 만든다. 게임 요소를 퀼트로 옮긴 표가 기획서 10장에 있다.
 - 진짜 빛과 그림자로 매 순간 3D를 그리고, 원본 `post.js`의 솔기 그늘·초점 흐림·필름 색감을 쓴다. 무거운 효과는 끌 수 있게 한다(`?lens=0`, `?ao=0`, 화면의 "효과 끄기").
@@ -86,7 +87,7 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 
 ## 다음 할 일
 
-`docs/기획서.md` 12장의 체크리스트를 따른다. 지금 차례는 **펠트 고양이 인형**(위 순서 3번) → 퀼트 암벽 A 다듬기 → TV 페이지에 붙이기 → 암벽 보드 규칙(주사위, 체력, 안개, 갈림길, 임시 등수 버튼) → 첫 미니게임 3개(오이 피하기, 털뭉치 하키, 왕을 잡아라)다.
+`docs/기획서.md` 12장의 체크리스트를 따른다. **2026-12-02 기준 지금 차례는 말판 시안(`board.html`) 확인·다듬기** → TV 페이지에 붙이기 (아래 옛 순서의 퀼트 항목은 무시) → 원래 순서: 펠트 고양이 인형 → 퀼트 암벽 A 다듬기 → TV 페이지에 붙이기 → 암벽 보드 규칙(주사위, 체력, 안개, 갈림길, 임시 등수 버튼) → 첫 미니게임 3개(오이 피하기, 털뭉치 하키, 왕을 잡아라)다.
 
 ## 컴퓨터를 옮길 때
 
@@ -108,3 +109,4 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 - 2026-12-01 (claude.ai): 사용자가 "Blender를 직접 써 보겠다"고 함. 시작 파일 `art/blender/cat-doll-start.blend`와 안내 `art/blender/README.md`를 만들어 줌. 받은 glb를 쓰는 길(`makeFromBlender`, 뼈에 안 입혀진 점 자동 처리)까지 시험 완료(`biped.html?doll=test`). 다음: 사용자가 보낸 `cat-doll.glb`를 `public/figure/cat-doll-blender.glb`로 넣고 기본으로 쓰기.
 - 2026-12-02 (claude.ai): 사용자가 `/3d-sprite-pixel-art` 스킬(GDC 2026 Never's End 기법)을 써 보자고 함. 펠트·퀼트 방식은 그대로 두고, 같은 동작 시안에 "픽셀 스프라이트로 보기" 버튼을 붙여 비교 시안을 만듦(`sprite-look.js`). 안 쓴 것: 스프라이트 정렬(진짜 깊이로 충분), 헤어 반사, 구름. 비교 이미지 `art/reference/felt-vs-sprite-2026-12-02.png`. 사용자 선택 대기.
 - 2026-12-02 (claude.ai): 사용자가 픽셀 스프라이트를 고르고 **펠트·퀼트 컨셉을 버리고 진짜 암벽등반으로** 하기로 함. 바위 배경 A(화강암+이끼)와 C(푸른 바위+눈)를 만들어 동작 시안에 붙임(`rock-world.js`, artifact 기본은 바위 A + 픽셀). 비교 이미지 `art/reference/rock-A-vs-C-2026-12-02.png`. 다음: A/C 선택 → 기획서 10장 바위 버전으로 다시 쓰기 → C 지도·A 클로즈업 카메라 전환을 바위로.
+- 2026-12-02 (claude.ai): 바위는 A+C 섞기로. 사용자가 "횡스크롤 같다, 말판에서 말이 움직이는 느낌으로"라고 해서 말판 시안 `board.html` 새로 만듦(artifact https://claude.ai/artifact/AroMQ9zSDgXJZprqsoa8dv). 점프로만 이동, 칸 = 튀어나온 돌, 안개, 갈림길, 체력 0이면 매달렸다 추락. 기획서 10장을 바위+픽셀 버전으로 다시 씀. 다음: 사용자 확인 → 다듬기 → TV 페이지에 붙이기.

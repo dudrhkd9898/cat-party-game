@@ -227,6 +227,21 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     renderer.render(quadScene, quadCam);
   }
 
+  /** 확대·축소: 보이는 세로 길이(월드 단위)를 바꾼다. 픽셀 크기도 같이 바뀜 */
+  function setOrthoHeight(h) {
+    if (h === orthoHeight) return;
+    orthoHeight = h;
+    const aspect = lowW / lowH;
+    camera.top = h / 2; camera.bottom = -h / 2; camera.left = -h * aspect / 2; camera.right = h * aspect / 2;
+    camera.updateProjectionMatrix();
+  }
+  /** 월드 위치 → 화면 위치(CSS 픽셀) */
+  const tmpV = new THREE.Vector3();
+  function toScreen(p) {
+    tmpV.copy(p).project(camera);
+    const s = renderer.getSize(new THREE.Vector2());
+    return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
+  }
   resize();
-  return { camera, prepare, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, prepare, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }
