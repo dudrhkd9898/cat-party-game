@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>퀼트 산 픽셀</title>
+    <link rel="icon" href="data:," />
+    <style>html,body{color:#f3e3c3;background:#1c1714;height:100%;margin:0;font:14px/1.4 system-ui,sans-serif}body{place-items:center;display:grid}canvas{aspect-ratio:16/9;width:min(100vw,177.778vh);image-rendering:pixelated;display:block}#bar{background:#1c1412b3;border-radius:6px;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:8px 12px;display:flex;position:fixed;bottom:16px;left:50%;transform:translate(-50%)}button{font:inherit;color:inherit;cursor:pointer;background:#3a2c26;border:1px solid #6b544a;border-radius:4px;padding:4px 10px}button[aria-pressed=true]{background:#b8433a;border-color:#b8433a}#loading{place-items:center;display:grid;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="./assets/pixel-_4x13_Qn.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/mountain-D7LPUeMW.js">
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="loading">천 자르는 중…</div>
+    <div id="bar">
+      <button data-time="day">낮</button>
+      <button data-time="sunset">노을</button>
+      <button data-time="night">밤</button>
+      <label>해 위치 <input id="sun" type="range" min="10" max="170" value="55" /></label>
+      <button id="shadow">그림자 끄기</button>
+      <a href="./quilt.html" style="color:inherit">퀼트 버전 보기</a>
+    </div>
+  </body>
+</html>

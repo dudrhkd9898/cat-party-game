@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>퀼트 산 퀼트</title>
+    <link rel="icon" href="data:," />
+    <style>html,body{color:#f3e3c3;background:#1c1714;height:100%;margin:0;font:14px/1.4 system-ui,sans-serif;overflow:hidden}#view,#view canvas{width:100%;height:100%;display:block;position:fixed;inset:0}#bar{background:#1c1412b3;border-radius:6px;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:8px 12px;display:flex;position:fixed;bottom:16px;left:50%;transform:translate(-50%)}button,a.btn{font:inherit;color:inherit;cursor:pointer;background:#3a2c26;border:1px solid #6b544a;border-radius:4px;padding:4px 10px;text-decoration:none}button[aria-pressed=true]{background:#b8433a;border-color:#b8433a}#loading{place-items:center;display:grid;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="./assets/quilt-DUfi75Lh.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/mountain-D7LPUeMW.js">
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="loading">천 자르는 중…</div>
+    <div id="bar">
+      <button data-shot="map" aria-pressed="true">C 지도</button>
+      <button data-shot="close">A 클로즈업</button>
+      <span>|</span>
+      <button data-time="day">낮</button>
+      <button data-time="sunset">노을</button>
+      <button data-time="night">밤</button>
+      <label>해 위치 <input id="sun" type="range" min="10" max="170" value="55" /></label>
+      <button id="fx">효과 끄기</button>
+      <a class="btn" href="./">픽셀 버전 보기</a>
+    </div>
+  </body>
+</html>
