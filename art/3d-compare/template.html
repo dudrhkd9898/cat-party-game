@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 고양이 만드는 방법 비교</title>
+<style>
+@font-face { font-family: 'GalmuriB'; src: url(data:font/woff2;base64,__FONT__) format('woff2'); }
+:root { --cream: #FFF6E6; --paper: #FFFDF8; --ink: #3A2E25; --soft: #7A6555; --line: #EADBC4; --accent: #C46F1C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; line-height: 1.55; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 18px 56px; }
+h1 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 26px; margin: 0 0 6px; letter-spacing: -0.3px; }
+.lead { margin: 0 0 16px; color: var(--soft); font-size: 15px; max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+button { font: inherit; font-size: 15px; padding: 10px 16px; min-height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+button:hover { background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+.card { background: var(--paper); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #F4C9A0; }
+.smooth canvas { image-rendering: auto; }
+.cap { padding: 12px 16px 16px; }
+.cap h2 { font-family: GalmuriB, sans-serif; font-weight: 400; font-size: 18px; margin: 0 0 4px; }
+.cap h2 span { color: var(--accent); margin-right: 6px; }
+.cap p { margin: 0 0 8px; font-size: 14px; color: var(--soft); }
+.cap dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
+.cap dt { font-weight: 600; }
+.cap dd { margin: 0; }
+.note { margin-top: 22px; font-size: 13px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>3D 고양이 만드는 방법 6가지</h1>
+  <p class="lead">같은 암벽, 같은 햇살, 같은 픽셀 효과(낮은 해상도로 그린 뒤 키움)에 고양이 만드는 방법만 바꿨어요. 모두 코드로 만들었고, 6번만 Blender를 코드로 조종해서 만들었어요.</p>
+  <div class="bar">
+    <button id="pixelToggle" type="button">픽셀 효과 끄기</button>
+    <button id="orbitToggle" type="button">카메라 멈추기</button>
+  </div>
+  <div class="grid">
+    <section class="card" data-panel><canvas aria-label="복셀 고양이"></canvas><div class="cap">
+      <h2><span>1</span>복셀</h2><p>작은 정육면체 블록을 쌓아서 만든 고양이</p>
+      <dl><dt>좋은 점</dt><dd>픽셀 느낌과 가장 잘 어울리고, 고치기 쉬워요</dd><dt>아쉬운 점</dt><dd>가까이서 보면 각져 보여요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="점토 스타일 고양이"></canvas><div class="cap">
+      <h2><span>2</span>말랑한 점토</h2><p>도형들을 녹여 붙여 매끈하게 이은 몸</p>
+      <dl><dt>좋은 점</dt><dd>둥글고 귀엽고, 늘어나거나 찌그러지는 표현이 자연스러워요</dd><dt>아쉬운 점</dt><dd>수염 같은 작은 디테일은 따로 붙여야 해요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="로우폴리 고양이"></canvas><div class="cap">
+      <h2><span>3</span>로우폴리</h2><p>적은 수의 각진 면으로 만든 고양이</p>
+      <dl><dt>좋은 점</dt><dd>가볍고 깔끔하고, 면마다 빛이 또렷하게 나뉘어요</dd><dt>아쉬운 점</dt><dd>귀엽기보다 단단한 인상이에요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="털이 있는 점토 고양이"></canvas><div class="cap">
+      <h2><span>4</span>점토 + 털</h2><p>2번 몸에 얇은 껍질 16겹을 씌워 털처럼</p>
+      <dl><dt>좋은 점</dt><dd>보송보송해서 고양이다움이 확 살아나요</dd><dt>아쉬운 점</dt><dd>가장 무겁고, 픽셀 효과와 섞이면 털이 지글거려 보일 수 있어요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="픽셀 스프라이트 고양이"></canvas><div class="cap">
+      <h2><span>5</span>HD-2D</h2><p>시안의 픽셀 고양이 그림을 3D 공간에 세움</p>
+      <dl><dt>좋은 점</dt><dd>이미 만든 픽셀 고양이를 그대로 쓰고, 동작은 그림 몇 장이면 돼요</dd><dt>아쉬운 점</dt><dd>카메라가 옆으로 많이 돌면 납작한 게 드러나요</dd></dl></div></section>
+    <section class="card" data-panel><canvas aria-label="Blender로 만든 고양이"></canvas><div class="cap">
+      <h2><span>6</span>Blender 스크립트</h2><p>Blender를 코드로 조종해 만든 모델 (수염, 눈 반짝임, 배 색)</p>
+      <dl><dt>좋은 점</dt><dd>디테일이 가장 많고, 전문 도구로 계속 다듬을 수 있어요</dd><dt>아쉬운 점</dt><dd>PC에 Blender가 필요하고, 고칠 때마다 다시 내보내야 해요</dd></dl></div></section>
+  </div>
+  <p class="note">고양이는 모두 같은 크기와 자세(위 발판을 두 앞발로 잡고 매달림)예요. 2·4번은 같은 몸을 쓰고, 6번은 같은 치수로 Blender에서 따로 만들었어요. 명암은 6가지 모두 4단계 계단식(툰)으로 맞췄어요.</p>
+</main>
+<script>window.CAT_GLB_B64 = "__GLB__";</script>
+<script>__PIX__</script>
+<script>__SCENES__</script>
+<script>__APP__</script>
+</body>
+</html>

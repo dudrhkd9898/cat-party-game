@@ -428,5 +428,5 @@ const SCENES = (() => {
     ];
     return { cv, labels };
   }
-  return { drawMap, drawClose, CATS };
+  return { drawMap, drawClose, CATS, climber, faceIcon };
 })();

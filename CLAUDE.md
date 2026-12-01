@@ -20,6 +20,7 @@
 | `js/common.js` | 공통 설정: 고양이 4마리 색, 방 코드, PeerJS/ICE 설정 |
 | `vendor/` | PeerJS 1.5.5, qrcode-generator 2.0.4 (빌드 없이 그대로 불러씀) |
 | `art/mockup/` | 픽셀아트 시안과 그리는 코드 (`pix.js`: 팔레트, 디더, 스프라이트 / `scenes.js`: C 지도, A 클로즈업) |
+| `art/3d-compare/` | 3D 고양이 제작 방법 6가지 비교 페이지 (Three.js). `npm i && npm run build` → `dist/index.html`. 6번 모델은 `blender/cat_blender.py`로 만든 GLB |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 
@@ -55,6 +56,10 @@
 - 보드 구도: 미니게임 후 C(산 전체 지도) → 차례인 고양이로 확대하면 A(정면 클로즈업). C와 A는 같은 암벽 데이터로 그린다.
 - 글꼴: 갈무리(`art/mockup/fonts/`, OFL). 12px(Galmuri11), 10px(Galmuri9)처럼 설계 크기의 정수배로 쓴다.
 - 시안 다시 그리기: `art/mockup/mock.html?scene=map` 또는 `?scene=close`를 1920×1080 창에서 연다.
+
+## 검토 중인 것
+
+- **2D 픽셀아트 대신 3D(낮은 해상도로 그려 픽셀처럼 보이게)로 갈지** 검토 중이다. 비교 페이지(`art/3d-compare/`)로 고양이 제작 방법 6가지(복셀, 점토, 로우폴리, 점토+털, HD-2D, Blender 스크립트)를 보여 줬고 사용자 결정을 기다린다. 결정 전에는 보드 화면을 만들지 않는다.
 
 ## 다음 할 일
 
