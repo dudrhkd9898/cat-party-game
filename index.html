@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>냥봉산 등반대회 · TV</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+  <main class="tv">
+    <section class="stage">
+      <header class="stage-head">
+        <h1>냥봉산 등반대회 <span class="tag">연결 테스트</span></h1>
+        <p class="hint">조이스틱으로 이동 · 냥! 버튼은 냥펀치 · 흔들면 게이지 · 위로 휘두르면 점프</p>
+      </header>
+      <canvas id="arena"></canvas>
+    </section>
+
+    <aside class="side">
+      <div class="join-card">
+        <p class="join-title">휴대폰으로 QR을 찍어 참가하세요</p>
+        <div id="qr" class="qr"><span class="qr-wait">방 만드는 중…</span></div>
+        <p class="room">방 코드 <strong id="roomCode">····</strong></p>
+        <p class="url" id="joinUrl"></p>
+        <p class="net" id="netStatus">서버에 연결하는 중…</p>
+      </div>
+      <ol class="slots" id="slots"></ol>
+    </aside>
+  </main>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/tv.js"></script>
+</body>
+</html>

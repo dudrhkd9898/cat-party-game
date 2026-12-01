@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#FFF6E6">
+  <title>냥봉산 등반대회 · 컨트롤러</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/pad.css">
+</head>
+<body>
+  <!-- 참가 화면 -->
+  <section id="joinScreen" class="screen join">
+    <h1>냥봉산<br>등반대회</h1>
+    <label class="field">
+      <span>방 코드</span>
+      <input id="roomInput" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
+    </label>
+    <label class="field">
+      <span>내 이름</span>
+      <input id="nameInput" maxlength="8" autocomplete="off" placeholder="최대 8글자">
+    </label>
+    <button id="joinBtn" class="big-btn">참가하기</button>
+    <p id="joinMsg" class="msg"></p>
+    <p class="small">참가할 때 동작 센서 사용을 허용해 주세요.</p>
+  </section>
+
+  <!-- 컨트롤러 화면 -->
+  <section id="padScreen" class="screen pad" hidden>
+    <header class="pad-head">
+      <span id="myDot" class="my-dot"></span>
+      <span id="myName" class="my-name"></span>
+      <span id="status" class="status">연결 중…</span>
+    </header>
+
+    <div class="readouts">
+      <div class="readout">
+        <span>흔들기</span>
+        <div class="bar"><i id="shakeBar"></i></div>
+      </div>
+      <div class="readout">
+        <span>점프 세기</span>
+        <div class="bar"><i id="jumpBar"></i></div>
+      </div>
+      <p id="sensorMsg" class="small"></p>
+    </div>
+
+    <div class="controls">
+      <div id="stickZone" class="stick-zone">
+        <div id="stickBase" class="stick-base"><div id="stickKnob" class="stick-knob"></div></div>
+        <span class="zone-label">여기를 눌러 움직이기</span>
+      </div>
+      <button id="actBtn" class="act-btn">냥!</button>
+    </div>
+  </section>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/pad.js"></script>
+</body>
+</html>
