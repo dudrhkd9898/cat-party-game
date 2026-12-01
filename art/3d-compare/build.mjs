@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const here = new URL('.', import.meta.url).pathname;
 const b64 = (p) => readFileSync(p).toString('base64');
 mkdirSync(here + 'dist', { recursive: true });
-for (const [entry, tpl, out] of [['main.js', 'template.html', 'index.html'], ['pixelmethods.js', 'template-pixel.html', 'pixel-methods.html'], ['baked.js', 'template-baked.html', 'baked-light.html'], ['felt.js', 'template-felt.html', 'felt.html']]) {
+for (const [entry, tpl, out] of [['main.js', 'template.html', 'index.html'], ['pixelmethods.js', 'template-pixel.html', 'pixel-methods.html'], ['baked.js', 'template-baked.html', 'baked-light.html'], ['felt.js', 'template-felt.html', 'felt.html'], ['proportions.js', 'template-prop.html', 'proportions.html']]) {
 const res = await build({ entryPoints: [here + 'src/' + entry], bundle: true, minify: true, format: 'iife', write: false });
 let html = readFileSync(here + tpl, 'utf8');
 html = html.replace('__FONT__', () => b64(here + '../mockup/fonts/Galmuri11-Bold.woff2'));
