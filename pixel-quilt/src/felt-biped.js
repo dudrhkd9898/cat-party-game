@@ -13,7 +13,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const K = { leg: 0.42, spine: 0.5, arm: 0.72, hipWide: 0.8 };
 export const HEAD_R = 0.33;
 
-let base = null;
+const bases = new Map();
 /**
  * 뼈대와 동작을 한 번만 불러온다.
  * - 엉덩이 높이 값은 짧아진 다리에 맞춰 줄인다.
@@ -21,37 +21,47 @@ let base = null;
  *   그래야 게임이 고양이를 옮기고, 오르기처럼 몸이 올라가는 동작도 우리가 정한 칸 높이에 맞출 수 있다.
  */
 // window.CAT_MOVES: 다른 주소에서 불러올 때(artifact 미리보기는 .json 형태)
-export async function loadCatRig(onProgress) {
-  if (base) return base;
-  const gltf = await new GLTFLoader().loadAsync(window.CAT_MOVES || './figure/cat-moves.glb', (e) => e.total && onProgress?.(e.loaded / e.total));
+export async function loadCatRig(onProgress, k = K) {
+  const id = JSON.stringify(k);
+  if (bases.has(id)) return bases.get(id);
+  gltfP ??= new GLTFLoader().loadAsync(window.CAT_MOVES || './figure/cat-moves.glb', (e) => e.total && onProgress?.(e.loaded / e.total));
+  const gltf = await gltfP;
   const clips = {}, motion = {};
   for (const clip of gltf.animations) {
     const root = clip.tracks.find((t) => t.name === 'root.position');
-    for (const tr of clip.tracks) if (tr.name === 'pelvis.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= K.leg;
+    const tracks = clip.tracks.map((tr) => {
+      if (tr.name !== 'pelvis.position') return tr;
+      const c = tr.clone();
+      for (let i = 0; i < c.values.length; i++) c.values[i] *= k.leg;
+      return c;
+    });
     if (root) {
       const r = root.clone();
-      for (let i = 0; i < r.values.length; i++) r.values[i] *= K.leg;
+      for (let i = 0; i < r.values.length; i++) r.values[i] *= k.leg;
       const it = r.createInterpolant(), out = new THREE.Vector3();
       const r0 = new THREE.Vector3().fromArray(r.values, 0);
       // root의 부모(Armature)는 glTF 좌표(y 위, z 앞)라 그대로 고양이 공간
       motion[clip.name] = (t) => out.fromArray(it.evaluate(Math.min(Math.max(t, 0), clip.duration))).sub(r0);
     }
-    clips[clip.name] = new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => !t.name.startsWith('root.')));
+    clips[clip.name] = new THREE.AnimationClip(clip.name, clip.duration, tracks.filter((t) => !t.name.startsWith('root.')));
   }
-  base = { object: gltf.scene, clips, motion };
+  const base = { object: gltf.scene, clips, motion, K: k };
+  bases.set(id, base);
   return base;
 }
+let gltfP = null;
 
-function shrink(B) {
-  const mul = (name, k) => B[name] && B[name].position.multiplyScalar(k);
+/** 뼈 길이 줄이기 (tools/doll/joints.py의 scale_of와 같은 규칙) */
+export function shrink(B, k = K) {
+  const mul = (name, f) => B[name] && B[name].position.multiplyScalar(f);
   for (const s of ['l', 'r']) {
-    mul(`calf_${s}`, K.leg); mul(`foot_${s}`, K.leg); mul(`ball_${s}`, K.leg);
-    mul(`thigh_${s}`, K.hipWide);
-    mul(`clavicle_${s}`, K.spine); mul(`upperarm_${s}`, K.spine);
-    mul(`lowerarm_${s}`, K.arm); mul(`hand_${s}`, K.arm);
+    mul(`calf_${s}`, k.leg); mul(`foot_${s}`, k.leg); mul(`ball_${s}`, k.leg);
+    mul(`thigh_${s}`, k.hipWide);
+    mul(`clavicle_${s}`, k.shoulder ?? k.spine); mul(`upperarm_${s}`, k.shoulder ?? k.spine);
+    mul(`lowerarm_${s}`, k.arm); mul(`hand_${s}`, k.arm);
   }
-  mul('pelvis', K.leg);
-  for (const n of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) mul(n, K.spine);
+  mul('pelvis', k.leg);
+  for (const n of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) mul(n, k.spine);
 }
 
 const plush = (rx, ry, rz, seg = 28) => { const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.75)); g.scale(rx, ry, rz); return g; };

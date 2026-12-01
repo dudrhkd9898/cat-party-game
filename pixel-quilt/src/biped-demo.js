@@ -10,7 +10,7 @@ import { createPost } from './from-quilt/post.js';
 import { sewQuilt } from './from-quilt/quilt.js';
 import { stuffedBox, createStitches, cast, fuzzFrame } from './from-quilt/sew.js';
 import { noise } from './from-quilt/noise.js';
-import { loadCatRig, makeBipedCat } from './felt-biped.js';
+import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = new URLSearchParams(location.search);
@@ -38,7 +38,7 @@ scene.environmentIntensity = 0.42;
 // ---------- 퀼트 절벽 ----------
 const wall = sewQuilt(fabrics, { w: 18, d: 8, s: 0.8, nx: 22, nz: 10 }, (x, z) => 0.16 + 0.08 * noise(x / 1.7 + 4, z / 1.7), { uneven: true, seed: 7 });
 wall.group.rotation.x = Math.PI / 2;
-wall.group.traverse((o) => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.62); } });
+wall.group.traverse((o) => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } });
 wall.group.position.set(-0.5, 2.6, -1.25);
 scene.add(wall.group);
 
@@ -71,20 +71,17 @@ scene.add(key, key.target, new THREE.HemisphereLight('#cfe0ff', '#8a6a50', 0.7))
 
 // ---------- 고양이 ----------
 const S = 0.78;
-const rig = await loadCatRig();
-let saved = null;
-try { saved = JSON.parse(localStorage.getItem('nyang.catLook') || 'null'); } catch { /* 저장소를 못 쓰는 곳 */ }
-let hero = null, heroKind = Q.get('cat') || (saved ? 'mine' : 'cheese');
+// 니들펠트 인형 (사용자 그림 기준). 이전 부품 조립 고양이는 felt-biped.js의 makeBipedCat
+const rig = await loadDollRig();
+let hero = null;
 function spawnHero(kind) {
   if (hero) scene.remove(hero.object);
-  heroKind = kind;
-  hero = kind === 'mine' && saved ? makeBipedCat(fabrics, rig, saved.kind || 'cheese', saved.look) : makeBipedCat(fabrics, rig, kind === 'mine' ? 'cheese' : kind);
+  hero = makeFeltDoll(fabrics, rig, kind);
   scene.add(hero.object);
   document.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === kind));
 }
-if (saved) document.querySelector('[data-cat="mine"]')?.removeAttribute('hidden');
-spawnHero(heroKind);
-const buddy = makeBipedCat(fabrics, rig, 'tux');
+spawnHero(Q.get('cat') || 'cheese');
+const buddy = makeFeltDoll(fabrics, rig, 'tux');
 scene.add(buddy.object);
 
 // ---------- 팔 다루기: 방향 맞추기, 두 마디 팔 굽히기(IK) ----------
@@ -420,10 +417,12 @@ function apply(cat, s, tPose, real, who) {
     }
   }
   // 머리 출렁(몸보다 살짝 늦게), 귀 납작, 번쩍
-  cat.bob.position.y = -q * 0.12;
-  cat.bob.scale.set(1 + q * 0.12, 1 - q * 0.18, 1 + q * 0.12);
   const h = hitOf(who, real);
-  cat.ears.forEach((e, i) => { e.rotation.z = -0.9 * h; e.rotation.x = (i ? 1 : -1) * 0.5 * h; });
+  if (cat.doll) { cat.setHeadSquash(q); cat.earFlick(h); } else {
+    cat.bob.position.y = -q * 0.12;
+    cat.bob.scale.set(1 + q * 0.12, 1 - q * 0.18, 1 + q * 0.12);
+    cat.ears.forEach((e, i) => { e.rotation.z = -0.9 * h; e.rotation.x = (i ? 1 : -1) * 0.5 * h; });
+  }
   cat.flash(flashOf(who, real));
   cat.swish(tPose, s.grip ? 1.6 : 1);
 }
@@ -467,8 +466,8 @@ function camTarget(story) {
   const c = V(0, 0, 0);
   for (let i = 0; i < 8; i++) c.add(heroAt(story - i * 0.08).pos);
   c.multiplyScalar(1 / 8);
-  c.x = Math.min(Math.max(c.x + 0.45, -4.6), 3.2);
-  c.y = Math.min(Math.max(c.y, 0.3), 1.2);
+  c.x = Math.min(Math.max(c.x + 0.3, -5.6), 3.6);
+  c.y = Math.min(Math.max(c.y, 0.2), 1.45);
   return c;
 }
 
@@ -514,7 +513,7 @@ function tick() {
     const tr = shakeOn ? trauma(real) : 0, sh = tr * tr;
     const ox = 0.16 * sh * Math.sin(real * 51), oy = 0.12 * sh * Math.sin(real * 69 + 1);
     const far = Math.max(1, 1.25 / camera.aspect);   // 세로 화면이면 뒤로 물러나기
-    camera.position.set(c.x + ox, c.y + 0.95 + oy, 5.9 * far);
+    camera.position.set(c.x + ox, c.y + 0.85 + oy, 4.7 * far);
     camera.up.set(0.06 * sh * Math.sin(real * 33), 1, 0).normalize();
     camera.lookAt(c.x + ox * 0.5, c.y + 0.5 + oy * 0.5, 0);
     const zf = 30 - 4 * zoomOf(real) * (shakeOn ? 1 : 0.3);

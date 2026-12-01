@@ -32,3 +32,14 @@ Patch starter man(Patchwork Quilt 원본 인형)도 같은 뼈대라서, 원본�
 | 맞기, 추락 | Hit_Chest, Hit_Head, Hit_Knockback(_RM), Death01(철퍼덕), LayToIdle(일어나기) |
 | 줄다리기 | Push_Loop |
 | 기쁨, 아이템 | Dance_Loop, Yes, Consume, OverhandThrow, PickUp_Table, Interact |
+
+# 니들펠트 고양이 인형 몸 만들기 (`public/figure/cat-doll.glb`)
+
+사용자가 Gemini로 그린 그림(2026-12-01, 치즈 태비 니들펠트 고양이 세 마리)을 보고 만든 몸.
+
+- `doll/proportions.json`: 뼈 길이 비율(다리 0.29, 몸통 0.9, 어깨 0.65, 팔 0.5, 엉덩이 폭 0.9). `src/felt-doll.js`도 같은 값을 쓴다.
+- `doll/joints.py`: 그 비율로 줄인 뼈대의 관절 위치 계산.
+- `doll/make_cat.py`: 모양 함수(SDF)로 머리·몸·팔다리를 부드럽게 이어 한 덩어리로 빚고(쉬는 자세 = 팔을 옆으로 편 T자), 겉면을 떠내 무늬를 칠한다.
+  정점 색은 무늬 정보(R 무늬, G 진한 줄, B 분홍)라서 `felt-doll.js`가 고양이마다(치즈·고등어·딸기·턱시도) 색을 바꿔 칠한다. 귀는 따로(맞으면 납작해지게).
+- 다시 만들기: `pip install scikit-image trimesh` 후 `python3 tools/doll/make_cat.py`.
+- 뼈에 입히기(스킨)는 `felt-doll.js`가 불러올 때 구역(머리·팔·다리·몸통)으로 나눠 계산한다. 눈·코·입·꼬리도 거기서 붙인다.
