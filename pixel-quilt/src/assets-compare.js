@@ -178,7 +178,7 @@ function drawRow(list, canvas) {
 
   sprite.prepare(holder);
   sprite.setInner({ mode: INNER[state.inner], angle: 25 });
-  sprite.setPaint({ on: state.paint !== 'off', mode: { v1: 1, v2: 2, v3: 3 }[state.paint] || 2 });
+  sprite.setPaint({ on: state.paint === 'on', gain: +(new URLSearchParams(location.search).get('gain') || 1.3), lit: +(new URLSearchParams(location.search).get('lit') || 0.55) });
   if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); }
   else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); }
 

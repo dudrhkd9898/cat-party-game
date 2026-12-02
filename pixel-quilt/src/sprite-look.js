@@ -57,19 +57,12 @@ function makeIdMaterial() {
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
-      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, uPaintMode: { value: 2 }, camPix: { value: new THREE.Vector2() }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, uPaintMode, edgeCos, pix;
-      uniform vec2 camPix;   // 카메라 위치(작은 픽셀 단위). 무늬가 바위에 붙어 있게(카메라가 움직여도 안 미끄러지게) 더함
-      float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
-      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-      // 금: 큰 무늬의 0.5 등고선 중 일부만 (넓은 면의 어두운 덩어리 안에서만 쓴다)
-      bool crackAt(vec2 pc) { return abs(vn(pc / 7.0 + 31.0) - 0.5) < 0.035 && vn(pc / 18.0 + 77.0) > 0.66; }
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, hiLit, hiGain, pix;
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
       vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
@@ -107,86 +100,34 @@ function makeLineMaterial() {
               }
             }
           }
-          // 4) 손그림 칠 (Low Poly Stones·Stylized Free Rocks처럼 형태를 따라):
-          //    가까이에서 면이 꺾이는 곳을 찾아, 볼록한 모서리(능선)면 밝은 띠, 오목한 곳(쪼개진 틈)이면 어두운 칠.
-          //    볼록/오목 판단: 꺾인 곳 너머 면이 바깥(그 방향)으로 더 기울어 있으면 볼록.
-          if (painted && uPaintMode < 1.5) {
-            vec2 dirs[8] = vec2[8](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
-            for (int i = 0; i < 8; i++) {
-              for (int st = 1; st <= 3; st++) {
-                vec4 e = texture2D(tId, uv + dirs[i] * float(st) * texel);
-                if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5) break;          // 다른 물체·배경
-                if (abs(e.y - d.y) > pix * 5.0 * float(st)) break;             // 뒤쪽 다른 면 (깊이가 튐)
-                vec3 ne = nrm(e);
-                if (dot(n, ne) < edgeCos) {
-                  float w = st == 1 ? 1.0 : st == 2 ? 0.55 : 0.25;              // 모서리에서 멀수록 옅게
-                  float conv = dot(ne.xy - n.xy, normalize(dirs[i]));
-                  if (conv > 0.0) hi = max(hi, w); else lo = max(lo, w);
-                  break;
-                }
+          // 4) 손그림 선 (userData.paint 를 단 물체, 2026-12-02 사용자 결정):
+          //    오목한 틈 = 어두운 선, 해를 바로 받는 볼록 모서리 = 밝은 선, 중간 밝기의 모서리 = 선 없음.
+          //    볼록/오목: 꺾인 곳 너머 면이 바깥(그 방향)으로 더 기울면 볼록. 선은 한쪽에만 1픽셀.
+          if (painted) {
+            for (int i = 0; i < 4; i++) {
+              vec2 o = offs[i];
+              vec4 e = texture2D(tId, uv + o * texel);
+              if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5) continue;   // 다른 물체·배경
+              if (abs(e.y - d.y) > pix * 5.0) continue;                  // 뒤쪽 다른 면
+              vec3 ne = nrm(e);
+              if (dot(n, ne) >= edgeCos) continue;                       // 꺾이지 않음
+              float me = dot(n, lightView), you = dot(ne, lightView);
+              if (dot(ne.xy - n.xy, o) > 0.0) {
+                // 볼록 모서리: 모서리 자체가 해를 정면으로 받을 때만, 해 쪽 면에 밝은 선
+                if (dot(normalize(n + ne), lightView) > hiLit && me >= you) hi = 1.0;
+              } else if (me < you || (me == you && o.x + o.y > 0.0)) {
+                lo = 1.0;                                                // 오목한 틈: 그늘 쪽 면에 어두운 선
               }
             }
           }
         }
         vec3 col = c.rgb;
-        // 5) 손그림 칠 새 방식 (계단식): 모서리에서 얼마나 먼지로 칠 단계를 정한다
-        //    밝은 띠(+1) / 보통(0) / 어두운 덩어리(-1) / 금(-2) 네 가지뿐, 사이 색 없음.
-        //    밝은 띠는 주변에서 가장 밝은 면 색을 넘지 않게. 마지막에 밝기를 정해진 사다리에 맞춰 색 수를 줄인다.
-        if (d.x > 0.5 && edge < 0.5 && inner < 0.5 && mod(floor(d.x / 8.0 + 0.01), 2.0) > 0.5 && uPaintOn > 0.5 && uPaintMode > 1.5) {   // 2 = 계단식, 3 = 계획대로(계단 없음)
-          vec3 n = nrm(d);
-          float obj = floor(d.x / 16.0 + 0.01);
-          vec2 pc = floor(vUv / texel) + camPix;
-          float dE = 99.0, dC = 99.0;          // 가장 가까운 모서리(볼록·바깥 둘레), 틈(오목)까지 거리
-          vec3 maxC = col;
-          vec2 dirs[8] = vec2[8](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
-          for (int i = 0; i < 8; i++) {
-            for (int st = 1; st <= 6; st++) {
-              vec2 o = dirs[i] * float(st);
-              vec4 e = texture2D(tId, uv + o * texel);
-              float dist = length(o);
-              if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5 || abs(e.y - d.y) > pix * 5.0 * float(st)) { dE = min(dE, dist); break; }
-              vec3 ec = texture2D(tColor, uv + o * texel).rgb;
-              if (lum(ec) > lum(maxC)) maxC = ec;
-              vec3 ne = nrm(e);
-              if (dot(n, ne) < edgeCos) {
-                if (dot(ne.xy - n.xy, normalize(dirs[i])) > 0.0) dE = min(dE, dist); else dC = min(dC, dist);
-                break;
-              }
-            }
-          }
-          // 띠 너비와 어두운 덩어리 시작점을 붓 자국처럼 들쭉날쭉하게
-          float W = 1.5 + 2.5 * vn(pc / 3.0);
-          float D = W + 1.5 + 2.0 * vn(pc / 5.0 + 9.0);
-          float p = 0.0;
-          if (dE <= W) p = 1.0;
-          else if (dE > D) p = -1.0;
-          if (dC <= 1.5) p = -1.0;                                   // 틈: 어두운 덩어리와 같은 정도 (검지 않게)
-          if (p < -0.5) {
-            if (crackAt(pc)) p = -2.0;                               // 금
-            else if (crackAt(pc + vec2(0.0, -1.0))) p = 0.0;         // 금 바로 위는 밝은 테두리 (파인 자국)
-          }
-          if (uPaintMode > 2.5) {
-            // 계획대로 방식 (계단으로 끊지 않음): 띠 = 옆의 가장 밝은 면 색, 가운데·틈 = 15% 어둡게, 금 = 40% 어둡게
-            if (p > 0.5) col = mix(col, maxC, 0.9);
-            else if (p < -1.5) col *= 0.6;
-            else if (p < -0.5) col *= 0.85;
-          } else {
-          float L = max(lum(col), 1e-3);
-          float tL = L * pow(1.16, p);
-          if (p > 0.5) tL = min(tL, lum(maxC) * 1.04);               // 밝은 띠는 가장 밝은 면 색 정도까지만
-          // 밝기 사다리: 16%씩 띄운 단계에만 맞춰 색 수를 줄인다 (제한된 팔레트)
-          float s = log(1.16);
-          tL = exp(floor(log(tL) / s + 0.5) * s);
-          col *= tL / L;
-          if (p > 0.5) col = mix(col, col * vec3(1.04, 1.0, 0.94), 0.6);   // 밝은 쪽은 살짝 따뜻하게
-          }
-        }
         // 선 색 = 그 자리 색을 진하고 살짝 진하게(채도 올림)
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
         if (edge > 0.5) col = dark;
         else if (inner > 0.5) col = innerMode < 1.5 ? col * innerDark : min(col * innerLight + 0.04, vec3(1.0));
-        else if (lo > hi) col = mix(col, pow(col, vec3(1.5)) * 0.62, lo);           // 틈: 어둡고 진하게
-        else if (hi > 0.0) col = min(col * (1.0 + 0.34 * hi) + 0.03 * hi, vec3(1.0));   // 모서리: 밝게
+        else if (lo > 0.5) col = pow(col, vec3(1.3)) * 0.68;                          // 틈: 어둡고 진한 선
+        else if (hi > 0.5) col = min(col * hiGain, vec3(1.0)) * vec3(1.03, 1.0, 0.95);  // 밝은 모서리: 그 면보다 한 단계만 밝게(하얗게 튀지 않게), 살짝 따뜻하게
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -226,55 +167,17 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   // ---------- 재질 바꿔 끼우기 ----------
   const pairs = [];   // [원래 재질, 툰 재질]
   const cache = new Map();
-  // ---------- 손그림 채색 (Low Poly Stones·Stylized Free Rocks처럼) ----------
-  // 형태를 따라 칠한다: 볼록한 모서리는 밝은 띠, 쪼개진 틈(오목)은 어둡게(선 그리는 단계에서), 면마다 밝기를 살짝 다르게(재질 단계).
-  // 무늬는 월드 위치로 정해서 같은 바위는 늘 같은 무늬. 물체(또는 부모)에 userData.paint = 'rock'(얼룩+금) 또는 'plain'(얼룩만)을 달면 켜진다.
-  const paintU = { uPaint: { value: 1 }, uPaintScale: { value: 2.6 }, uFacetSmooth: { value: 0 } };
-  const PAINT_VERT_PARS = 'varying vec3 vPaintPos;\n';
-  const PAINT_FRAG_PARS = /* glsl */`
-    varying vec3 vPaintPos;
-    uniform float uPaint, uPaintScale, uFacetSmooth;
-    float ph(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-    float pn(vec3 x) {   // 값 잡음
-      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y),
-                 mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z);
-    }
-    vec3 paintColor(vec3 c) {
-      if (uPaint < 0.5) return c;
-      // 면(삼각형)마다 밝기를 조금씩 다르게: 손으로 면을 하나씩 칠한 느낌. 무작위 얼룩은 쓰지 않는다
-      vec3 fn = normalize(cross(dFdx(vPaintPos), dFdy(vPaintPos)));
-      float h = ph(floor(fn * 4.0 + 0.5) * 1.7 + 0.5);   // 같은 방향의 면은 같은 밝기 (한 면 안에서는 얼룩지지 않음)
-      float tone = uFacetSmooth > 0.5 ? 1.0 + 0.08 * (2.0 * h - 1.0) : (h < 0.33 ? 0.95 : h > 0.66 ? 1.04 : 1.0);
-      return c * tone;
-    }`;
-  function addPaint(t, kind) {
-    t.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, paintU);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PAINT_VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPaintPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PAINT_FRAG_PARS + '\n').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = paintColor(diffuseColor.rgb);');
-    };
-    t.customProgramCacheKey = () => 'paint-' + kind;
-    return t;
-  }
-  /** 손그림 칠: on 켜기/끄기, mode 1 = 지난 방식(모서리 선), 2 = 계단식(모서리 거리로 띠/보통/덩어리), 3 = 계획대로(계단 없이 옆 밝은 면 색·15% 어둡게) */
-  function setPaint({ on, mode, scale, edge } = {}) {
-    if (on !== undefined) { paintU.uPaint.value = on ? 1 : 0; lineMat.uniforms.uPaintOn.value = on ? 1 : 0; }
-    if (mode !== undefined) { lineMat.uniforms.uPaintMode.value = mode; paintU.uFacetSmooth.value = mode === 3 ? 1 : 0; }
+  // ---------- 손그림 선 ----------
+  // 물체(또는 부모)에 userData.paint 를 달면 선 그리는 단계에서 손그림 선을 긋는다(위 셰이더 4번). 재질 색은 그대로(같은 면은 같은 색).
+  /** on 켜기/끄기, edge = 이보다 많이 꺾인 곳만 모서리로 봄(도), lit = 밝은 선을 그을 만큼 해를 받는 정도(0~1), gain = 밝은 선 밝기(면 색 × gain) */
+  function setPaint({ on, edge, lit, gain } = {}) {
+    if (gain !== undefined) lineMat.uniforms.hiGain.value = gain;
+    if (on !== undefined) lineMat.uniforms.uPaintOn.value = on ? 1 : 0;
     if (edge !== undefined) lineMat.uniforms.edgeCos.value = Math.cos(edge * Math.PI / 180);
-    if (scale !== undefined) paintU.uPaintScale.value = scale;
+    if (lit !== undefined) lineMat.uniforms.hiLit.value = lit;
   }
 
-  function toonOf(m, noMap = false, paint = false) {
-    if (paint) {   // 손그림 채색판은 따로 만들어 둔다
-      const pk = m.uuid + ':paint:' + paint;
-      if (cache.has(pk)) return cache.get(pk);
-      const base = toonOf(m, noMap);
-      const t = base === m ? m : addPaint(base.clone(), paint);
-      if (t !== m) pairs.push([m, t]);
-      cache.set(pk, t);
-      return t;
-    }
+  function toonOf(m, noMap = false) {
     const key = noMap ? m.uuid + ':nomap' : m;
     if (cache.has(key)) return cache.get(key);
     let t;
@@ -305,7 +208,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
       let paint = false; for (let p = o; p && !paint; p = p.parent) if (p.userData.paint) paint = p.userData.paint === true ? 'rock' : p.userData.paint;
       o.userData.paintKind = paint;
-      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat, paint)) : toonOf(o.material, cat, paint);
+      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat)) : toonOf(o.material, cat);
       // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
       let p = o, id = 0;
       while (p && !id) { id = p.userData.spriteId || 0; p = p.parent; }
@@ -338,7 +241,6 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     let x = p.dot(right) / ps, y = p.dot(up) / ps;
     const z = p.dot(fwd);
     x = Math.round(x); y = Math.round(y);
-    lineMat.uniforms.camPix.value.set(x, y);
     if (lowW & 1) x -= 0.5;
     if (lowH & 1) y -= 0.5;
     p.copy(right).multiplyScalar(x * ps).addScaledVector(up, y * ps).addScaledVector(fwd, z);
