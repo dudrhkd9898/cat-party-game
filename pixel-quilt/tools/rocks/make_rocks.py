@@ -532,6 +532,231 @@ def flare(pts, r2):
         out.append(q)
     return out
 
+# ---------- 넓은 벽 번호별 손질 (사용자 의견) ----------
+# 번호: {조각 이름: 손질}. 조각 이름은 ROCKS_DEBUG로 그린 그림(tools/rocks/README 참고)에서 확인
+#   drop: 없앰 / depth: 깊이 배율 / area: 넓이 배율 / widen: 가로 배율 / down: 아래 끝까지 깎음
+#   simple: 단순한 각진 모양(얕은 접시)으로 바꿈 / taper: 경계 경사(도, 둔각이 되게) / bulge: 깎는 대신 튀어나오게
+#   merge: [이름들]을 하나로 합침
+WALL_EDIT = {   # 2026-12-02 사용자 의견 (5판)
+    68: dict(F2=dict(drop=1), F4=dict(drop=1), P0=dict(drop=1),                 # 파인 곳 절반으로
+             F0=dict(depth=0.5, area=0.5), F3=dict(depth=0.5, area=0.5)),       # 남은 것 절반은 깊이·넓이 절반
+    69: dict(P0=dict(drop=1),
+             merge=[dict(ids=('F0', 'F1'), dd=0.5, taper=40, simple=5),        # 왼쪽: 단순한 모양, 깊이 1/3
+                    dict(ids=('P1', 'F2'), dd=0.18, taper=35, down=1, jitter=0.07)]),       # 가운데 얇은 두 곳 → 넓게 하나, 아래 끝까지
+    70: dict(F2=dict(drop=1), F4=dict(drop=1), T1=dict(flat=0.0),               # 깊은 곳은 위쪽만, 발톱 모양 없앰
+             P0=dict(drop=1), P2=dict(drop=1),
+             P1=dict(widen=1.15, area=1.25, bulge=1, dd=0.22, taper=35)),        # 얇은 곳 하나만 넓게 → 튀어나오게
+    71: dict(F1=dict(drop=1)),                                                  # 왼쪽 구멍
+    73: dict(F0=dict(depth=0.25),                                               # 왼쪽 구멍
+             F1=dict(depth=0.5), F2=dict(depth=0.5), F3=dict(depth=0.5), B0=dict(depth=0.5),
+             P0=dict(depth=0.5), P1=dict(depth=0.5), P2=dict(depth=0.5)),
+    77: dict(F2=dict(drop=1), F3=dict(drop=1)),                                 # 가운데 두 곳 없앰
+    78: dict(F2=dict(drop=1), F3=dict(drop=1), F4=dict(drop=1),                 # 가운데 깊은 곳 없앰
+             P0=dict(taper=35), P1=dict(taper=35), P2=dict(taper=35)),          # 얕은 곳 경계를 둔각으로
+    79: dict(F1=dict(drop=1), F3=dict(drop=1), P1=dict(drop=1),                 # 작은 것 위주로 절반
+             F0=dict(depth=0.4),                                                # 왼쪽 구멍처럼 보이던 곳
+             P0=dict(widen=1.35, down=1), P2=dict(widen=1.3)),                  # 큰 곳은 넓게, 아래 끝까지
+    80: dict(P1=dict(depth=0.5, taper=35), F2=dict(simple=7, depth=0.5, taper=40),   # 아래쪽: 둔각, 깊이 절반
+             F0=dict(depth=0.5), F3=dict(depth=0.5), B0=dict(depth=0.5)),
+}
+
+def poly_offset(poly, off):
+    """다각형을 가운데 기준으로 off만큼 넓힘(+)·좁힘(-)"""
+    cx = sum(p[0] for p in poly) / len(poly); cz = sum(p[1] for p in poly) / len(poly)
+    out = []
+    for x, z in poly:
+        dx, dz = x - cx, z - cz; r = math.hypot(dx, dz) or 1e-6
+        s = max(0.15, (r + off) / r)
+        out.append((cx + dx * s, cz + dz * s))
+    return out
+
+def hull2d(pts):
+    """2D 볼록 껍질 (반시계)"""
+    pts = sorted(set(pts))
+    if len(pts) < 3: return pts
+    def cr(o, a, b): return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for p in pts:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], p) <= 0: lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) >= 2 and cr(up[-2], up[-1], p) <= 0: up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+def simplify(poly, n):
+    """꺾임이 큰 꼭짓점 n개만 남김"""
+    while len(poly) > n:
+        best, bi = 9, 0
+        for i in range(len(poly)):
+            a, b, c = poly[i - 1], poly[i], poly[(i + 1) % len(poly)]
+            v1 = (b[0] - a[0], b[1] - a[1]); v2 = (c[0] - b[0], c[1] - b[1])
+            t = abs(math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1]))
+            if t < best: best, bi = t, i
+        poly = poly[:bi] + poly[bi + 1:]
+    return poly
+
+def cut_region(o, tree, ylo, step=0.07):
+    """조각이 실제로 벽 앞면을 파내는(또는 솟는) 자리: (x, z) 점들과 가장 깊은(높은) 정도"""
+    hb = hull(o['pts']); outward(hb); ht = BVHTree.FromBMesh(hb)
+    xs = [p.x for p in o['pts']]; zs = [p.z for p in o['pts']]; yb = max(p.y for p in o['pts']) + 1
+    out, dmax = [], 0.0
+    x = min(xs)
+    while x <= max(xs):
+        z = max(min(zs), 0.02)
+        while z <= max(zs):
+            ys = front_y(tree, x, z, None)
+            if ys is not None:
+                if o['mode'] == 'carve':
+                    h = ht.ray_cast(Vector((x, yb, z)), Vector((0, -1, 0)), 100); d = (h[0].y - ys) if h[0] is not None else -1
+                else:
+                    h = ht.ray_cast(Vector((x, ylo - 5, z)), Vector((0, 1, 0)), 100); d = (ys - h[0].y) if h[0] is not None else -1
+                if d > 0.02: out.append((x, z)); dmax = max(dmax, d)
+            z += step
+        x += step
+    hb.free()
+    return out, dmax
+
+def fit_plane(tree, poly, ylo):
+    """다각형 안쪽 앞면을 평면으로 맞춤: y = yref + tx (x - x0) + tz (z - z0)"""
+    xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
+    x0 = sum(xs) / len(xs); z0 = sum(zs) / len(zs)
+    S = []
+    for i in range(9):
+        for j in range(9):
+            x = min(xs) + (max(xs) - min(xs)) * i / 8; z = max(0.05, min(zs) + (max(zs) - min(zs)) * j / 8)
+            y = front_y(tree, x, z, None)
+            if y is not None: S.append((x - x0, z - z0, y))
+    n = len(S); ym = sum(s[2] for s in S) / n
+    sxx = sum(s[0] ** 2 for s in S) or 1e-6; szz = sum(s[1] ** 2 for s in S) or 1e-6
+    tx = sum(s[0] * (s[2] - ym) for s in S) / sxx; tz = sum(s[1] * (s[2] - ym) for s in S) / szz
+    return ym, tx, tz, x0, z0
+
+def edit_ops(ops, ed, tree, ylo, zhi, xlo, xhi):
+    by = {o['id']: o for o in ops}
+    out = []
+    for o in ops:
+        e = ed.get(o['id'], {})
+        if e.get('drop'): continue
+        if 'flat' in e:   # 이 조각 대신, 조각 바닥 높이 위쪽을 옆 끝까지 비스듬히 잘라 냄 (뾰족하게 남는 곳 없이)
+            reg, _ = cut_region(o, tree, ylo)
+            if reg:
+                x0 = min(p[0] for p in reg) - 0.1; zb = min(p[1] for p in reg) + e['flat']
+                side = 1 if (x0 - xlo) > (xhi - x0) else -1
+                xa, xb = (x0, xhi + 1.5) if side > 0 else (xlo - 1.5, max(p[0] for p in reg) + 0.1)
+                za, zb2 = (zb + 0.2, zb - 0.5) if side > 0 else (zb - 0.5, zb + 0.2)
+                pts = [Vector((x, y, z)) for x, z in ((xa, za), (xb, zb2), (xa, zhi + 3), (xb, zhi + 3)) for y in (ylo - 2, ylo + 20)]
+                out.append(dict(id=o['id'], type='hull', mode='carve', pts=pts))
+            continue
+        o = dict(o, **{k_: v for k_, v in e.items() if k_ in ('taper',)})
+        if o['type'] == 'hull' and ('simple' in e or 'taper' in e or 'bulge' in e):   # 단순한 각진 판 모양으로 바꿈
+            reg, dmax = cut_region(o, tree, ylo)
+            if len(reg) < 3: continue
+            poly = simplify(hull2d(reg), e.get('simple', 6))
+            o = dict(id=o['id'], type='prism', mode=o['mode'], poly=poly, dd=dmax, taper=e.get('taper'), refit=True)
+        if o['type'] == 'prism':
+            if e.get('depth'): o['dd'] *= e['depth']
+            if e.get('dd'): o['dd'] = e['dd']
+            if e.get('area') or e.get('widen'):
+                cx = sum(p[0] for p in o['poly']) / len(o['poly']); cz = sum(p[1] for p in o['poly']) / len(o['poly'])
+                s = math.sqrt(e.get('area', 1)); w = e.get('widen', 1)
+                o['poly'] = [(cx + (x - cx) * s * w, cz + (z - cz) * s) for x, z in o['poly']]; o['refit'] = True
+            if e.get('down'):
+                cz = sum(p[1] for p in o['poly']) / len(o['poly'])
+                o['poly'] = hull2d([(x, -0.6 if z < cz else z) for x, z in o['poly']] + [(x, z) for x, z in o['poly'] if z >= cz]); o['refit'] = True
+            if e.get('bulge'): o['mode'] = 'bulge'
+            if e.get('taper'): o['refit'] = True
+        else:
+            pts = o['pts']; c = center(pts)
+            if e.get('depth') and o.get('depth'):
+                pts = [p - Vector((0, (1 - e['depth']) * o['depth'], 0)) for p in pts]
+            if e.get('area') or e.get('widen'):
+                s = math.sqrt(e.get('area', 1)); w = e.get('widen', 1)
+                pts = [Vector((c.x + (p.x - c.x) * s * w, p.y, c.z + (p.z - c.z) * s)) for p in pts]
+            if e.get('down'):
+                pts = pts + [Vector((p.x, p.y, -0.6)) for p in pts if p.z < c.z]
+            o = dict(o, pts=pts)
+        out.append(o)
+    for j, grp in enumerate(ed.get('merge', [])):   # 여러 자리를 하나로 합침 (얇은 판)
+        ms = [o for o in out if o['id'] in grp['ids']]
+        if not ms: continue
+        out = [o for o in out if o['id'] not in grp['ids']]
+        poly = []
+        for o in ms:
+            poly += o['poly'] if o['type'] == 'prism' else cut_region(o, tree, ylo)[0]
+        poly = simplify(hull2d(poly), grp.get('simple', 7))
+        if grp.get('jitter'):   # 반듯한 문 모양이 되지 않게 테두리를 조금씩 들쭉날쭉
+            jr = random.Random(len(poly) * 131 + j); J = grp['jitter']
+            xs = [p[0] for p in poly]; zs = [p[1] for p in poly]; sz_ = max(max(xs) - min(xs), max(zs) - min(zs))
+            pp = []
+            for a, b in zip(poly, poly[1:] + poly[:1]):
+                pp.append((a[0] + jr.uniform(-J, J) * sz_ * 0.5, a[1] + jr.uniform(-J, J) * sz_ * 0.5))
+                t = jr.uniform(0.35, 0.65)
+                pp.append((a[0] + (b[0] - a[0]) * t + jr.uniform(-J, J) * sz_, a[1] + (b[1] - a[1]) * t + jr.uniform(-J, J) * sz_))
+            poly = pp
+        if grp.get('down'):
+            cz = sum(p[1] for p in poly) / len(poly)
+            poly = hull2d([(x, -0.6 if z < cz else z) for x, z in poly] + poly)
+        out.append(dict(id='M%d' % j, type='prism', mode=grp.get('mode', 'carve'), poly=poly,
+                        dd=grp.get('dd', max(o.get('dd', 0.15) for o in ms)), taper=grp.get('taper'), refit=True))
+    for i, o in enumerate(out):
+        if o['type'] == 'prism' and o.get('refit'):
+            o['yref'], o['tx'], o['tz'], o['x0'], o['z0'] = fit_plane(tree, o['poly'], ylo)
+        if o['type'] == 'prism' and o['mode'] == 'bulge':   # 튀어나온 판: 평평한 판 대신 앞면을 따라 dd만큼 부푼 모양
+            cot = 1 / math.tan(math.radians(o.get('taper') or 45))
+            inner = poly_offset(o['poly'], -o['dd'] * cot); outer = poly_offset(o['poly'], 0.15)
+            pts = []
+            for poly_, dy, dens in ((inner, -o['dd'], True), (outer, 0.3, False)):
+                cand = []
+                for j in range(len(poly_)):   # 테두리
+                    (ax, az), (bx, bz) = poly_[j], poly_[(j + 1) % len(poly_)]
+                    cand += [(ax + (bx - ax) * t / 6, az + (bz - az) * t / 6) for t in range(6)]
+                if dens:                       # 안쪽
+                    xs = [p[0] for p in poly_]; zs = [p[1] for p in poly_]
+                    cx = sum(xs) / len(xs); cz = sum(zs) / len(zs)
+                    cand += [(cx + (x - cx) * f, cz + (z - cz) * f) for x, z in poly_ for f in (0.33, 0.66)] + [(cx, cz)]
+                for x, z in cand:
+                    y = front_y(tree, x, max(z, 0.02), None)
+                    if y is not None: pts.append(Vector((x, y + dy, max(z, 0.0))))
+            out[i] = dict(id=o['id'], type='hull', mode='bulge', pts=pts)
+    return out
+
+def op_obj(o, col, ylo):
+    """손질 목록 한 줄 → 칼(또는 붙일 덩어리) 물체"""
+    if o['type'] == 'hull': return hull_obj(o['pts'], col)
+    pl = lambda x, z: o['yref'] + o['tx'] * (x - o['x0']) + o['tz'] * (z - o['z0'])
+    poly, dd, tp = o['poly'], o['dd'], o.get('taper')
+    if o['mode'] == 'bulge' and not tp: tp = 45
+    if not tp:   # 옆면이 곧은 칼 (예전 방식)
+        if o['mode'] == 'carve': return prism(poly, ylo - 3, lambda x, z: pl(x, z) + dd, col, '_peel')
+        return prism(poly, ylo - 3, lambda x, z: pl(x, z) + 0.4, col, '_bump')
+    cot = 1 / math.tan(math.radians(tp))   # 경계 경사: 면에서 tp도 → 안쪽 각이 180-tp (둔각)
+    if o['mode'] == 'carve':   # 앞쪽은 조금 넓게, 바닥은 좁게
+        rings = [(poly_offset(poly, 0.6 * cot), lambda x, z: ylo - 3), (poly_offset(poly, 0.6 * cot), lambda x, z: pl(x, z) - 0.6),
+                 (poly_offset(poly, -dd * cot), lambda x, z: pl(x, z) + dd)]
+    else:                      # 튀어나온 판: 안쪽은 넓게, 앞면은 좁게
+        rings = [(poly_offset(poly, -dd * cot), lambda x, z: pl(x, z) - dd), (poly_offset(poly, 0.4 * cot), lambda x, z: pl(x, z) + 0.4),
+                 (poly_offset(poly, 0.4 * cot), lambda x, z: pl(x, z) + 1.0)]
+    bm = bmesh.new(); R = [[bm.verts.new(Vector((x, f(x, z), z))) for x, z in p] for p, f in rings]
+    m = len(poly)
+    bm.faces.new(R[0]); bm.faces.new(R[-1][::-1])
+    for a, b in zip(R, R[1:]):
+        for j in range(m): bm.faces.new((a[j], a[(j + 1) % m], b[(j + 1) % m], b[j]))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return obj_from_bm('_taper', bm, col)
+
+def dump_ops(n, ops, tree, ylo):
+    """확인용: 조각마다 실제로 파는(솟는) 자리의 윤곽을 JSON으로"""
+    import json
+    d = os.environ['ROCKS_DEBUG']; rec = []
+    for o in ops:
+        if o['type'] == 'hull':
+            reg, dm = cut_region(o, tree, ylo, 0.1); poly = hull2d(reg)
+        else:
+            poly, dm = o['poly'], o['dd']
+        rec.append(dict(id=o['id'], mode=o['mode'], type=o['type'], poly=poly, depth=round(dm, 2)))
+    json.dump(rec, open(f'{d}/ops_{n}.json', 'w'))
+
 def bigwall(rng, col, k=0):
     """넓은 벽: 그림 2의 가장 큰 바위(노란 테두리)처럼 높이 6~10m의 "한 덩어리" (4판, 사용자 2026-12-02 의견 반영).
     - 떨어져 나간 자리(파낸 조각) 중 일부는 반대로 튀어나오게 (같은 모양이 앞으로 솟음 → 자연스럽게 이어진 볼록한 부분)
@@ -556,56 +781,56 @@ def bigwall(rng, col, k=0):
     else:
         bm0.free(); bm = solid_from_lobes([body2], 0.09, col)
     tree = BVHTree.FromBMesh(bm)
-    carve, bulge = [], []
+    # 깎을 자리·솟을 자리 목록 (이름: F=앞면 조각, T=윗조각, B=아래 조각, C=윗모서리, P=얇게 뜯긴 자리)
+    ops = []
+    nf = nt = 0
     for c in plan:
         if c['kind'] == 'front':
+            oid = f'F{nf}'; nf += 1
             elong = c['sz'] / c['sx']
             high = breaks_top(tree0, c['pts'], zhi) or max(p.z for p in c['pts']) > zhi * 0.55   # 윗부분 모양에 닿는 조각
             if high and k in GOOD_TOPS:               # 윗부분이 좋았던 벽은 3판 그대로
-                carve.append(c['pts']); continue
+                ops.append(dict(id=oid, type='hull', mode='carve', pts=c['pts'], depth=c['d'])); continue
             inner = xlo + Wr * 0.2 < c['x'] < xhi - Wr * 0.2   # 가장자리 조각을 솟게 하면 옆에 따로 붙은 돌처럼 보임
             if r2.random() < 0.4 and not high and inner:   # 반대로 튀어나옴 (위로 삐져나가지 않게 잘라서)
                 pr = r2.uniform(0.3, 0.7)
                 b_ = [p + Vector((0, c['sy'] - pr - c['d'], 0)) for p in c['pts']]   # 같은 조각을 앞으로 솟게
                 tops = [h[0].z for h in (tree0.ray_cast(Vector((q.x, q.y + 1.0, zhi + 5)), Vector((0, 0, -1)), zhi + 10) for q in b_) if h[0] is not None]
                 zcap = min([zhi * 0.72] + [t - 0.3 for t in tops])   # 그 자리 윗면보다 낮게 잘라 위로 삐져나가지 않게
-                bulge.append(clip(b_, Vector((0, 0, zcap)), Vector((0, 0, 1))))
+                ops.append(dict(id=oid, type='hull', mode='bulge', pts=clip(b_, Vector((0, 0, zcap)), Vector((0, 0, 1)))))
             elif elong < 1.6:                         # 동그란 자리는 얕게
                 dn = r2.uniform(0.1, 0.25)
-                carve.append([p + Vector((0, dn - c['d'], 0)) for p in c['pts']])
+                ops.append(dict(id=oid, type='hull', mode='carve', pts=[p + Vector((0, dn - c['d'], 0)) for p in c['pts']], depth=dn))
             else:                                     # 길쭉한 자리만 깊게 (너무 깊지 않게)
                 dn = min(c['d'], r2.uniform(0.45, 0.85))
-                carve.append([p + Vector((0, dn - c['d'], 0)) for p in c['pts']])
+                ops.append(dict(id=oid, type='hull', mode='carve', pts=[p + Vector((0, dn - c['d'], 0)) for p in c['pts']], depth=dn))
         elif c['kind'] == 'top':
-            if k in GOOD_TOPS: carve.append(c['pts'])
+            if k in GOOD_TOPS: ops.append(dict(id=f'T{nt}', type='hull', mode='carve', pts=c['pts']))
+            nt += 1
         else:
-            carve.append(c['pts'])
+            ops.append(dict(id='B0', type='hull', mode='carve', pts=c['pts']))
     if k not in GOOD_TOPS:                            # 윗모서리를 크게 비스듬히 (뾰족하게 남는 곳 없이)
-        for side in r2.sample((-1, 1), r2.randint(1, 2)):
+        for j, side in enumerate(r2.sample((-1, 1), r2.randint(1, 2))):
             sx = Wr * r2.uniform(0.5, 0.75); sz = zhi * r2.uniform(0.25, 0.45)
             x = (xhi if side > 0 else xlo) - side * sx * r2.uniform(0.05, 0.2)
             pts = chunk_pts(r2, Vector((x, (ylo + yhi) / 2, zhi - sz * r2.uniform(0.0, 0.15))), sx, (yhi - ylo) * 1.6, sz)
-            carve.append(pts)
+            ops.append(dict(id=f'C{j}', type='hull', mode='carve', pts=pts))
     # 얇고 넓게 뜯겨 나간 자리 (각진 윤곽, 얕게)
-    for _ in range(r2.randint(2, 3)):
+    for j in range(r2.randint(2, 3)):
         x = r2.uniform(xlo + Wr * 0.15, xhi - Wr * 0.15); z = r2.uniform(zhi * 0.12, zhi * 0.75)
         rr = Wr * r2.uniform(0.15, 0.3); m = r2.randint(5, 7)
         poly = []
-        for j in range(m):
-            a = 2 * math.pi * (j + r2.uniform(-0.3, 0.3)) / m; q = rr * r2.uniform(0.6, 1.2)
+        for jj in range(m):
+            a = 2 * math.pi * (jj + r2.uniform(-0.3, 0.3)) / m; q = rr * r2.uniform(0.6, 1.2)
             poly.append((x + math.cos(a) * q * r2.uniform(1.0, 1.4), z + math.sin(a) * q))
         yref = front_y(tree, x, z, ylo); dd = r2.uniform(0.08, 0.2); tx, tz = r2.uniform(-0.08, 0.08), r2.uniform(-0.08, 0.08)
-        carve.append(('prism', poly, yref, dd, tx, tz, x, z))
-    objs = []
-    for c in carve:
-        if isinstance(c, tuple):
-            _, poly, yref, dd, tx, tz, x0, z0 = c
-            objs.append(prism(poly, ylo - 3, lambda x, z, yref=yref, dd=dd, tx=tx, tz=tz, x0=x0, z0=z0: yref + dd + tx * (x - x0) + tz * (z - z0), col, '_peel'))
-        else:
-            objs.append(hull_obj(c, col))
-    bm = boolean(obj_from_bm('_base', bm, col), objs, 'DIFFERENCE'); outward(bm)
+        ops.append(dict(id=f'P{j}', type='prism', mode='carve', poly=poly, yref=yref, dd=dd, tx=tx, tz=tz, x0=x, z0=z))
+    ops = edit_ops(ops, WALL_EDIT.get(66 + k, {}), tree, ylo, zhi, xlo, xhi)
+    carve = [o for o in ops if o['mode'] == 'carve']; bulge = [o for o in ops if o['mode'] == 'bulge']
+    if os.environ.get('ROCKS_DEBUG'): dump_ops(66 + k, ops, tree, ylo)
+    bm = boolean(obj_from_bm('_base', bm, col), [op_obj(o, col, ylo) for o in carve], 'DIFFERENCE'); outward(bm)
     if bulge:   # 파낸 뒤에 튀어나온 부분을 붙임 (먼저 붙이면 큰 윗조각이 안 잘리는 경우가 있었음)
-        bm = boolean(obj_from_bm('_base', bm, col), [hull_obj(p, col) for p in bulge], 'UNION'); outward(bm)
+        bm = boolean(obj_from_bm('_base', bm, col), [op_obj(o, col, ylo) for o in bulge], 'UNION'); outward(bm)
     t = bm.copy(); chamfer(t, 0.07, 35); outward(t)   # 모서리 비스듬히 (망가지면 그대로)
     if healthy(t): bm.free(); bm = t
     else: t.free()
@@ -696,6 +921,10 @@ def build_all(layout=True, only=None):
         if old: kill(old)
         rng = random.Random(SEED * 1000 + i)
         bm, moss_amt = fn(rng, tc)
+        if os.environ.get('ROCKS_DEBUG') and kind == 'BigWall':   # 확인용: 최종 모양을 같은 좌표로
+            import json
+            json.dump(dict(v=[tuple(v.co) for v in bm.verts], f=[[v.index for v in f.verts] for f in bm.faces]),
+                      open(os.environ['ROCKS_DEBUG'] + f'/mesh_{i + 1}.json', 'w'))
         vs = [v.co for v in bm.verts]
         lo = Vector((min(p.x for p in vs), min(p.y for p in vs), min(p.z for p in vs)))
         hi = Vector((max(p.x for p in vs), max(p.y for p in vs), max(p.z for p in vs)))
