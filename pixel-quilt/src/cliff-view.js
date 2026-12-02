@@ -12,9 +12,11 @@ const U = window.CLIFF_URLS || {};
 const MODELS = {
   wall: { url: U.wall || './cliff/cliff-wall.glb', ref: U.refWall || './cliff/ref-wall.png', w: 12, h: 12 * 1376 / 768, relief: true, tau: -150 },
   detail: { url: U.detail || './cliff/cliff-detail.glb', ref: U.refDetail || './cliff/ref.png', w: 10, h: 10 * 848 / 1264, relief: true, tau: -140 },
+  // 바위 덩어리 (tools/cliff/relief_rocks.py): 그림에서 나눈 바위 하나하나를 떨어진 덩어리로, 뒤에 그림을 입힌 바탕판
+  rocks: { url: U.rocks || './cliff/cliff-rocks-detail.glb', ref: U.refDetail || './cliff/ref.png', w: 10, h: 10 * 848 / 1264, relief: true, tau: -140 },
   a: { url: U.a || './cliff/cliff-a.glb', ref: U.refDetail || './cliff/ref.png', w: 10, h: 7, relief: false },
 };
-const state = { model: 'wall', angle: 'match', zoom: 'all', shade: 'image', look: 'pixel', paint: 'on', ref: 'off' };
+const state = { model: new URLSearchParams(location.search).get('model') || window.CLIFF_MODEL || 'wall', angle: 'match', zoom: 'all', shade: 'image', look: 'pixel', paint: 'on', ref: 'off' };
 
 // ---------- 렌더러와 장면 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false });
@@ -41,6 +43,7 @@ async function getModel(k) {
   const root = gltf.scene;
   root.userData.paint = 'rock';   // 손그림 선
   const parts = [];
+  const mats = {};   // 바위 덩어리는 모든 바위가 같은 재질을 씀
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
@@ -49,11 +52,13 @@ async function getModel(k) {
       const g = toCreasedNormals(o.geometry, THREE.MathUtils.degToRad(30));
       o.geometry = g;
       // 그림 음영 = 원본 해상도의 평평한 색 그림(앞에서 비춘 무늬), 빛으로 음영 = 점마다 저장한 바탕색(바위 회색/이끼 초록)
+      // 바위 덩어리는 옆면 밝기(_shade)를 그림 색에 곱함
       const map = o.material.map;
-      g.setAttribute('color', g.getAttribute('_albedo'));
-      const lit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-      const unlit = new THREE.MeshBasicMaterial({ map });
-      parts.push({ mesh: o, lit, unlit });
+      const shade = g.getAttribute('_shade');
+      const lit = mats.lit || (mats.lit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      const uk = map ? map.uuid : '-';
+      const unlit = mats[uk] || (mats[uk] = new THREE.MeshBasicMaterial({ map, vertexColors: !!shade }));
+      parts.push({ mesh: o, lit, unlit, albedo: g.getAttribute('_albedo'), shade });
     } else {
       for (const m of [o.material].flat()) if (/Grass/.test(m.name)) m.side = THREE.DoubleSide;
     }
@@ -69,7 +74,10 @@ async function getModel(k) {
 // 그림 음영 = 그림의 면 색을 그대로(빛 계산 없이), 빛으로 음영 = 바탕색에 해를 비춤
 function applyShade(m) {
   for (const p of m.parts) {
-    sprite.setMaterial(p.mesh, state.shade === 'image' ? p.unlit : p.lit);
+    const img = state.shade === 'image';
+    const col = img ? p.shade : p.albedo;
+    if (col) p.mesh.geometry.setAttribute('color', col); else p.mesh.geometry.deleteAttribute('color');
+    sprite.setMaterial(p.mesh, img ? p.unlit : p.lit);
   }
 }
 
@@ -116,6 +124,8 @@ document.querySelectorAll('.bar button').forEach((b) => b.addEventListener('clic
   b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
   await draw();
 }));
+// 처음 고른 모델 버튼 표시
+document.querySelectorAll('[data-model]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.model === state.model));
 addEventListener('resize', draw);
 await draw();
 document.getElementById('loading').remove();

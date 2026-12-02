@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>절벽 (그림을 그대로 옮긴 부조)</title>
+    <link rel="icon" href="data:," />
+    <style>@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11-Bold.woff2)format("woff2");font-weight:700}@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11.woff2)format("woff2");font-weight:400}html,body{color:#fff;background:#20242c;height:100%;margin:0;font:14px/1.45 Galmuri11,system-ui,sans-serif;overflow:hidden}#view{position:fixed;inset:0}#view canvas{width:100%;height:100%;image-rendering:pixelated;display:block}.bar{z-index:2;flex-wrap:wrap;gap:6px;display:flex;position:fixed;top:8px;left:8px;right:8px}.bar .grp{display:flex}.bar button{font:inherit;color:#fff;cursor:pointer;background:#3a3c48;border:2px solid #fff;margin-right:-2px;padding:4px 10px}.bar button[aria-pressed=true]{background:#b8433a}#ref{z-index:2;border:2px solid #fff;width:min(38vw,420px);display:none;position:fixed;bottom:8px;right:8px}#ref.on{display:block}#loading{color:#c9c6bb;place-items:center;display:grid;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="./assets/cliff-DqOpBhQ2.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three.module-CqPSPd3t.js">
+    <link rel="modulepreload" crossorigin href="./assets/sprite-look-CPzO9UMd.js">
+    <link rel="modulepreload" crossorigin href="./assets/load-glb-mboCefO_.js">
+  </head>
+  <body>
+    <div id="view"></div>
+    <div class="bar">
+      <div class="grp"><button data-model="wall" aria-pressed="true">넓은 절벽 벽</button><button data-model="detail">바위 근경</button><button data-model="rocks">바위 근경(덩어리)</button><button data-model="a">지난 시안</button></div>
+      <div class="grp"><button data-angle="match" aria-pressed="true">정면(그림과 맞춤)</button><button data-angle="game">게임 각도</button><button data-angle="side">비스듬히</button></div>
+      <div class="grp"><button data-zoom="all" aria-pressed="true">전체</button><button data-zoom="close">칸 확대 크기</button></div>
+      <div class="grp"><button data-shade="image" aria-pressed="true">그림 음영</button><button data-shade="light">빛으로 음영</button></div>
+      <div class="grp"><button data-look="pixel" aria-pressed="true">픽셀</button><button data-look="smooth">매끈</button></div>
+      <div class="grp"><button data-paint="on" aria-pressed="true">손그림 선</button><button data-paint="off">선 없음</button></div>
+      <div class="grp"><button data-ref="on">원본 겹치기</button><button data-ref="off" aria-pressed="true">숨기기</button></div>
+    </div>
+    <img id="ref" alt="원본 그림 (Gemini)" />
+    <div id="loading">절벽 불러오는 중…</div>
+  </body>
+</html>

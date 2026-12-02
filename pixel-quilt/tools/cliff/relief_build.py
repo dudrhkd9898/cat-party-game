@@ -20,65 +20,13 @@ px = width_m / W                                    # 한 픽셀이 몇 m
 tau = np.radians(info['tau_deg'])
 lx, ly = np.cos(tau), np.sin(tau)                   # 그림 좌표(아래가 +y)에서 빛이 오는 쪽
 
-# ---------- (A)+(B) 면 기울기 정하기 → 하나의 표면으로 잇기 ----------
-# 면(얼룩 뺀 같은 밝기 조각)마다 기울기를 정한다:
-#   바깥 기울기: 바위 가장자리에 가까울수록 바깥쪽으로 비스듬히 (둥글게 깎인 모서리)
-#   음영 기울기: 바위 평균보다 밝은 면은 빛 쪽으로, 어두운 면은 반대쪽으로 기움
-# 기울기(점마다 x, y 방향 경사)를 모아 푸리에 적분(Frankot-Chellappa)으로 높이를 만든다.
-seg = A['seg']
+# ---------- (A)+(B) 앞면 높이, (C) 금 → 홈 (relief_height.py) ----------
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from relief_height import rock_front_height, crack_mask
 inside = ~crevice
-loc = cv2.GaussianBlur(L, (0, 0), W / 22)
-P = np.zeros((H, W), np.float32); Q = np.zeros((H, W), np.float32)
-amp = np.zeros((H, W), np.float32); offset = np.zeros((H, W), np.float32)
-for r in np.unique(rocks):
-    if r == 0: continue
-    m = (rocks == r) & inside
-    if m.sum() < 9: continue
-    ys, xs = np.nonzero(m)
-    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    sub = m[y0:y1, x0:x1]
-    dt = ndi.distance_transform_edt(np.pad(sub, 1))[1:-1, 1:-1]
-    R = max(dt.max(), 1.0)
-    gy_, gx_ = np.gradient(cv2.GaussianBlur(dt.astype(np.float32), (0, 0), 1.0))
-    gn = np.sqrt(gx_ ** 2 + gy_ ** 2) + 1e-6
-    ox, oy = -gx_ / gn, -gy_ / gn                     # 바깥쪽 방향
-    edge = max(2.0, 0.42 * R)
-    w_e = np.clip(1 - dt / edge, 0, 1)                # 가장자리 1 → 안쪽 0
-    slope_e = 1.1 * w_e                               # 가장자리 경사 (약 48도)
-    # 음영 기울기: 면 밝기 - 바위 평균 (같은 면은 같은 값이라 면이 평평하게 나옴)
-    Lr = L[y0:y1, x0:x1]
-    s_ = (Lr - Lr[sub].mean()) / (Lr[sub].std() + 0.02)
-    slope_s = np.clip(s_, -2, 2) * 0.5 * (1 - 0.6 * w_e)
-    p_ = -(slope_e * ox + slope_s * lx); q_ = -(slope_e * oy + slope_s * ly)
-    Pb = P[y0:y1, x0:x1]; Pb[sub] = p_[sub]
-    Qb = Q[y0:y1, x0:x1]; Qb[sub] = q_[sub]
-    size_m = np.sqrt(sub.sum()) * px
-    ob = offset[y0:y1, x0:x1]
-    ob[sub] = 0.15 + 0.25 * min(size_m, 2.2) + 0.6 * float(Lr[sub].mean() - loc[y0:y1, x0:x1][sub].mean())   # 큰 바위·밝은 바위는 앞으로
-    am = amp[y0:y1, x0:x1]; am[sub] = 1
-# 푸리에 적분 (경사는 m/m, 픽셀 단위로 바꿔서)
-Pp, Qp = P * px, Q * px
-u = np.fft.fftfreq(W)[None, :] * 2 * np.pi; v = np.fft.fftfreq(H)[:, None] * 2 * np.pi
-den = u ** 2 + v ** 2; den[0, 0] = 1
-Hh = (-1j * u * np.fft.fft2(Pp) - 1j * v * np.fft.fft2(Qp)) / den
-Hh[0, 0] = 0
-shape = np.real(np.fft.ifft2(Hh)).astype(np.float32)
-# 바위마다: 가장자리 높이를 0에 맞추고 바위 앞뒤 위치를 더함
-base = np.zeros((H, W), np.float32)
-for r in np.unique(rocks):
-    if r == 0: continue
-    m = (rocks == r) & inside
-    if m.sum() < 9: continue
-    rim = m & ~cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    base[m] = shape[m] - (np.median(shape[rim]) if rim.any() else shape[m].min())
-base = np.maximum(base, 0) + offset
+base = rock_front_height(A, px)
 sfs_h = 0
-
-# ---------- (C) 금: 바위 안쪽 가는 선 → 홈 ----------
-dt_all = ndi.distance_transform_edt(inside)
-crack = (lines & inside & (dt_all > 2)).astype(np.float32)
-crack = cv2.GaussianBlur(crack, (0, 0), 0.7)
-crack_h = -np.clip(crack * 1.6, 0, 1) * 0.07        # 깊이 7cm
+crack_h = -np.clip(crack_mask(A) * 1.6, 0, 1) * 0.07        # 깊이 7cm
 
 # ---------- (D) 틈: 뒤로 ----------
 hgt = base + sfs_h + crack_h
