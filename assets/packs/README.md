@@ -30,4 +30,4 @@
 | Wallcoeur_FireVFXPackage_URP.unitypackage | 유니티 전용 효과, 라이선스 표기 없음 |
 | Potions_Asset_Pack_v2.rar | 압축을 아직 못 열어 봄 (rar), 라이선스 확인 필요 |
 
-이 파일들은 게임에 쓸 수는 있을 수 있지만(라이선스마다 다름), 원본은 공개 저장소가 아닌 곳(사용자 컴퓨터나 비공개 저장소)에 둔다.
+이 파일들의 원본은 **비공개 저장소 `dudrhkd9898/cat-party-assets-private`의 `packs/`**에 있다(2026-12-02). 라이선스를 확인한 뒤 게임에 쓸 모델만 가공해서 가져온다.
