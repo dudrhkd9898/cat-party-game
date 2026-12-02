@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>바위 모델 20가지</title>
+    <title>바위 모델 100가지</title>
     <link rel="icon" href="data:," />
     <style>
       @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; }
@@ -22,7 +22,8 @@
   <body>
     <div id="view"></div>
     <div class="bar">
-      <div class="grp"><button data-show="all" aria-pressed="true">모두</button><button data-show="one">하나씩 (게임 크기)</button><button id="prev">◀</button><button id="next">▶</button></div>
+      <div class="grp"><button data-group="all" aria-pressed="true">모두</button><button data-group="Pillar">기둥</button><button data-group="Chunk">덩어리</button><button data-group="Foothold">발판</button><button data-group="BigWall">넓은 벽</button><button data-group="Rubble">잔돌</button></div>
+      <div class="grp"><button data-show="all" aria-pressed="true">모아 보기</button><button data-show="one">하나씩 (게임 크기)</button><button id="prev">◀</button><button id="next">▶</button></div>
       <div class="grp"><button data-angle="front">정면</button><button data-angle="game" aria-pressed="true">게임 각도</button><button data-angle="side">비스듬히</button></div>
       <div class="grp"><button data-look="pixel" aria-pressed="true">픽셀</button><button data-look="smooth">매끈</button></div>
       <div class="grp"><button data-paint="on" aria-pressed="true">손그림 선</button><button data-paint="off">선 없음</button></div>
