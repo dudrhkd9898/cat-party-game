@@ -13,7 +13,17 @@ const LOW_H = 360;
 /** 툰 명암 3단계 (그늘, 중간, 밝음) */
 function makeRamp() {
   const d = new Uint8Array([88, 88, 88, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  return rampTex(d, 3);
+}
+/** 바위(손그림 선 물체)용 촘촘한 명암 (2026-12-02 사용자 요청: 픽셀에서도 면 방향에 따른 밝기 차이가 남게).
+ *  그늘(빛 반대쪽)은 한 단계, 빛 받는 쪽은 8단계로 끊는다. 여전히 계단이라 픽셀 느낌은 유지 */
+function makeFineRamp() {
+  const v = [96, 96, 96, 96, 96, 96, 96, 96, 132, 150, 168, 186, 204, 222, 240, 255];
+  const d = new Uint8Array(v.flatMap((x) => [x, x, x, 255]));
+  return rampTex(d, v.length);
+}
+function rampTex(d, n) {
+  const t = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat);
   t.magFilter = t.minFilter = THREE.NearestFilter;
   t.needsUpdate = true;
   return t;
@@ -137,6 +147,7 @@ function makeLineMaterial() {
 
 export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   const ramp = makeRamp();
+  const fineRamp = makeFineRamp();
   const idMat = makeIdMaterial();
   const lineMat = makeLineMaterial();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lineMat);
@@ -177,8 +188,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     if (lit !== undefined) lineMat.uniforms.hiLit.value = lit;
   }
 
-  function toonOf(m, noMap = false) {
-    const key = noMap ? m.uuid + ':nomap' : m;
+  function toonOf(m, noMap = false, fine = false) {
+    const key = (noMap || fine) ? m.uuid + (noMap ? ':nomap' : '') + (fine ? ':fine' : '') : m;
     if (cache.has(key)) return cache.get(key);
     let t;
     if (m.isMeshBasicMaterial || m.isShaderMaterial || m.isMeshNormalMaterial) t = m;   // 빛 안 받는 것(눈 반짝이 등)은 그대로
@@ -187,7 +198,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
         color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
         map: noMap ? null : (m.map || null),   // 고양이 펠트 결(얼룩 무늬)은 픽셀에선 지글거려서 뺌
         vertexColors: !!m.vertexColors,
-        gradientMap: ramp,
+        gradientMap: fine ? fineRamp : ramp,
         transparent: m.transparent, opacity: m.opacity, side: m.side, flatShading: !!m.flatShading, alphaTest: m.alphaTest || 0,
         emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0),
       });
@@ -208,7 +219,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
       let paint = false; for (let p = o; p && !paint; p = p.parent) if (p.userData.paint) paint = p.userData.paint === true ? 'rock' : p.userData.paint;
       o.userData.paintKind = paint;
-      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat)) : toonOf(o.material, cat);
+      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat, !!paint)) : toonOf(o.material, cat, !!paint);
       // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
       let p = o, id = 0;
       while (p && !id) { id = p.userData.spriteId || 0; p = p.parent; }
@@ -224,7 +235,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   /** 준비된 물체의 재질을 바꿀 때 (툰 재질도 함께 바꿈) */
   function setMaterial(o, m) {
     o.material = m;
-    if (o.userData.spriteReady) { o.userData.feltMat = m; o.userData.toonMat = Array.isArray(m) ? m.map((x) => toonOf(x)) : toonOf(m); }
+    if (o.userData.spriteReady) { const f = !!o.userData.paintKind; o.userData.feltMat = m; o.userData.toonMat = Array.isArray(m) ? m.map((x) => toonOf(x, false, f)) : toonOf(m, false, f); }
   }
   function useToon(on) {
     scene.traverse((o) => { if (o.isMesh && o.userData.spriteReady) o.material = on ? o.userData.toonMat : o.userData.feltMat; });

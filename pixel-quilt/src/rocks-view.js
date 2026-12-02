@@ -7,7 +7,8 @@ import { loadGLB } from './load-glb.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const URL_ = window.ROCKS_URL || './rocks/rocks-20.glb';
-const KO = { Pillar: '기둥', Wall: '넓은 벽', Boulder: '덩어리', Rubble: '잔돌' };
+const KO = { Pillar: '기둥', Chunk: '덩어리', BigWall: '넓은 벽', Rubble: '잔돌' };
+const STYLE = ['위가 넓음', '아래가 넓음', '가운데 불룩', '기울어짐', '두 덩어리', '가늘고 높음', '', '', '', '', '', '발판', '발판', '', '', '', '무더기', '납작한 돌', '섞인 줄', '무더기'];
 const state = { show: 'all', angle: 'game', look: 'pixel', paint: 'on', bake: 'on', idx: 0 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false });
@@ -36,20 +37,31 @@ for (const o of rocks) {
   o.castShadow = o.receiveShadow = true;
   o.userData.paint = 'rock';
   o.userData.baked = o.material;
-  o.material.flatShading = true;   // 면마다 한 색
+  o.material.flatShading = true;   // 면은 평평하게(색은 점마다)
   scene.add(o);
 }
 // 모두 보기: 5칸 × 4줄 (칸 4.6m)
-const CELL = 4.6;
-const KIND_ROW = { Pillar: 0, Wall: 1, Boulder: 2, Rubble: 3 };
-const COLW = [2.2, 4.6, 2.2, 2.6];   // 줄마다 칸 너비
-const ROWH = [3.6, 3.6, 3.6, 3.6];
-const ROWS = (() => { const cnt = [0, 0, 0, 0]; const res = rocks.map((o) => { const r = KIND_ROW[o.name.split('_')[1]]; return [r, cnt[r]++]; }); return res.map(([r, c]) => [r, c, cnt[r]]); })();
+// 모두 보기: 종류마다 한 줄 (위에서부터 넓은 벽, 덩어리, 기둥, 잔돌). 칸 너비는 모델 크기대로
+const KIND_ROW = { BigWall: 0, Chunk: 1, Pillar: 2, Rubble: 3 };
+const boxes = rocks.map((o) => new THREE.Box3().setFromObject(o));
+const ROWS = (() => {
+  const rows = [[], [], [], []];
+  rocks.forEach((o, i) => rows[KIND_ROW[o.name.split('_')[1]] ?? 3].push(i));
+  const pos = []; let y = 0;
+  for (let r = 3; r >= 0; r--) {
+    const ids = rows[r]; const gap = 0.8;
+    const ws = ids.map((i) => boxes[i].max.x - boxes[i].min.x);
+    let x = -(ws.reduce((a, b) => a + b, 0) + gap * (ids.length - 1)) / 2;
+    const hmax = Math.max(...ids.map((i) => boxes[i].max.y - boxes[i].min.y), 0.5);
+    ids.forEach((i, k) => { pos[i] = [x + ws[k] / 2, y]; x += ws[k] + gap; });
+    y += hmax + 1.0;
+  }
+  return { pos, top: y };
+})();
 function layout() {
   rocks.forEach((o, i) => {
     o.rotation.set(0, 0, 0);
-    // 종류마다 한 줄 (위에서부터 기둥, 넓은 벽, 덩어리, 잔돌), 줄은 위아래로 쌓아 서로 가리지 않게
-    if (state.show === 'all') { o.visible = true; const [r, c, n] = ROWS[i]; o.position.set((c - (n - 1) / 2) * COLW[r], (3 - r) * ROWH[r], 0); }
+    if (state.show === 'all') { o.visible = true; o.position.set(ROWS.pos[i][0], ROWS.pos[i][1], 0); }
     else { o.visible = i === state.idx; o.position.set(0, 0, 0); }
   });
 }
@@ -62,21 +74,21 @@ function draw() {
   renderer.setSize(w, h, false);
   let tgt, oh;
   ground.visible = state.show !== 'all';
-  if (state.show === 'all') { tgt = V(0, 6.9, 0); oh = Math.max(16.5, 24 * h / w); }
-  else { const o = rocks[state.idx]; const b = new THREE.Box3().setFromObject(o); tgt = V(0, (b.max.y) / 2, 0); oh = 4.6; }
+  if (state.show === 'all') { tgt = V(0, ROWS.top / 2 - 0.5, 0); const wid = Math.max(...ROWS.pos.map((p) => Math.abs(p[0]))) * 2 + 7; oh = Math.max(ROWS.top + 1.5, wid * h / w); }
+  else { const o = rocks[state.idx]; const b = new THREE.Box3().setFromObject(o); tgt = V(0, (b.max.y) / 2, 0); oh = Math.max(4.6, b.max.y * 1.25); }
   sprite.setOrthoHeight(oh); sprite.resize();
   sprite.placeCamera(tgt, DIRS[state.angle]);
   const sun = V(6, 9, 9).normalize();
   key.position.copy(tgt).addScaledVector(sun, 40); key.target.position.copy(tgt);
-  const s = state.show === 'all' ? 16 : 4;
+  const s = state.show === 'all' ? 30 : 9;
   Object.assign(key.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 100 }); key.shadow.camera.updateProjectionMatrix();
   sprite.setSun(sun);
   sprite.setPaint({ on: state.paint === 'on' });
   if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); renderer.domElement.style.imageRendering = 'pixelated'; }
   else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); renderer.domElement.style.imageRendering = 'auto'; }
   const o = rocks[state.idx];
-  document.getElementById('label').textContent = state.show === 'all' ? '바위 20가지 (1~7 기둥, 8~12 넓은 벽, 13~16 덩어리, 17~20 잔돌)'
-    : `${state.idx + 1}. ${KO[o.name.split('_')[1]] || o.name}`;
+  document.getElementById('label').textContent = state.show === 'all' ? '바위 20가지 (위에서부터 넓은 벽 14~16, 덩어리 7~13, 기둥 1~6, 잔돌 17~20)'
+    : `${state.idx + 1}. ${KO[o.name.split('_')[1]] || o.name}${STYLE[state.idx] ? ' · ' + STYLE[state.idx] : ''}`;
 }
 document.querySelectorAll('.bar button[data-show], .bar button[data-angle], .bar button[data-look], .bar button[data-paint], .bar button[data-bake]').forEach((b) => b.addEventListener('click', () => {
   const [prop] = Object.keys(b.dataset);
