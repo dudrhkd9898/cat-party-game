@@ -10,6 +10,6 @@ export default {
     target: 'es2022',
     outDir: `${here}dist`,
     emptyOutDir: true,
-    rollupOptions: { input: { pixel: `${here}index.html`, quilt: `${here}quilt.html`, cat: `${here}cat.html`, biped: `${here}biped.html`, tune: `${here}tune.html`, board: `${here}board.html`, assets: `${here}assets-compare.html` } },
+    rollupOptions: { input: { pixel: `${here}index.html`, quilt: `${here}quilt.html`, cat: `${here}cat.html`, biped: `${here}biped.html`, tune: `${here}tune.html`, board: `${here}board.html`, assets: `${here}assets-compare.html`, cliff: `${here}cliff.html` } },
   },
 };
