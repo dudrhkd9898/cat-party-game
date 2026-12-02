@@ -4,11 +4,11 @@ import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
 import { loadGLB } from './load-glb.js';
-import { buildIsland } from './island-world.js';
+import { buildIsland, skyTexture } from './island-world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = new URLSearchParams(location.search);
-const state = { view: Q.get('view') || 'map', look: Q.get('look') || 'pixel', paint: Q.get('paint') || 'on' };
+const state = { view: Q.get('view') || 'map', look: Q.get('look') || 'pixel', paint: Q.get('paint') || 'on', ver: Q.get('ver') || 'v2' };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
@@ -28,7 +28,26 @@ scene.add(key, key.target, hemi);
 const pg = await loadGLB(window.PLANTS_URL || './board/plants.glb');
 const plants = {};
 for (const o of pg.scene.children) plants[o.name] = o;   // 재질이 여럿인 모델은 묶음(Group)으로 옴
-const { nodes, rest, shelf } = buildIsland(scene, plants);
+// 나무·덤불 잎 색을 섬 풀색 쪽으로 (원래 팩의 잎은 칙칙한 올리브색). 줄기·열매 색은 그대로
+{
+  const hsl = {}, leaf = new THREE.Color('#5fae3e');
+  pg.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (!m.color || m.userData.fixed) continue;
+      m.color.getHSL(hsl);
+      if (hsl.h > 0.14 && hsl.h < 0.45 && hsl.s > 0.2) { const l = hsl.l; m.color.copy(leaf).offsetHSL(0, 0, (l - 0.3) * 0.6); }
+      m.userData.fixed = true;
+    }
+  });
+}
+// 1판(처음 시험)과 2판(색·모양·공기 손질)을 둘 다 만들어 두고 버튼으로 바꿔 봄
+const builds = { v1: buildIsland(plants, 'v1'), v2: buildIsland(plants, 'v2') };
+for (const b of Object.values(builds)) scene.add(b.group);
+const sky = { v1: skyTexture('v1'), v2: skyTexture('v2') };
+const { nodes, rest, shelf } = builds.v2;
+// 빛: 1판 = 흰 빛 + 회색 그늘, 2판 = 따뜻한 빛 + 보랏빛 그늘
+const LIGHT = { v1: { key: '#fff1de', ki: 2.6, sky: '#c9dcff', gnd: '#8f8a70', hi: 1.3 }, v2: { key: '#ffe4bd', ki: 2.9, sky: '#8ea6ff', gnd: '#7a5878', hi: 1.15 } };
 
 // 고양이 셋: 두 마리는 칸 돌, 한 마리는 휴식 공간
 const fabrics = createFabrics();
@@ -59,6 +78,11 @@ const VIEWS = {
 
 function draw() {
   const v = VIEWS[state.view];
+  for (const [k, b] of Object.entries(builds)) b.group.visible = k === state.ver;
+  scene.background = sky[state.ver];
+  const L = LIGHT[state.ver];
+  key.color.set(L.key); key.intensity = L.ki; hemi.color.set(L.sky); hemi.groundColor.set(L.gnd); hemi.intensity = L.hi;
+  sprite.setHaze({ on: state.ver === 'v2' && state.view === 'map', color: '#a9d3f3', near: 24, far: 62, max: 0.75 });
   // 칸 확대 화면 깊이: 고양이가 선 곳 앞쪽으로 카메라 기준점을 맞춤
   const tgt = v.tgt.clone();
   if (state.view === 'path') tgt.z = nodes[restNode.id + 3].z;

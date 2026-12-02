@@ -67,12 +67,13 @@ function makeIdMaterial() {
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
-      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, hazeOn: { value: 0 }, hazeColor: { value: new THREE.Color('#a9cdef') }, hazeNear: { value: 30 }, hazeFar: { value: 70 }, hazeMax: { value: 0.75 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, hiLit, hiGain, pix;
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, hiLit, hiGain, pix, hazeOn, hazeNear, hazeFar, hazeMax;
+      uniform vec3 hazeColor;
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
       vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
@@ -138,6 +139,15 @@ function makeLineMaterial() {
         else if (inner > 0.5) col = innerMode < 1.5 ? col * innerDark : min(col * innerLight + 0.04, vec3(1.0));
         else if (lo > 0.5) col = pow(col, vec3(1.3)) * 0.68;                          // 틈: 어둡고 진한 선
         else if (hi > 0.5) col = min(col * hiGain, vec3(1.0)) * vec3(1.03, 1.0, 0.95);  // 밝은 모서리: 그 면보다 한 단계만 밝게(하얗게 튀지 않게), 살짝 따뜻하게
+        // 5) 공기(먼 곳은 하늘색으로): 발표처럼 0/25/50/75% 계단으로 섞음 (선까지 함께)
+        if (hazeOn > 0.5 && d.x > 0.5) {
+          float h = clamp((d.y - hazeNear) / (hazeFar - hazeNear), 0.0, 1.0) * hazeMax;
+          // 계단 경계는 바둑판으로 섞어 띠가 딱 끊겨 보이지 않게 (픽셀 아트의 디더)
+          float chk = mod(floor(uv.x / texel.x) + floor(uv.y / texel.y), 2.0);
+          h = floor(h * 4.0 + (chk - 0.5) * 0.35 + 0.0001) / 4.0;
+          h = max(h, 0.0);
+          col = mix(col, hazeColor, h);
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -186,6 +196,16 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     if (on !== undefined) lineMat.uniforms.uPaintOn.value = on ? 1 : 0;
     if (edge !== undefined) lineMat.uniforms.edgeCos.value = Math.cos(edge * Math.PI / 180);
     if (lit !== undefined) lineMat.uniforms.hiLit.value = lit;
+  }
+
+  /** 공기(거리 안개): on, color(색 이름), near·far(카메라에서 거리), max(가장 먼 곳 섞는 정도). 계단 4단계 */
+  function setHaze({ on, color, near, far, max } = {}) {
+    const u = lineMat.uniforms;
+    if (on !== undefined) u.hazeOn.value = on ? 1 : 0;
+    if (color !== undefined) u.hazeColor.value.set(color);   // 계산용(선형) 색으로 들어감
+    if (near !== undefined) u.hazeNear.value = near;
+    if (far !== undefined) u.hazeFar.value = far;
+    if (max !== undefined) u.hazeMax.value = max;
   }
 
   function toonOf(m, noMap = false, fine = false) {
@@ -321,5 +341,5 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
   }
   resize();
-  return { camera, prepare, setMaterial, setInner, setSun, setPaint, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, prepare, setMaterial, setInner, setSun, setPaint, setHaze, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }
