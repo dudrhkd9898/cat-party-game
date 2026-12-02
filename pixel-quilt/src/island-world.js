@@ -38,6 +38,7 @@ const STYLES = {
     sea: '#2a63b0', shallow: '#4aa0dc', foam: '#ffffff', rough: true,
   },
 };
+STYLES.v3 = { ...STYLES.v2, tex: true };   // 3판: 2판 + 손그림 표면 무늬 (아래 makeSideTex·makeTopTex)
 let S = null;   // 지금 만드는 판의 설정
 const col = (h) => C(h);
 const pickC = (arr, i, s) => col(arr[Math.floor(rnd(i, s) * arr.length)]);
@@ -54,7 +55,21 @@ function hexPrism(A, cx, cz, r, y0, y1, rot, side, top, o = {}) {
   const topY = (k, rr) => { const a = rot + k * Math.PI / 3; return y1 + (Math.cos(a) * tilt[0] + Math.sin(a) * tilt[1]) * rr; };
   const ch = Math.min(0.08, h * 0.3);
   const low = o.low || side.clone().multiplyScalar(0.62);
-  const tri = (a, b, c, ca, cb, cc) => { for (const [v, q] of [[a, ca], [b, cb], [c, cc]]) { A.p.push(v.x, v.y, v.z); A.c.push(q.r, q.g, q.b); } };
+  // 옆면은 A(옆면 무늬), 윗면·늘어진 풀은 A.t(풀 무늬)에 쌓음. 무늬 좌표: 옆면 = (면 가로, 높이), 윗면 = 땅 위 x·z
+  const vari = Math.floor(rnd(Math.floor(cx * 7.3) * 31 + Math.floor(cz * 5.1), 77) * (o.noMoss ? 3 : SIDE_VARS)), voff = rnd(Math.floor(cx * 3.7 + cz * 9.1), 78) * 4;
+  let su = [0, 1];
+  // 3판 옆면: 색은 무늬 그림(현무암·이끼)이 갖고, 점 색은 "기본 현무암 색에 대한 배율"(기둥마다 색 차이, 아래쪽 보랏빛 어둠)
+  const put = (T, v, q, uv) => {
+    T.p.push(v.x, v.y, v.z);
+    if (S.tex && T === A) T.c.push(q.r / SIDE_BASE.r, q.g / SIDE_BASE.g, q.b / SIDE_BASE.b); else T.c.push(q.r, q.g, q.b);
+    if (T.uv) T.uv.push(uv[0], uv[1]);
+  };
+  const sideUV = (v, j) => [(vari + 0.02 + su[j] * 0.96) / SIDE_VARS, v.y / 2 + voff];
+  const topUV = (v) => [v.x / 2, v.z / 2];
+  const tri = (a, b, c, ca, cb, cc, top = true, js = null) => {
+    const T = top && A.t ? A.t : A;
+    [[a, ca], [b, cb], [c, cc]].forEach(([v, q], i) => put(T, v, q, top ? topUV(v) : sideUV(v, js ? js[i] : 0)));
+  };
   const sideAt = (y) => low.clone().lerp(side, sstep(y0, y0 + Math.min(h, 2.2), y));   // 아래로 갈수록 어둡게
   const centerTop = V(cx + lean[0] * h, y1, cz + lean[1] * h);
   for (let k = 0; k < 6; k++) {
@@ -69,26 +84,194 @@ function hexPrism(A, cx, cz, r, y0, y1, rot, side, top, o = {}) {
       // 풀이 모서리 밖으로 늘어진 띠 (꼭짓점마다 깊이가 달라 들쭉날쭉)
       const q1 = o.drip * (0.3 + rnd(Math.floor(cx * 31 + cz * 17) + k, 3)), q2 = o.drip * (0.3 + rnd(Math.floor(cx * 31 + cz * 17) + k2, 3));
       const d1 = P(k, r * 1.02, yt1 - ch - q1), d2 = P(k2, r * 1.02, yt2 - ch - q2);
-      tri(b1, d1, d2, sc(b1.y), sc(d1.y), sc(d2.y)); tri(b1, d2, b2, sc(b1.y), sc(d2.y), sc(b2.y));
+      tri(b1, d1, d2, sc(b1.y), sc(d1.y), sc(d2.y), false, [0, 0, 1]); tri(b1, d2, b2, sc(b1.y), sc(d2.y), sc(b2.y), false, [0, 1, 1]);
       const g = o.dripC;
       tri(d1, m1, m2, g, g, g); tri(d1, m2, d2, g, g, g);
     } else {
-      tri(b1, m1, m2, sc(b1.y), sc(m1.y), sc(m2.y)); tri(b1, m2, b2, sc(b1.y), sc(m2.y), sc(b2.y));
+      tri(b1, m1, m2, sc(b1.y), sc(m1.y), sc(m2.y), false, [0, 0, 1]); tri(b1, m2, b2, sc(b1.y), sc(m2.y), sc(b2.y), false, [0, 1, 1]);
     }
     tri(m1, t1, t2, top, top, top); tri(m1, t2, m2, top, top, top);
     tri(centerTop, t2, t1, top, top, top);
   }
 }
+/** 쌓은 배열 → 물체. 무늬판(A.t 있음)이면 옆면(현무암 무늬)·윗면(풀 무늬) 두 재질 */
 function meshFrom(A, mat) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
+  const T = A.t || { p: [], c: [], uv: [] };
+  const ns = A.p.length / 3, nt = T.p.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...A.p, ...T.p], 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute([...A.c, ...T.c], 3));
+  if (A.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute([...A.uv, ...T.uv], 2));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat);
+  let m;
+  if (A.t) { g.addGroup(0, ns, 0); g.addGroup(ns, nt, 1); m = new THREE.Mesh(g, texMats()); }
+  else m = new THREE.Mesh(g, mat);
   m.castShadow = m.receiveShadow = true;
   return m;
 }
 const vmat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 });
+/** 기둥 배열 시작: 3판이면 무늬 좌표·윗면 칸을 함께 */
+const newA = () => (S.tex ? { p: [], c: [], uv: [], t: { p: [], c: [], uv: [] } } : { p: [], c: [] });
+
+// ---------- 손그림 표면 무늬 (3판) ----------
+// Low Poly Stones·Stylized Free Rocks 색 그림을 보고 따온 그리는 법 (그림을 복사하지 않고 규칙만):
+//  ① 면 하나는 거의 한 색으로 평평하게, ② 모서리를 따라 조금 밝은 테두리(닳은 자리),
+//  ③ 면 안쪽에 모양이 들쭉날쭉한 어두운 얼룩 하나(경계는 또렷하게, 바깥 1px은 살짝 밝게),
+//  ④ 가는 금 몇 줄과 작은 구멍 점 몇 개, ⑤ 대비는 작게(가장 어둡고 밝은 곳이 평균의 ±15% 안팎).
+// 무늬는 밝기만 담은 회색이고, 색(현무암 갈색·풀 초록)은 점 색이 정한다 → 같은 무늬를 여러 색에 씀.
+// 크기: 1m = 64칸 (칸 확대 화면에서 무늬 1칸 ≈ 화면 1~2픽셀)
+const SIDE_VARS = 8, TP = 64;
+const SIDE_BASE = new THREE.Color('#6f5650');   // 옆면 무늬 그림의 기본 현무암 색 (점 색은 이것에 대한 배율)
+let _tex = null;
+function texMats() {
+  if (!_tex) {
+    const side = canvasTex(makeSideTex(), THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
+    side.colorSpace = THREE.SRGBColorSpace;   // 옆면 무늬는 진짜 색 그림 (현무암 + 이끼)
+    const top = canvasTex(makeTopTex(), THREE.RepeatWrapping, THREE.RepeatWrapping);
+    // 윗면 무늬는 밝기만(기본 0.85로 담음) → 재질 색을 1/0.85로 올려 평균 밝기를 2판과 같게
+    _tex = [new THREE.MeshStandardMaterial({ map: side, vertexColors: true, flatShading: true, roughness: 1 }),
+            new THREE.MeshStandardMaterial({ map: top, color: new THREE.Color(1, 1, 1).multiplyScalar(1 / 0.85), vertexColors: true, flatShading: true, roughness: 1 })];
+  }
+  return _tex;
+}
+function canvasTex(cv, ws, wt) {
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.NoColorSpace;   // 밝기 배율 그대로 (색 공간 변환 없이)
+  t.wrapS = ws; t.wrapT = wt;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapNearestFilter;   // 멀리서도 지글거리지 않게
+  return t;
+}
+/** 값 배열(1 = 기본 밝기) → 회색 그림. 밝기는 0.03 단위로 끊어 색 수를 줄임 */
+function toCanvas(val, w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), im = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.round(Math.min(1.17, Math.max(0.6, val[i])) / 0.04) * 0.04;
+    const c = Math.round(Math.min(1, v * 0.85) * 255);   // 0.85 = 기본 밝기 (1.17까지 밝게 담을 여유)
+    im.data.set([c, c, c, 255], i * 4);
+  }
+  g.putImageData(im, 0, 0);
+  return cv;
+}
+/** 이어 붙여도 이음매 없는 낮은 주파수 얼룩 (위아래·좌우 주기) */
+function tileNoise(x, y, w, h, f, seed) {
+  const a = (x / w) * Math.PI * 2, b = (y / h) * Math.PI * 2, R = f * w / (Math.PI * 2);
+  return noise(Math.cos(a) * R + seed + Math.cos(b) * R * 0.7, Math.sin(a) * R + Math.sin(b) * R * 0.7 + seed * 1.7);
+}
+function inPoly(px, py, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+/** 현무암 기둥 옆면 무늬: 가로 SIDE_VARS가지 × 세로 2m (세로로 이어 붙음) */
+export function makeSideTex() {
+  const TW = TP, TH = TP * 2, W = TW * SIDE_VARS;
+  const val = new Float32Array(W * TH).fill(1);
+  const moss = new Uint8Array(W * TH);
+  for (let v = 0; v < SIDE_VARS; v++) {
+    const at = (x, y) => v * TW + ((x % TW) + TW) % TW + (((y % TH) + TH) % TH) * W;
+    const add = (x, y, d) => { if (x < 0 || x >= TW) return; val[at(x, y)] += d; };
+    const R = (k) => rnd(v * 97 + k, 301);
+    // ① 바탕 + 아주 약한 구름 얼룩
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) val[at(x, y)] = 0.97 + Math.round(tileNoise(x, y, TW, TH, 3, v * 11) * 2) * 0.02;
+    // ③ 어두운 얼룩: 세로로 긴 들쭉날쭉 다각형 (위아래로 이어 붙게 두 번 그림)
+    const cx = TW * (0.38 + R(1) * 0.24), cy = TH * R(2), rx = TW * (0.16 + R(3) * 0.12), ry = TH * (0.14 + R(4) * 0.12);
+    const poly = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 + (R(10 + i) - 0.5) * 0.5, k = 0.7 + R(20 + i) * 0.45; return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]; });
+    for (const dy of [-TH, 0, TH]) {
+      const pp = poly.map(([x, y]) => [x, y + dy]);
+      for (let y = Math.floor(cy + dy - ry * 1.3); y < cy + dy + ry * 1.3; y++) for (let x = 0; x < TW; x++) {
+        if (y < 0 || y >= TH) continue;
+        if (inPoly(x + 0.5, y + 0.5, pp)) val[at(x, y)] -= 0.12;
+        else if (inPoly(x + 1.5, y + 0.5, pp) || inPoly(x - 0.5, y + 0.5, pp) || inPoly(x + 0.5, y + 1.5, pp)) val[at(x, y)] += 0.05;   // 얼룩 바깥 1px 밝게
+      }
+    }
+    // ② 세로 모서리(기둥의 꺾인 곳) 테두리: 들쭉날쭉한 폭으로 조금 밝게 (2단계)
+    for (let y = 0; y < TH; y++) {
+      for (const side of [0, 1]) {
+        const j = 2 + Math.round((tileNoise(side * 17, y, 64, TH, 4, v * 5 + side) + 1) * 2.5);
+        for (let e = 0; e < j; e++) add(side ? TW - 1 - e : e, y, e < j / 2 ? 0.1 : 0.05);
+      }
+    }
+    // ④ 가로 마디 금(주상절리의 마디): 어두운 1px + 바로 아래 밝은 1px, 한쪽 모서리에서 시작
+    const nj = 1 + Math.floor(R(30) * 2);
+    for (let q = 0; q < nj; q++) {
+      let y = Math.floor(R(31 + q) * TH);
+      const fromLeft = R(35 + q) < 0.5, len = Math.floor(TW * (0.35 + R(40 + q) * 0.6));
+      for (let i = 0; i < len; i++) {
+        const x = fromLeft ? i : TW - 1 - i;
+        if (R(50 + q * 64 + i) < 0.12) y += R(150 + q * 64 + i) < 0.5 ? 1 : -1;
+        add(x, y, -0.25); add(x, y + 1, 0.08);
+      }
+    }
+    // ④ 갈라지는 잔금 하나 (3~4갈래) + 작은 구멍 점
+    if (R(60) < 0.7) {
+      const sx = Math.floor(TW * (0.3 + R(61) * 0.4)), sy = Math.floor(R(62) * TH);
+      for (let b = 0; b < 3 + Math.floor(R(63) * 2); b++) {
+        let x = sx, y = sy; const dx = Math.cos(R(64 + b) * 6.28), dy = Math.sin(R(64 + b) * 6.28);
+        for (let i = 0; i < 4 + R(70 + b) * 6; i++) { x += dx; y += dy; add(Math.round(x), Math.round(y), -0.15); }
+      }
+    }
+    for (let q = 0; q < 3; q++) add(Math.floor(R(80 + q) * TW), Math.floor(R(85 + q) * TH), -0.14);
+    // ⑥ 이끼 (사용자 Gemini 절벽 그림에서: 기둥 사이 틈(세로 모서리)과 금을 따라 자람, 경계는 또렷, 안에 어두운 점, 위쪽 가장자리 밝게)
+    if (v >= 3) {   // 0~2번 무늬는 이끼 없음 (칸 돌처럼 밝은 기둥에 쓰면 이끼가 형광색이 되어서)
+      const fromLeft = R(91) < 0.5, y0 = R(92) * TH, len = TH * (0.15 + R(93) * 0.3), wid = TW * (0.12 + R(94) * 0.18);
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10, w = wid * Math.sin(Math.PI * t) * (0.6 + R(100 + i) * 0.7);
+        pts.push([fromLeft ? w : TW - 1 - w, y0 + t * len]);
+      }
+      const poly = fromLeft ? [[-2, y0], ...pts, [-2, y0 + len]] : [[TW + 1, y0], ...pts, [TW + 1, y0 + len]];
+      for (const dy of [-TH, 0, TH]) {
+        const pp = poly.map(([x, y]) => [x, y + dy]);
+        for (let y = Math.floor(y0 + dy - 1); y < y0 + dy + len + 1; y++) for (let x = 0; x < TW; x++) {
+          if (y < 0 || y >= TH || !inPoly(x + 0.5, y + 0.5, pp)) continue;
+          const top = !inPoly(x + 0.5, y - 0.5, pp);
+          moss[at(x, y)] = top ? 3 : rnd(x * 13 + y * 7 + v, 95) < 0.18 ? 1 : 2;
+        }
+      }
+    }
+  }
+  // 색 그림으로: 바탕 = 기본 현무암 색 × 밝기, 이끼 = 이끼 색 (1 어두운 점, 2 보통, 3 위쪽 가장자리 밝게)
+  const MOSSC = [null, new THREE.Color('#38582a'), new THREE.Color('#4d7533'), new THREE.Color('#67903d')];
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = TH;
+  const g = cv.getContext('2d'), im = g.createImageData(W, TH), base = SIDE_BASE.clone().convertLinearToSRGB(), tmp = new THREE.Color();
+  for (let i = 0; i < W * TH; i++) {
+    const v = Math.round(Math.min(1.15, Math.max(0.7, val[i])) / 0.03) * 0.03;
+    if (moss[i]) tmp.copy(MOSSC[moss[i]]).convertLinearToSRGB(); else tmp.copy(SIDE_BASE).convertLinearToSRGB().multiplyScalar(v);   // 밝기는 눈에 보이는 색(sRGB) 기준으로 곱함 (참고 그림 대비 ±15%)
+    im.data.set([tmp.r * 255, tmp.g * 255, tmp.b * 255, 255].map((x) => Math.round(Math.min(255, x))), i * 4);
+  }
+  void base;
+  g.putImageData(im, 0, 0);
+  return cv;
+}
+/** 풀 윗면 무늬 (가로세로 이어 붙음, 2m): 약한 얼룩 + 밝은 풀잎 획 + 어두운 점 */
+export function makeTopTex() {
+  const N = TP * 2;
+  const val = new Float32Array(N * N);
+  const at = (x, y) => (((x % N) + N) % N) + (((y % N) + N) % N) * N;
+  // (윗면 무늬는 선형 밝기 배율이라, 눈에 ±15% 보이게 하려면 숫자를 더 크게)
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) val[at(x, y)] = 0.95 + Math.round(tileNoise(x, y, N, N, 4, 3) * 2) * 0.05;
+  // 어두운 풀 덩어리 몇 개 (경계 또렷, 바깥 1px 밝게)
+  for (let k = 0; k < 6; k++) {
+    const cx = rnd(k, 401) * N, cy = rnd(k, 402) * N, r = 7 + rnd(k, 403) * 9;
+    const poly = Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * 6.28 + rnd(k * 9 + i, 404) * 0.6; const q = r * (0.65 + rnd(k * 9 + i, 405) * 0.5); return [cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.8]; });
+    for (let y = Math.floor(cy - r); y < cy + r; y++) for (let x = Math.floor(cx - r); x < cx + r; x++) {
+      if (inPoly(x + 0.5, y + 0.5, poly)) val[at(x, y)] -= 0.16;
+      else if (inPoly(x + 0.5, y + 1.5, poly)) val[at(x, y)] += 0.1;
+    }
+  }
+  // 풀잎 획: 2~3픽셀 세로, 맨 위가 가장 밝음
+  for (let k = 0; k < 420; k++) {
+    const x = Math.floor(rnd(k, 411) * N), y = Math.floor(rnd(k, 412) * N), L = 2 + Math.floor(rnd(k, 413) * 2);
+    for (let i = 0; i < L; i++) val[at(x, y + i)] += i === 0 ? 0.22 : 0.1;
+    val[at(x, y + L)] -= 0.1;   // 잎 밑동 그늘
+  }
+  for (let k = 0; k < 160; k++) val[at(Math.floor(rnd(k, 421) * N), Math.floor(rnd(k, 422) * N))] -= 0.18;
+  return toCanvas(val, N, N);
+}
 const shad = (m) => { m.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return m; };
 function A_push(A, g, c) {
   const P = g.getAttribute('position');
@@ -109,7 +292,7 @@ function roughOf(id, grassTop) {
 function buildTiers() {
   const grp = new THREE.Group();
   for (let i = 0; i < TIERS; i++) {
-    const A = { p: [], c: [] };
+    const A = newA();
     const y1 = tierY(i), y0 = i ? tierY(i - 1) - 0.3 : SEA_Y - 0.6;
     const rMid = R0 - i * STEP_IN;
     const n = Math.floor((2 * Math.PI * rMid) / (COL_R * 1.72));
@@ -130,8 +313,9 @@ function buildTiers() {
     const inner = new THREE.RingGeometry(Math.max(0.5, rMid - STEP_IN - 1.2), rMid - COL_R * 1.2, 72, 1).toNonIndexed();
     inner.rotateX(-Math.PI / 2); inner.translate(0, y1 - 0.03, 0);
     const cnt = inner.getAttribute('position').count;
-    for (let k = 0; k < cnt; k++) { const c = col(S.grass[(k / 3 | 0) % 3]); A.c.push(c.r, c.g, c.b); }
-    A.p.push(...inner.getAttribute('position').array);
+    const T = A.t || A, IP = inner.getAttribute('position');
+    for (let k = 0; k < cnt; k++) { const c = col(S.grass[(k / 3 | 0) % 3]); T.c.push(c.r, c.g, c.b); if (T.uv) T.uv.push(IP.getX(k) / 2, IP.getZ(k) / 2); }
+    T.p.push(...IP.array);
     const m = meshFrom(A, vmat());
     m.userData.paint = 'rock';
     grp.add(m);
@@ -176,7 +360,7 @@ function scatter(plants, rest) {
 
 /** 휴식 공간: 단 앞으로 넓게 나온 기둥 무리 (윗면 높이 같게) */
 function buildRestShelf(rest) {
-  const A = { p: [], c: [] };
+  const A = newA();
   const { x, tier, w, d } = rest;
   const y1 = tierY(tier), y0 = tierY(Math.max(0, tier - 2)) - 0.3;
   const R = tierR(tier, Math.PI / 2);
@@ -203,10 +387,10 @@ function buildRestShelf(rest) {
 /** 칸 돌: 단 앞에 홀로 선 육각 기둥 (밝은 돌, 이끼 윗면) */
 function buildStepColumn(n, plants) {
   const grp = new THREE.Group();
-  const A = { p: [], c: [] };
+  const A = newA();
   const side = col(S.stone).multiplyScalar(0.92 + rnd(n.id, 8) * 0.14);
   hexPrism(A, n.x, n.z, COL_R, n.base, n.y, Math.PI / 6 + (rnd(n.id, 7) - 0.5) * 0.4, side, col(S.moss),
-    S.rough ? { drip: 0.08 + rnd(n.id, 13) * 0.12, dripC: col(S.moss).multiplyScalar(0.78), low: col(S.stoneLow) } : {});
+    S.rough ? { drip: 0.08 + rnd(n.id, 13) * 0.12, dripC: col(S.moss).multiplyScalar(0.78), low: col(S.stoneLow), noMoss: true } : {});
   const m = meshFrom(A, vmat());
   m.userData.paint = 'rock';
   grp.add(m);
@@ -384,7 +568,7 @@ function buildSea() {
   // 발바닥 젤리 섬: 육각 기둥 무리, 윗면 풀
   const pads = [[-5.2, R0 + 5.2, 1.9], [0, R0 + 6.2, 2.1], [5.2, R0 + 5.2, 1.9]];
   pads.forEach(([px, pz, pr], k) => {
-    const A = { p: [], c: [] };
+    const A = newA();
     const dx = COL_R * Math.sqrt(3), dz = COL_R * 1.5;
     for (let row = -4; row <= 4; row++) for (let c = -4; c <= 4; c++) {
       const cx = px + c * dx + (row & 1 ? dx / 2 : 0), cz = pz + row * dz;
