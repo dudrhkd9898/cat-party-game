@@ -178,7 +178,7 @@ function drawRow(list, canvas) {
 
   sprite.prepare(holder);
   sprite.setInner({ mode: INNER[state.inner], angle: 25 });
-  sprite.setPaint({ on: state.paint !== 'off', mode: state.paint === 'v1' ? 1 : 2 });
+  sprite.setPaint({ on: state.paint !== 'off', mode: { v1: 1, v2: 2, v3: 3 }[state.paint] || 2 });
   if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); }
   else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); }
 
