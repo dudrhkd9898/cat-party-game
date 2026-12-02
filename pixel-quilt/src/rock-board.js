@@ -163,7 +163,7 @@ function buildMountain(top) {
 }
 
 /** 칸 돌: 절벽에서 튀어나온 돌. 윗면은 평평(디딜 곳), 아래는 뾰족하게 좁아짐 */
-function buildStone(n) {
+export function buildStone(n) {
   const wide = n.type === 'rest' ? 1.7 : n.type === 'top' ? 2.6 : 0.95;
   const h = n.type === 'rest' || n.type === 'top' ? 0.55 : 0.42;
   const d = 1.25;

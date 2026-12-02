@@ -8,5 +8,9 @@ export async function loadGLB(url, onProgress) {
   if (!url.endsWith('.json')) return loader.loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));
   const { glb } = await (await fetch(url)).json();
   const bin = Uint8Array.from(atob(glb), (c) => c.charCodeAt(0));
-  return loader.parseAsync(bin.buffer, '');
+  // 안에 든 그림(텍스처)도 그곳에선 blob: 주소를 fetch로 못 읽는다. 그래서 잠깐 createImageBitmap을 숨겨
+  // 불러오는 쪽이 fetch 대신 <img>로 그림을 읽게 한다 (불러오기 준비는 parse를 부르는 순간 끝나므로 바로 되돌림)
+  const cib = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = undefined;
+  try { return await loader.parseAsync(bin.buffer, ''); } finally { globalThis.createImageBitmap = cib; }
 }

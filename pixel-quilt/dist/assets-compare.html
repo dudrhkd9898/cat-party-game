@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>에셋 팩 비교: 바위와 나무</title>
+    <link rel="icon" href="data:," />
+    <style>@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11-Bold.woff2)format("woff2");font-weight:700}@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11.woff2)format("woff2");font-weight:400}html,body{color:#fff;background:#20242c;margin:0;font:14px/1.45 Galmuri11,system-ui,sans-serif}main{max-width:1100px;margin:0 auto;padding:0 14px 60px}header{z-index:2;background:#20242c;border-bottom:3px solid #2f3340;padding:12px 0 10px;position:sticky;top:0}h1{margin:0 0 8px;font-size:20px}.bar{flex-wrap:wrap;gap:6px;display:flex}.bar .grp{display:flex}.bar button{font:inherit;color:#fff;cursor:pointer;background:#3a3c48;border:2px solid #fff;margin-right:-2px;padding:4px 10px}.bar button[aria-pressed=true]{background:#b8433a}h2{margin:26px 0 4px;font-size:18px}.lead{color:#c9c6bb;margin:0 0 10px;font-size:13px}.row{background:#2b2e39;border:2px solid #3d4150;margin:0 0 14px}.row .head{flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:6px 10px;display:flex}.row .name{font-size:15px;font-weight:700}.row .tris{color:#a9a6b8;font-size:12px}.row .note{color:#d8d3c4;flex-basis:100%;font-size:12.5px}.badge{border:2px solid;padding:1px 6px;font-size:11px}.badge.cc0{color:#9fe39a;border-color:#9fe39a}.badge.nored{color:#f6c84b;border-color:#f6c84b}.badge.unknown{color:#ff9a8a;border-color:#ff9a8a}.badge.ours{color:#9fd0ff;border-color:#9fd0ff}.row canvas{width:100%;height:auto;image-rendering:pixelated;background:#bcd3e0;display:block}#loading{text-align:center;color:#c9c6bb;padding:40px 0}</style>
+    <script type="module" crossorigin src="./assets/assets-BHWK46nf.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three.module-CqPSPd3t.js">
+    <link rel="modulepreload" crossorigin href="./assets/sprite-look-CQrOH0P4.js">
+    <link rel="modulepreload" crossorigin href="./assets/load-glb-BXIl-v0i.js">
+    <link rel="modulepreload" crossorigin href="./assets/noise-DZYVA9ml.js">
+    <link rel="modulepreload" crossorigin href="./assets/rock-board-BfsOGFyI.js">
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>에셋 팩 비교: 바위와 나무</h1>
+        <div class="bar">
+          <div class="grp"><button data-look="pixel" aria-pressed="true">픽셀</button><button data-look="smooth">매끈(원본)</button></div>
+          <div class="grp"><button data-zoom="close" aria-pressed="true">칸 확대 크기</button><button data-zoom="map">지도 크기</button></div>
+          <div class="grp"><button data-view="front" aria-pressed="true">정면</button><button data-view="side">비스듬히</button></div>
+        </div>
+      </header>
+      <div id="loading">모델 불러오는 중…</div>
+      <h2>바위</h2>
+      <p class="lead">모든 바위는 가장 긴 변을 같은 길이로 맞췄어요(크기 비교 아님, 모양·색 비교). 맨 위 줄은 지금 말판에 쓰는 코드로 만든 칸 돌이에요.</p>
+      <section id="rocks"></section>
+      <h2>나무</h2>
+      <p class="lead">모든 나무는 높이를 같게 맞췄어요. 게임 속 고양이 키는 이 나무의 약 1/3이에요.</p>
+      <section id="trees"></section>
+    </main>
+  </body>
+</html>
