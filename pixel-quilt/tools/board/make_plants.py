@@ -1,11 +1,14 @@
-# 말판 칸 돌에 얹을 풀포기·꽃 (Quaternius Ultimate Nature Pack, CC0)
+# 말판 칸 돌에 얹을 풀포기·꽃, 휴식 공간 나무·덤불 (Quaternius Ultimate Nature Pack, CC0)
 # 실행: python3 make_plants.py <Ultimate_Nature_Pack 압축 푼 폴더>   (pip bpy)
 # 결과: pixel-quilt/public/board/plants.glb  (물체 이름 = 종류, 바닥 가운데가 원점, 높이 1m로 맞춤)
 import bpy, sys, os
 from mathutils import Vector
 SRC = sys.argv[-1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'board', 'plants.glb')
-PICK = {'Tuft_A': 'Plant_1.fbx', 'Tuft_B': 'Plant_3.fbx', 'Grass_Short': 'Grass_Short.fbx', 'Flowers': 'Flowers.fbx'}
+PICK = {'Tuft_A': 'Plant_1.fbx', 'Tuft_B': 'Plant_3.fbx', 'Grass_Short': 'Grass_Short.fbx', 'Flowers': 'Flowers.fbx',
+        # 휴식 공간·섬 꾸밈 (2026-12-02 섬 느낌 시험)
+        'Tree_A': 'CommonTree_1.fbx', 'Tree_B': 'CommonTree_3.fbx', 'Pine': 'PineTree_1.fbx', 'Pine_Snow': 'PineTree_Snow_1.fbx',
+        'Bush': 'Bush_1.fbx', 'Bush_Berry': 'BushBerries_1.fbx', 'Stump': 'TreeStump_Moss.fbx', 'Log': 'WoodLog_Moss.fbx'}
 
 def find(name):
     for r, _, fs in os.walk(SRC):

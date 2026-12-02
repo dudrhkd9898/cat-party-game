@@ -1,0 +1,90 @@
+// 냥봉산 섬 느낌 시험 화면 (2026-12-02): 지도(섬 전체) / 칸 확대 / 휴식 공간을 픽셀 스프라이트 방식으로 본다
+import * as THREE from 'three';
+import { createFabrics } from './from-quilt/fabric.js';
+import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { createSpriteLook } from './sprite-look.js';
+import { loadGLB } from './load-glb.js';
+import { buildIsland } from './island-world.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const Q = new URLSearchParams(location.search);
+const state = { view: Q.get('view') || 'map', look: Q.get('look') || 'pixel', paint: Q.get('paint') || 'on' };
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.getElementById('view').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+
+const key = new THREE.DirectionalLight('#fff1de', 2.6);
+key.castShadow = true; key.shadow.mapSize.set(4096, 4096);
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+const hemi = new THREE.HemisphereLight('#c9dcff', '#8f8a70', 1.3);
+scene.add(key, key.target, hemi);
+
+// 풀포기·나무 (Quaternius CC0)
+const pg = await loadGLB(window.PLANTS_URL || './board/plants.glb');
+const plants = {};
+for (const o of pg.scene.children) plants[o.name] = o;   // 재질이 여럿인 모델은 묶음(Group)으로 옴
+const { nodes, rest, shelf } = buildIsland(scene, plants);
+
+// 고양이 셋: 두 마리는 칸 돌, 한 마리는 휴식 공간
+const fabrics = createFabrics();
+const rig = await loadDollRig();
+const restNode = nodes.find((n) => n.type === 'rest');
+const spots = [
+  ['cheese', nodes[restNode.id + 2]], ['mack', nodes[restNode.id + 4]], ['tux', restNode],
+];
+const cats = spots.map(([k, n], i) => {
+  const c = makeFeltDoll(fabrics, rig, k);
+  c.object.userData.spriteId = 9001 + i;
+  c.object.scale.setScalar(0.78);
+  c.object.position.set(n.x + (n.type === 'rest' ? -0.3 : 0), n.y, n.z);
+  c.object.rotation.y = (i - 1) * 0.25;
+  c.pose('Idle_Loop', 0.4 + i * 0.7);
+  scene.add(c.object);
+  return c;
+});
+
+const sprite = createSpriteLook(renderer, scene, { orthoHeight: 40 });
+sprite.prepare(scene);
+
+const VIEWS = {
+  map: { tgt: V(0, 10.5, 9), h: 36, dir: V(0, -0.42, -1), label: '지도: 섬 전체 (위 바위산·설산은 자리만 잡은 임시 모양)' },
+  path: { tgt: V(nodes[restNode.id + 3].x * 0.6, nodes[restNode.id + 3].y + 0.6, 0), h: 4.6, dir: V(0, -0.3, -1), label: '칸 확대: 주상절리 계단 단 + 홀로 선 기둥 칸 (이끼 윗면)' },
+  rest: { tgt: V(rest.x, shelf.top + 1.0, shelf.z), h: 6.2, dir: V(0, -0.32, -1), label: '휴식 공간: 풀밭 + 도리이, 상자, 털실, 생선 말리는 대, 스크래처, 고양이 돌등, 나무' },
+};
+
+function draw() {
+  const v = VIEWS[state.view];
+  // 칸 확대 화면 깊이: 고양이가 선 곳 앞쪽으로 카메라 기준점을 맞춤
+  const tgt = v.tgt.clone();
+  if (state.view === 'path') tgt.z = nodes[restNode.id + 3].z;
+  renderer.setSize(innerWidth, innerHeight);
+  sprite.setOrthoHeight(v.h); sprite.resize();
+  sprite.placeCamera(tgt, v.dir.clone().normalize());
+  const sun = V(-0.55, 1, 0.75).normalize();
+  key.position.copy(tgt).addScaledVector(sun, 45); key.target.position.copy(tgt);
+  const s = Math.max(v.h, 8) * 0.9;
+  Object.assign(key.shadow.camera, { left: -s * 1.3, right: s * 1.3, top: s, bottom: -s, near: 1, far: 120 }); key.shadow.camera.updateProjectionMatrix();
+  sprite.setSun(sun);
+  sprite.setPaint({ on: state.paint === 'on' });
+  if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); renderer.domElement.style.imageRendering = 'pixelated'; }
+  else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); renderer.domElement.style.imageRendering = 'auto'; }
+  document.getElementById('label').textContent = v.label;
+}
+document.querySelectorAll('.bar button').forEach((b) => {
+  const [p] = Object.keys(b.dataset);
+  b.setAttribute('aria-pressed', state[p] === b.dataset[p]);
+  b.addEventListener('click', () => {
+    state[p] = b.dataset[p];
+    b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    draw();
+  });
+});
+addEventListener('resize', draw);
+draw();
+document.getElementById('loading').remove();
+window.__ready = true;
