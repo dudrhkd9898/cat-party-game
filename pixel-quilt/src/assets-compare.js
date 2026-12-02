@@ -22,6 +22,8 @@ const PACKS = {
   brokenvector: { name: 'Broken Vector 바위', lic: 'nored' },
   polydesert: { name: 'Poly Desert (Runemark)', lic: 'nored' },
   rocks_zip: { name: 'Rocks (벽·기둥 조각 포함)', lic: 'unknown' },
+  lowpoly_stones: { name: 'Low Poly Stones', lic: 'unknown' },
+  stylized_free_rocks: { name: 'Stylized Free Rocks', lic: 'unknown' },
   craftpix_winter: { name: 'Craftpix 겨울 산 (먼 산용)', lic: 'nored' },
 };
 // 한 줄 평 (2026-12-02, 이 화면을 보고 쓴 것)
@@ -36,6 +38,8 @@ const NOTES = {
   'brokenvector.rock': '층이 진 재밌는 모양, 색판(회색·모래·초록·주황)을 바꿀 수 있다. 원본 재배포 불가라 가공해서 써야 한다.',
   'polydesert.rock': '주황 사막 바위. 냥봉산 분위기와 안 맞는다.',
   'rocks_zip.rock': '울퉁불퉁한 결이 있는 회색 바위, 벽·기둥 조각까지 있다. 진짜 암벽 느낌이 가장 강하다. 라이선스 확인 필요.',
+  'lowpoly_stones.rock': '갈색 둥근 돌, 면마다 손으로 그린 테두리 무늬. 예쁘지만 갈색이라 우리 산 색과 다르고, 삼각형이 많은 편이다. 라이선스 확인 필요.',
+  'stylized_free_rocks.rock': '각지고 납작한 회색 바위에 금과 얼룩이 그려져 있다. 윗면이 평평한 편이라 칸 돌·절벽 조각으로 쓰기 좋고 아주 가볍다. 라이선스 확인 필요.',
   'craftpix_winter.rock': '먼 산 배경용 눈 봉우리. 꼭대기 분위기와 잘 맞는다. 게임엔 써도 되지만 원본 재배포 불가.',
   'quaternius.tree': '소나무와 눈 소나무가 짝으로 있다. 층층이 진 잎이 픽셀에서도 잘 보인다. 우리 산에 가장 잘 맞는다.',
   'kaykit_forest.tree': '굵은 줄기와 둥근 연두 잎, 아주 만화 같고 귀엽다. 산보다는 마을·미니게임에 어울린다.',
@@ -44,7 +48,7 @@ const NOTES = {
   'modular_terrain.tree': '단순한 원뿔 소나무, 면이 아주 적다. 지도용으로 좋지만 라이선스 확인 필요.',
   'stylized.tree': '잎을 그림 카드로 만든 방식이라 픽셀로 그리면 지글거린다. 우리 그리는 방식과 안 맞는다.',
 };
-const ROCK_ROWS = ['ours', 'quaternius', 'kaykit_forest', 'kaykit_hex', 'pond', 'modular_terrain', 'stylized', 'brokenvector', 'polydesert', 'rocks_zip', 'craftpix_winter'];
+const ROCK_ROWS = ['ours', 'quaternius', 'kaykit_forest', 'kaykit_hex', 'pond', 'modular_terrain', 'stylized', 'brokenvector', 'polydesert', 'rocks_zip', 'lowpoly_stones', 'stylized_free_rocks', 'craftpix_winter'];
 const TREE_ROWS = ['quaternius', 'kaykit_forest', 'kaykit_hex', 'devilswork', 'modular_terrain', 'stylized'];
 const URL_OF = (k) => window.COMPARE_URLS?.[k] || `./compare/${k}.glb`;
 

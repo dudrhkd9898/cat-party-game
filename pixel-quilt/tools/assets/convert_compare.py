@@ -20,6 +20,7 @@ Q, KF, HX, DV, PD = 'Ultimate_Nature_Pack_by_Quaternius', 'KayKit_Forest_Nature_
     'KayKit_Medieval_Hexagon_Pack_1.0_FREE', 'Low_Poly_Forest_Pack_Devilswork.Shop_v02', 'Free_Pond_Kit_AssetQuest'
 MT, ST, BV, DS, WM = 'modular_terrain_collection', 'Stylized_Nature_Pack_Free', 'BrokenVector_Rocks_Models', \
     'PolyDesertFree_v_1.1_by_RunemarkStudio', 'free-winter-mountain-3d-low-poly-models'
+LS, SR = 'Low_Poly_Stones', 'StylizedFreeRocks_FBX'
 ROCKS_BLEND = os.path.join(EX, 'Rocks', 'Rocks', 'rocks.blend')
 
 # (팩 키, [(종류, 파일 또는 (blend, 물체 이름)), ...])
@@ -41,6 +42,8 @@ PACKS = {
   'brokenvector': [('rock', (os.path.join(PRIV,'LowPolyRockPack.blend'), n)) for n in ['Rock Type1 01 mesh','Rock Type2 01 mesh','Rock Type3 01 mesh','Rock Type4 01 mesh','Rock Type5 01 mesh','Rock Type6 01 mesh']],
   'polydesert': [('rock', F(DS,'rock01.fbx')), ('rock', F(DS,'rock03.fbx')), ('rock', F(DS,'rock05.fbx')), ('rock', F(DS,'rock07.fbx'))],
   'rocks_zip': [('rock', (ROCKS_BLEND, n)) for n in ['rock1.natural.medium','rock4.natural.medium','rock7.natural.medium','rockform.column.medium','rockform.wall.long.medium','rockwall.straight.medium']],
+  'lowpoly_stones': [('rock', F(LS, f'ST_Stone{i}.fbx')) for i in range(1, 6)],
+  'stylized_free_rocks': [('rock', F(SR, f'SM_Rocks_0{i}.fbx')) for i in range(1, 6)],
   'craftpix_winter': [('rock', F(WM,'Mountain_winter_001.fbx')), ('rock', F(WM,'Mountain_winter_004.fbx')), ('rock', F(WM,'Hill_winter_001.fbx')), ('rock', F(WM,'Plateau_winter_001.fbx'))],
 }
 SIZE = {'rock': 1.3, 'tree': 3.0}   # 바위는 가장 긴 변, 나무는 높이
@@ -52,7 +55,8 @@ FILES = {}
 for base in (EX, PRIV):
     for root, _, files in os.walk(base):
         for f in files: FILES.setdefault(f.lower(), os.path.join(root, f))
-RENAME = {'basecolor.png': 'pond_props_basecolor.png'}           # 연못 키트: 원래 경로가 다른 팩 이름
+RENAME = {'basecolor.png': 'pond_props_basecolor.png',
+          'rocks_lp_sm_nature_rock_01_basecolor.png': 'rocks_lp_sm_rock_01_basemap.png'}   # 이름이 바뀐 그림           # 연못 키트: 원래 경로가 다른 팩 이름
 def DEVIL_TEX(src):   # Devil's Work: fbx가 그림을 안 가리켜서, 이름으로 짝지음
     n = os.path.basename(src).replace('Low_Poly_Forest_', '').split('.')[0]
     base = ''.join(c for c in n if not c.isdigit())
@@ -84,6 +88,14 @@ def fix_materials(ob, pack, src=''):
                 found = FILES.get(RENAME.get(name, name))
                 if found: n.image.filepath = found; n.image.reload()
                 else: print('   그림 못 찾음', pack, name)
+        # 픽셀(툰) 방식은 색 그림만 쓰므로 노멀·거칠기 그림은 빼고, 큰 색 그림은 512로 줄여 파일을 가볍게
+        for n in imgs:
+            feeds = any(l.to_socket == bsdf.inputs['Base Color'] for o in n.outputs for l in o.links) if bsdf else False
+            if not feeds: nt.nodes.remove(n)
+            else:
+                _ = n.image.pixels[0] if len(n.image.pixels) else None   # 그림을 실제로 읽어 들여야 크기를 앎
+                if max(n.image.size) > 512: n.image.scale(512, 512)
+        imgs = [n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image]
         if not imgs and bsdf and pack in FORCE_TEX:
             t = nt.nodes.new('ShaderNodeTexImage')
             t.image = bpy.data.images.load(FILES[FORCE_TEX[pack](src)])
