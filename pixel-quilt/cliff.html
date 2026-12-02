@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>절벽 조각 A</title>
+    <title>절벽 (그림을 그대로 옮긴 부조)</title>
     <link rel="icon" href="data:," />
     <style>
       @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; }
@@ -23,11 +23,13 @@
   <body>
     <div id="view"></div>
     <div class="bar">
-      <div class="grp"><button data-angle="game" aria-pressed="true">게임 각도</button><button data-angle="ref">그림 각도</button></div>
+      <div class="grp"><button data-model="wall" aria-pressed="true">넓은 절벽 벽</button><button data-model="detail">바위 근경</button><button data-model="a">지난 시안</button></div>
+      <div class="grp"><button data-angle="match" aria-pressed="true">정면(그림과 맞춤)</button><button data-angle="game">게임 각도</button><button data-angle="side">비스듬히</button></div>
       <div class="grp"><button data-zoom="all" aria-pressed="true">전체</button><button data-zoom="close">칸 확대 크기</button></div>
+      <div class="grp"><button data-shade="image" aria-pressed="true">그림 음영</button><button data-shade="light">빛으로 음영</button></div>
       <div class="grp"><button data-look="pixel" aria-pressed="true">픽셀</button><button data-look="smooth">매끈</button></div>
       <div class="grp"><button data-paint="on" aria-pressed="true">손그림 선</button><button data-paint="off">선 없음</button></div>
-      <div class="grp"><button data-ref="on">원본 그림 보기</button><button data-ref="off" aria-pressed="true">숨기기</button></div>
+      <div class="grp"><button data-ref="on">원본 겹치기</button><button data-ref="off" aria-pressed="true">숨기기</button></div>
     </div>
     <img id="ref" alt="원본 그림 (Gemini)" />
     <div id="loading">절벽 불러오는 중…</div>

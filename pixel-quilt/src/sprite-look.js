@@ -221,6 +221,11 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       };
     });
   }
+  /** 준비된 물체의 재질을 바꿀 때 (툰 재질도 함께 바꿈) */
+  function setMaterial(o, m) {
+    o.material = m;
+    if (o.userData.spriteReady) { o.userData.feltMat = m; o.userData.toonMat = Array.isArray(m) ? m.map((x) => toonOf(x)) : toonOf(m); }
+  }
   function useToon(on) {
     scene.traverse((o) => { if (o.isMesh && o.userData.spriteReady) o.material = on ? o.userData.toonMat : o.userData.feltMat; });
   }
@@ -305,5 +310,5 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
   }
   resize();
-  return { camera, prepare, setInner, setSun, setPaint, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, prepare, setMaterial, setInner, setSun, setPaint, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }
