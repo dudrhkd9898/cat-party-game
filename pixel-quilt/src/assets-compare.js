@@ -23,6 +23,7 @@ const PACKS = {
   polydesert: { name: 'Poly Desert (Runemark)', lic: 'nored' },
   rocks_zip: { name: 'Rocks (벽·기둥 조각 포함)', lic: 'unknown' },
   lowpoly_stones: { name: 'Low Poly Stones (TridentGame)', lic: 'unknown' },
+  lowpoly_grey: { name: 'Low Poly Stones → 우리 산 색으로', lic: 'unknown' },
   stylized_free_rocks: { name: 'Stylized Free Rocks (JustCreate3D)', lic: 'nored' },
   craftpix_winter: { name: 'Craftpix 겨울 산 (먼 산용)', lic: 'nored' },
 };
@@ -40,6 +41,7 @@ const NOTES = {
   'rocks_zip.rock': '울퉁불퉁한 결이 있는 회색 바위, 벽·기둥 조각까지 있다. 진짜 암벽 느낌이 가장 강하다. 라이선스 확인 필요.',
   'lowpoly_stones.rock': '갈색 둥근 돌, 면마다 손으로 그린 테두리 무늬. 예쁘지만 갈색이라 우리 산 색과 다르고, 삼각형이 많은 편이다. 라이선스 확인 필요.',
   'stylized_free_rocks.rock': '각지고 납작한 회색 바위에 금과 얼룩이 그려져 있다. 윗면이 평평한 편이라 칸 돌·절벽 조각으로 쓰기 좋고 아주 가볍다. 단, "컴파일된 게임"에만 쓰라는 조건이 있어 웹 게임은 제작자 확인이 필요.',
+  'lowpoly_grey.rock': '같은 돌을 밝기만 남기고 말판 바위 색(회색 화강암)으로 다시 칠한 것. 손으로 그린 면 테두리는 그대로 남는다.',
   'craftpix_winter.rock': '먼 산 배경용 눈 봉우리. 꼭대기 분위기와 잘 맞는다. 게임엔 써도 되지만 원본 재배포 불가.',
   'quaternius.tree': '소나무와 눈 소나무가 짝으로 있다. 층층이 진 잎이 픽셀에서도 잘 보인다. 우리 산에 가장 잘 맞는다.',
   'kaykit_forest.tree': '굵은 줄기와 둥근 연두 잎, 아주 만화 같고 귀엽다. 산보다는 마을·미니게임에 어울린다.',
@@ -48,7 +50,7 @@ const NOTES = {
   'modular_terrain.tree': '단순한 원뿔 소나무, 면이 아주 적다. 지도용으로 좋지만 라이선스 확인 필요.',
   'stylized.tree': '잎을 그림 카드로 만든 방식이라 픽셀로 그리면 지글거린다. 우리 그리는 방식과 안 맞는다. 원본 재배포 불가.',
 };
-const ROCK_ROWS = ['ours', 'quaternius', 'kaykit_forest', 'kaykit_hex', 'pond', 'modular_terrain', 'stylized', 'brokenvector', 'polydesert', 'rocks_zip', 'lowpoly_stones', 'stylized_free_rocks', 'craftpix_winter'];
+const ROCK_ROWS = ['ours', 'quaternius', 'kaykit_forest', 'kaykit_hex', 'pond', 'modular_terrain', 'stylized', 'brokenvector', 'polydesert', 'rocks_zip', 'lowpoly_stones', 'lowpoly_grey', 'stylized_free_rocks', 'craftpix_winter'];
 const TREE_ROWS = ['quaternius', 'kaykit_forest', 'kaykit_hex', 'devilswork', 'modular_terrain', 'stylized'];
 const URL_OF = (k) => window.COMPARE_URLS?.[k] || `./compare/${k}.glb`;
 
@@ -91,6 +93,12 @@ async function loadPack(k) {
   }
   // 미리보기(artifact)에는 다시 나눠 줘도 되는 팩만 들어 있다. 목록에 없는 팩은 건너뜀
   if (window.COMPARE_URLS && !window.COMPARE_URLS[k]) return out;
+  if (k === 'lowpoly_grey') {   // 갈색 돌을 우리 산 색으로: 밝기만 남기고 회색 화강암 색표로 다시 칠함
+    const got = await loadPack('lowpoly_stones');
+    const done = new Set();
+    for (const g of got.rock) g.traverse((c) => { for (const m of c.isMesh ? [c.material].flat() : []) if (m.map && !done.has(m.map)) { done.add(m.map); m.map = recolor(m.map); } });
+    return got;
+  }
   const gltf = await loadGLB(URL_OF(k));
   const found = [];
   gltf.scene.traverse((o) => { const m = /^(rock|tree)_(\d+)$/.exec(o.name); if (m) found.push([+m[2], m[1], o]); });
@@ -110,8 +118,26 @@ async function loadPack(k) {
   return out;
 }
 
+/** 그림을 밝기만 남기고 어두운 회색 → 밝은 회색으로 다시 칠한다 (말판 바위 색: 그늘 #4a4d52 ~ 밝은 #b9bbb4) */
+function recolor(tex) {
+  const img = tex.image, w = img.width, h = img.height;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  const A = [0x4a, 0x4d, 0x52], B = [0xb9, 0xbb, 0xb4];
+  for (let i = 0; i < p.length; i += 4) {
+    const l = Math.min(1, (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 200);   // 원래 그림이 어두워서 조금 밝게
+    for (let c = 0; c < 3; c++) p[i + c] = A[c] + (B[c] - A[c]) * l;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.flipY = tex.flipY; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT;
+  return t;
+}
+
 // ---------- 한 줄 그리기 ----------
-const state = { look: 'pixel', zoom: 'close', view: 'front' };
+const state = { look: 'pixel', zoom: 'close', view: 'front', inner: 'dark' };
+const INNER = { off: 0, dark: 1, light: 2 };
 // 1 월드 단위가 저해상도 그림에서 몇 픽셀인지: 칸 확대(말판 클로즈업 h 4.6 / 360줄) ≈ 78, 지도(h 약 35) ≈ 10
 const DENSITY = { close: 78, map: 10 };
 const DIR = { front: V(0, -0.12, -1).normalize(), side: V(-0.55, -0.35, -1).normalize() };
@@ -149,6 +175,7 @@ function drawRow(list, canvas) {
   Object.assign(sc, { left: -hh, right: hh, top: hh, bottom: -hh, near: 0.5, far: 40 }); sc.updateProjectionMatrix();
 
   sprite.prepare(holder);
+  sprite.setInner({ mode: INNER[state.inner], angle: 25 });
   if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); }
   else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); }
 

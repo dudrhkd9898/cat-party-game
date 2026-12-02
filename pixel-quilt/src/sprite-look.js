@@ -56,12 +56,14 @@ function makeIdMaterial() {
 /** 저해상도 그림 + 물체 정보 → 1픽셀 선을 긋고 큰 화면으로 */
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 }, innerDark: { value: 0.78 } },
+    uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark;
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode;
+      uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
       vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
       void main() {
@@ -73,23 +75,35 @@ function makeLineMaterial() {
         if (d.x > 0.5) {
           vec3 n = nrm(d);
           vec2 offs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
+          float obj = floor(d.x / 8.0 + 0.01);
           for (int i = 0; i < 4; i++) {
             vec4 e = texture2D(tId, uv + offs[i] * texel);
-            bool other = abs(e.x - d.x) > 0.5;
+            float eobj = floor(e.x / 8.0 + 0.01);
+            bool other = abs(eobj - obj) > 0.5;
+            // 0) 내부선: 같은 물체 안에서 재질이 바뀌는 곳 (이끼↔바위, 잎↔줄기). 한쪽에만
+            if (!other && innerMode > 0.5 && e.x > 0.5 && d.x > e.x + 0.5) inner = 1.0;
             // 1) 물체 경계: 가까운 쪽에 선 (배경 쪽은 항상 멀다)
-            if (other && (e.x < 0.5 || d.y < e.y - 0.02)) edge = 1.0;
+            if (other && (e.x < 0.5 || d.y < e.y - 0.02)) edge = 1.0;   // (e.x < 0.5 = 배경)
             // 2) 같은 물체 안의 깊이 차이: 가파른 면일수록 기준을 넉넉하게
             float slope = 1.0 / max(0.15, n.z);
             if (!other && e.y - d.y > 0.06 * slope * max(1.0, d.y * 0.25)) edge = 1.0;
-            // 3) 주름(면 방향이 크게 꺾이는 곳): 옅은 안쪽 선
-            if (!other && dot(n, nrm(e)) < 0.55) inner = 1.0;
+            // 3) 인라인(능선): 같은 물체 안에서 면 방향이 꺾이는 곳 (발표의 "노멀로 능선 찾기 + 각도 기준")
+            //    선이 2픽셀로 두꺼워지지 않게 한쪽에만 긋는다:
+            //    어두운 선(손그림 느낌) = 그늘 쪽 면에, 밝은 선(발표 방식) = 해를 받는 쪽 면에
+            if (!other && innerMode > 0.5) {
+              vec3 ne = nrm(e);
+              if (dot(n, ne) < creaseCos) {
+                float me = dot(n, lightView), you = dot(ne, lightView);
+                if (innerMode < 1.5 ? me < you : me >= you) inner = 1.0;
+              }
+            }
           }
         }
         vec3 col = c.rgb;
         // 선 색 = 그 자리 색을 진하고 살짝 진하게(채도 올림)
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
         if (edge > 0.5) col = dark;
-        else if (inner > 0.5) col *= innerDark;
+        else if (inner > 0.5) col = innerMode < 1.5 ? col * innerDark : min(col * innerLight + 0.04, vec3(1.0));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -165,7 +179,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       o.userData.oid = id || nextId++;
       const prev = o.onBeforeRender;
       o.onBeforeRender = function (r, s, c, g, mat, grp) {
-        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid; idMat.uniformsNeedUpdate = true; }
+        // 번호 = 물체 번호 × 8 + 재질 칸 번호 (같은 물체 안 재질 경계에도 선을 긋기 위해)
+        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 8 + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
         prev?.call(this, r, s, c, g, mat, grp);
       };
     });
@@ -202,8 +217,18 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     p.addScaledVector(right, Math.round(x / ps) * ps - x).addScaledVector(up, Math.round(y / ps) * ps - y);
   }
 
+  /** 인라인(안쪽 능선 선): mode 0 끔, 1 어두운 선(손그림), 2 밝은 선(발표 방식). angle = 이보다 많이 꺾인 곳에 선(도) */
+  function setInner({ mode, angle } = {}) {
+    if (mode !== undefined) lineMat.uniforms.innerMode.value = mode;
+    if (angle !== undefined) lineMat.uniforms.creaseCos.value = Math.cos(angle * Math.PI / 180);
+  }
+  /** 해(주광) 방향: 빛이 오는 쪽을 가리키는 월드 방향 */
+  const sunWorld = new THREE.Vector3(6, 9, 9).normalize();   // 말판의 해와 같은 방향
+  function setSun(dir) { sunWorld.copy(dir).normalize(); }
+
   const clear = new THREE.Color();
   function render() {
+    lineMat.uniforms.lightView.value.copy(sunWorld).transformDirection(camera.matrixWorldInverse);
     syncFlash();
     const bg = scene.background;
     // 1) 색 (툰)
@@ -243,5 +268,5 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
   }
   resize();
-  return { camera, prepare, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, prepare, setInner, setSun, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }
