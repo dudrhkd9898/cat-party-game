@@ -63,6 +63,16 @@ def boolean(base, others, op):
             if healthy(res): break
             res.free(); res = None; continue
         bpy.data.meshes.remove(me)
+    if res is None and len(others) > 1:   # 한꺼번에 실패하면 하나씩 (실패하는 칼만 건너뜀)
+        base.modifiers.clear()
+        cur = bmesh.new(); cur.from_mesh(base.data)
+        col_ = base.users_collection[0]
+        for o in others:
+            b = obj_from_bm('_base1', cur, col_)
+            o2 = o.copy(); o2.data = o.data.copy(); col_.objects.link(o2)
+            cur = boolean(b, [o2], op)
+        for o in others + [base]: kill(o)
+        return cur
     if res is None:   # 둘 다 실패하면 원래 모양 그대로
         base.modifiers.clear(); res = bmesh.new(); res.from_mesh(base.data)
     for o in others + [base]: kill(o)
@@ -459,15 +469,18 @@ def prism(poly2d, y_front, y_back_fn, col, name='_cut'):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return obj_from_bm(name, bm, col)
 
-def chunk_cutter(rng, c, sx, sy, sz, col):
-    """떨어져 나간 바위 조각 모양의 칼: 여러 방향으로 깎인 각진 덩어리 (파낸 자리에 비스듬한 면들이 남음)"""
+def chunk_pts(rng, c, sx, sy, sz):
+    """떨어져 나간 바위 조각 모양: 여러 방향으로 깎인 각진 덩어리의 점들 (가운데가 c)"""
     pts = lump(rng, sx, sy, sz, rng.uniform(0.45, 0.7), 30)
     pts = facets(pts, rng, rng.randint(3, 5), (0.04, 0.12))
     pts = chips(pts, rng, rng.randint(1, 3), (0.08, 0.2))
     pts = rot(pts, rng.uniform(-0.25, 0.25), rng.uniform(-0.35, 0.35), rng.uniform(-0.3, 0.3))
     cz = center(pts)
-    bm = hull([p - cz + c for p in pts]); outward(bm)
-    return obj_from_bm('_chunk', bm, col)
+    return [p - cz + c for p in pts]
+
+def hull_obj(pts, col, name='_chunk'):
+    bm = hull(pts); outward(bm)
+    return obj_from_bm(name, bm, col)
 
 def rot(pts, rx=0.0, ry=0.0, rz=0.0, pivot=None):
     """점들을 x·y·z 축으로 돌림 (pivot 기준, 없으면 가운데)"""
@@ -475,20 +488,11 @@ def rot(pts, rx=0.0, ry=0.0, rz=0.0, pivot=None):
     R = Matrix.Rotation(rz, 3, 'Z') @ Matrix.Rotation(ry, 3, 'Y') @ Matrix.Rotation(rx, 3, 'X')
     return [c + R @ (p - c) for p in pts]
 
-def bigwall(rng, col):
-    """넓은 벽: 그림 2의 가장 큰 바위(노란 테두리)처럼 높이 6~10m의 "한 덩어리".
-    덩어리를 붙이지 않고 깎아 낸다: 큰 몸통에서 각진 조각들이 떨어져 나간 자리를 파내면
-    그 사이에 남은 부분이 기둥·덩어리처럼 튀어나온다(그림의 파란 부분). 떨어져 나간 자리는 비스듬한 면들.
-    앞면 조각은 깊이가 제각각(앞뒤 입체감), 위·모서리 조각은 크게 떨어져 나가 기둥 끝 높이와 윤곽이 들쭉날쭉.
-    짧은 틈이 가장자리에서 가로질러 들어옴 (좁고 긴 세로 틈은 픽셀에서 점선처럼 보여 뺌)"""
-    W = rng.uniform(3.6, 5.4); H = rng.uniform(6.5, 10.0); D = rng.uniform(2.4, 3.4)
-    bm = solid_from_lobes([wall_body(rng, W, H, D)], 0.09, col)
-    vs = [v.co for v in bm.verts]
-    xlo = min(p.x for p in vs); xhi = max(p.x for p in vs); zhi = max(p.z for p in vs); ylo = min(p.y for p in vs); yhi = max(p.y for p in vs)
-    Wr = xhi - xlo
-    tree = BVHTree.FromBMesh(bm)
-    cutters = []
-    # 남길 기둥 자리(세로 줄) 2~3개를 먼저 정하고, 그 사이를 앞면 조각으로 파냄
+GOOD_TOPS = {1, 3, 4, 5, 7, 9, 11}   # 넓은 벽 67·69·70·71·73·75·77번: 사용자가 "윗부분이 적당"하다고 한 것 → 윗부분은 그대로 둠
+
+def plan_v3(rng, tree, xlo, xhi, ylo, yhi, zhi):
+    """3판 넓은 벽에서 파낸 조각들을 똑같이 다시 계산 (주사위 순서를 그대로 따라가서 같은 모양을 얻음)"""
+    Wr = xhi - xlo; out = []
     keep = sorted(rng.uniform(xlo + Wr * 0.12, xhi - Wr * 0.12) for _ in range(rng.randint(2, 3)))
     gaps = [xlo] + [(keep[i] + keep[i + 1]) / 2 for i in range(len(keep) - 1)] + [xhi]
     for gx in gaps:
@@ -497,19 +501,112 @@ def bigwall(rng, col):
             z = rng.uniform(sz * 0.3, zhi - sz * 0.2); x = gx + rng.uniform(-0.3, 0.3) * sx
             yf = front_y(tree, x, min(max(z, 0.5), zhi - 0.5), ylo)
             sy = rng.uniform(1.2, 2.0)
-            cutters.append(chunk_cutter(rng, Vector((x, yf - sy / 2 + d, z)), sx, sy, sz, col))
-    # 위·윗모서리가 크게 떨어져 나감 (기둥 끝 높이가 달라지고 윤곽이 들쭉날쭉)
+            out.append(dict(kind='front', pts=chunk_pts(rng, Vector((x, yf - sy / 2 + d, z)), sx, sy, sz), sx=sx, sy=sy, sz=sz, d=d, x=x, z=z))
     for _ in range(rng.randint(1, 3)):
         x = rng.uniform(xlo, xhi); sx = Wr * rng.uniform(0.3, 0.55); sz = zhi * rng.uniform(0.2, 0.45)
-        cutters.append(chunk_cutter(rng, Vector((x, (ylo + yhi) / 2 - rng.uniform(0, 0.4), zhi - sz * rng.uniform(0.05, 0.3))),
-                                    sx, (yhi - ylo) * rng.uniform(0.9, 1.4), sz, col))
-    # 아래 앞쪽이 떨어져 나가 위가 튀어나오거나, 아래 덩어리만 남음
+        c = Vector((x, (ylo + yhi) / 2 - rng.uniform(0, 0.4), zhi - sz * rng.uniform(0.05, 0.3)))
+        out.append(dict(kind='top', pts=chunk_pts(rng, c, sx, (yhi - ylo) * rng.uniform(0.9, 1.4), sz)))
     if rng.random() < 0.6:
         x = rng.uniform(xlo, xhi); sx = Wr * rng.uniform(0.25, 0.4); sz = zhi * rng.uniform(0.15, 0.3)
         yf = front_y(tree, x, sz * 0.5, ylo)
-        cutters.append(chunk_cutter(rng, Vector((x, yf + rng.uniform(0.3, 0.7) - 0.6, sz * 0.4)), sx, 1.2, sz, col))
-    bm = boolean(obj_from_bm('_base', bm, col), cutters, 'DIFFERENCE'); outward(bm)
-    t = bm.copy(); chamfer(t, 0.07, 35); outward(t)   # 파낸 자리 모서리도 비스듬히 (망가지면 그대로)
+        c = Vector((x, yf + rng.uniform(0.3, 0.7) - 0.6, sz * 0.4))
+        out.append(dict(kind='bottom', pts=chunk_pts(rng, c, sx, 1.2, sz)))
+    return out
+
+def breaks_top(tree, pts, zhi):
+    """조각의 어떤 점이 그 자리 바위 윗면보다 위에 있으면 윗면을 뚫는 조각"""
+    for p in pts:
+        hit = tree.ray_cast(Vector((p.x, p.y, zhi + 5)), Vector((0, 0, -1)), zhi + 10)
+        if hit[0] is not None and p.z > hit[0].z - 0.05: return True
+    return False
+
+def flare(pts, r2):
+    """아래가 넓게 퍼짐 (옆에서 보면 앞면과 땅이 둔각): 아래로 갈수록 옆·앞으로 벌어짐"""
+    zt = max(p.z for p in pts); c = center(pts)
+    a = r2.uniform(0.08, 0.2); fwd = r2.uniform(0.35, 0.8)
+    out = []
+    for p in pts:
+        f = (1 - max(0.0, min(1.0, p.z / zt))) ** 2
+        q = Vector((c.x + (p.x - c.x) * (1 + a * f), p.y, p.z))
+        q.y -= fwd * f * (1.0 if p.y < c.y else 0.35)
+        out.append(q)
+    return out
+
+def bigwall(rng, col, k=0):
+    """넓은 벽: 그림 2의 가장 큰 바위(노란 테두리)처럼 높이 6~10m의 "한 덩어리" (4판, 사용자 2026-12-02 의견 반영).
+    - 떨어져 나간 자리(파낸 조각) 중 일부는 반대로 튀어나오게 (같은 모양이 앞으로 솟음 → 자연스럽게 이어진 볼록한 부분)
+    - 동그랗거나 타원에 가까운 자리는 얕게, 길쭉하고 각진 자리만 깊게 + 얇고 넓게 뜯겨 나간 자리(각진 윤곽)
+    - 윗부분: 손톱처럼 뾰족하게 남지 않게 모서리를 크게 비스듬히 (67·69·70·71·73·75·77번은 3판 윗부분 그대로)
+    - 절반은 아래가 넓게 퍼져 옆에서 보면 둔각"""
+    r2 = random.Random(SEED * 7919 + k)             # 4판에서 새로 정하는 것들 (3판 주사위 순서를 건드리지 않게)
+    W = rng.uniform(3.6, 5.4); H = rng.uniform(6.5, 10.0); D = rng.uniform(2.4, 3.4)
+    body = wall_body(rng, W, H, D)
+    bm0 = solid_from_lobes([body], 0.09, col)
+    vs = [v.co for v in bm0.verts]
+    xlo = min(p.x for p in vs); xhi = max(p.x for p in vs); zhi = max(p.z for p in vs); ylo = min(p.y for p in vs); yhi = max(p.y for p in vs)
+    Wr = xhi - xlo
+    tree = tree0 = BVHTree.FromBMesh(bm0)
+    plan = plan_v3(rng, tree, xlo, xhi, ylo, yhi, zhi)
+    # 몸통: 절반은 아래가 넓게. 윗부분이 좋았던 벽 말고는 맨 위 뾰족한 곳을 완만한 비스듬한 면으로 한 번 더 깎음
+    body2 = flare(body, r2) if r2.random() < 0.5 else body
+    if k not in GOOD_TOPS:
+        body2 = top_cut(body2, r2, (8, 22), (0.86, 0.93))
+    if body2 is body:
+        bm = bm0
+    else:
+        bm0.free(); bm = solid_from_lobes([body2], 0.09, col)
+    tree = BVHTree.FromBMesh(bm)
+    carve, bulge = [], []
+    for c in plan:
+        if c['kind'] == 'front':
+            elong = c['sz'] / c['sx']
+            high = breaks_top(tree0, c['pts'], zhi) or max(p.z for p in c['pts']) > zhi * 0.55   # 윗부분 모양에 닿는 조각
+            if high and k in GOOD_TOPS:               # 윗부분이 좋았던 벽은 3판 그대로
+                carve.append(c['pts']); continue
+            inner = xlo + Wr * 0.2 < c['x'] < xhi - Wr * 0.2   # 가장자리 조각을 솟게 하면 옆에 따로 붙은 돌처럼 보임
+            if r2.random() < 0.4 and not high and inner:   # 반대로 튀어나옴 (위로 삐져나가지 않게 잘라서)
+                pr = r2.uniform(0.3, 0.7)
+                b_ = [p + Vector((0, c['sy'] - pr - c['d'], 0)) for p in c['pts']]   # 같은 조각을 앞으로 솟게
+                tops = [h[0].z for h in (tree0.ray_cast(Vector((q.x, q.y + 1.0, zhi + 5)), Vector((0, 0, -1)), zhi + 10) for q in b_) if h[0] is not None]
+                zcap = min([zhi * 0.72] + [t - 0.3 for t in tops])   # 그 자리 윗면보다 낮게 잘라 위로 삐져나가지 않게
+                bulge.append(clip(b_, Vector((0, 0, zcap)), Vector((0, 0, 1))))
+            elif elong < 1.6:                         # 동그란 자리는 얕게
+                dn = r2.uniform(0.1, 0.25)
+                carve.append([p + Vector((0, dn - c['d'], 0)) for p in c['pts']])
+            else:                                     # 길쭉한 자리만 깊게 (너무 깊지 않게)
+                dn = min(c['d'], r2.uniform(0.45, 0.85))
+                carve.append([p + Vector((0, dn - c['d'], 0)) for p in c['pts']])
+        elif c['kind'] == 'top':
+            if k in GOOD_TOPS: carve.append(c['pts'])
+        else:
+            carve.append(c['pts'])
+    if k not in GOOD_TOPS:                            # 윗모서리를 크게 비스듬히 (뾰족하게 남는 곳 없이)
+        for side in r2.sample((-1, 1), r2.randint(1, 2)):
+            sx = Wr * r2.uniform(0.5, 0.75); sz = zhi * r2.uniform(0.25, 0.45)
+            x = (xhi if side > 0 else xlo) - side * sx * r2.uniform(0.05, 0.2)
+            pts = chunk_pts(r2, Vector((x, (ylo + yhi) / 2, zhi - sz * r2.uniform(0.0, 0.15))), sx, (yhi - ylo) * 1.6, sz)
+            carve.append(pts)
+    # 얇고 넓게 뜯겨 나간 자리 (각진 윤곽, 얕게)
+    for _ in range(r2.randint(2, 3)):
+        x = r2.uniform(xlo + Wr * 0.15, xhi - Wr * 0.15); z = r2.uniform(zhi * 0.12, zhi * 0.75)
+        rr = Wr * r2.uniform(0.15, 0.3); m = r2.randint(5, 7)
+        poly = []
+        for j in range(m):
+            a = 2 * math.pi * (j + r2.uniform(-0.3, 0.3)) / m; q = rr * r2.uniform(0.6, 1.2)
+            poly.append((x + math.cos(a) * q * r2.uniform(1.0, 1.4), z + math.sin(a) * q))
+        yref = front_y(tree, x, z, ylo); dd = r2.uniform(0.08, 0.2); tx, tz = r2.uniform(-0.08, 0.08), r2.uniform(-0.08, 0.08)
+        carve.append(('prism', poly, yref, dd, tx, tz, x, z))
+    objs = []
+    for c in carve:
+        if isinstance(c, tuple):
+            _, poly, yref, dd, tx, tz, x0, z0 = c
+            objs.append(prism(poly, ylo - 3, lambda x, z, yref=yref, dd=dd, tx=tx, tz=tz, x0=x0, z0=z0: yref + dd + tx * (x - x0) + tz * (z - z0), col, '_peel'))
+        else:
+            objs.append(hull_obj(c, col))
+    bm = boolean(obj_from_bm('_base', bm, col), objs, 'DIFFERENCE'); outward(bm)
+    if bulge:   # 파낸 뒤에 튀어나온 부분을 붙임 (먼저 붙이면 큰 윗조각이 안 잘리는 경우가 있었음)
+        bm = boolean(obj_from_bm('_base', bm, col), [hull_obj(p, col) for p in bulge], 'UNION'); outward(bm)
+    t = bm.copy(); chamfer(t, 0.07, 35); outward(t)   # 모서리 비스듬히 (망가지면 그대로)
     if healthy(t): bm.free(); bm = t
     else: t.free()
     if rng.random() < 0.3:   # 중간에서 꺾인 벽
@@ -552,7 +649,7 @@ for k in range(25):
     PLAN.append(('Pillar', PILLAR_KO[st], lambda r, c, st=st: pillar(r, st, c)))
 for k in range(25): PLAN.append(('Chunk', '', lambda r, c: chunk(r, False, c)))
 for k in range(15): PLAN.append(('Foothold', '', lambda r, c: chunk(r, True, c)))
-for k in range(15): PLAN.append(('BigWall', '', lambda r, c: bigwall(r, c)))
+for k in range(15): PLAN.append(('BigWall', '', lambda r, c, k=k: bigwall(r, c, k)))
 for k in range(20):
     rk = ('pile', 'flat', 'mixed', 'few')[k % 4]
     PLAN.append(('Rubble', RUBBLE_KO[rk], lambda r, c, rk=rk: rubble(r, rk, c)))
