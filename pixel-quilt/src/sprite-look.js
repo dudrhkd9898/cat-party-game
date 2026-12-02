@@ -57,12 +57,12 @@ function makeIdMaterial() {
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
-      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode;
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, pix;
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
       vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
@@ -71,14 +71,16 @@ function makeLineMaterial() {
         vec2 uv = (floor(vUv / texel) + 0.5) * texel;
         vec4 c = texture2D(tColor, uv);
         vec4 d = texture2D(tId, uv);
-        float edge = 0.0, inner = 0.0;
+        float edge = 0.0, inner = 0.0, hi = 0.0, lo = 0.0;
         if (d.x > 0.5) {
           vec3 n = nrm(d);
           vec2 offs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
-          float obj = floor(d.x / 8.0 + 0.01);
+          // 번호 = 물체 × 16 + 손그림 여부 × 8 + 재질 칸
+          float obj = floor(d.x / 16.0 + 0.01);
+          bool painted = mod(floor(d.x / 8.0 + 0.01), 2.0) > 0.5 && uPaintOn > 0.5;
           for (int i = 0; i < 4; i++) {
             vec4 e = texture2D(tId, uv + offs[i] * texel);
-            float eobj = floor(e.x / 8.0 + 0.01);
+            float eobj = floor(e.x / 16.0 + 0.01);
             bool other = abs(eobj - obj) > 0.5;
             // 0) 내부선: 같은 물체 안에서 재질이 바뀌는 곳 (이끼↔바위, 잎↔줄기). 한쪽에만
             if (!other && innerMode > 0.5 && e.x > 0.5 && d.x > e.x + 0.5) inner = 1.0;
@@ -90,11 +92,31 @@ function makeLineMaterial() {
             // 3) 인라인(능선): 같은 물체 안에서 면 방향이 꺾이는 곳 (발표의 "노멀로 능선 찾기 + 각도 기준")
             //    선이 2픽셀로 두꺼워지지 않게 한쪽에만 긋는다:
             //    어두운 선(손그림 느낌) = 그늘 쪽 면에, 밝은 선(발표 방식) = 해를 받는 쪽 면에
-            if (!other && innerMode > 0.5) {
+            if (!other && innerMode > 0.5 && !painted) {
               vec3 ne = nrm(e);
               if (dot(n, ne) < creaseCos) {
                 float me = dot(n, lightView), you = dot(ne, lightView);
                 if (innerMode < 1.5 ? me < you : me >= you) inner = 1.0;
+              }
+            }
+          }
+          // 4) 손그림 칠 (Low Poly Stones·Stylized Free Rocks처럼 형태를 따라):
+          //    가까이에서 면이 꺾이는 곳을 찾아, 볼록한 모서리(능선)면 밝은 띠, 오목한 곳(쪼개진 틈)이면 어두운 칠.
+          //    볼록/오목 판단: 꺾인 곳 너머 면이 바깥(그 방향)으로 더 기울어 있으면 볼록.
+          if (painted) {
+            vec2 dirs[8] = vec2[8](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
+            for (int i = 0; i < 8; i++) {
+              for (int st = 1; st <= 3; st++) {
+                vec4 e = texture2D(tId, uv + dirs[i] * float(st) * texel);
+                if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5) break;          // 다른 물체·배경
+                if (abs(e.y - d.y) > pix * 5.0 * float(st)) break;             // 뒤쪽 다른 면 (깊이가 튐)
+                vec3 ne = nrm(e);
+                if (dot(n, ne) < edgeCos) {
+                  float w = st == 1 ? 1.0 : st == 2 ? 0.55 : 0.25;              // 모서리에서 멀수록 옅게
+                  float conv = dot(ne.xy - n.xy, normalize(dirs[i]));
+                  if (conv > 0.0) hi = max(hi, w); else lo = max(lo, w);
+                  break;
+                }
               }
             }
           }
@@ -104,6 +126,8 @@ function makeLineMaterial() {
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
         if (edge > 0.5) col = dark;
         else if (inner > 0.5) col = innerMode < 1.5 ? col * innerDark : min(col * innerLight + 0.04, vec3(1.0));
+        else if (lo > hi) col = mix(col, pow(col, vec3(1.5)) * 0.62, lo);           // 틈: 어둡고 진하게
+        else if (hi > 0.0) col = min(col * (1.0 + 0.34 * hi) + 0.03 * hi, vec3(1.0));   // 모서리: 밝게
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -144,7 +168,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   const pairs = [];   // [원래 재질, 툰 재질]
   const cache = new Map();
   // ---------- 손그림 채색 (Low Poly Stones·Stylized Free Rocks처럼) ----------
-  // 단색 모델 위에 ① 군데군데 얼룩진 색 ② 어두운 금 ③ 아래쪽 그늘을 그리는 순간 계산해 덧칠한다.
+  // 형태를 따라 칠한다: 볼록한 모서리는 밝은 띠, 쪼개진 틈(오목)은 어둡게(선 그리는 단계에서), 면마다 밝기를 살짝 다르게(재질 단계).
   // 무늬는 월드 위치로 정해서 같은 바위는 늘 같은 무늬. 물체(또는 부모)에 userData.paint = 'rock'(얼룩+금) 또는 'plain'(얼룩만)을 달면 켜진다.
   const paintU = { uPaint: { value: 1 }, uPaintScale: { value: 2.6 } };
   const PAINT_VERT_PARS = 'varying vec3 vPaintPos;\n';
@@ -159,23 +183,13 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     }
     vec3 paintColor(vec3 c) {
       if (uPaint < 0.5) return c;
-      vec3 p = vPaintPos * uPaintScale;
-      // ① 얼룩: 큰 무늬를 3단계로 끊어 밝게/보통/어둡게 (붓으로 덧칠한 색 조각)
-      float m = pn(p * 0.9) * 0.65 + pn(p * 2.3 + 7.1) * 0.35;
-      float tone = m < 0.38 ? 0.86 : m > 0.62 ? 1.1 : 1.0;
-      // 따뜻한/차가운 기운을 살짝 섞어 단조롭지 않게
-      vec3 tint = mix(vec3(1.0, 0.97, 0.92), vec3(0.93, 0.97, 1.04), pn(p * 0.5 + 3.3));
-      c *= tone * tint;
-      // ② 금: 잡음의 0.5 등고선을 가는 선으로, 다른 잡음으로 군데군데만
-      float k = abs(pn(p * 1.6 + 11.0) - 0.5);
-      float where = smoothstep(0.55, 0.7, pn(p * 0.7 + 21.0));
-      #ifdef PAINT_CRACK
-      if (k < 0.022 * where) c *= 0.55;
-      #endif
-      return c;
+      // 면(삼각형)마다 밝기를 조금씩 다르게: 손으로 면을 하나씩 칠한 느낌. 무작위 얼룩은 쓰지 않는다
+      vec3 fn = normalize(cross(dFdx(vPaintPos), dFdy(vPaintPos)));
+      float h = ph(floor(fn * 4.0 + 0.5) * 1.7 + 0.5);   // 같은 방향의 면은 같은 밝기 (한 면 안에서는 얼룩지지 않음)
+      float tone = h < 0.33 ? 0.95 : h > 0.66 ? 1.04 : 1.0;
+      return c * tone;
     }`;
   function addPaint(t, kind) {
-    if (kind === 'rock') t.defines = { ...(t.defines || {}), PAINT_CRACK: '' };   // 금은 바위에만 (잎·나무껍질은 얼룩만)
     t.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, paintU);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PAINT_VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPaintPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -184,8 +198,9 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     t.customProgramCacheKey = () => 'paint-' + kind;
     return t;
   }
-  function setPaint({ on, scale } = {}) {
-    if (on !== undefined) paintU.uPaint.value = on ? 1 : 0;
+  function setPaint({ on, scale, edge } = {}) {
+    if (on !== undefined) { paintU.uPaint.value = on ? 1 : 0; lineMat.uniforms.uPaintOn.value = on ? 1 : 0; }
+    if (edge !== undefined) lineMat.uniforms.edgeCos.value = Math.cos(edge * Math.PI / 180);
     if (scale !== undefined) paintU.uPaintScale.value = scale;
   }
 
@@ -228,6 +243,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       // 고양이(뼈로 움직이는 몸)는 펠트 결 무늬 없이 색만
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
       let paint = false; for (let p = o; p && !paint; p = p.parent) if (p.userData.paint) paint = p.userData.paint === true ? 'rock' : p.userData.paint;
+      o.userData.paintKind = paint;
       o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat, paint)) : toonOf(o.material, cat, paint);
       // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
       let p = o, id = 0;
@@ -236,7 +252,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       const prev = o.onBeforeRender;
       o.onBeforeRender = function (r, s, c, g, mat, grp) {
         // 번호 = 물체 번호 × 8 + 재질 칸 번호 (같은 물체 안 재질 경계에도 선을 긋기 위해)
-        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 8 + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
+        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 16 + (this.userData.paintKind ? 8 : 0) + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
         prev?.call(this, r, s, c, g, mat, grp);
       };
     });
@@ -284,6 +300,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
 
   const clear = new THREE.Color();
   function render() {
+    lineMat.uniforms.pix.value = pixel();
     lineMat.uniforms.lightView.value.copy(sunWorld).transformDirection(camera.matrixWorldInverse);
     syncFlash();
     const bg = scene.background;
