@@ -113,6 +113,8 @@ async function loadPack(k) {
       for (const m of [c.material].flat()) if (m.map && (m.transparent || m.alphaTest)) { m.side = THREE.DoubleSide; m.alphaTest = m.alphaTest || 0.5; m.transparent = false; }
     });
     const g = new THREE.Group(); g.add(o);
+    // 손그림 채색은 단색 팩에만 (그림으로 이미 칠해진 Low Poly Stones·Stylized Free Rocks 등은 제외)
+    if (['quaternius', 'kaykit_forest', 'kaykit_hex', 'pond', 'modular_terrain', 'devilswork'].includes(k)) g.userData.paint = kind === 'rock' ? 'rock' : 'plain';
     out[kind].push(g);
   }
   return out;
@@ -136,7 +138,7 @@ function recolor(tex) {
 }
 
 // ---------- 한 줄 그리기 ----------
-const state = { look: 'pixel', zoom: 'close', view: 'front', inner: 'dark' };
+const state = { look: 'pixel', zoom: 'close', view: 'front', inner: 'dark', paint: 'off' };
 const INNER = { off: 0, dark: 1, light: 2 };
 // 1 월드 단위가 저해상도 그림에서 몇 픽셀인지: 칸 확대(말판 클로즈업 h 4.6 / 360줄) ≈ 78, 지도(h 약 35) ≈ 10
 const DENSITY = { close: 78, map: 10 };
@@ -176,6 +178,7 @@ function drawRow(list, canvas) {
 
   sprite.prepare(holder);
   sprite.setInner({ mode: INNER[state.inner], angle: 25 });
+  sprite.setPaint({ on: state.paint === 'on' });
   if (state.look === 'pixel') { sprite.useToon(true); sprite.render(); }
   else { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); }
 

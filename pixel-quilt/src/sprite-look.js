@@ -143,7 +143,62 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   // ---------- 재질 바꿔 끼우기 ----------
   const pairs = [];   // [원래 재질, 툰 재질]
   const cache = new Map();
-  function toonOf(m, noMap = false) {
+  // ---------- 손그림 채색 (Low Poly Stones·Stylized Free Rocks처럼) ----------
+  // 단색 모델 위에 ① 군데군데 얼룩진 색 ② 어두운 금 ③ 아래쪽 그늘을 그리는 순간 계산해 덧칠한다.
+  // 무늬는 월드 위치로 정해서 같은 바위는 늘 같은 무늬. 물체(또는 부모)에 userData.paint = 'rock'(얼룩+금) 또는 'plain'(얼룩만)을 달면 켜진다.
+  const paintU = { uPaint: { value: 1 }, uPaintScale: { value: 2.6 } };
+  const PAINT_VERT_PARS = 'varying vec3 vPaintPos;\n';
+  const PAINT_FRAG_PARS = /* glsl */`
+    varying vec3 vPaintPos;
+    uniform float uPaint, uPaintScale;
+    float ph(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float pn(vec3 x) {   // 값 잡음
+      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    vec3 paintColor(vec3 c) {
+      if (uPaint < 0.5) return c;
+      vec3 p = vPaintPos * uPaintScale;
+      // ① 얼룩: 큰 무늬를 3단계로 끊어 밝게/보통/어둡게 (붓으로 덧칠한 색 조각)
+      float m = pn(p * 0.9) * 0.65 + pn(p * 2.3 + 7.1) * 0.35;
+      float tone = m < 0.38 ? 0.86 : m > 0.62 ? 1.1 : 1.0;
+      // 따뜻한/차가운 기운을 살짝 섞어 단조롭지 않게
+      vec3 tint = mix(vec3(1.0, 0.97, 0.92), vec3(0.93, 0.97, 1.04), pn(p * 0.5 + 3.3));
+      c *= tone * tint;
+      // ② 금: 잡음의 0.5 등고선을 가는 선으로, 다른 잡음으로 군데군데만
+      float k = abs(pn(p * 1.6 + 11.0) - 0.5);
+      float where = smoothstep(0.55, 0.7, pn(p * 0.7 + 21.0));
+      #ifdef PAINT_CRACK
+      if (k < 0.022 * where) c *= 0.55;
+      #endif
+      return c;
+    }`;
+  function addPaint(t, kind) {
+    if (kind === 'rock') t.defines = { ...(t.defines || {}), PAINT_CRACK: '' };   // 금은 바위에만 (잎·나무껍질은 얼룩만)
+    t.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, paintU);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PAINT_VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPaintPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PAINT_FRAG_PARS + '\n').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = paintColor(diffuseColor.rgb);');
+    };
+    t.customProgramCacheKey = () => 'paint-' + kind;
+    return t;
+  }
+  function setPaint({ on, scale } = {}) {
+    if (on !== undefined) paintU.uPaint.value = on ? 1 : 0;
+    if (scale !== undefined) paintU.uPaintScale.value = scale;
+  }
+
+  function toonOf(m, noMap = false, paint = false) {
+    if (paint) {   // 손그림 채색판은 따로 만들어 둔다
+      const pk = m.uuid + ':paint:' + paint;
+      if (cache.has(pk)) return cache.get(pk);
+      const base = toonOf(m, noMap);
+      const t = base === m ? m : addPaint(base.clone(), paint);
+      if (t !== m) pairs.push([m, t]);
+      cache.set(pk, t);
+      return t;
+    }
     const key = noMap ? m.uuid + ':nomap' : m;
     if (cache.has(key)) return cache.get(key);
     let t;
@@ -172,7 +227,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       o.userData.feltMat = o.material;
       // 고양이(뼈로 움직이는 몸)는 펠트 결 무늬 없이 색만
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
-      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat)) : toonOf(o.material, cat);
+      let paint = false; for (let p = o; p && !paint; p = p.parent) if (p.userData.paint) paint = p.userData.paint === true ? 'rock' : p.userData.paint;
+      o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat, paint)) : toonOf(o.material, cat, paint);
       // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
       let p = o, id = 0;
       while (p && !id) { id = p.userData.spriteId || 0; p = p.parent; }
@@ -268,5 +324,5 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
   }
   resize();
-  return { camera, prepare, setInner, setSun, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, prepare, setInner, setSun, setPaint, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }
