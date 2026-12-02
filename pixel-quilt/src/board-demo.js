@@ -25,7 +25,7 @@ const scene = new THREE.Scene();
 const fabrics = createFabrics();
 const board = makeBoard(3);
 const N = board.nodes;
-const world = buildBoardWorld(scene, board);
+const world = await buildBoardWorld(scene, board);
 
 // ---------- 빛 (그늘은 차가운 보랏빛) ----------
 const key = new THREE.DirectionalLight('#fff1de', 2.6);

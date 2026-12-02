@@ -537,6 +537,7 @@ def flare(pts, r2):
 #   drop: 없앰 / depth: 깊이 배율 / area: 넓이 배율 / widen: 가로 배율 / down: 아래 끝까지 깎음
 #   simple: 단순한 각진 모양(얕은 접시)으로 바꿈 / taper: 경계 경사(도, 둔각이 되게) / bulge: 깎는 대신 튀어나오게
 #   merge: [이름들]을 하나로 합침
+WALL_NO_PITS = True   # 6판: 넓은 벽 앞면을 파지 않음 (5판 손질 표는 기록으로 남김)
 WALL_EDIT = {   # 2026-12-02 사용자 의견 (5판)
     68: dict(F2=dict(drop=1), F4=dict(drop=1), P0=dict(drop=1),                 # 파인 곳 절반으로
              F0=dict(depth=0.5, area=0.5), F3=dict(depth=0.5, area=0.5)),       # 남은 것 절반은 깊이·넓이 절반
@@ -826,6 +827,8 @@ def bigwall(rng, col, k=0):
         yref = front_y(tree, x, z, ylo); dd = r2.uniform(0.08, 0.2); tx, tz = r2.uniform(-0.08, 0.08), r2.uniform(-0.08, 0.08)
         ops.append(dict(id=f'P{j}', type='prism', mode='carve', poly=poly, yref=yref, dd=dd, tx=tx, tz=tz, x0=x, z0=z))
     ops = edit_ops(ops, WALL_EDIT.get(66 + k, {}), tree, ylo, zhi, xlo, xhi)
+    if WALL_NO_PITS:   # 6판(2026-12-02 사용자): 앞면 파인 곳·뜯긴 곳·솟은 곳을 모두 없앰. 윤곽을 만드는 윗조각(T)·윗모서리(C)만 남김
+        ops = [o for o in ops if o['id'][0] in 'TC' and o['mode'] == 'carve']
     carve = [o for o in ops if o['mode'] == 'carve']; bulge = [o for o in ops if o['mode'] == 'bulge']
     if os.environ.get('ROCKS_DEBUG'): dump_ops(66 + k, ops, tree, ylo)
     bm = boolean(obj_from_bm('_base', bm, col), [op_obj(o, col, ylo) for o in carve], 'DIFFERENCE'); outward(bm)

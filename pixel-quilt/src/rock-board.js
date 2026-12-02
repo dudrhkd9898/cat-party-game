@@ -4,6 +4,7 @@
 // - 안개: 칸마다 구름 뭉치가 덮고 있다가 걷힌다. 길은 암벽 등반가처럼 분필 점으로 표시
 import * as THREE from 'three';
 import { noise } from './from-quilt/noise.js';
+import { loadRockKit, buildCliff, buildStepStone } from './board-cliff.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const C = (h) => new THREE.Color(h);
@@ -301,13 +302,34 @@ function buildSky(scene, top) {
   return grp;
 }
 
-export function buildBoardWorld(scene, board) {
+/** 산 뒤판(틈 색): 바위 사이로 보이는 어두운 바탕 */
+function buildBack(top) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-16, -3);
+  for (let y = -3; y <= top + 2.4; y += 0.5) sh.lineTo(-halfWidth(y, top) - 0.2, y);
+  for (let y = top + 2.4; y >= -3; y -= 0.5) sh.lineTo(halfWidth(y, top) + 0.2, y);
+  const back = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: CRACK, roughness: 1 }));
+  back.position.z = WALL_Z - 1.6;
+  return back;
+}
+
+/** 말판 세계. 기본: 만든 바위(rocks-100.glb)로 쌓은 암벽 + 이끼 덮인 칸 돌 (2026-12-02).
+ *  ?cliff=old 이면 예전 상자 바위 + 분필 점 */
+export async function buildBoardWorld(scene, board) {
   const { nodes, top } = board;
   scene.add(buildSky(scene, top));
-  scene.add(buildMountain(top));
-  for (const n of nodes) { n.mesh = buildStone(n); scene.add(n.mesh); }
+  const old = new URLSearchParams(location.search).get('cliff') === 'old';
+  if (old) {
+    scene.add(buildMountain(top));
+    for (const n of nodes) { n.mesh = buildStone(n); scene.add(n.mesh); }
+    scene.add(chalkDots(nodes));
+  } else {
+    const kit = await loadRockKit();
+    scene.add(buildBack(top));
+    scene.add(buildCliff(kit, top, halfWidth, WALL_Z));
+    for (const n of nodes) { n.mesh = buildStepStone(kit, n, STONE_Z, WALL_Z); scene.add(n.mesh); }
+  }
   scene.add(buildMarks(nodes));
-  scene.add(chalkDots(nodes));
   const fog = buildFog(nodes, top);
   scene.add(fog.grp);
   return { fog };
