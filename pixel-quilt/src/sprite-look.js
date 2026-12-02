@@ -57,12 +57,19 @@ function makeIdMaterial() {
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
-      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, uPaintMode: { value: 2 }, camPix: { value: new THREE.Vector2() }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, pix;
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, uPaintMode, edgeCos, pix;
+      uniform vec2 camPix;   // 카메라 위치(작은 픽셀 단위). 무늬가 바위에 붙어 있게(카메라가 움직여도 안 미끄러지게) 더함
+      float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      // 금: 큰 무늬의 0.5 등고선 중 일부만 (넓은 면의 어두운 덩어리 안에서만 쓴다)
+      bool crackAt(vec2 pc) { return abs(vn(pc / 7.0 + 31.0) - 0.5) < 0.035 && vn(pc / 18.0 + 77.0) > 0.66; }
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
       vec3 nrm(vec4 d) { return vec3(d.z, d.w, sqrt(max(0.0, 1.0 - d.z * d.z - d.w * d.w))); }
@@ -103,7 +110,7 @@ function makeLineMaterial() {
           // 4) 손그림 칠 (Low Poly Stones·Stylized Free Rocks처럼 형태를 따라):
           //    가까이에서 면이 꺾이는 곳을 찾아, 볼록한 모서리(능선)면 밝은 띠, 오목한 곳(쪼개진 틈)이면 어두운 칠.
           //    볼록/오목 판단: 꺾인 곳 너머 면이 바깥(그 방향)으로 더 기울어 있으면 볼록.
-          if (painted) {
+          if (painted && uPaintMode < 1.5) {
             vec2 dirs[8] = vec2[8](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
             for (int i = 0; i < 8; i++) {
               for (int st = 1; st <= 3; st++) {
@@ -122,6 +129,51 @@ function makeLineMaterial() {
           }
         }
         vec3 col = c.rgb;
+        // 5) 손그림 칠 새 방식 (계단식): 모서리에서 얼마나 먼지로 칠 단계를 정한다
+        //    밝은 띠(+1) / 보통(0) / 어두운 덩어리(-1) / 금(-2) 네 가지뿐, 사이 색 없음.
+        //    밝은 띠는 주변에서 가장 밝은 면 색을 넘지 않게. 마지막에 밝기를 정해진 사다리에 맞춰 색 수를 줄인다.
+        if (d.x > 0.5 && edge < 0.5 && inner < 0.5 && mod(floor(d.x / 8.0 + 0.01), 2.0) > 0.5 && uPaintOn > 0.5 && uPaintMode > 1.5) {
+          vec3 n = nrm(d);
+          float obj = floor(d.x / 16.0 + 0.01);
+          vec2 pc = floor(vUv / texel) + camPix;
+          float dE = 99.0, dC = 99.0;          // 가장 가까운 모서리(볼록·바깥 둘레), 틈(오목)까지 거리
+          vec3 maxC = col;
+          vec2 dirs[8] = vec2[8](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
+          for (int i = 0; i < 8; i++) {
+            for (int st = 1; st <= 6; st++) {
+              vec2 o = dirs[i] * float(st);
+              vec4 e = texture2D(tId, uv + o * texel);
+              float dist = length(o);
+              if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5 || abs(e.y - d.y) > pix * 5.0 * float(st)) { dE = min(dE, dist); break; }
+              vec3 ec = texture2D(tColor, uv + o * texel).rgb;
+              if (lum(ec) > lum(maxC)) maxC = ec;
+              vec3 ne = nrm(e);
+              if (dot(n, ne) < edgeCos) {
+                if (dot(ne.xy - n.xy, normalize(dirs[i])) > 0.0) dE = min(dE, dist); else dC = min(dC, dist);
+                break;
+              }
+            }
+          }
+          // 띠 너비와 어두운 덩어리 시작점을 붓 자국처럼 들쭉날쭉하게
+          float W = 1.5 + 2.5 * vn(pc / 3.0);
+          float D = W + 1.5 + 2.0 * vn(pc / 5.0 + 9.0);
+          float p = 0.0;
+          if (dE <= W) p = 1.0;
+          else if (dE > D) p = -1.0;
+          if (dC <= 1.5) p = -1.0;                                   // 틈: 어두운 덩어리와 같은 정도 (검지 않게)
+          if (p < -0.5) {
+            if (crackAt(pc)) p = -2.0;                               // 금
+            else if (crackAt(pc + vec2(0.0, -1.0))) p = 0.0;         // 금 바로 위는 밝은 테두리 (파인 자국)
+          }
+          float L = max(lum(col), 1e-3);
+          float tL = L * pow(1.16, p);
+          if (p > 0.5) tL = min(tL, lum(maxC) * 1.04);               // 밝은 띠는 가장 밝은 면 색 정도까지만
+          // 밝기 사다리: 16%씩 띄운 단계에만 맞춰 색 수를 줄인다 (제한된 팔레트)
+          float s = log(1.16);
+          tL = exp(floor(log(tL) / s + 0.5) * s);
+          col *= tL / L;
+          if (p > 0.5) col = mix(col, col * vec3(1.04, 1.0, 0.94), 0.6);   // 밝은 쪽은 살짝 따뜻하게
+        }
         // 선 색 = 그 자리 색을 진하고 살짝 진하게(채도 올림)
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
         if (edge > 0.5) col = dark;
@@ -198,8 +250,10 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     t.customProgramCacheKey = () => 'paint-' + kind;
     return t;
   }
-  function setPaint({ on, scale, edge } = {}) {
+  /** 손그림 칠: on 켜기/끄기, mode 1 = 지난 방식(모서리 선), 2 = 계단식(모서리 거리로 띠/보통/덩어리) */
+  function setPaint({ on, mode, scale, edge } = {}) {
     if (on !== undefined) { paintU.uPaint.value = on ? 1 : 0; lineMat.uniforms.uPaintOn.value = on ? 1 : 0; }
+    if (mode !== undefined) lineMat.uniforms.uPaintMode.value = mode;
     if (edge !== undefined) lineMat.uniforms.edgeCos.value = Math.cos(edge * Math.PI / 180);
     if (scale !== undefined) paintU.uPaintScale.value = scale;
   }
@@ -277,6 +331,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     let x = p.dot(right) / ps, y = p.dot(up) / ps;
     const z = p.dot(fwd);
     x = Math.round(x); y = Math.round(y);
+    lineMat.uniforms.camPix.value.set(x, y);
     if (lowW & 1) x -= 0.5;
     if (lowH & 1) y -= 0.5;
     p.copy(right).multiplyScalar(x * ps).addScaledVector(up, y * ps).addScaledVector(fwd, z);
