@@ -8,20 +8,26 @@ import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
 
 const Q = new URLSearchParams(location.search);
-const VIEWS = { narrow: ['좁게', -2.9, 2.4], mid: ['추천', 0, 2.4], wide: ['넓게', 2.9, 2.4], all: ['지도 크기 (셋 다)', 0, 15.2] };
-const view = VIEWS[Q.get('view')] ? Q.get('view') : 'mid';
+// ?sample=painted : 그림 기둥 절벽 견본 (tools/terrain/painted_sample.py) — 왼쪽 모양만 / 오른쪽 모양 + 그림
+const PAINTED = Q.get('sample') === 'painted';
+const VIEWS = PAINTED
+  ? { shape: ['모양만', -1.5, 2.4], painted: ['모양 + 그림', 1.5, 2.4], all: ['지도 크기 (둘 다)', 0, 15.2] }
+  : { narrow: ['좁게', -2.9, 2.4], mid: ['추천', 0, 2.4], wide: ['넓게', 2.9, 2.4], all: ['지도 크기 (셋 다)', 0, 15.2] };
+const view = VIEWS[Q.get('view')] ? Q.get('view') : PAINTED ? 'painted' : 'mid';
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 document.getElementById('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#bcd6ec');
 
-const g = await loadGLB(window.WALL_SAMPLE || './sample/wall-sample.glb');
+const g = await loadGLB(PAINTED ? (window.PAINTED_SAMPLE || './sample/painted-sample.glb') : (window.WALL_SAMPLE || './sample/wall-sample.glb'));
 g.scene.traverse((o) => {
   if (!o.isMesh) return;
   if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();   // 면마다 꼭짓점이 따로라 평평한 면 방향이 됨
   const top = o.name.endsWith('_top'), ground = o.name.startsWith('ground');
-  o.material = new THREE.MeshStandardMaterial({ color: top || ground ? '#9cb256' : '#a39597', roughness: 1, flatShading: true });
+  const map = !top && !ground && o.material.map;
+  if (map) { map.magFilter = THREE.NearestFilter; map.minFilter = THREE.NearestMipmapNearestFilter; map.colorSpace = THREE.SRGBColorSpace; }
+  o.material = new THREE.MeshStandardMaterial(map ? { map, roughness: 1, flatShading: true } : { color: top || ground ? '#9cb256' : '#a39597', roughness: 1, flatShading: true });
   o.castShadow = o.receiveShadow = true;
   o.userData.paint = 'rock'; o.userData.noLine = true;
 });
@@ -34,7 +40,7 @@ key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
 scene.add(key, new THREE.HemisphereLight('#c4dcdc', '#a8949c', 1.3));
 
 const fabrics = createFabrics(), rig = await loadDollRig();
-[-2.9, 0, 2.9].forEach((x, i) => {
+(PAINTED ? [-1.5, 1.5] : [-2.9, 0, 2.9]).forEach((x, i) => {
   const c = makeFeltDoll(fabrics, rig, ['cheese', 'mack', 'tux'][i]);
   c.object.userData.spriteId = 9001 + i;
   c.object.position.set(x + 0.5, 0, 0.25); c.poseMix([['Idle_Loop', 0, 1]]);
