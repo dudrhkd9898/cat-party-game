@@ -531,6 +531,17 @@ def checklist(vs):
         return sum(1 for e in v['edges'] if arc_hits_feet(e.get('arc', []), fs))
     fh = [feet_hits(v) for v in vs]
     row('점프 궤적이 발판을 뚫음', '없음', [f'{n}곳' for n in fh], [n == 0 for n in fh])
+    def detached(v):
+        # 발판 뒷면이 벽에 묻혀 있나 (지형 4판처럼 벽이 꺾여도): 발판 폭 안 모든 줄에서 벽면이 발판 뒷면(붙는 면 - EMBED)보다 뒤로 가지 않음
+        bad = 0
+        for n in v['nodes']:
+            if n['kind'] != 'step': continue
+            L = next(L for L in LEVELS[1:] if n['z'] < L + 1e-6)
+            j0, j1 = yi(n['y'] - n['foot']['half'] * 0.8), yi(n['y'] + n['foot']['half'] * 0.8)
+            if np.nanmin(FACE[L][j0:j1 + 1]) < n['face'] - foothold.EMBED - R - 1e-6: bad += 1   # 높이 지도 칸(4cm) 오차까지 허용
+        return bad
+    dt = [detached(v) for v in vs]
+    row('발판이 벽에 붙어 있음', '뜬 발판 없음(4cm 칸 오차)', [f'{n}곳' for n in dt], [n == 0 for n in dt])
     hb = [hammock_conflicts(v) for v in vs]
     row('해먹 받침·합판 위 머리 여유', '부딪힘 없음', [f'{len(b)}곳' for b in hb], [not b for b in hb])
     row('지도에서 가려짐', '없음', ['없음' for n in names], [True for n in names])

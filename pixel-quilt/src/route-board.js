@@ -55,7 +55,7 @@ world.add(terrainG.scene, routeG.scene);
 world.updateMatrixWorld(true);
 
 // ---------- 그림 방식 (?look=skill|video|mix, route-looks.js) ----------
-const LOOK_KEY = LOOKS[Q.get('look')] ? Q.get('look') : 'skill';
+const LOOK_KEY = LOOKS[Q.get('look')] ? Q.get('look') : 'painted';
 const LK = LOOKS[LOOK_KEY];
 const stoneMat = (base, tex) => new THREE.MeshStandardMaterial(tex ? { map: tex, roughness: 1 } : { color: base, roughness: 1 });
 const wallTex = LK.tex ? wallTexture(PAL.wall, 1) : null;
@@ -65,6 +65,18 @@ const terrainMats = [stoneMat(PAL.wall, wallTex), stoneMat(PAL.grass, LK.tex && 
 const extras = new THREE.Group(); scene.add(extras);   // 세상 좌표로 만드는 것(풀 띠, 나무)
 terrainG.scene.traverse((o) => {
   if (!o.isMesh) return;
+  if (LK.wallTex) {   // 그림 절벽: 벽은 glb에 든 무늬 그림 그대로, 윗면만 풀 무늬
+    const nm = (o.material && o.material.name) || '';
+    o.castShadow = o.receiveShadow = true; o.userData.paint = 'rock'; o.userData.noLine = true;
+    if (nm.startsWith('벽') && o.material.map) {
+      const map = o.material.map; map.magFilter = THREE.NearestFilter; map.minFilter = THREE.NearestMipmapNearestFilter; map.colorSpace = THREE.SRGBColorSpace;
+      o.material = new THREE.MeshStandardMaterial({ map, roughness: 1 });
+    } else if (nm === '윗면') {
+      if (LK.fringe) extras.add(buildFringe(o, fringeTexture()));
+      o.geometry = worldUV(o); o.material = terrainMats;
+    } else o.material = new THREE.MeshStandardMaterial({ color: PAL.wallP, roughness: 1 });
+    return;
+  }
   if (LK.fringe) extras.add(buildFringe(o, fringeTexture()));
   o.geometry = worldUV(o);
   o.material = terrainMats;
@@ -83,7 +95,8 @@ routeG.scene.traverse((o) => {
   else if (nm.includes('각목')) o.material = new THREE.MeshStandardMaterial({ color: '#8d5f3a', roughness: 1 });
   else if (nm.includes('못')) o.material = new THREE.MeshStandardMaterial({ color: '#6d6f78', roughness: 0.6 });
   else { // 발판 (붙여 둔 발판은 재질 이름이 비어 있음)
-    if (LK.tex) { o.geometry = worldUV(o, { snowY: 99 }); o.material = [stoneMat(PAL.foot, footTex), stoneMat(PAL.footTop, footTopTex)]; }
+    if (LK.wallTex) { o.geometry = worldUV(o, { snowY: 99 }); o.material = [new THREE.MeshStandardMaterial({ color: PAL.foot, roughness: 1 }), new THREE.MeshStandardMaterial({ color: PAL.footTop, roughness: 1 })]; }
+    else if (LK.tex) { o.geometry = worldUV(o, { snowY: 99 }); o.material = [stoneMat(PAL.foot, footTex), stoneMat(PAL.footTop, footTopTex)]; }
     else o.material = new THREE.MeshStandardMaterial({ color: PAL.foot, roughness: 1, flatShading: true });
     o.userData.paint = 'rock';
   }
@@ -523,7 +536,9 @@ function drawUI(t) {
 const sprite = createSpriteLook(renderer, scene, { orthoHeight: MAP.h });
 sprite.prepare(scene);
 sprite.useToon(true);
-sprite.setPaint({ on: LK.paint });
+sprite.setPaint({ on: LK.paint, dark: LK.paintDark !== false });
+if (LK.sun) sprite.setSun(V(...LK.sun));
+if (LK.haze) sprite.setHaze({ color: '#dfe3ea', near: 19, far: 30, max: 0.35 });
 sprite.setInner({ mode: LK.inner });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); sprite.resize(); });
 
@@ -564,7 +579,9 @@ function tick() {
     cat.pin.position.copy(cat.object.position).add(V(0, CAT_H + c.h * 0.03, 0.05));
   }
   for (const m of PUFFS) if (m.visible) sprite.snap(m);
-  key.position.set(tgt.x + 6, tgt.y + 9, 12); key.target.position.copy(tgt);
+  if (LK.sun) key.position.set(tgt.x + LK.sun[0], tgt.y + LK.sun[1], LK.sun[2] * 2); else key.position.set(tgt.x + 6, tgt.y + 9, 12);
+  key.target.position.copy(tgt);
+  if (LK.haze) sprite.setHaze({ on: c.h > 6 });   // 지도 화면에서만 공기
   const sc = key.shadow.camera, hh = c.h * 0.75 + 1;
   if (Math.abs(sc.top - hh) > 0.01) { Object.assign(sc, { left: -hh * 1.9, right: hh * 1.9, top: hh, bottom: -hh, near: 1, far: 60 }); sc.updateProjectionMatrix(); }
   sprite.render();

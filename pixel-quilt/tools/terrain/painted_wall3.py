@@ -12,7 +12,9 @@ from painted_wall import Ring, _walk, _wave, TEX
 
 BASE = np.array([0xa1, 0x8a, 0x8e], float)
 TINT = np.array([0.99, 0.965, 1.035])        # 어두운 쪽은 보라 쪽으로
-LEVEL = {3: (1.20, None), 2: (1.0, None), 1: (0.90, 0.5), 0: (0.79, 1.0)}   # (밝기 배율, 보라 섞는 정도)
+LEVEL = {3: (1.20, None), 2: (1.0, None), 1: (0.90, 0.5), 0: (0.79, 1.0)}   # (밝기 배율, 보라 섞는 정도) — 견본 1~4판
+# 스킬 팔레트 점검(2026-12-05) 뒤 색 단계: 밝은 쪽은 살짝 주황 쪽·덜 진하게, 어두운 쪽은 보라 쪽으로 색조를 튼다
+RAMP = {3: '#c2b1ac', 2: '#a18a8f', 1: '#8f7983', 0: '#7d6877'}
 
 DEFAULT = dict(
     W_COL=(0.22, 0.50),      # 그림 속 기둥 너비 (m)
@@ -54,13 +56,13 @@ def _bnd(base, n, rng, amp_wave=2.2):
     return base + _wave(n, rng, (30, 80), amp_wave) + _walk(n, rng, (2, 6), 1)
 
 
-def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True, corners=()):
+def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True, corners=(), sun_of=None):
     """L(m) × H(m) 벽 그림 (행 0 = 바닥, 위가 큰 행). ledges = [(u0, u1, z_top), ...] 턱 자리(m): 둘레엔 어두운 줄무늬 없음"""
     W, Ht = int(round(L * TEX)), int(round(H * TEX))
     lv = np.full((Ht, W), 2, int)
     ys = np.arange(Ht); xs = np.arange(W)
     for a, w in cols:
-        u0, u1 = int(round(a * TEX)), int(round((a + w) * TEX))
+        u0, u1 = int(round(a * TEX)), min(W, int(round((a + w) * TEX)))
         cw = u1 - u0
         if cw < 8: continue
         # ---- 가로 패턴: 3 | 2... | 1... | 0... (해가 오른쪽이면 거울)
@@ -84,7 +86,8 @@ def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True, corners=()):
                 y += ln + int(rng.uniform(0.2, 0.6) * TEX)
             b1 = np.minimum(b1, b0 - 1)
         rel = xs[None, u0:u1] - u0                                  # 기둥 안 위치
-        if not sun_left: rel = cw - 1 - rel
+        sl = sun_of(a + w / 2) if sun_of else sun_left              # 이 기둥에서 해가 그림의 왼쪽(u 작은 쪽)에 있나
+        if not sl: rel = cw - 1 - rel
         code = np.where(rel < b3[:, None], 3, np.where(rel < b1[:, None], 2, np.where(rel < b0[:, None], 1, 0)))
         # ---- 세로 패턴: 덩어리 아래 111 0 / 아래 덩어리 윗머리 33
         y = Ht
@@ -125,9 +128,8 @@ def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True, corners=()):
                 if lv[y, x % W] < 2: lv[y, x % W] = 2
     # 색
     img = np.zeros((Ht, W, 3))
-    for k, (mul, tint) in LEVEL.items():
-        c = BASE * mul * (1 if tint is None else (1 - tint) + tint * TINT)
-        img[lv == k] = np.minimum(c, 255)
+    for k, hx in RAMP.items():
+        img[lv == k] = [int(hx[i:i + 2], 16) for i in (1, 3, 5)]
     return np.clip(img, 0, 255).astype(np.uint8), lv
 
 

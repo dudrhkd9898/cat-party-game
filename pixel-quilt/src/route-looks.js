@@ -11,6 +11,10 @@ export const LOOKS = {
     key: 2.6, hemi: 1.25, sky: '#c9c2ff', ground: '#8f8a70' },
   video: { name: '영상대로', tex: true, noLine: true, paint: false, inner: 0, fringe: true, leafTex: true,
     key: 0.6, hemi: 2.7, sky: '#d3e3e2', ground: '#b09fab' },
+  // 4 그림 절벽 (2026-12-05 사용자 결정): 지형 4판의 각진 벽 + 벽 무늬 그림(terrain.glb에 들어 있음, painted_wall3.py),
+  //   해는 화면 왼쪽 앞에서(그림의 밝은 쪽과 맞춤), 모서리엔 밝은 선만, 그늘은 연보라(스킬 팔레트 점검), 지도 화면은 거리 안개
+  painted: { name: '그림 절벽', tex: false, wallTex: true, noLine: true, paint: true, paintDark: false, inner: 1, fringe: true, leafTex: true,
+    key: 2.4, hemi: 1.3, sky: '#c8c4dc', ground: '#a89aa0', sun: [-7, 6, 6], haze: true },
   mix: { name: '섞기', tex: true, noLine: true, paint: true, inner: 1, fringe: true, leafTex: true,
     key: 2.4, hemi: 1.3, sky: '#c4dcdc', ground: '#a8949c' },
 };
@@ -18,6 +22,7 @@ export const LOOKS = {
 // 영상에서 잰 바탕색
 export const PAL = {
   wall: '#a08b92',      // 연보라 분홍빛 돌 (H 340, S 13%)
+  wallP: '#a18a8f',     // 그림 절벽 벽 바탕 (색 단계 2)
   foot: '#b8a5a6',      // 발판은 한 단계 밝게
   footTop: '#cfc0bb',   // 발판 윗면은 더 밝게 (영상: 윗면이 가장 밝음)
   grass: '#9cb256',     // 노란빛 연두 (H 75, S 50%)
