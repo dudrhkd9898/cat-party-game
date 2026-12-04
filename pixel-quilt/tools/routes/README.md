@@ -1,8 +1,8 @@
 # 냥봉산 루트 만들기
 
-사용자 지형(`art/blender/terrain-2.blend`, 물체 이름 `Plane`)의 벽에 발판 길을 짠다. pip `bpy`, `numpy`, `scipy`가 필요하다.
+사용자 지형을 다듬은 `art/blender/terrain-3.blend`(물체 이름 `Plane`; 원본 `terrain-2.blend`)의 벽에 발판 길을 짠다. pip `bpy`, `numpy`, `scipy`가 필요하다.
 
-1. `python3 hgrid.py ../../../art/blender/terrain-2.blend` → 위에서 본 높이 지도 `H.npy`, `xs.npy` (0.04m 칸, git 제외)
+1. `python3 hgrid.py ../../../art/blender/terrain-3.blend` → 위에서 본 높이 지도 `H.npy`, `xs.npy` (0.04m 칸, git 제외)
 2. `python3 gen.py B`, `gen.py C`, `gen.py A` (한 벌에 5~15분). 기준표(`SPEC`, 기획서 5장과 같게)를 지킬 때까지 다시 시도하고, 다른 버전의 갈림길 자리(`v_*.json`)를 피한다. 갈림길 계획은 `PLANS`
 3. `python3 gen.py` → 세 벌을 합쳐 `routes.json` + 검사표 `check.md`(기준마다 ✓/✗, 시뮬레이션 포함)
 4. 발판 모양: `foothold.py`(`params` = 숫자만, `make` = Blender 물체), 견본 `foothold_samples.py`
@@ -17,3 +17,6 @@
 - 상자 칸 15%, 왕관 조각 칸 4개(가파른 길 먼저).
 
 `routes.json`: `nodes`(kind start/step/rest/top, Blender 좌표 x·y·z, `fall_to` = 체력이 바닥나면 떨어지는 휴식 자리, `special` box/crown), `edges`(from, to, cost).
+
+2026-12-05: 점프 궤적(`hop`, `hop_up_over`)은 발판 앞·위를 지나 윗면에 내려앉는 곡선, 벽·바위(높이 지도)·발판·해먹을 뚫지 않는지 생성 때 확인하고 `edges[].arc`에 저장. 휴식 바위는 사용자 조립 해먹(`art/blender/hammock.blend`), 받침과 합판 위 0.22m 안에는 발판·궤적 금지. 갈림길이 계획대로 안 되면 같은 벽 안 다른 구간으로 옮겨 봄.
+결과 Blender: `python3 build.py ../../../art/blender/terrain-3.blend routes.json ../../../art/blender/terrain-3-routes.blend 그림폴더`

@@ -156,14 +156,10 @@ for v in data['versions']:
             yy = min(max(pa.y, b['y'] - b['w'] / 2 + 0.15), b['y'] + b['w'] / 2 - 0.15); pb = Vector((pb.x, yy, pb.z))
         if a.get('rest') == 'ledge':
             yy = min(max(pb.y, a['y'] - a['w'] / 2 + 0.15), a['y'] + a['w'] / 2 - 0.15); pa = Vector((pa.x, yy, pa.z))
-        pts = []
-        xfront = max(pa.x, pb.x) + 0.05
-        for t in [j / 10 for j in range(11)]:
-            p = pa.lerp(pb, t); p.z += 0.14 * math.sin(math.pi * t); p.x = pa.x + (pb.x - pa.x) * t
-            if 0 < t < 1: p.x = max(p.x, xfront - 0.05 * (1 - math.sin(math.pi * t)))
-            pts.append(tuple(p))
+        # routes.json에 저장된 궤적 그대로(생성기가 벽·바위·해먹을 뚫지 않는지 확인한 점들)
+        pts = [tuple(q) for q in e['arc']] if e.get('arc') else [tuple(pa.lerp(pb, j / 10)) for j in range(11)]
         curve(f"{N}_선{i:03d}", pts, M_COST[e['cost']], c_line)
-        mid = Vector(pts[5]) + Vector((0.06, 0, 0.09))
+        mid = Vector(pts[len(pts) // 2]) + Vector((0.06, 0, 0.09))
         text(f"{N}_비용{i:03d}", str(e['cost']), mid, M_COST[e['cost']], c_line, 0.13)
 
 # 미리보기: 지도 카메라(+x 쪽에서, 살짝 내려다봄)

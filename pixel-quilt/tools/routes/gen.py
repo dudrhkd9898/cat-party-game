@@ -28,8 +28,8 @@ CLASS_LIMIT = [(0.0, 0.24), (0.24, 0.48), (0.48, 0.72)]
 CLASS = [(0.19, 0.24), (0.38, 0.48), (0.60, 0.72)]   # 뽑을 때 쓰는 범위(등급마다 위쪽 위주)
 HK, DY_FREE = 0.5, 0.40
 DY = (0.30, 0.45)
-STYLE = {'single': (0.42, 0.28, 0.30), 'mid': (0.42, 0.28, 0.30),
-         'steep': (0.25, 0.25, 0.50), 'gentle': (0.62, 0.30, 0.08)}
+STYLE = {'single': (0.34, 0.32, 0.34), 'mid': (0.34, 0.32, 0.34),
+         'steep': (0.22, 0.26, 0.52), 'gentle': (0.56, 0.34, 0.10)}   # 지형 3판에서 다시 맞춤
 LEDGE_W, LEDGE_D = 1.0, 0.36
 PITCH = math.radians(12)
 Y_LIM = (-6.6, 6.6)
@@ -94,10 +94,75 @@ def arc_clear(a, b, L1):
         if xf(L1, y) > xc + 0.02 and z < L1: return False
     return True
 
+# ---------------- 점프 궤적 (2026-12-05: 궤적이 벽·바위·해먹을 뚫지 않게) ----------------
+# 궤적은 점 목록으로 routes.json에 저장해서, Blender 선과 게임 깡총 경로가 같은 모양을 쓴다.
+HMK = {'depth': 0.36, 'below': 0.41, 'half': 0.5}
+def stand_pt(f): return (f['face'] + f['p']['depth'] * 0.5, f['y'], f['z'])
+def board_pt(lg, y): return (lg['xi'] + 0.15 + 0.18, min(max(y, lg['y'] - 0.35), lg['y'] + 0.35), lg['z'])
+
+def hop(a, b, L, lift=None, n=14, xfront=None):
+    """a→b 깡총: 두 발판 앞쪽(xfront)·위쪽 꼭짓점을 지나는 곡선(2차 베지에).
+    발판 윗면에는 앞·위에서 내려앉으므로 발판 몸통을 뚫지 않는다. 벽보다 0.1m 앞으로만 지나게 x를 밀어내고,
+    너무 많이 밀어야 하면(벽이 크게 튀어나옴) None"""
+    d = math.dist(a, b)
+    lift = lift if lift is not None else 0.08 + 0.10 * min(1.0, d / 0.6)
+    xf_ = xfront if xfront is not None else max(a[0], b[0]) + 0.04
+    apex = (xf_, (a[1] + b[1]) / 2, max(a[2], b[2]) + lift)
+    C = tuple(2 * apex[i] - (a[i] + b[i]) / 2 for i in range(3))
+    pts = []
+    for i in range(n + 1):
+        t = i / n; u = 1 - t
+        x, y, z = (u * u * a[k] + 2 * u * t * C[k] + t * t * b[k] for k in range(3))
+        if L is not None and 0 < i < n:
+            need = xf(L, y) + 0.10
+            if need - x > 0.25: return None
+            x = max(x, need)
+        pts.append((x, y, z))
+    return pts
+
+def hop_up_over(a, L, y_land, xo=None):
+    """발판 → 위 단: 벽 앞에서 단 높이 위로 올라간 뒤 단 위로 넘어감(벽을 뚫지 않게)"""
+    xw = xf(L, a[1])
+    front = max(a[0], xw + 0.12, (xo or a[0]) + 0.05)
+    mid = (front, a[1], L + 0.16)
+    land = (xw - 0.2, y_land, L + 0.02)
+    p1 = hop(a, mid, None, lift=0.04, n=8, xfront=front); p2 = hop(mid, land, None, lift=0.04, n=5, xfront=front)
+    return p1 + p2[1:]
+
+def arc_hits_feet(pts, feet):
+    """궤적이 발판 몸통을 지나가는가(윗면에 내려앉는 끝점은 괜찮음)"""
+    for f in feet:
+        p = f['p']; x0, x1 = f['face'] + 0.005, f['face'] + p['depth'] - 0.005
+        for (x, y, z) in pts:
+            if x0 < x < x1 and abs(y - f['y']) < p['w'] / 2 - 0.01 and f['z'] - p['t'] - p['h'] * 0.5 < z < f['z'] - 0.015:
+                return True
+    return False
+
+def arc_ok(pts, hammocks, own=None):
+    """지형 높이 지도와 해먹(받침·합판)에 부딪히지 않는가"""
+    if pts is None: return False
+    for (x, y, z) in pts:
+        if h_at(x, y) > z + 0.005: return False
+        for lg in hammocks:
+            f = lg['xi'] + 0.15
+            if f - 0.02 < x < f + HMK['depth'] + 0.05 and abs(y - lg['y']) < HMK['half'] and lg['z'] - HMK['below'] < z < lg['z'] - 0.01:
+                return False
+    return True
+
+def foot_hammock_ok(f, hammocks):
+    """발판이 해먹 받침 자리나 합판 위 고양이 머리 여유(0.22m)를 침범하지 않는가"""
+    p = f['p']
+    for lg in hammocks:
+        if f['y'] + p['half'] > lg['y'] - HMK['half'] and f['y'] - p['half'] < lg['y'] + HMK['half'] \
+           and f['z'] + CAT_H > lg['z'] - HMK['below'] and f['z'] - p['t'] - p['h'] < lg['z'] + CAT_H:
+            return False
+    return True
+
 def sample_branch(rng, seg, corridor, style, tries=2500, cap=30):
     """구간 하나를 오르는 갈래 후보들. 발판마다 모양(params)까지 정한다"""
     L0, L1, z0, z1 = seg['L0'], seg['L1'], seg['z0'], seg['z1']
     ca, cb = corridor
+    hms = seg.get('hammocks', [])
     out = []
     for _ in range(tries):
         steps, ok = [], True
@@ -118,7 +183,13 @@ def sample_branch(rng, seg, corridor, style, tries=2500, cap=30):
                     if a - 0.05 < prev['y'] < b + 0.05 and rem < 0.45: ok = False; break
                 c, e = cost_of(rem, ddy)
                 if c <= k + 1:
-                    steps.append({'end': True, 'y': endy, 'z': z1, 'cost': c, 'e': e}); break
+                    if seg['end'] in ('terrace', 'top'):
+                        arc = hop_up_over(stand_pt(prev), L1, prev['y'], prev['xo'])
+                    else:
+                        bp = board_pt(seg['end_ledge'], prev['y'])
+                        arc = hop(stand_pt(prev), bp, L1, xfront=max(prev['xo'] + 0.05, bp[0]))
+                    if not arc_ok(arc, hms) or arc_hits_feet(arc, steps): ok = False; break
+                    steps.append({'end': True, 'y': endy, 'z': z1, 'cost': c, 'e': e, 'arc': arc}); break
             st = None
             for _r in range(14):
                 e = rng.uniform(*CLASS[k])
@@ -136,7 +207,15 @@ def sample_branch(rng, seg, corridor, style, tries=2500, cap=30):
                 if fo is None: continue
                 c, e2 = cost_of(dz, dyv)
                 cand = {'y': ny, 'z': nz, 'p': p, 'face': fo[0], 'xo': fo[1], 'cost': c, 'e': e2}
-                if prev is not None and not arc_clear(prev, cand, L1): continue
+                if not foot_hammock_ok(cand, hms): continue
+                sp = stand_pt(cand)
+                if prev is not None: a0 = stand_pt(prev); xfr = max(prev['xo'], cand['xo']) + 0.05
+                elif seg['start'] == 'terrace': a0 = (sp[0] + 0.2, sp[1], L0); xfr = max(a0[0], cand['xo'] + 0.05)
+                else: a0 = board_pt(seg['start_ledge'], ny); xfr = max(a0[0], cand['xo'] + 0.05)
+                arc = hop(a0, sp, L1, xfront=xfr)
+                if not arc_ok(arc, hms) or arc_hits_feet(arc, steps + [cand]): continue
+                if any(arc_hits_feet(s_['arc'], [cand]) for s_ in steps if 'arc' in s_): continue
+                cand['arc'] = arc
                 if any(not clear_pair(cand, s) for s in steps): continue
                 st = cand; direction = 1 if ny >= y else -1
                 if prev is not None and rng.random() < 0.3: direction = -direction
@@ -161,6 +240,8 @@ def total(b): return sum(s['cost'] for s in b)
 def foots_of(b): return [s for s in b if not s.get('end')]
 def compatible(bs, placed):
     fs = [f for b in bs for f in foots_of(b)]
+    arcs = [st['arc'] for b in bs for st in b if 'arc' in st]
+    if any(arc_hits_feet(a, fs + placed) for a in arcs): return False
     for i in range(len(fs)):
         for j in range(i + 1, len(fs)):
             if not clear_pair(fs[i], fs[j]): return False
@@ -203,7 +284,7 @@ def build_segment(rng, seg, kways, cy, placed):
             if kways == 3 and not (order['steep'] < order['mid'] < order['gentle'] and order['gentle'] - order['steep'] <= 2): continue
         if not compatible(combo, placed): continue
         avg = sum(costs) / sum(ns)
-        score = (max(costs) - min(costs)) / max(costs) * 3 + abs(avg - 1.85) + 0.04 * sum(ns) / len(ns)
+        score = (max(costs) - min(costs)) / max(costs) * 3 + abs(avg - 1.85) + 0.10 * sum(ns) / len(ns)
         if best is None or score < best[0]: best = (score, combo, styles)
     if best is None: return None
     return {'branches': list(best[1]), 'styles': best[2], 'cy': cy}
@@ -217,7 +298,12 @@ def make_version(name, seed, plan_splits, log, forbid=None):
     for wi, (L0, L1, nmid) in enumerate(WALLS):
         segs_here = [i for i, w in enumerate(SEG_WALL) if w == wi]
         ok_wall = False
-        for wall_try in range(16):
+        # 이 벽의 갈림길 계획. 계획대로 8번 안 되면 같은 벽 안의 다른 구간으로 옮겨 본다(갈림길 수는 그대로)
+        import itertools
+        base = [si for si in segs_here if si in plan_splits]
+        alts = [list(c) for c in itertools.combinations(segs_here, len(base)) if list(c) != base]
+        for wall_try in range(16 + 8 * len(alts)):
+            wall_plan = base if wall_try < 16 else alts[(wall_try - 16) // 8]
             ledges, zs = [], [L0] + [L0 + (L1 - L0) * (i + 1) / (nmid + 1) + rng.uniform(-0.1, 0.1) for i in range(nmid)] + [L1]
             fail = False
             for i in range(nmid):
@@ -236,7 +322,8 @@ def make_version(name, seed, plan_splits, log, forbid=None):
                        'end': ('top' if L1 == LEVELS[-1] else 'terrace') if j == nmid else 'ledge'}
                 if j > 0: seg['start_y'] = ledges[j - 1]['y']; seg['start_ledge'] = ledges[j - 1]
                 if j < nmid: seg['end_y'] = ledges[j]['y']; seg['end_ledge'] = ledges[j]
-                k = 3 if si == THREE_WAY_SEG and si in plan_splits else (2 if si in plan_splits else 1)
+                seg['hammocks'] = ledges
+                k = 3 if si == THREE_WAY_SEG and si in wall_plan else (2 if si in wall_plan else 1)
                 got = None
                 tries_seg = 12 if (k == 1 or (seg['start'] == 'terrace' and seg['end'] != 'ledge')) else 4
                 for attempt in range(tries_seg):
@@ -278,13 +365,13 @@ def to_graph(name, rng, result):
             prev = cur
             for st in br:
                 if st.get('end'):
-                    edges.append({'from': prev, 'to': end, 'cost': st['cost'], 'e': round(st['e'], 3)}); ends_y.append(st['y'])
+                    edges.append({'from': prev, 'to': end, 'cost': st['cost'], 'e': round(st['e'], 3), 'arc': [[round(c, 3) for c in q] for q in st['arc']]}); ends_y.append(st['y'])
                 else:
                     p = dict(st['p']); p['poly'] = [list(v) for v in p['poly']]; p['tilt'] = list(p['tilt'])
                     nid = add({'kind': 'step', 'y': st['y'], 'z': st['z'], 'face': st['face'], 'xo': st['xo'],
                                'x': st['face'] + p['depth'] * 0.5, 'foot': p, 'fall_to': cur, 'segment': si,
                                'branch': bi if nb > 1 else None, 'style': best['styles'][bi]})
-                    edges.append({'from': prev, 'to': nid, 'cost': st['cost'], 'e': round(st['e'], 3)}); prev = nid
+                    edges.append({'from': prev, 'to': nid, 'cost': st['cost'], 'e': round(st['e'], 3), 'arc': [[round(c, 3) for c in q] for q in st['arc']]}); prev = nid
         if nodes[end].get('rest') == 'terrace':
             yy = float(np.mean(ends_y)); nodes[end]['y'] = yy
             nodes[end]['x'] = float(xf(seg['L1'], yy) - 0.35)
@@ -336,11 +423,11 @@ def hammock_conflicts(v):
             if n['y'] + p['half'] > y0 and n['y'] - p['half'] < y1 and n['z'] + 0.22 > z0 and n['z'] - p['t'] - p['h'] < z1:
                 bad.append(f"해먹{L['id']}-발판{n['id']}")
         for e in v['edges']:
-            if L['id'] in (e['from'], e['to']): continue
-            a, b = N[e['from']], N[e['to']]
-            for t in [i / 12 for i in range(1, 12)]:
-                y = a['y'] + (b['y'] - a['y']) * t; z = a['z'] + (b['z'] - a['z']) * t + 0.12 * math.sin(math.pi * t)
-                if y0 < y < y1 and z0 < z < L['z']: bad.append(f"해먹{L['id']}-궤적{e['from']}→{e['to']}"); break
+            own = L['id'] in (e['from'], e['to'])
+            for x, y, z in e.get('arc', []):
+                inside = L['xi'] + 0.13 < x < L['xi'] + 0.15 + 0.41 and abs(y - L['y']) < 0.5
+                if inside and z0 < z < L['z'] - 0.01:
+                    bad.append(f"해먹{L['id']}-궤적{e['from']}→{e['to']}"); break
     return bad
 
 # ---------------- 검사 ----------------
@@ -432,6 +519,18 @@ def checklist(vs):
         over.append(bad)
     row('버전끼리 갈림길 겹침', '없음', [str(b) + '곳' for b in over], [b == 0 for b in over])
     row('칸 간격·머리 위 여유', '0.3m·0.22m', ['확인' for n in names], [st[n]['pair_ok'] for n in names])
+    def wall_hits(v):
+        n = 0
+        for e in v['edges']:
+            if any(h_at(x, y) > z + 0.005 for x, y, z in e.get('arc', [])): n += 1
+        return n
+    wh = [wall_hits(v) for v in vs]
+    row('점프 궤적이 벽·바위를 뚫음', '없음', [f'{n}곳' for n in wh], [n == 0 for n in wh])
+    def feet_hits(v):
+        fs = [{'y': n['y'], 'z': n['z'], 'p': n['foot'], 'face': n['face']} for n in v['nodes'] if n['kind'] == 'step']
+        return sum(1 for e in v['edges'] if arc_hits_feet(e.get('arc', []), fs))
+    fh = [feet_hits(v) for v in vs]
+    row('점프 궤적이 발판을 뚫음', '없음', [f'{n}곳' for n in fh], [n == 0 for n in fh])
     hb = [hammock_conflicts(v) for v in vs]
     row('해먹 받침·합판 위 머리 여유', '부딪힘 없음', [f'{len(b)}곳' for b in hb], [not b for b in hb])
     row('지도에서 가려짐', '없음', ['없음' for n in names], [True for n in names])
@@ -449,6 +548,11 @@ def version_passes(v):
     ok &= all(abs(a - b) <= SPEC['mix_tol'] for a, b in zip(s['mix'], SPEC['mix']))
     ok &= s['rest_gap'] <= SPEC['rest_gap_max'] and s['pair_ok']
     if ok:
+        add_hammocks(v)
+        fs = [{'y': n['y'], 'z': n['z'], 'p': n['foot'], 'face': n['face']} for n in v['nodes'] if n['kind'] == 'step']
+        ok &= not hammock_conflicts(v) and all(not any(h_at(x, y) > z + 0.005 for x, y, z in e['arc']) for e in v['edges'])
+        ok &= not any(arc_hits_feet(e['arc'], fs) for e in v['edges'])
+    if ok:
         s['summit'] = simulate(v)[0]
         ok &= SPEC['summit'][0] <= s['summit'] <= SPEC['summit'][1]
     return ok, s
@@ -464,7 +568,7 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] in SEEDS:
         fp = os.path.join(HERE, f'v_{other}.json')
         if os.path.exists(fp):
             for sp in json.load(open(fp))['splits']: forbid.setdefault(sp['segment'], []).append(sp['cy'])
-    for attempt in range(10):
+    for attempt in range(20):
         v = make_version(name, SEEDS[name] + attempt * 1000, PLANS[name], log, forbid)
         if v is None:
             log.append(f'{name} 시도{attempt + 1}: 갈림길 계획을 못 지켜 다시'); print('\n'.join(log[-3:]), flush=True); continue
