@@ -308,6 +308,41 @@ def pick_crowns(steps, rng):
         if pool: chosen.append(pool[int(rng.integers(len(pool)))])
     for n in chosen: n['special'] = 'crown'
 
+# 휴식 바위 = 사용자가 조립한 투명 반구 해먹 (art/blender/hammock.blend, 2026-12-04)
+# 해먹 파일 좌표: 벽 = y 0.3023, 합판 가운데 x -0.0672, 합판 윗면 z 0.4096, 반구 가운데 x -0.2687 y 0.4839, 받침 맨 아래 z 0.004
+HAMMOCK = {'wall_y': 0.3023, 'cx': -0.0672, 'top': 0.4096, 'bowl_x': -0.2687, 'bowl_y': 0.4839,
+           'bowl_depth': 0.14, 'below': 0.4056, 'width': 1.0, 'depth': 0.36}
+
+def add_hammocks(v):
+    """벽 중간 휴식 자리마다 해먹: 구멍 방향은 무작위로 좌우 뒤집기, 고양이 쉬는 자리 = 반구 안"""
+    rng = np.random.default_rng(SEEDS[v['name']] + 77)
+    for n in v['nodes']:
+        if n.get('rest') != 'ledge': continue
+        m = 1 if rng.random() < 0.5 else -1
+        face = n['xi'] + 0.15
+        by = n['y'] + (HAMMOCK['bowl_x'] - HAMMOCK['cx']) * -m   # 해먹 x → 게임 -y (뒤집으면 반대)
+        n['hammock'] = {'face': face, 'mirror': m}
+        n['stand'] = [face + HAMMOCK['bowl_y'] - HAMMOCK['wall_y'], by, n['z'] - HAMMOCK['bowl_depth'] + 0.02]
+
+def hammock_conflicts(v):
+    """해먹(받침 각목 + 합판 위 고양이 머리 여유 0.22m)과 발판·점프 궤적이 부딪히는 곳"""
+    N = v['nodes']; bad = []
+    for L in [n for n in N if n.get('rest') == 'ledge']:
+        y0, y1 = L['y'] - 0.5, L['y'] + 0.5
+        z0, z1 = L['z'] - HAMMOCK['below'], L['z'] + 0.22
+        for n in N:
+            if n['kind'] != 'step': continue
+            p = n['foot']
+            if n['y'] + p['half'] > y0 and n['y'] - p['half'] < y1 and n['z'] + 0.22 > z0 and n['z'] - p['t'] - p['h'] < z1:
+                bad.append(f"해먹{L['id']}-발판{n['id']}")
+        for e in v['edges']:
+            if L['id'] in (e['from'], e['to']): continue
+            a, b = N[e['from']], N[e['to']]
+            for t in [i / 12 for i in range(1, 12)]:
+                y = a['y'] + (b['y'] - a['y']) * t; z = a['z'] + (b['z'] - a['z']) * t + 0.12 * math.sin(math.pi * t)
+                if y0 < y < y1 and z0 < z < L['z']: bad.append(f"해먹{L['id']}-궤적{e['from']}→{e['to']}"); break
+    return bad
+
 # ---------------- 검사 ----------------
 def paths_of(v):
     nodes, out = v['nodes'], {}
@@ -397,6 +432,8 @@ def checklist(vs):
         over.append(bad)
     row('버전끼리 갈림길 겹침', '없음', [str(b) + '곳' for b in over], [b == 0 for b in over])
     row('칸 간격·머리 위 여유', '0.3m·0.22m', ['확인' for n in names], [st[n]['pair_ok'] for n in names])
+    hb = [hammock_conflicts(v) for v in vs]
+    row('해먹 받침·합판 위 머리 여유', '부딪힘 없음', [f'{len(b)}곳' for b in hb], [not b for b in hb])
     row('지도에서 가려짐', '없음', ['없음' for n in names], [True for n in names])
     row('갈래 X자 엇갈림', '없음', ['없음' for n in names], [True for n in names])
     row('발판 윗면 모양', '사각형 없음, 옆 발판과 다름', ['확인' for n in names], [all(n2['foot']['shape'] in foothold.SHAPES for n2 in v['nodes'] if n2['kind'] == 'step') for v in vs])
@@ -444,6 +481,7 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] in SEEDS:
 
 if __name__ == '__main__':
     vs = [json.load(open(os.path.join(HERE, f'v_{k}.json'))) for k in SEEDS]
+    for v in vs: add_hammocks(v)
     for v in vs:   # 왕관 조각 칸은 합칠 때 다시 고름(간격 규칙)
         pick_crowns([n for n in v['nodes'] if n['kind'] == 'step'], np.random.default_rng(SEEDS[v['name']]))
     rows, st = checklist(vs)
@@ -451,6 +489,7 @@ if __name__ == '__main__':
     lines = ['# 루트 검사표', '', f"| 항목 | 기준 | {' | '.join(names)} |", '| --- | --- |' + ' --- |' * len(names)]
     for item, rule, vals, oks in rows:
         lines.append(f"| {item} | {rule} | " + ' | '.join(('✓ ' if o else '✗ ') + val for val, o in zip(vals, oks)) + ' |')
+    lines += ['', '해먹과 부딪히는 곳: ' + '; '.join(f"{v['name']}: {', '.join(hammock_conflicts(v)) or '없음'}" for v in vs)]
     lines += ['', '생성 기록:'] + [f'- {l}' for v in vs for l in v.get('log', [])]
     open(os.path.join(HERE, 'check.md'), 'w').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))

@@ -96,9 +96,18 @@ def stand_point(n):
     if n['kind'] == 'step':
         return Vector((n['x'], n['y'], n['z'] + 0.02))
     if n.get('rest') == 'ledge':
-        return Vector(((n['xi'] + n['xo']) / 2 + 0.06, n['y'], n['z'] + 0.02))
+        return Vector(n['stand'])
     return Vector((n['x'], n['y'], n['z'] + 0.02))
 
+# 해먹 원본(사용자 조립 파일)을 불러와 원본 모음으로(장면에는 안 보이게 두고 자리마다 복제해서 씀)
+HAMMOCK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../art/blender/hammock.blend')
+with bpy.data.libraries.load(HAMMOCK_FILE, link=False) as (src_d, dst_d):
+    dst_d.objects = [nm for nm in src_d.objects]
+HAMMOCK_COL = bpy.data.collections.new('해먹_원본')
+for o in dst_d.objects:
+    if o is None or o.type != 'MESH' or o.name.startswith('바닥'): continue
+    HAMMOCK_COL.objects.link(o)
+HAMMOCK_COL.instance_offset = (-0.0672, 0.3023, 0.4096)   # 합판 윗면·벽 쪽 가운데가 휴식 자리 높이에 오게
 root = new_col('루트', bpy.context.scene.collection)
 for v in data['versions']:
     N = v['name']; nodes = v['nodes']
@@ -122,9 +131,14 @@ for v in data['versions']:
             elif sp == 'crown':
                 prim(f"{N}_왕관{n['id']:02d}", 'cone', 0.05, stand_point(n) + Vector((0, 0, 0.04)), M_CROWN, c_mark)
         elif n.get('rest') == 'ledge':
-            floor = max(lv for lv in (0, 0.5, 2.24, 5.2, 8.1) if lv < n['z'])
-            o = ledge_mesh(f"{N}_휴식바위{n['id']:02d}", n['xi'], n['xo'], n['y'], n['w'], n['z'], 0.12, 0.55, floor)
-            o.data.materials.append(M_LEDGE); link(o, c_foot)
+            # 사용자가 조립한 해먹을 그대로 불러 놓기(고치지 않음, 좌우 뒤집기만)
+            hm = n['hammock']
+            e = bpy.data.objects.new(f"{N}_해먹{n['id']:02d}", None)
+            e.instance_type = 'COLLECTION'; e.instance_collection = HAMMOCK_COL
+            e.location = (hm['face'], n['y'], n['z'])
+            e.rotation_euler = (0, 0, math.radians(-90))     # 해먹 파일의 +y(벽에서 나오는 쪽) → 게임 +x
+            e.scale = (hm['mirror'], 1, 1)
+            link(e, c_foot)
         # 휴식 자리 표시(파란 고리)
         if k in ('rest', 'start', 'top'):
             ring(f"{N}_휴식{n['id']:02d}", stand_point(n), 0.16, M_REST, c_mark)
