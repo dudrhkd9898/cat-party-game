@@ -16,10 +16,10 @@ BASE = np.array([0xa1, 0x8a, 0x8e], float)   # 낮 절벽 바탕 (영상에서 �
 TINT = np.array([0.99, 0.965, 1.035])        # 어두운 무늬: 보라 쪽으로
 
 DEFAULT = dict(
-    W_COL=(0.18, 0.45),      # 기둥 면 너비 (m)
+    W_COL=(0.22, 0.50),      # 기둥 면 너비 (m) — 모양이 아니라 그림 속 기둥
     P_STEP=(0.03, 0.07),     # 기둥마다 앞으로 나온 정도 (m) → 옆 기둥과 계단 (깎은 모서리 깊이보다 크게)
     TILT=(-0.015, 0.015),    # 기둥 면 양 끝 차이 (m)
-    MARK_W=(4, 6),           # 세로 어두운 무늬 두께 (칸): 기둥 너비의 약 7분의 1
+    MARK_W=(8, 12),          # 세로 어두운 무늬 두께 (칸, 128칸 = 1m)
 )
 
 
@@ -79,10 +79,173 @@ def wall_geometry(pts, z0, z1, cols, s0=0.0, sun=None, chamfer=(0.015, 0.03)):
     return tris, uvs, ring
 
 
+def _walk(n, rng, every=(2, 6), amp=2):
+    """간헐적으로 1칸씩 들쑥날쑥 (2~6줄마다 -1/0/+1, ±amp 안에서)"""
+    out = np.zeros(n, int); v = 0; i = 0
+    while i < n:
+        run = int(rng.integers(*every, endpoint=True))
+        out[i:i + run] = v; i += run
+        v = int(np.clip(v + rng.choice([-1, 0, 0, 1]), -amp, amp))
+    return out
+
+
+def _wave(n, rng, wl=(40, 90), amp=2.5):
+    """느린 굽이 (직선 느낌 없애기): 무작위 점을 코사인으로 이음"""
+    out = np.zeros(n); x = 0; v0 = rng.uniform(-amp, amp)
+    while x < n:
+        L = int(rng.uniform(*wl)); v1 = rng.uniform(-amp, amp)
+        t = np.arange(min(L, n - x)) / L
+        out[x:x + len(t)] = v0 + (v1 - v0) * (1 - np.cos(np.pi * t)) / 2
+        x += L; v0 = v1
+    return np.round(out).astype(int)
+
+
+def paint(L, H, cols, rng, prm=DEFAULT, sun_left=True):
+    """둘레 L(m) × 높이 H(m) 벽 그림 (행 0 = 바닥). 모양은 평평한 벽, 깊이는 모두 그림으로.
+    sun_left: 해가 그림의 왼쪽(u가 작은 쪽)에 있음 → 어두운 무늬 왼쪽·위쪽 밝은 테두리가 더 밝음"""
+    W, Ht = int(round(L * TEX)), int(round(H * TEX))
+    ys = np.arange(Ht)
+    # 어두운 세로 무늬가 없는 경계는 밝기 차이도 없어야 함 → 그런 경계의 기둥은 합침
+    merged = [list(cols[0])]
+    for c in cols[1:]:
+        if rng.random() < 0.75: merged.append(list(c))
+        else: merged[-1][1] += c[1]
+    cols = merged
+    # 기둥 경계: 곧은 세로선이 아니라 천천히 굽이치는 선
+    bounds = [int(round(a * TEX)) for a, *_ in cols] + [W]
+    bpath = [b + _wave(Ht, rng, (40, 100), 2.5) for b in bounds]
+    bpath[0] = np.zeros(Ht, int); bpath[-1] = np.full(Ht, W)
+    shade = np.ones((Ht, W))
+    xs = np.arange(W)
+    colmask = []
+    breaks = {}
+    for ci in range(len(cols)):
+        m = (xs[None, :] >= bpath[ci][:, None]) & (xs[None, :] < bpath[ci + 1][:, None])
+        colmask.append(m)
+        cw = bounds[ci + 1] - bounds[ci]
+        hs, y = [], 0
+        while True:                                     # 가로 무늬: 0.35~1.0m 간격 (기둥마다 따로)
+            y += int(rng.uniform(0.35, 1.0) * TEX)
+            if y > Ht - 10: break
+            if rng.random() < 0.7: hs.append(y)
+        # 가로 경계도 굽이치게 (기둥 너비 안에서 ±2칸)
+        lines = [(yb + _wave(W, rng, (12, 30), 1.8)) for yb in hs]
+        breaks[ci] = lines
+        b = rng.uniform(0.96, 1.04)
+        below = np.zeros((Ht, W), bool)
+        level = np.full((Ht, W), b)
+        for ln in lines:
+            above = ys[:, None] > ln[None, :]
+            b = b / rng.uniform(1.04, 1.08)            # 위 덩어리가 조금 더 어두움(아래가 나와 빛 받음)
+            level = np.where(above, b, level)
+        shade = np.where(m, level, shade)
+        # 넓고 흐린 그늘 면 (가장자리도 굽이침)
+        if rng.random() < 0.15:
+            span = max(6, int(cw * rng.uniform(0.4, 0.7)))
+            edge = bpath[ci] if rng.random() < 0.5 else None
+            for y in range(Ht):
+                x0 = bpath[ci][y] if edge is not None else bpath[ci + 1][y] - span
+                t = np.clip((xs - x0) / span, 0, 1) if edge is not None else np.clip((x0 + span - xs) / span, 0, 1)
+                k = 1 - 0.10 * (1 - t) ** 0.8
+                inside = (xs >= x0) & (xs < x0 + span)
+                shade[y, inside] *= k[inside]
+    # 덩어리 밝기 경계가 곧은 선으로 보이지 않게 가로로 살짝 번지게 (5칸)
+    k5 = np.array([1, 2, 3, 2, 1], float) / 9
+    sp = np.pad(shade, ((0, 0), (2, 2)), mode='edge')
+    shade = sum(k5[i] * sp[:, i:i + W] for i in range(5))
+    face = np.tile(BASE, (Ht, W, 1)) * shade[..., None]
+    Kd = np.ones((Ht, W))          # 어두운 무늬 배율 (1 = 없음)
+    Kl = np.ones((Ht, W))          # 밝은 테두리 배율
+    LS, LS2, LW, LW2 = (1.22, 1.08, 1.12, 1.04)          # 해 쪽 테두리 / 반대쪽 테두리 (영상: 1px 1.18~1.34, 다음 1~2px 1.04~1.14)
+
+    def put_light(y, x, k):
+        if 0 <= y < Ht and 0 <= x < W and Kd[y, x] >= 1: Kl[y, x] = max(Kl[y, x], k)
+
+    def vband(cpath, y0, y1, wbase):
+        """세로 어두운 무늬: 가운데 선 cpath(y), 양쪽 가장자리 모두 간헐적으로 1칸씩 들쑥날쑥(±2), 양쪽에 밝은 테두리"""
+        n = y1 - y0
+        if n < 6: return
+        thick = _wave(n, rng, (25, 60), wbase * 0.22)            # 두께가 길이를 따라 천천히 굵어졌다 가늘어짐
+        wl = np.maximum(1, wbase // 2 + thick // 2 + _walk(n, rng, (2, 6), 1)); wr = np.maximum(1, wbase - wbase // 2 + thick - thick // 2 + _walk(n, rng, (2, 6), 1))
+        cutl = [int(rng.integers(0, 4)), int(rng.integers(0, 4))]; cutr = [int(rng.integers(0, 4)), int(rng.integers(0, 4))]
+        for i, y in enumerate(range(y0, y1)):
+            # 끝은 뾰족하지 않고 뭉툭하게, 왼쪽·오른쪽 가장자리가 끝나는 줄이 조금씩 다름(깨진 돌 끝)
+            l = wl[i] if cutl[0] <= i < n - cutl[1] else max(1, wl[i] - 3)
+            r = wr[i] if cutr[0] <= i < n - cutr[1] else max(1, wr[i] - 3)
+            c = cpath[y]; xa, xb = c - l, c + r
+            if xb - xa < 1: continue
+            for x in range(max(xa, 0), min(xb + 1, W)):
+                t = (x - xa) / max(xb - xa, 1)
+                k = 0.78 + 0.06 * (t if sun_left else 1 - t)   # 해 반대쪽(그늘 쪽)이 조금 더 밝게 빠짐
+                if x in (xa, xb): k = max(k, 0.87)              # 가장자리 1칸은 살짝 덜 어둡게(번짐)
+                Kd[y, x] = min(Kd[y, x], k)
+            # 밝은 테두리: 실루엣을 따라 바로 붙여서
+            sl, sr = (LS, LW) if sun_left else (LW, LS)
+            s2l, s2r = (LS2, LW2) if sun_left else (LW2, LS2)
+            if rng.random() > 0.08: put_light(y, xa - 1, sl); put_light(y, xa - 2, s2l)
+            if rng.random() > 0.08: put_light(y, xb + 1, sr); put_light(y, xb + 2, s2r)
+
+    def hband(cx0, cx1, line, thick):
+        """가로 어두운 무늬: 굽이치는 선 line(x), 위아래 가장자리 들쑥날쑥(±1), 위(해 쪽)는 진한 밝은 테두리, 아래는 옅게"""
+        n = cx1 - cx0
+        if n < 6: return
+        up = thick // 2 + _walk(n, rng, (2, 5), 1); dn = thick - thick // 2 + _walk(n, rng, (2, 5), 1)
+        for i, x in enumerate(range(cx0, cx1)):
+            if not 0 <= x < W: continue
+            e = min(i, n - 1 - i); sc = 1.0 if e >= 2 else 0.6
+            yc = line[x]; ya, yb = yc - int(round(dn[i] * sc)), yc + int(round(up[i] * sc))
+            for y in range(max(ya, 0), min(yb + 1, Ht)):
+                t = (y - ya) / max(yb - ya, 1)
+                k = 0.80 + 0.05 * t
+                if y in (ya, yb): k = max(k, 0.87)
+                Kd[y, x] = min(Kd[y, x], k)
+            if rng.random() > 0.1: put_light(yb + 1, x, LS); put_light(yb + 2, x, LS2)
+            if rng.random() > 0.1: put_light(ya - 1, x, LW); put_light(ya - 2, x, LW2)
+
+    for ci in range(len(cols)):
+        # 기둥 경계를 따라 세로 무늬 (마디마다 끊기고 옆으로 비켜 다시)
+        if ci + 1 < len(cols):
+            wbase = int(rng.integers(*prm['MARK_W'], endpoint=True))
+            cuts = sorted(int(ln[min(bounds[ci + 1], W - 1)]) for ln in breaks.get(ci, []) + breaks.get(ci + 1, []) if rng.random() < 0.6)
+            # 끊는 자리: 옆 기둥 가로 무늬 높이 + 0.3~1.0m마다 무작위
+            y = 0
+            while True:
+                y += int(rng.uniform(0.3, 1.0) * TEX)
+                if y >= Ht: break
+                cuts.append(y)
+            cuts = sorted(set(cuts))
+            y = 0
+            for c in cuts + [Ht]:
+                if c - y < 12: continue
+                if c < Ht and rng.random() < 0.25: continue    # 가끔은 안 끊고 이어감
+                gap = int(rng.uniform(0.02, 0.07) * TEX) if c < Ht else 0
+                shift = int(rng.integers(-3, 4))
+                if rng.random() < 0.85:                         # 가끔은 한 토막을 통째로 비움
+                    vband(bpath[ci + 1] + shift, y, c - gap // 2, wbase + int(rng.integers(-2, 3)))
+                y = c + gap - gap // 2
+        # 기둥 안 짧은 무늬
+        if rng.random() < 0.25:
+            x0 = int(rng.uniform(bounds[ci] + 0.3 * (bounds[ci + 1] - bounds[ci]), bounds[ci] + 0.7 * (bounds[ci + 1] - bounds[ci])))
+            ya = int(rng.uniform(0, 0.6) * Ht)
+            vband(x0 + _wave(Ht, rng, (30, 60), 1.5), ya, min(Ht, ya + int(rng.uniform(0.15, 0.4) * Ht)), max(4, int(rng.integers(*prm['MARK_W'], endpoint=True)) - 3))
+        for ln in breaks[ci]:
+            hband(bounds[ci] + int(rng.integers(0, 3)), bounds[ci + 1] - int(rng.integers(0, 3)), ln, int(rng.integers(3, 6, endpoint=True)))
+    # 꼭대기 풀 아래 그늘 (굽이침)
+    top = Ht - 2 + _walk(W, rng, (2, 5), 1)
+    for x in range(W):
+        Kd[min(top[x], Ht - 1):, x] = np.minimum(Kd[min(top[x], Ht - 1):, x], 0.84)
+    img = np.where((Kd < 1)[..., None], face * Kd[..., None] * TINT, face * Kl[..., None])
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def _old_paint_unused():
+    pass
+
+
 def _dark(c, k): return c * k * TINT
 
 
-def paint(L, H, cols, rng, prm=DEFAULT):
+def paint_v1(L, H, cols, rng, prm=DEFAULT):
     """둘레 L(m) × 높이 H(m) 벽 그림. 반환: (H*TEX, L*TEX, 3) 0~255, 아래 줄이 위(높은 곳)가 되게 뒤집지 않은 상태(행 0 = 바닥)"""
     W, Ht = int(round(L * TEX)), int(round(H * TEX))
     img = np.tile(BASE, (Ht, W, 1)).astype(float)

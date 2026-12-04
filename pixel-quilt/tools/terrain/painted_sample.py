@@ -12,12 +12,14 @@ out_dir = os.path.join(here, '../../public/sample')
 scene = trimesh.Scene()
 to3 = lambda v: np.c_[v[:, 1], v[:, 2], v[:, 0]]        # Blender → 화면 좌표
 for k, name in enumerate(['shape', 'painted']):
+    if name == 'shape': continue          # 2026-12-05: 진짜 모서리 없앰 → 그림 벽 하나만
     rng = np.random.default_rng(7)                        # 같은 모양으로 비교
     a = -W - GAP / 2 + k * (W + GAP); b = a + W
     pts = [(-DEPTH, a), (0, a), (0, b), (-DEPTH, b)]
     L = 2 * (W + DEPTH)
     cols = columns(L, rng)
-    tris, uvs, ring = wall_geometry(pts, 0.0, H, cols, sun=np.array([0.55, -0.83]))
+    flat = [[a_, w_, 0.0, 0.0] for a_, w_, *_ in cols]          # 모양은 평평하게
+    tris, uvs, ring = wall_geometry(pts, 0.0, H, flat, chamfer=None)
     v = to3(np.array([p for t in tris for p in t]))
     uv = np.array([q for t in uvs for q in t]) / np.array([L, H])
     if name == 'painted':
