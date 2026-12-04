@@ -8,11 +8,13 @@ HERE = __import__('os').path.dirname(__import__('os').path.abspath(__file__)); s
 from terrain import H, xs, R, LEVELS, comp_mask, face_x, h_at
 
 # ---------------- 설정 (숫자만 바꾸면 됨) ----------------
-CLASS = [(0.12, 0.20), (0.24, 0.40), (0.44, 0.60)]  # 체력 1/2/3칸 점프의 '실제 오름' 범위(m)
+# 체력 1/2/3칸 점프의 '실제 오름' 범위(m). 기준(0.24/0.48/0.72m 이하)은 그대로 두고, 칸 수를 줄이려고 등급마다 위쪽 끝 가까이에서 뽑는다
+CLASS = [(0.19, 0.24), (0.40, 0.48), (0.64, 0.72)]
+CLASS_LIMIT = [(0.0, 0.24), (0.24, 0.48), (0.48, 0.72)]   # 비용을 매길 때의 진짜 기준 (2026-12-04 사용자 결정: 처음 0.2/0.4/0.6의 1.2배)
 HK, DY_FREE = 0.5, 0.40      # 옆으로 0.4m 넘게 뛰면 넘는 만큼의 절반을 오름에 더함
-DY = (0.30, 0.55)            # 발판 사이 옆 간격(m)
+DY = (0.30, 0.45)            # 발판 사이 옆 간격(m)
 STYLE = {                    # 갈래 성격별 1/2/3칸 비율
-    'single': (0.45, 0.38, 0.17),
+    'single': (0.38, 0.40, 0.22),
     'steep':  (0.20, 0.35, 0.45),
     'gentle': (0.70, 0.27, 0.03),
 }
@@ -29,7 +31,7 @@ def yi(y): return int(np.clip(round((y - xs[0]) / R), 0, len(xs) - 1))
 def xf(L, y): return FACE[L][yi(y)]
 def cost_of(dz, dy):
     e = dz + HK * max(0.0, abs(dy) - DY_FREE)
-    for k, (lo, hi) in enumerate(CLASS):
+    for k, (lo, hi) in enumerate(CLASS_LIMIT):
         if e <= hi + 1e-6: return k + 1, e
     return 9, e
 
@@ -218,7 +220,7 @@ def make_version(name, seed):
                         st_n, ge_n = (na, nb) if styles[0] == 'steep' else (nb, na)
                         if st_n >= ge_n: continue
                         if not far_enough([a], b): continue
-                        score = diff * 3 + abs((ta + tb) / (na + nb) - 1.8) - 0.1 * (ge_n - st_n)
+                        score = diff * 3 + abs((ta + tb) / (na + nb) - 1.9) - 0.1 * (ge_n - st_n)
                         cands.append((score, a, b))
                 if cands:
                     cands.sort(key=lambda t: t[0]); _, a, b = cands[0]
@@ -227,7 +229,7 @@ def make_version(name, seed):
                 cor = (max(Y_LIM[0], cy - 1.8), min(Y_LIM[1], cy + 1.8))
                 A = sample_branch(rng, s, cor, 'single')
                 if A:
-                    A.sort(key=lambda b: abs(total(b) / len(b) - 1.8))
+                    A.sort(key=lambda b: abs(total(b) / len(b) - 1.9))
                     best = {'branches': [A[0]], 'styles': ['single']}; break
         if best is None:
             if s['split']:
