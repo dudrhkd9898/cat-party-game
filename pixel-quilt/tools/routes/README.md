@@ -3,9 +3,10 @@
 사용자 지형(`art/blender/terrain-2.blend`, 물체 이름 `Plane`)의 벽에 발판 길을 짠다. pip `bpy`, `numpy`, `scipy`가 필요하다.
 
 1. `python3 hgrid.py ../../../art/blender/terrain-2.blend` → 위에서 본 높이 지도 `H.npy`, `xs.npy` (0.04m 칸, git 제외)
-2. `python3 gen.py A`, `gen.py B`, `gen.py C` (따로 띄우면 동시에, 각 5~10분) → `v_A.json` …
-3. `python3 gen.py` → 세 벌을 합쳐 `routes.json`, 길마다 칸 수·체력 합 출력
-4. `python3 build.py 지형.blend routes.json 결과.blend 그림폴더` → 발판·휴식 바위·비용 색 선(`루트/Route_A|B|C`)과 지도 카메라 미리보기
+2. `python3 gen.py B`, `gen.py C`, `gen.py A` (한 벌에 5~15분). 기준표(`SPEC`, 기획서 5장과 같게)를 지킬 때까지 다시 시도하고, 다른 버전의 갈림길 자리(`v_*.json`)를 피한다. 갈림길 계획은 `PLANS`
+3. `python3 gen.py` → 세 벌을 합쳐 `routes.json` + 검사표 `check.md`(기준마다 ✓/✗, 시뮬레이션 포함)
+4. 발판 모양: `foothold.py`(`params` = 숫자만, `make` = Blender 물체), 견본 `foothold_samples.py`
+5. `python3 build.py 지형.blend routes.json 결과.blend 그림폴더` → 발판·휴식 바위·비용 색 선(`루트/Route_A|B|C`)과 지도 카메라 미리보기
 
 규칙(설정은 `gen.py` 맨 위)
 - 체력 1/2/3칸 = 오름 0.24m 이하 / 0.24~0.48 / 0.48~0.72m(`CLASS_LIMIT`). 칸 수를 줄이려고 점프는 등급마다 위쪽 끝 가까이에서 뽑는다(`CLASS`). 옆으로 0.4m 넘게 뛰면 넘는 만큼의 절반을 오름에 더한다.

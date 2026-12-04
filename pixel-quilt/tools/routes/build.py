@@ -1,6 +1,8 @@
 # routes.json을 읽어 사용자 지형 파일에 발판·휴식 바위·연결선을 만들고 저장한다.
 # 실행: blender 없이 pip bpy로  python3 build.py 지형.blend routes.json 결과.blend 미리보기폴더
-import bpy, bmesh, json, math, sys, random
+import bpy, bmesh, json, math, sys, random, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import foothold
 from mathutils import Vector
 
 src, rj, out_blend, out_dir = sys.argv[-4:]
@@ -91,7 +93,9 @@ def ring(name, loc, r, m, col):
 
 def stand_point(n):
     """고양이가 서는 자리(윗면 가운데)"""
-    if n['kind'] == 'step' or n.get('rest') == 'ledge':
+    if n['kind'] == 'step':
+        return Vector((n['x'], n['y'], n['z'] + 0.02))
+    if n.get('rest') == 'ledge':
         return Vector(((n['xi'] + n['xo']) / 2 + 0.06, n['y'], n['z'] + 0.02))
     return Vector((n['x'], n['y'], n['z'] + 0.02))
 
@@ -103,10 +107,14 @@ for v in data['versions']:
     for n in nodes:
         k = n['kind']
         if k == 'step':
-            floor = max(lv for lv in (0, 0.5, 2.24, 5.2, 8.1, 12.66) if lv < n['z'])
-            o = ledge_mesh(f"{N}_칸{n['id']:02d}", n['xi'], n['xo'], n['y'], n['w'], n['z'], 0.09,
-                           random.Random(n['id']).uniform(0.22, 0.38), floor)
-            o.data.materials.append(M_FOOT); link(o, c_foot)
+            # 기준표의 쐐기 발판(모양 숫자는 routes.json의 foot)
+            p = dict(n['foot']); p['poly'] = [tuple(q) for q in p['poly']]; p['tilt'] = tuple(p['tilt'])
+            o, _ = foothold.make(f"{N}_칸{n['id']:02d}", p=p)
+            o.location = (n['face'], n['y'], n['z'])
+            if '금칼' in o.keys():
+                c = bpy.data.objects[o['금칼']]; c.location = c.location + Vector((n['face'], n['y'], n['z']))
+            link(o, c_foot); foothold.apply_mods(o)
+            o.data.materials.append(M_FOOT)
             o['칸번호'] = n['id']; o['특별'] = n.get('special') or ''
             sp = n.get('special')
             if sp == 'box':
@@ -129,7 +137,7 @@ for v in data['versions']:
         if a['kind'] in ('start',) or a.get('rest') == 'terrace':
             pa = Vector((pb.x + 0.28, pb.y, a['z'] + 0.02))        # 단 위에서 발판 바로 앞까지 걸어옴
         if b.get('rest') == 'terrace' or b['kind'] == 'top':
-            pb = Vector((a['xi'] - 0.1, pa.y, b['z'] + 0.02))       # 벽 위 단 가장자리로 올라섬
+            pb = Vector(((a['face'] if 'face' in a else a['xi']) - 0.15, pa.y, b['z'] + 0.02))       # 벽 위 단 가장자리로 올라섬
         if b.get('rest') == 'ledge':
             yy = min(max(pa.y, b['y'] - b['w'] / 2 + 0.15), b['y'] + b['w'] / 2 - 0.15); pb = Vector((pb.x, yy, pb.z))
         if a.get('rest') == 'ledge':
