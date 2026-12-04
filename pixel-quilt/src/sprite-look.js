@@ -230,10 +230,12 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     return t;
   }
   let nextId = 1;
+  const glass = [];
   function prepare(root) {
     root.traverse((o) => {
       if (!o.isMesh || o.userData.spriteReady) return;
       o.userData.spriteReady = true;
+      if (o.userData.glass) glass.push(o);   // 투명한 것(해먹 반구): 색만 비치고 선·번호는 안 그림
       o.userData.feltMat = o.material;
       // 고양이(뼈로 움직이는 몸)는 펠트 결 무늬 없이 색만
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
@@ -311,6 +313,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     // 2) 물체 번호·깊이·면 방향 (배경은 0)
     scene.background = null;
     scene.overrideMaterial = idMat;
+    for (const g of glass) g.visible = false;
     renderer.getClearColor(clear); const a = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(idRT);
@@ -318,6 +321,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
     idMat.uniforms.uId.value = 0;
     renderer.render(scene, camera);
     scene.overrideMaterial = null;
+    for (const g of glass) g.visible = true;
     scene.background = bg;
     renderer.setClearColor(clear, a);
     // 3) 선 긋고 큰 화면으로

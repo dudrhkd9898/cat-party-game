@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>냥봉산 루트 말판 (초안)</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; }
+      @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11.woff2') format('woff2'); font-weight: 400; }
+      html, body { margin: 0; height: 100%; background: #20242c; color: #fff; overflow: hidden; font: 14px/1.3 'Galmuri11', system-ui, sans-serif; }
+      #view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+      /* 차례 안내 띠 */
+      #banner { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); text-align: center; background: #2b2a33; border: 3px solid #fff; box-shadow: 0 4px 0 #11131a; padding: 10px 26px 12px; opacity: 0; pointer-events: none; }
+      #banner h2 { margin: 0; font-size: 26px; }
+      #banner p { margin: 4px 0 0; font-size: 13px; color: #d8d3c4; }
+      /* 체력 패널 */
+      #panel { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: grid; gap: 4px; }
+      #panel .row { display: flex; align-items: center; gap: 6px; background: rgba(28, 30, 38, 0.82); padding: 4px 8px; border: 2px solid transparent; font-size: 13px; }
+      #panel .row.on { border-color: #fff; }
+      #panel i { width: 12px; height: 12px; display: inline-block; border: 2px solid #fff; }
+      #panel .pips { display: flex; gap: 2px; margin-left: 4px; }
+      #panel s { width: 9px; height: 12px; background: #f6c84b; box-shadow: inset 0 -3px 0 #d39a22; }
+      #panel s.e { background: #4a4b55; box-shadow: none; }
+      /* 주사위 */
+      #dice { position: fixed; left: 50%; top: 14%; width: 74px; height: 74px; display: grid; place-items: center; background: #fffdf6; color: #2b2a33; border: 3px solid #2b2a33; box-shadow: 0 5px 0 #2b2a33; font-size: 46px; font-weight: 700; opacity: 0; transform: translateX(-50%); }
+      #left { position: fixed; right: 12px; top: 12px; background: #fffdf6; color: #2b2a33; border: 3px solid #2b2a33; padding: 4px 12px; font-size: 18px; font-weight: 700; opacity: 0; }
+      /* 갈림길 */
+      #fork { display: none; }
+      #fork .ask { position: fixed; left: 50%; bottom: 13%; transform: translateX(-50%); background: #2b2a33; border: 3px solid #fff; padding: 8px 16px; font-size: 16px; white-space: nowrap; }
+      #fork .arrow { position: fixed; transform: translate(-50%, -100%); background: #fffdf6; color: #2b2a33; border: 3px solid #2b2a33; padding: 2px 10px; font-size: 20px; font-weight: 700; }
+      #fork .arrow.pick { background: #f6c84b; transform: translate(-50%, -110%) scale(1.25); }
+      /* 떠오르는 글자 */
+      .toast { position: fixed; transform: translate(-50%, -100%); font-size: 18px; font-weight: 700; color: #fff; text-shadow: 2px 0 #2b2a33, -2px 0 #2b2a33, 0 2px #2b2a33, 0 -2px #2b2a33, 2px 2px #2b2a33; white-space: nowrap; pointer-events: none; }
+      .toast.big { font-size: 22px; color: #ffe27a; }
+      #bar { position: fixed; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+      #bar button { font: inherit; color: #fff; background: #3a3c48; border: 2px solid #fff; padding: 4px 10px; cursor: pointer; }
+      #bar button[aria-pressed="true"] { background: #b8433a; }
+      @media (max-width: 700px) { #banner h2 { font-size: 20px; } #panel .row { font-size: 11px; } #dice { width: 56px; height: 56px; font-size: 34px; } }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="loading">지형 불러오는 중…</div>
+    <div id="panel"></div>
+    <div id="banner"><h2></h2><p></p></div>
+    <div id="dice"></div>
+    <div id="left"></div>
+    <div id="fork"><div class="arrow">왼쪽</div><div class="arrow">오른쪽</div><div class="ask"></div></div>
+    <div id="toasts"></div>
+    <div id="bar"><button data-v="A">루트 A</button> <button data-v="B">루트 B</button> <button data-v="C">루트 C</button> <button id="slow" aria-pressed="false">느리게</button></div>
+    <script type="module" src="/src/route-board.js"></script>
+  </body>
+</html>

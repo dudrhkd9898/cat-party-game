@@ -1,0 +1,544 @@
+// 루트 말판 초안 (2026-12-05): 다듬은 지형(terrain-3) + 루트 A/B/C(routes.json) 위에서 말판 연출
+// 지도 → 확대 → 주사위 → 칸마다 깡총(routes.json에 저장된 궤적 그대로) → 갈림길 고르기 → 체력 바닥나면 매달렸다 휴식 자리로 추락 → 지도
+// 바위·윗면 그림(무늬)은 초안을 보고 정하기로 함(사용자 2026-12-05) → 지금은 높이에 따른 단순 색만.
+// 모든 모습은 "시각 → 모습"이라 window.__freezeT로 멈춰 찍을 수 있다. 주소 ?v=A|B|C
+import * as THREE from 'three';
+import { loadGLB } from './load-glb.js';
+import { createFabrics } from './from-quilt/fabric.js';
+import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { createSpriteLook } from './sprite-look.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const easeOut = (x) => 1 - (1 - clamp01(x)) ** 3;
+const lerp = (a, b, k) => a + (b - a) * k;
+const rnd = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+const Q = new URLSearchParams(location.search);
+const VER = (Q.get('v') || 'A').toUpperCase();
+const BASE = (window.ROUTE_BASE || './route/');
+/** Blender 좌표(x = 카메라 쪽, y = 화면 오른쪽, z = 위) → 화면 좌표(x 오른쪽, y 위, z 카메라 쪽) */
+const B = (p) => V(p[1], p[2], p[0]);
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.getElementById('view').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+
+// ---------- 하늘 ----------
+{
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+  const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#6aa6df'); gr.addColorStop(0.6, '#a9d0ef'); gr.addColorStop(1, '#f2ead2');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+
+// ---------- 불러오기 ----------
+// artifact 미리보기에서는 glb를 {"glb": base64} .json으로 받음 (window.ROUTE_GLB_EXT = '.json')
+const EXT = window.ROUTE_GLB_EXT || '.glb';
+const [routesJson, terrainG, routeG] = await Promise.all([
+  fetch(BASE + 'routes.json').then((r) => r.json()), loadGLB(BASE + 'terrain' + EXT), loadGLB(BASE + `route_${VER}` + EXT),
+]);
+const R = routesJson.versions.find((v) => v.name === VER);
+const N = R.nodes, E = R.edges;
+const OUT = {}, IN = {};
+for (const e of E) { (OUT[e.from] ||= []).push(e); (IN[e.to] ||= []).push(e); }
+
+// glTF는 (Bx, Bz, -By) → 묶음을 y축으로 -90° 돌려 (By, Bz, Bx)로
+const world = new THREE.Group(); world.rotation.y = -Math.PI / 2; scene.add(world);
+world.add(terrainG.scene, routeG.scene);
+world.updateMatrixWorld(true);
+
+// ---------- 초안 색 (무늬는 나중에): 높이에 따라 아래 이끼 화강암 → 위 푸른 바위, 단 윗면은 풀 → 눈 ----------
+const C = (h) => new THREE.Color(h);
+const WALL_LO = C('#8b8775'), WALL_HI = C('#8e98a8'), GRASS = C('#7eae4f'), GRASS_HI = C('#9db86a'), SNOW = C('#e9eef2');
+const FOOT_LO = C('#b3aa98'), FOOT_HI = C('#b9c1cc');
+terrainG.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal;
+  const col = new Float32Array(pos.count * 3), p = V(0, 0, 0), n = V(0, 0, 0), c = new THREE.Color();
+  const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+    n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+    const h = clamp01(p.y / 12.66);
+    if (n.y > 0.7) c.copy(p.y > 12 ? SNOW : GRASS).lerp(GRASS_HI, p.y > 12 ? 0 : h * 0.8);
+    else c.copy(WALL_LO).lerp(WALL_HI, smooth((p.y - 3) / 7));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: false });
+  o.castShadow = o.receiveShadow = true;
+  o.userData.paint = 'rock';
+});
+routeG.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  o.castShadow = o.receiveShadow = true;
+  const nm = (o.material && o.material.name) || '';
+  if (nm.includes('투명')) {
+    o.material = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.35, roughness: 0.1, depthWrite: false });
+    o.castShadow = false; o.renderOrder = 5; o.userData.glass = true;   // 고양이를 먼저 그리고 그 위에 비치게
+  } else if (nm.includes('합판')) o.material = new THREE.MeshStandardMaterial({ color: '#c49a68', roughness: 1 });
+  else if (nm.includes('각목')) o.material = new THREE.MeshStandardMaterial({ color: '#8d5f3a', roughness: 1 });
+  else if (nm.includes('못')) o.material = new THREE.MeshStandardMaterial({ color: '#6d6f78', roughness: 0.6 });
+  else { // 발판 (붙여 둔 발판은 재질 이름이 비어 있음)
+    const y = new THREE.Box3().setFromObject(o).max.y;
+    o.material = new THREE.MeshStandardMaterial({ color: FOOT_LO.clone().lerp(FOOT_HI, smooth((y - 3) / 7)), roughness: 1, flatShading: true });
+    o.userData.paint = 'rock';
+  }
+});
+
+// ---------- 빛 ----------
+const key = new THREE.DirectionalLight('#fff1de', 2.6);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+const hemi = new THREE.HemisphereLight('#c9c2ff', '#8f8a70', 1.25);
+scene.add(key, key.target, hemi);
+
+// ---------- 칸 위치 ----------
+/** 고양이가 서 있는 자리 (화면 좌표) */
+function standOf(id) {
+  const n = N[id];
+  if (n.stand) return B(n.stand);                     // 해먹: 반구 안
+  return B([n.x, n.y, n.z]);
+}
+const arcOf = (e) => e.arc.map(B);
+
+// 상자·왕관 표시(초안: 칸 위에 작은 모형만)
+for (const n of N) {
+  if (n.kind !== 'step' || !n.special) continue;
+  const m = n.special === 'box'
+    ? new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.07), new THREE.MeshStandardMaterial({ color: '#b07a45' }))
+    : new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.06, 5), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4a00' }));
+  m.position.copy(standOf(n.id)).add(V(0.07, 0.035, -0.03));
+  scene.add(m);
+}
+
+// ---------- 고양이 4마리 ----------
+const fabrics = createFabrics();
+const rig = await loadDollRig();
+const KINDS = ['cheese', 'mack', 'berry', 'tux'];
+const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
+const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
+const cats = {};
+KINDS.forEach((k, i) => {
+  const c = makeFeltDoll(fabrics, rig, k);
+  c.object.userData.spriteId = 9001 + i;
+  scene.add(c.object);
+  const pin = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: COLOR[k] }));
+  pin.userData.spriteId = 9101 + i; scene.add(pin);
+  cats[k] = { ...c, pin, kind: k };
+});
+// 고양이 키 0.2m (발판 폭 약 0.3m에 맞춤). 효과 크기도 같은 비율로
+const CAT_H = 0.2;
+let S, F;
+{
+  const c = cats.cheese; c.object.scale.setScalar(1); c.object.position.set(0, 0, 0); c.object.updateMatrixWorld(true);
+  c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true);
+  const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y;
+  S = CAT_H / h; F = CAT_H / (0.78 * h) * 0.78 / 0.78;   // F: 예전 말판(고양이 약 0.9m) 대비 크기
+  F = CAT_H / 0.9;
+}
+
+// ---------- 팔 다루기 (매달리기) ----------
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion();
+const va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0);
+const wpos = (o, v = V(0, 0, 0)) => v.setFromMatrixPosition(o.matrixWorld);
+function aim(bone, child, dir, k = 1) {
+  bone.updateWorldMatrix(true, true);
+  const now = wpos(child, vb).sub(wpos(bone, va)).normalize();
+  qa.setFromUnitVectors(now, vc.copy(dir).normalize());
+  if (k < 1) qa.slerp(qb.identity(), 1 - k);
+  bone.getWorldQuaternion(qb); bone.parent.getWorldQuaternion(qp);
+  bone.quaternion.copy(qp.invert().multiply(qa).multiply(qb));
+}
+const sideOf = (cat, s) => V(s === 'l' ? 1 : -1, 0, 0).applyQuaternion(cat.object.quaternion);
+const fwdOf = (cat) => V(0, 0, 1).applyQuaternion(cat.object.quaternion);
+function reachUp(cat, k = 1, sway = 0) {
+  const f = fwdOf(cat);
+  for (const s of ['l', 'r']) {
+    const up = V(0, 1, 0).addScaledVector(f, -0.25 + sway * 0.12).addScaledVector(sideOf(cat, s), 0.8);
+    aim(cat.B[`upperarm_${s}`], cat.B[`lowerarm_${s}`], up, k);
+    aim(cat.B[`lowerarm_${s}`], cat.B[`hand_${s}`], up, k);
+  }
+}
+const handsMid = (cat) => { cat.object.updateMatrixWorld(true); return wpos(cat.B.hand_l).add(wpos(cat.B.hand_r)).multiplyScalar(0.5); };
+
+// ============================================================
+// 이야기 고르기 (루트마다 자동으로): 치즈 = 갈림길 지나기, 턱시도 = 체력 바닥 → 해먹으로 추락
+// ============================================================
+const isRest = (id) => N[id].kind !== 'step';
+const firstOut = (id) => (OUT[id] || [])[0];
+// 갈림길(갈래가 2개 이상인 휴식 자리) 중 바로 앞에 발판이 있는 곳
+const forks = N.filter((n) => (OUT[n.id] || []).length >= 2 && (IN[n.id] || []).some((e) => !isRest(e.from)));
+const fork = forks[Math.min(1, forks.length - 1)];
+const cheeseStart = (IN[fork.id].find((e) => !isRest(e.from))).from;
+// 오른쪽 갈래(화면 오른쪽 = Blender y가 큰 쪽)를 고름
+const forkOuts = [...OUT[fork.id]].sort((a, b) => N[a.to].y - N[b.to].y);
+const pickIdx = forkOuts.length - 1;
+// 턱시도: 해먹이 떨어질 자리인 발판에서, 체력 8로 주사위 6 안에 체력이 모자라는 길
+const TUX_STAM = 8, TUX_DICE = 6;
+let tuxStart = null;
+for (const n of N) {
+  if (n.kind !== 'step' || N[n.fall_to].rest !== 'ledge') continue;
+  let id = n.id, s = TUX_STAM, ok = false;
+  for (let i = 0; i < TUX_DICE; i++) { const e = firstOut(id); if (!e) break; if (e.cost > s) { ok = i >= 2 && N[e.to].kind === 'step'; break; } s -= e.cost; id = e.to; if (isRest(id)) break; }
+  if (ok) { tuxStart = n.id; break; }
+}
+if (tuxStart === null) tuxStart = N.find((n) => n.kind === 'step' && n.z > 6).id;
+const prevStep = (id) => { const e = (IN[id] || []).find((x) => !isRest(x.from)); return e ? e.from : id; };
+const pos0 = { cheese: cheeseStart, mack: prevStep(cheeseStart), berry: prevStep(prevStep(cheeseStart)), tux: tuxStart };
+
+// ============================================================
+// 연출 대본
+// ============================================================
+const OFF = { cheese: -0.05, mack: 0.05, berry: -0.02, tux: 0.03 };
+const idlePos = (id, k) => standOf(id).add(V(isRest(id) && !N[id].stand ? OFF[k] * 3 : 0, 0, 0));
+const camKeys = [];
+const catSegs = Object.fromEntries(KINDS.map((k) => [k, []]));
+const ui = { banner: [], dice: [], fork: [], toast: [], turn: [] };
+const EV = [];
+let T = 0;
+const MAP = { x: 0, y: 6.3, h: 15.2 };
+const close = (id) => { const p = standOf(id); return { x: p.x, y: p.y + 0.3, h: 2.4 }; };
+const camTo = (dur, v, stepped = false) => { camKeys.push({ t: T + dur, d: dur, ...v, stepped }); };
+const camAt = (v) => camKeys.push({ t: T, ...v });
+const stamTL = Object.fromEntries(KINDS.map((k) => [k, [{ t: 0, v: 0 }]]));
+const setStam = (k, v, t = T) => stamTL[k].push({ t, v });
+for (const k of KINDS) catSegs[k].push({ t0: 0, t1: Infinity, kind: 'idle', node: pos0[k] });
+
+/** 한 번 깡총: 저장된 궤적을 따라감. 휴식 자리면 앞뒤로 작은 깡총을 이어 붙임 */
+function hop(k, from, e) {
+  const to = e.to;
+  const path = [];
+  const a = idlePos(from, k), arc = arcOf(e), b = idlePos(to, k);
+  const join = (p, q, lift = 0.05) => { for (let i = 1; i <= 5; i++) { const t = i / 5; path.push(p.clone().lerp(q, t).add(V(0, lift * Math.sin(Math.PI * t), 0))); } };
+  path.push(a.clone());
+  if (a.distanceTo(arc[0]) > 0.06) join(a, arc[0]);
+  for (const p of arc.slice(1)) path.push(p);
+  if (arc.at(-1).distanceTo(b) > 0.06) join(arc.at(-1), b, 0.04);
+  let len = 0; for (let i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
+  const dur = 0.62 + Math.min(0.5, len * 0.35);
+  catSegs[k].push({ t0: T, t1: T + dur, kind: 'hop', path, from, to });
+  EV.push({ t: T + 0.14, kind: 'stretch', who: k, amp: 0.14 }, { t: T + 0.14, kind: 'puff', pos: a, n: 3, size: 0.6 });
+  EV.push({ t: T + dur - 0.15, kind: 'land', who: k, amp: 0.16 }, { t: T + dur - 0.15, kind: 'puff', pos: b, n: 4, size: 0.7 });
+  T += dur;
+  catSegs[k].push({ t0: T, t1: Infinity, kind: 'idle', node: to });
+}
+
+// ---------- 차례 1: 치즈 (주사위 3, 갈림길에서 오른쪽) ----------
+camAt(MAP);
+ui.banner.push({ t0: 0.2, t1: 2.2, text: `3라운드 · 치즈 차례`, sub: `루트 ${VER} · 미니게임 1등 · 체력 12` });
+T = 2.0;
+camTo(1.0, close(cheeseStart), true); T += 1.0;
+let stam = 12, at = cheeseStart;
+setStam('cheese', stam, T - 0.6);
+ui.turn.push({ t0: T - 0.6, t1: Infinity, who: 'cheese', max: 12 });
+ui.dice.push({ t0: T + 0.1, t1: T + 1.9, value: 3, settle: T + 1.0, who: 'cheese' });
+T += 1.6;
+const cheeseDie = { t0: T, t1: Infinity, value: 3, who: 'cheese', counter: true, hops: [] };
+ui.dice.push(cheeseDie);
+const step = (k, e) => { ui.toast.push({ t0: T + 0.1, t1: T + 0.9, text: `-${e.cost}`, node: at, who: k }); hop(k, at, e); stam -= e.cost; setStam(k, stam, T - 0.4); at = e.to; camTo(0.5, close(at)); };
+step('cheese', IN[fork.id].find((e) => e.from === cheeseStart)); cheeseDie.hops.push(T);
+{ const pts = [standOf(fork.id), ...forkOuts.map((e) => standOf(e.to))];
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const w = Math.max(...xs) - Math.min(...xs), hgt = Math.max(...ys) - Math.min(...ys);
+  camTo(0.6, { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 + 0.3, h: Math.max(2.4, hgt + 1.7, (w + 1.2) * 9 / 16) }); }
+ui.fork.push({ t0: T + 0.15, t1: T + 2.3, node: fork.id, opts: forkOuts.map((e) => e.to), choice: pickIdx, decide: T + 1.85 });
+T += 2.4;
+step('cheese', forkOuts[pickIdx]); cheeseDie.hops.push(T);
+step('cheese', firstOut(at)); cheeseDie.hops.push(T);
+if (N[at].special === 'box') ui.toast.push({ t0: T + 0.1, t1: T + 1.6, text: '골판지 상자!', node: at, who: 'cheese', big: true });
+if (N[at].special === 'crown') ui.toast.push({ t0: T + 0.1, t1: T + 1.6, text: '왕관 조각!', node: at, who: 'cheese', big: true });
+EV.push({ t: T + 0.12, kind: 'shake', amp: 0.18 });
+T += 1.6;
+ui.turn.push({ t0: T, t1: Infinity, who: null });
+camTo(1.0, MAP, true); T += 1.0;
+
+// ---------- 차례 2: 턱시도 (주사위 6, 체력 8 → 모자라면 매달렸다 해먹으로) ----------
+ui.banner.push({ t0: T, t1: T + 1.9, text: '턱시도 차례', sub: `미니게임 4등 · 체력 ${TUX_STAM}` });
+T += 1.7;
+camTo(1.0, close(tuxStart), true); T += 1.0;
+ui.turn.push({ t0: T - 0.6, t1: Infinity, who: 'tux', max: TUX_STAM });
+stam = TUX_STAM; at = tuxStart; setStam('tux', stam, T - 0.6);
+ui.dice.push({ t0: T + 0.1, t1: T + 1.9, value: TUX_DICE, settle: T + 1.0, who: 'tux' });
+T += 1.6;
+const tuxDie = { t0: T, t1: Infinity, value: TUX_DICE, who: 'tux', counter: true, hops: [] };
+ui.dice.push(tuxDie);
+for (let i = 0; i < TUX_DICE; i++) {
+  const e = firstOut(at); if (!e) break;
+  if (e.cost > stam) {
+    const to = e.to, rest = N[at].fall_to;
+    ui.toast.push({ t0: T, t1: T + 1.2, text: '체력이 없어!', node: at, who: 'tux', big: true });
+    catSegs.tux.push({ t0: T, t1: T + 0.5, kind: 'leap', from: at, to });
+    EV.push({ t: T + 0.12, kind: 'stretch', who: 'tux', amp: 0.14 });
+    T += 0.5;
+    catSegs.tux.push({ t0: T, t1: T + 1.9, kind: 'hang', to });
+    EV.push({ t: T, kind: 'grab', who: 'tux', amp: 0.12 }, { t: T, kind: 'shake', amp: 0.12 });
+    camTo(0.4, { ...close(to), y: standOf(to).y + 0.1 });
+    ui.toast.push({ t0: T + 0.7, t1: T + 1.8, text: '으으…', node: to, who: 'tux' });
+    T += 1.9;
+    const dur = 0.35 + (standOf(to).y - standOf(rest).y) * 0.25;
+    catSegs.tux.push({ t0: T, t1: T + dur, kind: 'fall', from: to, to: rest });
+    camTo(dur, close(rest));
+    T += dur;
+    EV.push({ t: T, kind: 'land', who: 'tux', amp: 0.24 }, { t: T, kind: 'puff', pos: standOf(rest), n: 12, size: 1.2 }, { t: T, kind: 'shake', amp: 0.5 });
+    catSegs.tux.push({ t0: T, t1: T + 1.0, kind: 'lie', node: rest });
+    ui.toast.push({ t0: T + 0.2, t1: T + 2.4, text: N[rest].rest === 'ledge' ? '해먹으로 추락!' : '휴식 자리로 추락!', node: rest, who: 'tux', big: true });
+    T += 1.0;
+    catSegs.tux.push({ t0: T, t1: T + 1.53, kind: 'getup', node: rest });
+    T += 1.53;
+    catSegs.tux.push({ t0: T, t1: Infinity, kind: 'idle', node: rest });
+    break;
+  }
+  ui.toast.push({ t0: T + 0.1, t1: T + 0.9, text: `-${e.cost}`, node: at, who: 'tux' });
+  hop('tux', at, e); stam -= e.cost; setStam('tux', stam, T - 0.4); at = e.to; tuxDie.hops.push(T);
+  camTo(0.5, close(at));
+}
+T += 0.6;
+ui.turn.push({ t0: T, t1: Infinity, who: null });
+camTo(1.0, MAP, true); T += 1.0;
+T += 1.2;
+const LOOP = T;
+camKeys.sort((a, b) => a.t - b.t);
+
+// ============================================================
+// 시각 → 모습
+// ============================================================
+function camAtTime(t) {
+  let a = camKeys[0];
+  for (let i = 1; i < camKeys.length; i++) {
+    const b = camKeys[i];
+    if (t < b.t) {
+      const d = Math.max(0.01, b.d || 0.6);
+      let k = clamp01((t - (b.t - d)) / d);
+      k = b.stepped ? Math.round(smooth(k) * 7) / 7 : smooth(k);
+      return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), h: Math.exp(lerp(Math.log(a.h), Math.log(b.h), k)) };
+    }
+    a = b;
+  }
+  return a;
+}
+const segAt = (k, t) => { const L = catSegs[k]; for (let i = L.length - 1; i >= 0; i--) if (t >= L[i].t0) return L[i]; return L[0]; };
+let HAND_OFF = null;
+/** 매달리는 손 자리: 발판 앞 모서리 */
+const hangGrip = (to) => { const n = N[to]; return B([n.xo - 0.01, n.y, n.z - 0.01]); };
+function pathAt(path, q) {
+  const f = clamp01(q) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
+  return path[i].clone().lerp(path[i + 1], f - i);
+}
+function squashOf(who, t) {
+  let v = 0;
+  for (const e of EV) {
+    if (e.who !== who || !['land', 'stretch', 'grab'].includes(e.kind)) continue;
+    const d = t - e.t; if (d < 0 || d > 1) continue;
+    v += (e.kind === 'land' ? 1 : -1) * e.amp * Math.exp(-7 * d) * Math.cos(d * 22);
+  }
+  return v;
+}
+function trauma(t) { let tr = 0; for (const e of EV) if (e.kind === 'shake') { const d = t - e.t; if (d >= 0) tr += Math.max(0, e.amp - 1.6 * d); } return Math.min(1, tr); }
+
+function poseCat(k, t) {
+  const cat = cats[k], s = segAt(k, t), u = t - s.t0;
+  let pos, yaw = 0, mix, hang = 0, sway = 0, tilt = 0, flail = 0, dizzy = 0;
+  if (s.kind === 'idle') { pos = idlePos(s.node, k); mix = [['Idle_Loop', t + KINDS.indexOf(k) * 0.7, 1]]; }
+  else if (s.kind === 'hop') {
+    const D = s.t1 - s.t0, crouch = 0.14, land = 0.16, air = D - crouch - land;
+    const dx = s.path.at(-1).x - s.path[0].x;
+    yaw = Math.sign(dx) * 0.75 * Math.sin(Math.PI * clamp01(u / D));
+    if (u < crouch) { pos = s.path[0]; mix = [['Idle_Loop', t, clamp01(1 - u / 0.08)], ['Jump_Start', 0.3 + u * 1.6, clamp01(u / 0.08)]]; }
+    else if (u < crouch + air) { const q = (u - crouch) / air; pos = pathAt(s.path, q); mix = [['Jump_Loop', q * 0.5, 1]]; }
+    else { pos = s.path.at(-1); const w = u - crouch - air; mix = [['Jump_Land', 0.05 + w * 1.4, 1 - clamp01((w - 0.08) / 0.08)], ['Idle_Loop', t, clamp01((w - 0.08) / 0.08)]]; }
+  } else if (s.kind === 'leap') {
+    const a = idlePos(s.from, k), b = hangGrip(s.to).sub(HAND_OFF), q = clamp01(u / (s.t1 - s.t0));
+    pos = a.clone().lerp(b, q); pos.y += 0.15 * Math.sin(Math.PI * q);
+    yaw = Math.sign(b.x - a.x) * 0.5 * Math.sin(Math.PI * q);
+    mix = [['Jump_Loop', q * 0.5, 1]]; hang = smooth(q * 1.3);
+  } else if (s.kind === 'hang') {
+    const g = hangGrip(s.to);
+    sway = 0.3 * Math.exp(-2.2 * u) * Math.sin(u * 7.5) + 0.04 * Math.sin(u * 3.1);
+    pos = g.clone().sub(HAND_OFF);
+    mix = [['Swim_Idle_Loop', u * (1.1 + u * 0.4), 1]];
+    hang = 1; tilt = sway;
+    if (u > (s.t1 - s.t0) - 0.25) pos.y -= (u - (s.t1 - s.t0) + 0.25) * 0.12;
+  } else if (s.kind === 'fall') {
+    const q = clamp01(u / (s.t1 - s.t0));
+    const a = hangGrip(s.from).sub(HAND_OFF), b = idlePos(s.to, k);
+    pos = V(lerp(a.x, b.x, q), lerp(a.y, b.y, q * q), lerp(a.z, b.z, q) + 0.1 * Math.sin(Math.PI * q));
+    mix = [['Hit_Knockback', lerp(0.05, 0.3, q), 1]];
+    flail = 1 - q; tilt = -Math.sin(Math.PI * q) * 0.6;
+  } else if (s.kind === 'lie') {
+    const q = clamp01(u / 0.4);
+    pos = idlePos(s.node, k).add(V(0, 0.03 * Math.abs(Math.sin(Math.PI * clamp01(q * 1.25))) * (1 - q), 0));
+    mix = [['Hit_Knockback', lerp(0.3, 0.82, easeOut(q * 1.6)), 1]]; dizzy = 1;
+  } else if (s.kind === 'getup') {
+    pos = idlePos(s.node, k);
+    mix = [['Hit_Knockback', 0.82, clamp01(1 - u / 0.2)], ['LayToIdle', u, clamp01(u / 0.2)]]; dizzy = 1 - u / 1.53;
+  }
+  const o = cat.object;
+  const qY = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), qT = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), tilt);
+  o.quaternion.copy(qT).multiply(qY);
+  o.position.copy(pos);
+  const q = squashOf(k, t);
+  o.scale.set(S * (1 + q * 0.5), S * (1 - q), S * (1 + q * 0.5));
+  cat.poseMix(mix.map(([nm, tt, w]) => [nm, Math.floor(tt * 12) / 12, w]));
+  if (hang) {
+    reachUp(cat, hang, sway);
+    if (s.kind === 'hang' || (s.kind === 'leap' && hang > 0.95)) { const mid = handsMid(cat); o.position.add(hangGrip(s.to).sub(mid)); }
+  }
+  if (flail) for (const [i, side] of ['l', 'r'].entries()) {
+    const w = Math.sin(t * 22 + i * 2.1);
+    aim(cat.B[`upperarm_${side}`], cat.B[`lowerarm_${side}`], V(0, 0.8 + 0.4 * w, 0).add(sideOf(cat, side)), flail * 0.85);
+  }
+  cat.setHeadSquash(q);
+  cat.swish(t, hang ? 1.6 : 1);
+  return { dizzy, pos };
+}
+
+// ---------- 솜먼지, 별 ----------
+const puffMat = ['#e9e3d6', '#cfc6b4', '#ffffff'].map((c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 }));
+const puffGeo = new THREE.IcosahedronGeometry(0.05 * F, 0);
+const PUFFS = Array.from({ length: 60 }, (_, i) => { const m = new THREE.Mesh(puffGeo, puffMat[i % 3]); m.visible = false; scene.add(m); return m; });
+const starShape = new THREE.Shape();
+for (let i = 0; i < 10; i++) { const r = (i % 2 ? 0.035 : 0.085) * F, a = (i / 10) * Math.PI * 2 + Math.PI / 2; if (i) starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r); else starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.02 * F, bevelEnabled: false }); starGeo.center();
+const STARS = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: '#FFD23F' })); m.visible = false; scene.add(m); return m; });
+function drawBursts(t, dizzyPos, dizzy) {
+  let pi = 0;
+  for (const m of PUFFS) m.visible = false;
+  EV.forEach((e, ei) => {
+    if (e.kind !== 'puff') return;
+    const d = t - e.t; if (d < 0 || d > 0.6) return;
+    for (let i = 0; i < e.n && pi < PUFFS.length; i++) {
+      const m = PUFFS[pi++], k = easeOut(d / 0.6), dir = Math.cos(rnd(i, ei) * Math.PI);
+      m.position.set(e.pos.x + dir * 0.4 * F * k, e.pos.y + 0.03 * F + (0.08 + rnd(i, ei + 5) * 0.15) * F * k, e.pos.z + 0.15 * F);
+      const sz = e.size * (0.7 + rnd(i, ei + 2) * 0.7) * Math.min(1, d / 0.08) * (1 - smooth((d - 0.25) / 0.35));
+      m.scale.setScalar(Math.max(0.001, sz)); m.visible = sz > 0.02;
+    }
+  });
+  STARS.forEach((m, i) => {
+    m.visible = dizzy > 0.02;
+    if (!m.visible) return;
+    const a = t * 5 + (i / 3) * Math.PI * 2;
+    m.position.set(dizzyPos.x + Math.cos(a) * 0.28 * F, dizzyPos.y + 1.15 * F, dizzyPos.z + Math.sin(a) * 0.28 * F);
+    m.scale.setScalar(smooth(dizzy * 3)); m.rotation.set(0, a, t * 4);
+  });
+}
+
+// ---------- 화면 글자(HTML) ----------
+const $ = (id) => document.getElementById(id);
+const panel = $('panel');
+panel.innerHTML = KINDS.map((k) => `<div class="row" data-k="${k}"><i style="background:${COLOR[k]}"></i><b>${NAMES[k]}</b><span class="pips"></span></div>`).join('');
+const stamAt = (k, t) => { let v = 0; for (const e of stamTL[k]) if (t >= e.t) v = e.v; return v; };
+function drawUI(t) {
+  const b = ui.banner.find((x) => t >= x.t0 && t < x.t1);
+  $('banner').style.opacity = b ? String(Math.min(1, (t - b.t0) / 0.2, (b.t1 - t) / 0.2)) : '0';
+  if (b) { $('banner').querySelector('h2').textContent = b.text; $('banner').querySelector('p').textContent = b.sub; }
+  let turn = null, max = 0; for (const x of ui.turn) if (t >= x.t0) { turn = x.who; max = x.max || 0; }
+  panel.querySelectorAll('.row').forEach((r) => {
+    const k = r.dataset.k, v = stamAt(k, t), on = k === turn;
+    r.classList.toggle('on', on);
+    r.querySelector('.pips').innerHTML = on ? Array.from({ length: Math.max(v, 0) }, () => '<s></s>').join('') + Array.from({ length: Math.max(0, max - v) }, () => '<s class="e"></s>').join('') : '';
+  });
+  const d = [...ui.dice].reverse().find((x) => t >= x.t0 && t < x.t1 && (x.counter ? turn === x.who : true));
+  const die = $('dice');
+  if (d && !d.counter) {
+    die.style.opacity = '1';
+    const rolling = t < d.settle;
+    die.textContent = rolling ? String(1 + Math.floor(rnd(Math.floor(t * 14), 5) * 6)) : String(d.value);
+    const pop = rolling ? 1 : 1 + 0.35 * Math.exp(-8 * (t - d.settle)) * Math.cos((t - d.settle) * 20);
+    die.style.transform = `translateX(-50%) scale(${pop}) rotate(${rolling ? (rnd(Math.floor(t * 14), 9) - 0.5) * 30 : 0}deg)`;
+    $('left').style.opacity = '0';
+  } else if (d && d.counter) {
+    die.style.opacity = '0';
+    const done = d.hops.filter((h) => t >= h).length;
+    const left = d.value - done;
+    $('left').style.opacity = left > 0 && t < (d.hops.at(-1) ?? Infinity) + 0.6 ? '1' : '0';
+    $('left').textContent = `남은 칸 ${left}`;
+  } else { die.style.opacity = '0'; $('left').style.opacity = '0'; }
+  const f = ui.fork.find((x) => t >= x.t0 && t < x.t1);
+  const fk = $('fork');
+  fk.style.display = f ? 'block' : 'none';
+  if (f) {
+    const arrows = fk.querySelectorAll('.arrow');
+    arrows.forEach((el, i) => {
+      if (i >= f.opts.length) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      el.textContent = f.opts.length === 3 ? ['왼쪽', '가운데', '오른쪽'][i] : ['왼쪽', '오른쪽'][i];
+      const p = sprite.toScreen(standOf(f.opts[i]).add(V(0, 0.28, 0)));
+      el.style.left = `${p[0]}px`; el.style.top = `${p[1]}px`;
+      const chosen = t >= f.decide;
+      el.classList.toggle('pick', chosen && i === f.choice);
+      el.style.opacity = chosen && i !== f.choice ? '0.25' : '1';
+    });
+    const secs = Math.max(0, 5 - Math.floor((t - f.t0) / (f.decide - f.t0) * 4));
+    fk.querySelector('.ask').textContent = t >= f.decide ? '오른쪽 길로!' : `갈림길! 휴대폰에서 고르는 중… ${secs}`;
+  }
+  const tl = $('toasts'); let html = '';
+  for (const x of ui.toast) {
+    if (t < x.t0 || t >= x.t1) continue;
+    const q = (t - x.t0) / (x.t1 - x.t0);
+    const base = x.who && segAt(x.who, t).kind !== 'idle' ? cats[x.who].object.position.clone() : standOf(x.node);
+    const p = sprite.toScreen(base.add(V(0, 0.3 + q * 0.1, 0)));
+    html += `<div class="toast ${x.big ? 'big' : ''}" style="left:${p[0]}px;top:${p[1]}px;opacity:${Math.min(1, (1 - q) * 4)}">${x.text}</div>`;
+  }
+  tl.innerHTML = html;
+}
+// 세 번째 화살표 칸(세 갈래용)
+{ const fk = $('fork'); if (fk.querySelectorAll('.arrow').length < 3) { const a = document.createElement('div'); a.className = 'arrow'; fk.insertBefore(a, fk.querySelector('.ask')); } }
+
+// ============================================================
+// 그리기
+// ============================================================
+const sprite = createSpriteLook(renderer, scene, { orthoHeight: MAP.h });
+sprite.prepare(scene);
+sprite.useToon(true);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); sprite.resize(); });
+
+{ // 매달린 자세에서 발밑 → 두 손 가운데
+  const c = cats.tux; c.object.position.set(0, 0, 0); c.object.quaternion.identity(); c.object.scale.setScalar(S);
+  c.poseMix([['Swim_Idle_Loop', 0, 1]]); reachUp(c, 1, 0);
+  HAND_OFF = handsMid(c).sub(c.object.position);
+}
+
+document.querySelectorAll('#bar [data-v]').forEach((b) => {
+  b.setAttribute('aria-pressed', String(b.dataset.v === VER));
+  b.addEventListener('click', () => { const u = new URL(location.href); u.searchParams.set('v', b.dataset.v); location.href = u.toString(); });
+});
+let clock = 0, last = performance.now(), slow = false;
+$('slow')?.addEventListener('click', (e) => { slow = !slow; e.currentTarget.setAttribute('aria-pressed', slow); });
+function tick() {
+  const n = performance.now(); clock += ((n - last) / 1000) * (slow ? 0.35 : 1); last = n;
+  const real = window.__freezeT ?? clock;
+  const t = ((real % LOOP) + LOOP) % LOOP;
+  let dz = { dizzy: 0, pos: V(0, 0, 0) };
+  for (const k of KINDS) { const r = poseCat(k, t); if (r.dizzy > dz.dizzy) dz = r; }
+  drawBursts(t, dz.pos, dz.dizzy);
+  const c = camAtTime(t);
+  const tr = trauma(t), sh = tr * tr;
+  sprite.setOrthoHeight(c.h);
+  const tgt = V(c.x + 0.03 * c.h * sh * Math.sin(t * 51), c.y + 0.025 * c.h * sh * Math.sin(t * 69 + 1), 0);
+  sprite.placeCamera(tgt, V(0, -0.21, -1).normalize());
+  for (const k of KINDS) {
+    const cat = cats[k];
+    sprite.snap(cat.object);
+    const big = clamp01((c.h - 5) / 5);
+    cat.pin.visible = big > 0.05;
+    cat.pin.scale.set(c.h * 0.012, c.h * 0.02, c.h * 0.012).multiplyScalar(big);
+    cat.pin.position.copy(cat.object.position).add(V(0, CAT_H + c.h * 0.03, 0.05));
+  }
+  for (const m of PUFFS) if (m.visible) sprite.snap(m);
+  key.position.set(tgt.x + 6, tgt.y + 9, 12); key.target.position.copy(tgt);
+  const sc = key.shadow.camera, hh = c.h * 0.75 + 1;
+  if (Math.abs(sc.top - hh) > 0.01) { Object.assign(sc, { left: -hh * 1.9, right: hh * 1.9, top: hh, bottom: -hh, near: 1, far: 60 }); sc.updateProjectionMatrix(); }
+  sprite.render();
+  drawUI(t);
+}
+document.getElementById('loading').remove();
+renderer.setAnimationLoop(tick);
+window.__ready = true;
+window.__board = { scene, cats, THREE, LOOP, N, E, catSegs, camKeys, ui, pos0, fork: fork.id, tuxStart };
