@@ -7,8 +7,9 @@ SHAPES = ('trap', 'cut', 'penta')   # 사다리꼴 / 앞 모서리 하나 깎음
 CAT_R = 0.07                         # 고양이 한 마리가 설 자리(반지름)
 EMBED = 0.12                         # 벽 속으로 묻히는 깊이(이음매 안 보이게)
 
-def top_outline(shape, w, d, r):
-    """윗면 윤곽 (x 앞, y 옆). 뒤쪽 변은 벽 속(x=-EMBED)"""
+def top_outline(shape, w, d, r, flare=0.0):
+    """윗면 윤곽 (x 앞, y 옆). 뒤쪽 변은 벽 속(x=-EMBED).
+    flare: 벽에 붙는 쪽을 양옆으로 넓혀 옆면이 벽과 둔각으로 만나게(기둥처럼 안 보이게)"""
     hw = w / 2
     if shape == 'trap':
         f = r.uniform(0.55, 0.78) * hw                 # 앞변이 좁음
@@ -24,6 +25,14 @@ def top_outline(shape, w, d, r):
     k = r.uniform(0.55, 0.75) * d
     py = r.uniform(-0.2, 0.2) * hw
     return [(-EMBED, -hw), (0, -hw), (k, -hw), (d, py), (k, hw), (0, hw), (-EMBED, hw)]
+
+def widen_back(poly, flare):
+    """벽 쪽(x<=0) 점을 양옆으로 flare만큼 넓힘"""
+    out = []
+    for x, y in poly:
+        if x <= 0.0001: y = y + flare * (1 if y > 0 else -1)
+        out.append((x, y))
+    return out
 
 def inradius_ok(poly):
     """윗면(벽 앞쪽 부분)에 반지름 CAT_R 원이 들어가는가 — 앞쪽 부분의 무게중심에서 각 변까지 거리로 확인"""
@@ -45,13 +54,14 @@ def make(name, seed, shape=None, avoid=None):
     for _ in range(40):
         sh = shape or r.choice([s for s in SHAPES if s != avoid])
         w = r.uniform(0.26, 0.36); d = r.uniform(0.14, 0.22)
-        poly = top_outline(sh, w, d, r)
+        flare = r.uniform(0.05, 0.12) * (w / 0.31)   # 벽에 붙는 쪽 양옆 넓힘
+        poly = widen_back(top_outline(sh, w, d, r), flare)
         if inradius_ok(poly): break
     t = r.uniform(0.07, 0.13)                       # 앞면 두께
     lean = math.radians(r.uniform(0, 10))           # 앞면이 아래로 갈수록 안쪽으로
     h = r.uniform(0.20, 0.45)                       # 쐐기 길이(앞면 아래 ~ 벽에 붙는 끝)
     apex_y = r.uniform(-0.3, 0.3) * w               # 쐐기 끝이 가운데 또는 한쪽으로
-    apex_w = r.uniform(0.15, 0.4) * w
+    apex_w = r.uniform(0.5, 0.9) * (w + 2 * flare)   # 쐐기 끝도 넓게: 아랫면이 벽과 둔각으로 이어짐
     tilt_x, tilt_y = math.radians(r.uniform(-2, 2)), math.radians(r.uniform(-2, 2))
     vs = []
     for x, y in poly:
@@ -61,7 +71,10 @@ def make(name, seed, shape=None, avoid=None):
     # 쐐기 끝(벽 속)
     for yy in (apex_y - apex_w / 2, apex_y + apex_w / 2):
         vs.append((-EMBED, yy, -t - h))
-    vs.append((-EMBED, -w / 2, -t * 0.6)); vs.append((-EMBED, w / 2, -t * 0.6))
+    for sgn in (-1, 1):   # 벽에 붙는 옆 가장자리: 넓힌 폭으로, 위에서 아래로 조금씩 좁아짐
+        vs.append((0.0, sgn * (w / 2 + flare), -t * 0.5))
+        vs.append((-EMBED, sgn * (w / 2 + flare), -t * 0.5))
+        vs.append((-EMBED, sgn * (w / 2 + flare * 0.6), -t - h * 0.6))
     bm = bmesh.new()
     for v in vs: bm.verts.new(v)
     bmesh.ops.convex_hull(bm, input=bm.verts)
@@ -85,7 +98,7 @@ def make(name, seed, shape=None, avoid=None):
         bo = o.modifiers.new('금', 'BOOLEAN'); bo.operation = 'DIFFERENCE'; bo.object = cu; bo.solver = 'EXACT'
         cu.hide_render = True; cu.hide_set(True)
         o['금칼'] = cu.name
-    info = {'shape': sh, 'w': w, 'd': d, 't': t, 'h': h, 'crack': crack}
+    info = {'shape': sh, 'w': w, 'd': d, 't': t, 'h': h, 'flare': flare, 'crack': crack}
     for k, v in info.items(): o[k] = v
     return o, info
 
