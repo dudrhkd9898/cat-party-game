@@ -35,8 +35,8 @@ scene.add(g.scene);
 
 const key = new THREE.DirectionalLight('#fff1de', 2.4);
 key.position.set(-4, 6, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -6, right: 6, top: 4, bottom: -2 }); key.shadow.camera.updateProjectionMatrix();
-key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+Object.assign(key.shadow.camera, { left: -6, right: 6, top: 4, bottom: -2, near: 1, far: 20 });   // far를 줄여야 bias가 cm 단위로 작아짐 key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias = -0.0003; key.shadow.normalBias = 0.006;   // 작은 턱(5~10cm)의 그림자도 남게
 scene.add(key, new THREE.HemisphereLight('#c4dcdc', '#a8949c', 1.3));
 
 const fabrics = createFabrics(), rig = await loadDollRig();
@@ -65,6 +65,6 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); sp
 renderer.setAnimationLoop(() => {
   sprite.setOrthoHeight(h);
   sprite.placeCamera(new THREE.Vector3(cx, view === 'all' ? 1.1 : 1.05, 0), new THREE.Vector3(0, -0.21, -1).normalize());
-  sprite.render();
+  if (Q.get('raw')) { sprite.useToon(false); renderer.setRenderTarget(null); renderer.render(scene, sprite.camera); } else sprite.render();
 });
 window.__ready = true;
