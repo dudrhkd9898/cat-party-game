@@ -54,14 +54,14 @@ def make(name, seed, shape=None, avoid=None):
     for _ in range(40):
         sh = shape or r.choice([s for s in SHAPES if s != avoid])
         w = r.uniform(0.26, 0.36); d = r.uniform(0.14, 0.22)
-        flare = r.uniform(0.05, 0.12) * (w / 0.31)   # 벽에 붙는 쪽 양옆 넓힘
+        flare = r.uniform(0.10, 0.20) * (w / 0.31)   # 벽에 붙는 쪽 양옆 넓힘
         poly = widen_back(top_outline(sh, w, d, r), flare)
         if inradius_ok(poly): break
     t = r.uniform(0.07, 0.13)                       # 앞면 두께
     lean = math.radians(r.uniform(0, 10))           # 앞면이 아래로 갈수록 안쪽으로
     h = r.uniform(0.20, 0.45)                       # 쐐기 길이(앞면 아래 ~ 벽에 붙는 끝)
     apex_y = r.uniform(-0.3, 0.3) * w               # 쐐기 끝이 가운데 또는 한쪽으로
-    apex_w = r.uniform(0.5, 0.9) * (w + 2 * flare)   # 쐐기 끝도 넓게: 아랫면이 벽과 둔각으로 이어짐
+    apex_w = r.uniform(0.7, 1.0) * (w + 2 * flare)   # 쐐기 끝도 넓게: 아랫면이 벽과 둔각으로 이어짐
     tilt_x, tilt_y = math.radians(r.uniform(-2, 2)), math.radians(r.uniform(-2, 2))
     vs = []
     for x, y in poly:
