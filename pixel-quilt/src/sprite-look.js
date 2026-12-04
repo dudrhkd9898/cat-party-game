@@ -67,12 +67,12 @@ function makeIdMaterial() {
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
-      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, hazeOn: { value: 0 }, hazeColor: { value: new THREE.Color('#a9cdef') }, hazeNear: { value: 30 }, hazeFar: { value: 70 }, hazeMax: { value: 0.75 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
+      innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, uPaintDark: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, hazeOn: { value: 0 }, hazeColor: { value: new THREE.Color('#a9cdef') }, hazeNear: { value: 30 }, hazeFar: { value: 70 }, hazeMax: { value: 0.75 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, edgeCos, hiLit, hiGain, pix, hazeOn, hazeNear, hazeFar, hazeMax;
+      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, uPaintDark, edgeCos, hiLit, hiGain, pix, hazeOn, hazeNear, hazeFar, hazeMax;
       uniform vec3 hazeColor;
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
@@ -140,7 +140,7 @@ function makeLineMaterial() {
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
         if (edge > 0.5) col = dark;
         else if (inner > 0.5) col = innerMode < 1.5 ? col * innerDark : min(col * innerLight + 0.04, vec3(1.0));
-        else if (lo > 0.5) col = pow(col, vec3(1.3)) * 0.68;                          // 틈: 어둡고 진한 선
+        else if (lo > 0.5 && uPaintDark > 0.5) col = pow(col, vec3(1.3)) * 0.68;                          // 틈: 어둡고 진한 선
         else if (hi > 0.5) col = min(col * hiGain, vec3(1.0)) * vec3(1.03, 1.0, 0.95);  // 밝은 모서리: 그 면보다 한 단계만 밝게(하얗게 튀지 않게), 살짝 따뜻하게
         // 5) 공기(먼 곳은 하늘색으로): 발표처럼 0/25/50/75% 계단으로 섞음 (선까지 함께)
         if (hazeOn > 0.5 && d.x > 0.5) {
@@ -194,7 +194,9 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   // ---------- 손그림 선 ----------
   // 물체(또는 부모)에 userData.paint 를 달면 선 그리는 단계에서 손그림 선을 긋는다(위 셰이더 4번). 재질 색은 그대로(같은 면은 같은 색).
   /** on 켜기/끄기, edge = 이보다 많이 꺾인 곳만 모서리로 봄(도), lit = 밝은 선을 그을 만큼 해를 받는 정도(0~1), gain = 밝은 선 밝기(면 색 × gain) */
-  function setPaint({ on, edge, lit, gain } = {}) {
+  /** dark = false 이면 오목한 틈의 어두운 선은 긋지 않고 밝은 모서리 선만 (그림 절벽: 모서리엔 밝은 선만) */
+  function setPaint({ on, edge, lit, gain, dark } = {}) {
+    if (dark !== undefined) lineMat.uniforms.uPaintDark.value = dark ? 1 : 0;
     if (gain !== undefined) lineMat.uniforms.hiGain.value = gain;
     if (on !== undefined) lineMat.uniforms.uPaintOn.value = on ? 1 : 0;
     if (edge !== undefined) lineMat.uniforms.edgeCos.value = Math.cos(edge * Math.PI / 180);

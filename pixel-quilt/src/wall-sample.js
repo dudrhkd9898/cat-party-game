@@ -34,8 +34,8 @@ g.scene.traverse((o) => {
 scene.add(g.scene);
 
 const key = new THREE.DirectionalLight('#fff1de', 2.4);
-key.position.set(-4, 6, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -6, right: 6, top: 4, bottom: -2, near: 1, far: 20 });   // far를 줄여야 bias가 cm 단위로 작아짐 key.shadow.camera.updateProjectionMatrix();
+key.position.set(-7, 5, 4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);   // 해를 옆에서 비추게 해서 꺾인 면마다 밝기 차이가 나게
+Object.assign(key.shadow.camera, { left: -6, right: 6, top: 4, bottom: -2, near: 1, far: 20 }); key.shadow.camera.updateProjectionMatrix();   // far를 줄여야 bias가 cm 단위로 작아짐
 key.shadow.bias = -0.0003; key.shadow.normalBias = 0.006;   // 작은 턱(5~10cm)의 그림자도 남게
 scene.add(key, new THREE.HemisphereLight('#c4dcdc', '#a8949c', 1.3));
 
@@ -51,8 +51,8 @@ const fabrics = createFabrics(), rig = await loadDollRig();
 });
 
 const sprite = createSpriteLook(renderer, scene, { orthoHeight: view === 'all' ? 15.2 : 2.4 });
-sprite.prepare(scene); sprite.useToon(true); sprite.setPaint({ on: true }); sprite.setInner({ mode: 1 });
-sprite.setSun(new THREE.Vector3(-4, 6, 6));
+sprite.prepare(scene); sprite.useToon(true); sprite.setPaint({ on: true, dark: !PAINTED }); sprite.setInner({ mode: 1 });
+sprite.setSun(new THREE.Vector3(-7, 5, 4));
 const [label, cx, h] = VIEWS[view];
 document.getElementById('tag').textContent = `기둥 절벽 견본 · ${label}`;
 const bar = document.getElementById('bar');

@@ -23,14 +23,30 @@ DEFAULT = dict(
 )
 
 
-def columns(L, rng, prm=DEFAULT):
-    cols, s = [], 0.0
-    while s < L:
-        w = rng.uniform(*prm['W_COL']); cols.append([s, w]); s += w
-    over = s - L
-    if cols[-1][1] - over > prm['W_COL'][0] * 0.6: cols[-1][1] -= over
-    else: cols.pop(); cols[-1][1] = L - cols[-1][0]
+def columns(L, rng, prm=DEFAULT, corners=()):
+    """그림 속 기둥 나누기. corners(진짜 모서리 자리, m)에서는 반드시 기둥이 새로 시작"""
+    stops = sorted(set([0.0] + [c for c in corners if 0 < c < L] + [L]))
+    cols = []
+    for s0, s1 in zip(stops[:-1], stops[1:]):
+        s = s0
+        while s < s1 - 1e-6:
+            w = rng.uniform(*prm['W_COL'])
+            if s1 - (s + w) < prm['W_COL'][0] * 0.6: w = s1 - s
+            cols.append([s, w]); s += w
     return cols
+
+
+def wall_from_polygon(pts, z0, z1):
+    """꺾은선 윤곽을 그대로 세운 벽 (꼭짓점 = 진짜 세로 모서리). u = 둘레 길이(m), v = 높이(m)"""
+    P = np.asarray(pts, float); n = len(P)
+    seg = np.linalg.norm(np.roll(P, -1, axis=0) - P, axis=1); cum = np.r_[0, np.cumsum(seg)]
+    tris, uvs = [], []
+    for i in range(n):
+        p, q = P[i], P[(i + 1) % n]; ua, ub = cum[i], cum[i + 1]
+        A, Bv, C, D = np.r_[p, z0], np.r_[q, z0], np.r_[q, z1], np.r_[p, z1]
+        tris += [(A, Bv, C), (A, C, D)]
+        uvs += [((ua, z0), (ub, z0), (ub, z1)), ((ua, z0), (ub, z1), (ua, z1))]
+    return tris, uvs, cum[:-1]
 
 
 def _bnd(base, n, rng, amp_wave=2.2):
@@ -38,7 +54,7 @@ def _bnd(base, n, rng, amp_wave=2.2):
     return base + _wave(n, rng, (30, 80), amp_wave) + _walk(n, rng, (2, 6), 1)
 
 
-def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True):
+def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True, corners=()):
     """L(m) × H(m) 벽 그림 (행 0 = 바닥, 위가 큰 행). ledges = [(u0, u1, z_top), ...] 턱 자리(m): 둘레엔 어두운 줄무늬 없음"""
     W, Ht = int(round(L * TEX)), int(round(H * TEX))
     lv = np.full((Ht, W), 2, int)
@@ -49,12 +65,24 @@ def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True):
         if cw < 8: continue
         # ---- 가로 패턴: 3 | 2... | 1... | 0... (해가 오른쪽이면 거울)
         has0 = rng.random() < 0.85
-        n0 = int(rng.integers(*prm['N0'], endpoint=True)) if has0 else 0
+        # 밝기 2가 넓은 기둥일수록 0과 1을 두껍게 (기둥 너비의 약 14~22%)
+        n0 = int(np.clip(round(cw * rng.uniform(0.14, 0.22)), prm['N0'][0], 24)) if has0 else 0
         n1 = max(2, int(round((n0 or 6) * rng.uniform(*prm['N1']))))
         n3 = int(rng.integers(*prm['N3'], endpoint=True))
         b3 = _bnd(np.full(Ht, n3), Ht, rng, 0.5)                    # 3 → 2 경계 (왼쪽에서 칸 수)
         b1 = _bnd(np.full(Ht, cw - n0 - n1), Ht, rng)               # 2 → 1
         b0 = _bnd(np.full(Ht, cw - n0), Ht, rng) if n0 else np.full(Ht, cw)   # 1 → 0
+        if n0:
+            # 가끔 뾰족하게 두꺼워지는 곳: 몇 줄에 걸쳐 0이 안쪽으로 삼각형처럼 파고듦
+            y = int(rng.uniform(0.05, 0.4) * TEX)
+            while y < Ht:
+                ln = int(rng.integers(6, 16)); amp = int(rng.integers(3, 8)); peak = rng.uniform(0.3, 0.7)
+                t = np.arange(ln) / max(ln - 1, 1)
+                prof = np.where(t < peak, t / peak, (1 - t) / (1 - peak))
+                sl = slice(y, min(Ht, y + ln))
+                b0[sl] -= np.round(amp * prof[:sl.stop - sl.start]).astype(int)
+                y += ln + int(rng.uniform(0.2, 0.6) * TEX)
+            b1 = np.minimum(b1, b0 - 1)
         rel = xs[None, u0:u1] - u0                                  # 기둥 안 위치
         if not sun_left: rel = cw - 1 - rel
         code = np.where(rel < b3[:, None], 3, np.where(rel < b1[:, None], 2, np.where(rel < b0[:, None], 1, 0)))
@@ -89,6 +117,12 @@ def paint(L, H, cols, rng, ledges=(), prm=DEFAULT, sun_left=True):
         hi = int((zt + 0.04) * TEX) + _walk(n, rng, (2, 5), 2)
         for i, x in enumerate(range(max(x0, 0), min(x1, W))):
             col = lv[max(lo[i], 0):min(hi[i], Ht), x]; col[col < 2] = 2
+    # 진짜 세로 모서리 둘레(±3~5cm, 경계 들쑥날쑥): 어두운 무늬 없음 → 모서리엔 그리는 단계의 밝은 선만
+    for c in corners:
+        xc = int(round(c * TEX)); half = 4 + _walk(Ht, rng, (2, 5), 2)
+        for y in range(Ht):
+            for x in range(xc - half[y], xc + half[y] + 1):
+                if lv[y, x % W] < 2: lv[y, x % W] = 2
     # 색
     img = np.zeros((Ht, W, 3))
     for k, (mul, tint) in LEVEL.items():
