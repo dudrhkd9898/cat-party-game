@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>풀밭·나무 견본</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #24252c; overflow: hidden; font-family: sans-serif; }
+      #view canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+      #bar { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+      #bar button { font: inherit; color: #fff; background: #3a3c48; border: 2px solid #fff; padding: 4px 10px; cursor: pointer; }
+      #bar button[aria-pressed="true"] { background: #b8433a; }
+      #tag { position: fixed; left: 10px; top: 10px; color: #fff; background: #0008; padding: 4px 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="tag"></div>
+    <div id="bar"></div>
+    <script type="module" src="/src/flora-sample.js"></script>
+  </body>
+</html>

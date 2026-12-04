@@ -29,17 +29,21 @@ function rampTex(d, n) {
   return t;
 }
 
+const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true;
+
 /** 물체 번호·깊이·면 방향을 그리는 재질 (선 긋기용). 뼈로 움직이는 몸, 여러 개 찍은 바늘땀도 따라감 */
 function makeIdMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uId: { value: 0 } },
+    uniforms: { uId: { value: 0 }, uCut: { value: WHITE }, uCutOn: { value: 0 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <batching_pars_vertex>
       #include <skinning_pars_vertex>
       varying vec3 vN;
       varying float vZ;
+      varying vec2 vCutUv;
       void main() {
+        vCutUv = uv;
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
         #include <skinnormal_vertex>
@@ -52,9 +56,14 @@ function makeIdMaterial() {
       }`,
     fragmentShader: /* glsl */`
       uniform float uId;
+      uniform sampler2D uCut;
+      uniform float uCutOn;
       varying vec3 vN;
       varying float vZ;
+      varying vec2 vCutUv;
       void main() {
+        // 오려 낸 그림(풀·잎 카드): 투명한 곳은 번호·깊이에도 안 그림 → 네모 테두리에 선이 안 생김
+        if (uCutOn > 0.5 && texture2D(uCut, vCutUv).a < 0.5) discard;
         vec3 n = normalize(vN);
         if (!gl_FrontFacing) n = -n;
         gl_FragColor = vec4(uId, vZ, n.x, n.y);
@@ -256,7 +265,12 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       const prev = o.onBeforeRender;
       o.onBeforeRender = function (r, s, c, g, mat, grp) {
         // 번호 = 물체 번호 × 32 + 손그림 × 16 + 외곽선 없음 × 8 + 재질 칸 번호 (같은 물체 안 재질 경계에도 선을 긋기 위해)
-        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 32 + (this.userData.paintKind ? 16 : 0) + (this.userData.noLineKind ? 8 : 0) + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
+        if (mat === idMat) {
+          idMat.uniforms.uId.value = this.userData.oid * 32 + (this.userData.paintKind ? 16 : 0) + (this.userData.noLineKind ? 8 : 0) + ((grp && grp.materialIndex) || 0) % 8;
+          const cut = this.userData.cutMap || null;          // 투명 부분이 있는 그림 카드
+          idMat.uniforms.uCut.value = cut || WHITE; idMat.uniforms.uCutOn.value = cut ? 1 : 0;
+          idMat.uniformsNeedUpdate = true;
+        }
         prev?.call(this, r, s, c, g, mat, grp);
       };
     });
