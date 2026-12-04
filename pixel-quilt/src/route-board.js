@@ -7,6 +7,7 @@ import { loadGLB } from './load-glb.js';
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
+import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -53,27 +54,23 @@ const world = new THREE.Group(); world.rotation.y = -Math.PI / 2; scene.add(worl
 world.add(terrainG.scene, routeG.scene);
 world.updateMatrixWorld(true);
 
-// ---------- 초안 색 (무늬는 나중에): 높이에 따라 아래 이끼 화강암 → 위 푸른 바위, 단 윗면은 풀 → 눈 ----------
-const C = (h) => new THREE.Color(h);
-const WALL_LO = C('#8b8775'), WALL_HI = C('#8e98a8'), GRASS = C('#7eae4f'), GRASS_HI = C('#9db86a'), SNOW = C('#e9eef2');
-const FOOT_LO = C('#b3aa98'), FOOT_HI = C('#b9c1cc');
+// ---------- 그림 방식 (?look=skill|video|mix, route-looks.js) ----------
+const LOOK_KEY = LOOKS[Q.get('look')] ? Q.get('look') : 'skill';
+const LK = LOOKS[LOOK_KEY];
+const stoneMat = (base, tex) => new THREE.MeshStandardMaterial(tex ? { map: tex, roughness: 1 } : { color: base, roughness: 1 });
+const wallTex = LK.tex ? wallTexture(PAL.wall, 1) : null;
+const footTex = LK.tex ? wallTexture(PAL.foot, 7) : null;
+const footTopTex = LK.tex ? wallTexture(PAL.footTop, 9) : null;
+const terrainMats = [stoneMat(PAL.wall, wallTex), stoneMat(PAL.grass, LK.tex && grassTexture()), stoneMat(PAL.snow, LK.tex && snowTexture())];
+const extras = new THREE.Group(); scene.add(extras);   // 세상 좌표로 만드는 것(풀 띠, 나무)
 terrainG.scene.traverse((o) => {
   if (!o.isMesh) return;
-  const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal;
-  const col = new Float32Array(pos.count * 3), p = V(0, 0, 0), n = V(0, 0, 0), c = new THREE.Color();
-  const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-    n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-    const h = clamp01(p.y / 12.66);
-    if (n.y > 0.7) c.copy(p.y > 12 ? SNOW : GRASS).lerp(GRASS_HI, p.y > 12 ? 0 : h * 0.8);
-    else c.copy(WALL_LO).lerp(WALL_HI, smooth((p.y - 3) / 7));
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: false });
+  if (LK.fringe) extras.add(buildFringe(o, fringeTexture()));
+  o.geometry = worldUV(o);
+  o.material = terrainMats;
   o.castShadow = o.receiveShadow = true;
   o.userData.paint = 'rock';
+  if (LK.noLine) o.userData.noLine = true;
 });
 routeG.scene.traverse((o) => {
   if (!o.isMesh) return;
@@ -86,17 +83,18 @@ routeG.scene.traverse((o) => {
   else if (nm.includes('각목')) o.material = new THREE.MeshStandardMaterial({ color: '#8d5f3a', roughness: 1 });
   else if (nm.includes('못')) o.material = new THREE.MeshStandardMaterial({ color: '#6d6f78', roughness: 0.6 });
   else { // 발판 (붙여 둔 발판은 재질 이름이 비어 있음)
-    const y = new THREE.Box3().setFromObject(o).max.y;
-    o.material = new THREE.MeshStandardMaterial({ color: FOOT_LO.clone().lerp(FOOT_HI, smooth((y - 3) / 7)), roughness: 1, flatShading: true });
+    if (LK.tex) { o.geometry = worldUV(o, { snowY: 99 }); o.material = [stoneMat(PAL.foot, footTex), stoneMat(PAL.footTop, footTopTex)]; }
+    else o.material = new THREE.MeshStandardMaterial({ color: PAL.foot, roughness: 1, flatShading: true });
     o.userData.paint = 'rock';
   }
+  if (LK.noLine) o.userData.noLine = true;
 });
 
 // ---------- 빛 ----------
-const key = new THREE.DirectionalLight('#fff1de', 2.6);
+const key = new THREE.DirectionalLight('#fff1de', LK.key);
 key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
-const hemi = new THREE.HemisphereLight('#c9c2ff', '#8f8a70', 1.25);
+const hemi = new THREE.HemisphereLight(LK.sky, LK.ground, LK.hemi);
 scene.add(key, key.target, hemi);
 
 // ---------- 칸 위치 ----------
@@ -116,6 +114,33 @@ for (const n of N) {
     : new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.06, 5), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4a00' }));
   m.position.copy(standOf(n.id)).add(V(0.07, 0.035, -0.03));
   scene.add(m);
+}
+
+// ---------- 나무 (단 윗면, 칸·궤적을 가리지 않는 곳에만) ----------
+{
+  const leafTex = LK.leafTex ? leafTexture() : null;
+  const terr = []; terrainG.scene.traverse((o) => o.isMesh && terr.push(o));
+  const bb = new THREE.Box3(); terr.forEach((o) => bb.expandByObject(o));
+  const ray = new THREE.Raycaster(); let placed = 0;
+  const pts = N.map((n) => standOf(n.id));
+  for (const e of E) for (const q of arcOf(e)) pts.push(q);
+  const trees = [];
+  for (let i = 0; i < 600 && placed < 22; i++) {
+    const x = lerp(bb.min.x + 0.3, bb.max.x - 0.3, rnd(i, 21)), z = lerp(bb.min.z + 0.3, bb.max.z - 0.2, rnd(i, 22));
+    ray.set(V(x, 30, z), V(0, -1, 0));
+    const hit = ray.intersectObjects(terr)[0];
+    if (!hit || hit.point.y > 11.5 || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.9) continue;
+    const r = 0.2 + rnd(i, 23) * 0.2, y = hit.point.y, top = y + r * 2.6;
+    // 화면에서 칸·궤적 앞을 가리면 안 됨 (정면에서 보므로 x와 높이로 판단)
+    if (pts.some((q) => Math.abs(q.x - x) < r + 0.3 && q.y > y - 0.4 && q.y < top + 0.3)) continue;
+    // 뒤쪽 벽 바로 앞(단 안쪽 끝)이 아니라도 앞 가장자리에서 너무 튀어나오지 않게: 앞쪽 0.25m 안이 땅이어야 함
+    ray.set(V(x, 30, z + 0.25), V(0, -1, 0));
+    const h2 = ray.intersectObjects(terr)[0]; if (!h2 || Math.abs(h2.point.y - y) > 0.02) continue;
+    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < (t.r + r) * 1.3)) continue;
+    const t = makeTree(r, i, leafTex); t.position.set(x, y, z);
+    if (LK.noLine) t.userData.noLine = true;
+    extras.add(t); trees.push({ x, z, r }); placed++;
+  }
 }
 
 // ---------- 고양이 4마리 ----------
@@ -304,6 +329,7 @@ ui.turn.push({ t0: T, t1: Infinity, who: null });
 camTo(1.0, MAP, true); T += 1.0;
 T += 1.2;
 const LOOP = T;
+const CAM_FIX = Q.get('cam') ? (([x, y, h]) => ({ x, y, h }))(Q.get('cam').split(',').map(Number)) : null;   // 사진 찍기용
 camKeys.sort((a, b) => a.t - b.t);
 
 // ============================================================
@@ -497,6 +523,8 @@ function drawUI(t) {
 const sprite = createSpriteLook(renderer, scene, { orthoHeight: MAP.h });
 sprite.prepare(scene);
 sprite.useToon(true);
+sprite.setPaint({ on: LK.paint });
+sprite.setInner({ mode: LK.inner });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); sprite.resize(); });
 
 { // 매달린 자세에서 발밑 → 두 손 가운데
@@ -505,6 +533,10 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); sp
   HAND_OFF = handsMid(c).sub(c.object.position);
 }
 
+document.querySelectorAll('#bar [data-look]').forEach((b) => {
+  b.setAttribute('aria-pressed', String(b.dataset.look === LOOK_KEY));
+  b.addEventListener('click', () => { const u = new URL(location.href); u.searchParams.set('look', b.dataset.look); location.href = u.toString(); });
+});
 document.querySelectorAll('#bar [data-v]').forEach((b) => {
   b.setAttribute('aria-pressed', String(b.dataset.v === VER));
   b.addEventListener('click', () => { const u = new URL(location.href); u.searchParams.set('v', b.dataset.v); location.href = u.toString(); });
@@ -518,7 +550,7 @@ function tick() {
   let dz = { dizzy: 0, pos: V(0, 0, 0) };
   for (const k of KINDS) { const r = poseCat(k, t); if (r.dizzy > dz.dizzy) dz = r; }
   drawBursts(t, dz.pos, dz.dizzy);
-  const c = camAtTime(t);
+  const c = CAM_FIX || camAtTime(t);
   const tr = trauma(t), sh = tr * tr;
   sprite.setOrthoHeight(c.h);
   const tgt = V(c.x + 0.03 * c.h * sh * Math.sin(t * 51), c.y + 0.025 * c.h * sh * Math.sin(t * 69 + 1), 0);

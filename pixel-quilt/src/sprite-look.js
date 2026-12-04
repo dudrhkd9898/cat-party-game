@@ -83,15 +83,17 @@ function makeLineMaterial() {
         vec4 c = texture2D(tColor, uv);
         vec4 d = texture2D(tId, uv);
         float edge = 0.0, inner = 0.0, hi = 0.0, lo = 0.0;
+        bool noLine = false;   // userData.noLine 을 단 물체: 외곽선·내부선 없음(손그림 선은 그대로)
         if (d.x > 0.5) {
           vec3 n = nrm(d);
           vec2 offs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
-          // 번호 = 물체 × 16 + 손그림 여부 × 8 + 재질 칸
-          float obj = floor(d.x / 16.0 + 0.01);
-          bool painted = mod(floor(d.x / 8.0 + 0.01), 2.0) > 0.5 && uPaintOn > 0.5;
+          // 번호 = 물체 × 32 + 손그림 여부 × 16 + 외곽선 없음 × 8 + 재질 칸
+          float obj = floor(d.x / 32.0 + 0.01);
+          bool painted = mod(floor(d.x / 16.0 + 0.01), 2.0) > 0.5 && uPaintOn > 0.5;
+          noLine = mod(floor(d.x / 8.0 + 0.01), 2.0) > 0.5;
           for (int i = 0; i < 4; i++) {
             vec4 e = texture2D(tId, uv + offs[i] * texel);
-            float eobj = floor(e.x / 16.0 + 0.01);
+            float eobj = floor(e.x / 32.0 + 0.01);
             bool other = abs(eobj - obj) > 0.5;
             // 0) 내부선: 같은 물체 안에서 재질이 바뀌는 곳 (이끼↔바위, 잎↔줄기). 한쪽에만
             if (!other && innerMode > 0.5 && e.x > 0.5 && d.x > e.x + 0.5) inner = 1.0;
@@ -118,7 +120,7 @@ function makeLineMaterial() {
             for (int i = 0; i < 4; i++) {
               vec2 o = offs[i];
               vec4 e = texture2D(tId, uv + o * texel);
-              if (abs(floor(e.x / 16.0 + 0.01) - obj) > 0.5) continue;   // 다른 물체·배경
+              if (abs(floor(e.x / 32.0 + 0.01) - obj) > 0.5) continue;   // 다른 물체·배경
               if (abs(e.y - d.y) > pix * 5.0) continue;                  // 뒤쪽 다른 면
               vec3 ne = nrm(e);
               if (dot(n, ne) >= edgeCos) continue;                       // 꺾이지 않음
@@ -132,6 +134,7 @@ function makeLineMaterial() {
             }
           }
         }
+        if (noLine) { edge = 0.0; inner = 0.0; }
         vec3 col = c.rgb;
         // 선 색 = 그 자리 색을 진하고 살짝 진하게(채도 올림)
         vec3 dark = pow(col, vec3(1.6)) * lineDark;
@@ -241,6 +244,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       let cat = false; for (let p = o; p; p = p.parent) if (p.userData.spriteId > 9000) cat = true;
       let paint = false; for (let p = o; p && !paint; p = p.parent) if (p.userData.paint) paint = p.userData.paint === true ? 'rock' : p.userData.paint;
       o.userData.paintKind = paint;
+      let noLine = false; for (let p = o; p && !noLine; p = p.parent) if (p.userData.noLine) noLine = true;
+      o.userData.noLineKind = noLine;
       o.userData.toonMat = Array.isArray(o.material) ? o.material.map((m) => toonOf(m, cat, !!paint)) : toonOf(o.material, cat, !!paint);
       // 한 물체(고양이 한 마리, 퀼트 조각 하나)는 같은 번호: 부모가 번호를 정해 두면 그걸 씀
       let p = o, id = 0;
@@ -248,8 +253,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
       o.userData.oid = id || nextId++;
       const prev = o.onBeforeRender;
       o.onBeforeRender = function (r, s, c, g, mat, grp) {
-        // 번호 = 물체 번호 × 8 + 재질 칸 번호 (같은 물체 안 재질 경계에도 선을 긋기 위해)
-        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 16 + (this.userData.paintKind ? 8 : 0) + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
+        // 번호 = 물체 번호 × 32 + 손그림 × 16 + 외곽선 없음 × 8 + 재질 칸 번호 (같은 물체 안 재질 경계에도 선을 긋기 위해)
+        if (mat === idMat) { idMat.uniforms.uId.value = this.userData.oid * 32 + (this.userData.paintKind ? 16 : 0) + (this.userData.noLineKind ? 8 : 0) + ((grp && grp.materialIndex) || 0) % 8; idMat.uniformsNeedUpdate = true; }
         prev?.call(this, r, s, c, g, mat, grp);
       };
     });
