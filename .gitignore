@@ -2,3 +2,7 @@ tests/out/
 node_modules/
 __pycache__/
 .DS_Store
+
+# 루트 높이 지도(다시 만들 수 있음)
+pixel-quilt/tools/routes/*.npy
+pixel-quilt/tools/routes/v_*.json
