@@ -7,6 +7,7 @@ import { loadGLB } from './load-glb.js';
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
+import { loadUserGrass, userGrassField } from './flora.js';
 import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -156,6 +157,29 @@ for (const n of N) {
   }
 }
 
+// ---------- 풀밭: 사용자가 그린 풀 카드(4색) + 파란 꽃 (기본 그림 방식, ?grass=0 이면 끔) ----------
+if (LOOK_KEY === 'painted' && Q.get('grass') !== '0') {
+  const U = await loadUserGrass();
+  const terr = []; terrainG.scene.traverse((o) => o.isMesh && terr.push(o));
+  const bb = new THREE.Box3(); terr.forEach((o) => bb.expandByObject(o));
+  const ray = new THREE.Raycaster();
+  const ground = (x, z) => { ray.set(V(x, 30, z), V(0, -1, 0)); const h = ray.intersectObjects(terr)[0]; return h && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.9 ? h.point.y : null; };
+  const W = bb.max.x - bb.min.x, D = bb.max.z - bb.min.z;
+  const field = userGrassField(U, {
+    area: W * D, density: 26, seed: 3,
+    sample: (i) => {
+      const x = lerp(bb.min.x, bb.max.x, rnd(i, 61)), z = lerp(bb.min.z, bb.max.z, rnd(i, 62));
+      const y = ground(x, z); if (y == null || y > 11.4) return null;
+      const yf = ground(x, z + 0.12); if (yf == null || Math.abs(yf - y) > 0.02) return null;   // 단 앞 가장자리 밖으로 안 튀어나오게
+      return { x, y, z };
+    },
+    // 벽 밑(바로 뒤가 높은 곳)은 어두운 무리
+    dark: (x, z) => { const y = ground(x, z), yb = ground(x, z - 0.35); return y != null && (yb == null || yb > y + 0.2) ? 1 : 0; },
+  });
+  if (LK.noLine) field.userData.noLine = true;
+  extras.add(field);
+}
+
 // ---------- 고양이 4마리 ----------
 const fabrics = createFabrics();
 // 고양이: 기본은 사용자 고양이(cat1204, 임시로 뼈대만 넣음 tools/doll/rig_user_cat.py), ?cat=doll 이면 예전 펠트 인형
@@ -173,8 +197,8 @@ KINDS.forEach((k, i) => {
   pin.userData.spriteId = 9101 + i; scene.add(pin);
   cats[k] = { ...c, pin, kind: k };
 });
-// 고양이 키 0.2m (발판 폭 약 0.3m에 맞춤). 효과 크기도 같은 비율로
-const CAT_H = 0.2;
+// 고양이 키 0.4m. 효과 크기도 같은 비율로
+const CAT_H = 0.4;   // 2026-12-05 사용자 결정: 고양이 0.4m, 칸 확대 화면 높이 1.3m
 let S, F;
 {
   const c = cats.cheese; c.object.scale.setScalar(1); c.object.position.set(0, 0, 0); c.object.updateMatrixWorld(true);
@@ -209,7 +233,7 @@ function reachUp(cat, k = 1, sway = 0) {
 const handsMid = (cat) => { cat.object.updateMatrixWorld(true); return wpos(cat.B.hand_l).add(wpos(cat.B.hand_r)).multiplyScalar(0.5); };
 
 // ============================================================
-// 이야기 고르기 (루트마다 자동으로): 치즈 = 갈림길 지나기, 턱시도 = 체력 바닥 → 해먹으로 추락
+// 이야기 고르기 (루트마다 자동으로): 치즈 = 갈림길 지나기, 턱시도 = 안개 속 깜짝 칸(오이) → 들판으로 추락
 // ============================================================
 const isRest = (id) => N[id].kind !== 'step';
 const firstOut = (id) => (OUT[id] || [])[0];
@@ -220,18 +244,41 @@ const cheeseStart = (IN[fork.id].find((e) => !isRest(e.from))).from;
 // 오른쪽 갈래(화면 오른쪽 = Blender y가 큰 쪽)를 고름
 const forkOuts = [...OUT[fork.id]].sort((a, b) => N[a.to].y - N[b.to].y);
 const pickIdx = forkOuts.length - 1;
-// 턱시도: 해먹이 떨어질 자리인 발판에서, 체력 8로 주사위 6 안에 체력이 모자라는 길
-const TUX_STAM = 8, TUX_DICE = 6;
+// 턱시도(말판 1등, 미니게임 4등 체력 7): 안개 속으로 3칸 가기로 했다가 3번째 칸에서 오이를 보고 화들짝 → 아래 단(들판)으로 추락
+// 고르는 자리: 높은 벽의 발판 중, 다음 세 칸이 모두 발판이고 앞 두 칸 체력이 7 안에 드는 곳
+const TUX_STAM = 7, TUX_DICE = 5, TUX_GO = 3;
 let tuxStart = null;
-for (const n of N) {
-  if (n.kind !== 'step' || N[n.fall_to].rest !== 'ledge') continue;
-  let id = n.id, s = TUX_STAM, ok = false;
-  for (let i = 0; i < TUX_DICE; i++) { const e = firstOut(id); if (!e) break; if (e.cost > s) { ok = i >= 2 && N[e.to].kind === 'step'; break; } s -= e.cost; id = e.to; if (isRest(id)) break; }
-  if (ok) { tuxStart = n.id; break; }
+for (const n of [...N].sort((a, b) => b.z - a.z)) {
+  if (n.kind !== 'step' || n.z < 5.5) continue;
+  let id = n.id, s = TUX_STAM, ok = true;
+  for (let i = 0; i < TUX_GO; i++) { const e = firstOut(id); if (!e || isRest(e.to) || (i < TUX_GO - 1 && (s -= e.cost) < 0)) { ok = false; break; } id = e.to; }
+  if (ok && N[n.fall_to].rest === 'terrace' && n.z - N[n.fall_to].z > 1.5) { tuxStart = n.id; break; }
 }
 if (tuxStart === null) tuxStart = N.find((n) => n.kind === 'step' && n.z > 6).id;
 const prevStep = (id) => { const e = (IN[id] || []).find((x) => !isRest(x.from)); return e ? e.from : id; };
 const pos0 = { cheese: cheeseStart, mack: prevStep(cheeseStart), berry: prevStep(prevStep(cheeseStart)), tux: tuxStart };
+
+// ---------- 깜짝 물건: 오이 (안개 속 발판에 숨어 있다가 처음 밟은 고양이를 놀라게 함) ----------
+const CUKE = (() => {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.11, 4, 8), new THREE.MeshStandardMaterial({ color: '#4f8a3a', roughness: 0.8 }));
+  body.rotation.z = Math.PI / 2; g.add(body);
+  for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), new THREE.MeshStandardMaterial({ color: '#83b85a' })); b.position.set(-0.05 + i * 0.025, 0.018, 0.012 * (i % 2 ? 1 : -1)); g.add(b); }
+  g.visible = false; scene.add(g);
+  let at = null, t0 = Infinity, k0 = Infinity, kd = 1;
+  return {
+    place(p, t) { at = p.clone().add(V(0.09, 0.025, 0.04)); t0 = t; },
+    kick(t, d) { k0 = t; kd = d; },
+    update(t) {
+      g.visible = !!at && t >= t0 && t < k0 + kd;
+      if (!g.visible) return;
+      const q = clamp01((t - k0) / kd);
+      g.position.copy(at).add(V(0.5 * q, 0.25 * Math.sin(Math.PI * q) - 1.2 * q * q, 0.2 * q));
+      g.rotation.set(0, 0, q * 9);
+      sprite.snap(g);
+    },
+  };
+})();
 
 // ============================================================
 // 연출 대본
@@ -244,7 +291,12 @@ const ui = { banner: [], dice: [], fork: [], toast: [], turn: [] };
 const EV = [];
 let T = 0;
 const MAP = { x: 0, y: 6.3, h: 15.2 };
-const close = (id) => { const p = standOf(id); return { x: p.x, y: p.y + 0.3, h: 2.4 }; };
+// 카메라는 살짝 내려다봐서(기울기 0.21) 앞으로 나온 물체일수록 화면에서 위로 보임 → 깊이만큼 겨냥 높이를 내려 고양이를 가운데에
+const TILT = 0.21;
+const camY = (p, up) => p.y + up - p.z * TILT / Math.sqrt(1 + TILT * TILT);
+const closeP = (p) => ({ x: p.x, y: camY(p, 0.22), h: CLOSE_H });
+const close = (id) => closeP(standOf(id));
+const CLOSE_H = 1.3;
 const camTo = (dur, v, stepped = false) => { camKeys.push({ t: T + dur, d: dur, ...v, stepped }); };
 const camAt = (v) => camKeys.push({ t: T, ...v });
 const stamTL = Object.fromEntries(KINDS.map((k) => [k, [{ t: 0, v: 0 }]]));
@@ -272,12 +324,12 @@ function hop(k, from, e) {
 
 // ---------- 차례 1: 치즈 (주사위 3, 갈림길에서 오른쪽) ----------
 camAt(MAP);
-ui.banner.push({ t0: 0.2, t1: 2.2, text: `3라운드 · 치즈 차례`, sub: `루트 ${VER} · 미니게임 1등 · 체력 12` });
+ui.banner.push({ t0: 0.2, t1: 2.2, text: `3라운드 · 치즈 차례`, sub: `루트 ${VER} · 미니게임 1등 · 체력 10` });
 T = 2.0;
 camTo(1.0, close(cheeseStart), true); T += 1.0;
-let stam = 12, at = cheeseStart;
+let stam = 10, at = cheeseStart;
 setStam('cheese', stam, T - 0.6);
-ui.turn.push({ t0: T - 0.6, t1: Infinity, who: 'cheese', max: 12 });
+ui.turn.push({ t0: T - 0.6, t1: Infinity, who: 'cheese', max: 10 });
 ui.dice.push({ t0: T + 0.1, t1: T + 1.9, value: 3, settle: T + 1.0, who: 'cheese' });
 T += 1.6;
 const cheeseDie = { t0: T, t1: Infinity, value: 3, who: 'cheese', counter: true, hops: [] };
@@ -287,7 +339,8 @@ step('cheese', IN[fork.id].find((e) => e.from === cheeseStart)); cheeseDie.hops.
 { const pts = [standOf(fork.id), ...forkOuts.map((e) => standOf(e.to))];
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   const w = Math.max(...xs) - Math.min(...xs), hgt = Math.max(...ys) - Math.min(...ys);
-  camTo(0.6, { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 + 0.3, h: Math.max(2.4, hgt + 1.7, (w + 1.2) * 9 / 16) }); }
+  const zs = pts.map((p) => p.z), zc = (Math.max(...zs) + Math.min(...zs)) / 2;
+  camTo(0.6, { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: camY(V(0, (Math.max(...ys) + Math.min(...ys)) / 2, zc), 0.25), h: Math.max(CLOSE_H, hgt + 1.2, (w + 1.0) * 9 / 16) }); }
 ui.fork.push({ t0: T + 0.15, t1: T + 2.3, node: fork.id, opts: forkOuts.map((e) => e.to), choice: pickIdx, decide: T + 1.85 });
 T += 2.4;
 step('cheese', forkOuts[pickIdx]); cheeseDie.hops.push(T);
@@ -299,45 +352,55 @@ T += 1.6;
 ui.turn.push({ t0: T, t1: Infinity, who: null });
 camTo(1.0, MAP, true); T += 1.0;
 
-// ---------- 차례 2: 턱시도 (주사위 6, 체력 8 → 모자라면 매달렸다 해먹으로) ----------
-ui.banner.push({ t0: T, t1: T + 1.9, text: '턱시도 차례', sub: `미니게임 4등 · 체력 ${TUX_STAM}` });
+// ---------- 차례 2: 턱시도 (말판 1등 · 주사위 5 → 3칸만 가기로, 안개 속 3번째 칸에 오이!) ----------
+ui.banner.push({ t0: T, t1: T + 1.9, text: '턱시도 차례', sub: `말판 1등 · 미니게임 4등 · 체력 ${TUX_STAM}` });
 T += 1.7;
 camTo(1.0, close(tuxStart), true); T += 1.0;
 ui.turn.push({ t0: T - 0.6, t1: Infinity, who: 'tux', max: TUX_STAM });
 stam = TUX_STAM; at = tuxStart; setStam('tux', stam, T - 0.6);
 ui.dice.push({ t0: T + 0.1, t1: T + 1.9, value: TUX_DICE, settle: T + 1.0, who: 'tux' });
 T += 1.6;
-const tuxDie = { t0: T, t1: Infinity, value: TUX_DICE, who: 'tux', counter: true, hops: [] };
+ui.toast.push({ t0: T, t1: T + 1.3, text: `${TUX_GO}칸만 갈래!`, node: at, who: 'tux', big: true });
+T += 1.0;
+const tuxDie = { t0: T, t1: Infinity, value: TUX_GO, who: 'tux', counter: true, hops: [] };
 ui.dice.push(tuxDie);
-for (let i = 0; i < TUX_DICE; i++) {
-  const e = firstOut(at); if (!e) break;
-  if (e.cost > stam) {
-    const to = e.to, rest = N[at].fall_to;
-    ui.toast.push({ t0: T, t1: T + 1.2, text: '체력이 없어!', node: at, who: 'tux', big: true });
-    catSegs.tux.push({ t0: T, t1: T + 0.5, kind: 'leap', from: at, to });
-    EV.push({ t: T + 0.12, kind: 'stretch', who: 'tux', amp: 0.14 });
-    T += 0.5;
-    catSegs.tux.push({ t0: T, t1: T + 1.9, kind: 'hang', to });
-    EV.push({ t: T, kind: 'grab', who: 'tux', amp: 0.12 }, { t: T, kind: 'shake', amp: 0.12 });
-    camTo(0.4, { ...close(to), y: standOf(to).y + 0.1 });
-    ui.toast.push({ t0: T + 0.7, t1: T + 1.8, text: '으으…', node: to, who: 'tux' });
-    T += 1.9;
-    const dur = 0.35 + (standOf(to).y - standOf(rest).y) * 0.25;
-    catSegs.tux.push({ t0: T, t1: T + dur, kind: 'fall', from: to, to: rest });
-    camTo(dur, close(rest));
-    T += dur;
-    EV.push({ t: T, kind: 'land', who: 'tux', amp: 0.24 }, { t: T, kind: 'puff', pos: standOf(rest), n: 12, size: 1.2 }, { t: T, kind: 'shake', amp: 0.5 });
-    catSegs.tux.push({ t0: T, t1: T + 1.0, kind: 'lie', node: rest });
-    ui.toast.push({ t0: T + 0.2, t1: T + 2.4, text: N[rest].rest === 'ledge' ? '해먹으로 추락!' : '휴식 자리로 추락!', node: rest, who: 'tux', big: true });
-    T += 1.0;
-    catSegs.tux.push({ t0: T, t1: T + 1.53, kind: 'getup', node: rest });
-    T += 1.53;
-    catSegs.tux.push({ t0: T, t1: Infinity, kind: 'idle', node: rest });
-    break;
-  }
+for (let i = 0; i < TUX_GO; i++) {
+  const e = firstOut(at);
   ui.toast.push({ t0: T + 0.1, t1: T + 0.9, text: `-${e.cost}`, node: at, who: 'tux' });
   hop('tux', at, e); stam -= e.cost; setStam('tux', stam, T - 0.4); at = e.to; tuxDie.hops.push(T);
   camTo(0.5, close(at));
+}
+{
+  // 깜짝 칸: 내려앉자 오이가 보임 → 굳음 → 펄쩍 → 들판으로
+  const rest = N[at].fall_to, boo = at;
+  catSegs.tux.pop();
+  CUKE.place(standOf(boo), T - 0.15);
+  T += 0.15;
+  { const c = close(boo); camTo(0.5, { ...c, y: c.y + 0.25 }); }   // 펄쩍 뛰는 높이까지 보이게
+  catSegs.tux.push({ t0: T, t1: T + 0.75, kind: 'boo', node: boo });
+  ui.toast.push({ t0: T + 0.25, t1: T + 1.6, text: '오이다!!', node: boo, who: 'tux', big: true });
+  EV.push({ t: T + 0.28, kind: 'stretch', who: 'tux', amp: 0.3 }, { t: T + 0.28, kind: 'shake', amp: 0.25 });
+  T += 0.75;
+  const top = standOf(boo).add(V(0, 0.62, 0));
+  // 바로 아래 단(들판)으로: 발판 아래 땅을 찾음
+  const terrM = []; terrainG.scene.traverse((o) => o.isMesh && terrM.push(o));
+  const land = (() => { const r = new THREE.Raycaster(V(top.x, top.y - 0.7, top.z + 0.15), V(0, -1, 0)); const h = r.intersectObjects(terrM)[0]; return h ? V(top.x, h.point.y, top.z + 0.15) : standOf(rest); })();
+  const dur = 0.45 + (top.y - land.y) * 0.18;
+  catSegs.tux.push({ t0: T, t1: T + dur, kind: 'fall', fromPos: top, toPos: land, to: rest });
+  CUKE.kick(T, dur);
+  { // 떨어지는 동안은 잠깐 넓게 봐서 고양이가 화면 밖으로 안 나가게
+    const c0 = close(boo), c1 = closeP(land);
+    camKeys.push({ t: T + dur * 0.5, d: dur * 0.5, x: (c0.x + c1.x) / 2, y: (c0.y + c1.y) / 2, h: Math.max(CLOSE_H, Math.abs(c0.y - c1.y) + 1.0) });
+    camKeys.push({ t: T + dur, d: dur * 0.5, ...c1 });
+  }
+  T += dur;
+  EV.push({ t: T, kind: 'land', who: 'tux', amp: 0.24 }, { t: T, kind: 'puff', pos: land, n: 12, size: 1.2 }, { t: T, kind: 'shake', amp: 0.5 });
+  catSegs.tux.push({ t0: T, t1: T + 1.0, kind: 'lie', node: rest, pos: land });
+  ui.toast.push({ t0: T + 0.2, t1: T + 2.4, text: '들판으로 추락!', node: rest, who: 'tux', big: true, pos: land });
+  T += 1.0;
+  catSegs.tux.push({ t0: T, t1: T + 1.53, kind: 'getup', node: rest, pos: land });
+  T += 1.53;
+  catSegs.tux.push({ t0: T, t1: Infinity, kind: 'idle', node: rest, pos: land });
 }
 T += 0.6;
 ui.turn.push({ t0: T, t1: Infinity, who: null });
@@ -386,7 +449,7 @@ function trauma(t) { let tr = 0; for (const e of EV) if (e.kind === 'shake') { c
 function poseCat(k, t) {
   const cat = cats[k], s = segAt(k, t), u = t - s.t0;
   let pos, yaw = 0, mix, hang = 0, sway = 0, tilt = 0, flail = 0, dizzy = 0;
-  if (s.kind === 'idle') { pos = idlePos(s.node, k); mix = [['Idle_Loop', t + KINDS.indexOf(k) * 0.7, 1]]; }
+  if (s.kind === 'idle') { pos = s.pos ? s.pos.clone() : idlePos(s.node, k); mix = [['Idle_Loop', t + KINDS.indexOf(k) * 0.7, 1]]; }
   else if (s.kind === 'hop') {
     const D = s.t1 - s.t0, crouch = 0.14, land = 0.16, air = D - crouch - land;
     const dx = s.path.at(-1).x - s.path[0].x;
@@ -406,18 +469,24 @@ function poseCat(k, t) {
     mix = [['Swim_Idle_Loop', u * (1.1 + u * 0.4), 1]];
     hang = 1; tilt = sway;
     if (u > (s.t1 - s.t0) - 0.25) pos.y -= (u - (s.t1 - s.t0) + 0.25) * 0.12;
+  } else if (s.kind === 'boo') {
+    // 깜짝 칸: 1박자 굳었다가(털 쭈뼛) 제자리에서 수직으로 펄쩍 솟아 꼭대기에서 허우적 (떨어지는 건 다음 'fall')
+    const D = s.t1 - s.t0, freeze = 0.28, q = clamp01((u - freeze) / (D - freeze));
+    pos = idlePos(s.node, k).add(V(0, u < freeze ? 0 : 0.62 * Math.sin(Math.PI * 0.5 * q), 0));
+    mix = u < freeze ? [['Idle_Loop', 0.4, 1]] : [['Jump_Loop', q * 0.5, 1]];
+    flail = u < freeze ? 0 : 1; tilt = u < freeze ? 0 : 0.15 * Math.sin(u * 30);
   } else if (s.kind === 'fall') {
     const q = clamp01(u / (s.t1 - s.t0));
-    const a = hangGrip(s.from).sub(HAND_OFF), b = idlePos(s.to, k);
+    const a = s.fromPos ? s.fromPos.clone() : hangGrip(s.from).sub(HAND_OFF), b = s.toPos ? s.toPos.clone() : idlePos(s.to, k);
     pos = V(lerp(a.x, b.x, q), lerp(a.y, b.y, q * q), lerp(a.z, b.z, q) + 0.1 * Math.sin(Math.PI * q));
     mix = [['Hit_Knockback', lerp(0.05, 0.3, q), 1]];
     flail = 1 - q; tilt = -Math.sin(Math.PI * q) * 0.6;
   } else if (s.kind === 'lie') {
     const q = clamp01(u / 0.4);
-    pos = idlePos(s.node, k).add(V(0, 0.03 * Math.abs(Math.sin(Math.PI * clamp01(q * 1.25))) * (1 - q), 0));
+    pos = (s.pos ? s.pos.clone() : idlePos(s.node, k)).add(V(0, 0.03 * Math.abs(Math.sin(Math.PI * clamp01(q * 1.25))) * (1 - q), 0));
     mix = [['Hit_Knockback', lerp(0.3, 0.82, easeOut(q * 1.6)), 1]]; dizzy = 1;
   } else if (s.kind === 'getup') {
-    pos = idlePos(s.node, k);
+    pos = s.pos ? s.pos.clone() : idlePos(s.node, k);
     mix = [['Hit_Knockback', 0.82, clamp01(1 - u / 0.2)], ['LayToIdle', u, clamp01(u / 0.2)]]; dizzy = 1 - u / 1.53;
   }
   const o = cat.object;
@@ -523,8 +592,8 @@ function drawUI(t) {
   for (const x of ui.toast) {
     if (t < x.t0 || t >= x.t1) continue;
     const q = (t - x.t0) / (x.t1 - x.t0);
-    const base = x.who && segAt(x.who, t).kind !== 'idle' ? cats[x.who].object.position.clone() : standOf(x.node);
-    const p = sprite.toScreen(base.add(V(0, 0.3 + q * 0.1, 0)));
+    const base = x.who ? cats[x.who].object.position.clone() : standOf(x.node);
+    const p = sprite.toScreen(base.add(V(0, CAT_H + 0.08 + q * 0.1, 0)));
     html += `<div class="toast ${x.big ? 'big' : ''}" style="left:${p[0]}px;top:${p[1]}px;opacity:${Math.min(1, (1 - q) * 4)}">${x.text}</div>`;
   }
   tl.innerHTML = html;
@@ -581,6 +650,7 @@ function tick() {
     cat.pin.position.copy(cat.object.position).add(V(0, CAT_H + c.h * 0.03, 0.05));
   }
   for (const m of PUFFS) if (m.visible) sprite.snap(m);
+  CUKE.update(t);
   if (LK.sun) key.position.set(tgt.x + LK.sun[0], tgt.y + LK.sun[1], LK.sun[2] * 2); else key.position.set(tgt.x + 6, tgt.y + 9, 12);
   key.target.position.copy(tgt);
   if (LK.haze) sprite.setHaze({ on: c.h > 6 });   // 지도 화면에서만 공기

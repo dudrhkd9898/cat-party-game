@@ -142,6 +142,43 @@ function cardMesh(cards, tex, { outline = false } = {}) {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+
+// ---------- 사용자가 그린 풀 (2026-12-05) ----------
+// public/flora/grass_1~4.png: 같은 풀 모양을 영상 풀밭 색 4가지로(밝은 → 어두운), flower_blue.png: 파란 꽃.
+// 그림 한 장 64×64. 화면 높이 1.3m(360줄)에서 1m ≈ 277픽셀이라 그림 한 칸 = 화면 한 픽셀이 되게 64칸 = 0.231m.
+export const USER_PX = 277;
+let userGrassP = null;
+export function loadUserGrass(base = window.FLORA_BASE || './flora/') {
+  userGrassP ??= (async () => {
+    const names = ['grass_1', 'grass_2', 'grass_3', 'grass_4', 'flower_blue'];
+    const imgs = await Promise.all(names.map((n) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = `${base}${n}.png`; })));
+    const cv = document.createElement('canvas'); cv.width = 64 * imgs.length; cv.height = 64;
+    const g = cv.getContext('2d'); imgs.forEach((im, i) => g.drawImage(im, i * 64, 0));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    const cell = (i) => [i / imgs.length, 0, (i + 1) / imgs.length, 1];
+    return { tex, cells: [0, 1, 2, 3].map(cell), flower: cell(4), size: 64 / USER_PX };
+  })();
+  return userGrassP;
+}
+/** 사용자 그림 풀밭: grassField와 같은 색 무리 규칙, 카드 = 그린 풀 한 장(좌우 뒤집기로 모양 2가지) */
+export function userGrassField(U, { sample, area, density = 22, dark = () => 0, seed = 1, flowerRate = 0.03 }) {
+  const cards = [], extra = [], S = U.size;
+  const n = Math.round(area * density);
+  for (let i = 0; i < n; i++) {
+    const p = sample(i); if (!p) continue;
+    const f = fbm(p.x * 0.9 + 11, p.z * 0.9 + 3, seed) + dark(p.x, p.z) * 0.6;
+    let k = Math.min(3, Math.max(0, Math.floor((f - 0.15) * 5.2)));
+    if (hash(i, seed, 3) < 0.12) k = Math.min(3, Math.max(0, k + (hash(i, seed, 4) < 0.5 ? -1 : 1)));
+    // 크기는 그림 그대로(픽셀이 1:1로 맞게). 아래 투명한 15칸만큼 땅속으로 내림
+    const y = p.y - S * 16 / 64;
+    cards.push({ p: new THREE.Vector3(p.x, y, p.z), w: S, h: S, uv: U.cells[k], n: UP, flip: hash(i, seed, 7) < 0.5 });
+    if (hash(i, seed, 8) < flowerRate) extra.push({ p: new THREE.Vector3(p.x + (hash(i, 2, 9) - 0.5) * 0.08, p.y - 0.01, p.z + 0.012), w: S, h: S, uv: U.flower, n: UP, flip: hash(i, 3, 9) < 0.5 });
+  }
+  const grp = new THREE.Group();
+  if (cards.length) grp.add(cardMesh(cards, U.tex));
+  if (extra.length) grp.add(cardMesh(extra, U.tex));
+  return grp;
+}
 /**
  * 풀밭 카드 깔기.
  * sample(i) → {x, y, z} 또는 null : 땅 위 점 (바닥 높이 y). density 개/㎡ 로 area ㎡ 만큼 뽑음.

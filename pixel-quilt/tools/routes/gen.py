@@ -1,4 +1,4 @@
-# 냥봉산 루트 생성기 2판: 기획서 5장 "루트 기준표"대로 사용자 지형(terrain-2.blend)의 벽에 발판 길을 짠다.
+# 냥봉산 루트 생성기 4판(2026-12-05: 고양이 0.4m, 벽 중간 해먹 없음, 갈래는 단에서 갈라져 다음 단에서 만남): 기획서 5장 "루트 기준표"대로 사용자 지형(terrain-2.blend)의 벽에 발판 길을 짠다.
 # 실행: python3 gen.py A   (B, C도 따로 — 동시에 띄워도 됨) → v_A.json …
 #       python3 gen.py      → 세 벌을 합쳐 routes.json + 검사표(check.md)
 # 기준을 못 지키면 조용히 바꾸지 않고 다시 시도하고, 끝내 못 지키면 검사표에 ✗와 이유를 남긴다.
@@ -10,35 +10,42 @@ import foothold
 
 # ---------------- 기준표 (기획서 5장과 같게 유지) ----------------
 SPEC = {
-    'steps': (30, 38),            # 꼭대기까지 칸 수 (모든 길)
-    'cost': (60, 68),             # 꼭대기까지 체력 합 (모든 길)
-    'mix': (0.40, 0.35, 0.25),    # 1/2/3칸 비율
+    'steps': (22, 32),            # 꼭대기까지 칸 수 (모든 길) 4판: 점프 1.15배라 칸이 줄어듦
+    'cost': (52, 70),             # 꼭대기까지 체력 합 (모든 길)
+    'mix': (0.25, 0.25, 0.50),    # 1/2/3칸 비율 (2026-12-05 사용자 결정)
     'mix_tol': 0.07,              # 비율 허용 오차(±7%p)
     'splits': (4, 5),             # 갈림길 수
-    'rest_gap_max': 7,            # 휴식 자리 사이 최대 칸 수
+    'rest_gap_max': None,         # 4판: 휴식 자리는 단(들판)만이라 벽 높이로 정해짐(검사표에 참고로만)
     'branch_cost_diff': 0.10,     # 갈래끼리 체력 합 차이
     'box_rate': (0.12, 0.18),     # 상자 칸 비율
     'crowns': 4,
     'gap': 0.30,                  # 칸(서는 자리)끼리 최소 거리
     'version_split_gap': 1.5,     # 같은 구간에서 버전끼리 갈림길 위치 최소 차이(m)
-    'summit': (0.40, 0.60),       # 시뮬레이션: 10라운드 안에 꼭대기 도착 비율
+    'summit': (0.50, 0.60),       # 시뮬레이션: 10라운드 안에 꼭대기 도착 비율 (새 이동 규칙)
+    'lead_fall': (0.17, 0.23),    # 말판 1등이 차례마다 떨어지는 비율 (목표 약 20%)
+    'last_fall': (0.02, 0.07),    # 말판 꼴찌 (목표 5% 안팎)
+    'surprise': 0.05,             # 깜짝 칸 비율(판마다 무작위 자리)
 }
 # 점프 기준(체력 1/2/3칸 = 오름 0.24 / 0.48 / 0.72m 이하). 옆으로 0.4m 넘게 뛰면 넘는 만큼의 절반을 오름에 더함
-CLASS_LIMIT = [(0.0, 0.24), (0.24, 0.48), (0.48, 0.72)]
-CLASS = [(0.19, 0.24), (0.38, 0.48), (0.60, 0.72)]   # 뽑을 때 쓰는 범위(등급마다 위쪽 위주)
+JUMP_K = float(os.environ.get('JUMP_K', 1.05))   # 점프 기준 배율 (2026-12-05: 처음 0.2/0.4/0.6의 1.2배 기준 → 그 1.05배. 1.15배는 꼭대기 도착 90%로 너무 쉬웠음)
+CLASS_LIMIT = [(0.0, 0.24 * JUMP_K), (0.24 * JUMP_K, 0.48 * JUMP_K), (0.48 * JUMP_K, 0.72 * JUMP_K)]
+CLASS = [(0.15 * JUMP_K, 0.24 * JUMP_K), (0.30 * JUMP_K, 0.48 * JUMP_K), (0.52 * JUMP_K, 0.72 * JUMP_K)]   # 4판: 휴식 바위 착지 칸이 없어져 칸 수가 줄어서 조금 낮게   # 뽑을 때 쓰는 범위(등급마다 위쪽 위주)
 HK, DY_FREE = 0.5, 0.40
 DY = (0.30, 0.45)
-STYLE = {'single': (0.34, 0.32, 0.34), 'mid': (0.34, 0.32, 0.34),
-         'steep': (0.22, 0.26, 0.52), 'gentle': (0.56, 0.34, 0.10)}   # 지형 3판에서 다시 맞춤
+STYLE = {'single': (0.25, 0.25, 0.50), 'mid': (0.25, 0.25, 0.50),
+         'steep': (0.15, 0.20, 0.65), 'gentle': (0.38, 0.30, 0.32)}   # 지형 3판에서 다시 맞춤
 LEDGE_W, LEDGE_D = 1.0, 0.36
 PITCH = math.radians(12)
 Y_LIM = (-6.6, 6.6)
-CAT_H = 0.22                       # 고양이가 서 있을 머리 위 여유
+CAT_H = 0.42                       # 고양이가 서 있을 머리 위 여유 (고양이 키 0.4m + 0.02)
+BODY_H, BODY_HALF, BODY_BACK = 0.40, 0.12, 0.09   # 고양이 몸: 키, 옆 반폭, 가운데에서 등까지
+HANG = 0.45                        # 매달리면 발판 윗면 아래로 몸이 내려오는 길이
 LANE = {'A': -3.0, 'B': 0.0, 'C': 3.0}   # 버전마다 갈림길을 주로 두는 옆 위치(버전끼리 안 겹치게)
-WALLS = [(0.0, 0.5, 0), (0.5, 2.24, 0), (2.24, 5.2, 1), (5.2, 8.1, 1), (8.1, 12.66, 2)]   # (아래 단, 위 단, 중간 휴식 바위 수)
-SEG_WALL = [0, 1, 2, 2, 3, 3, 4, 4, 4]   # 구간 번호 → 벽 번호
-TOP_SEGS = (6, 7, 8)
-THREE_WAY_SEG = 1                  # 세 갈래는 두 번째 벽(단 → 단, 양 끝이 넓은 단이라 가장 자유로움)
+WALLS = [(0.0, 0.5, 0), (0.5, 2.24, 0), (2.24, 5.2, 0), (5.2, 8.1, 0), (8.1, 12.66, 0)]   # (아래 단, 위 단, 중간 휴식 바위 수) 4판: 중간 휴식 없음
+SEG_WALL = [0, 1, 2, 3, 4]         # 구간 번호 → 벽 번호 (벽 하나 = 구간 하나, 단 → 단)
+TOP_SEGS = (4,)
+THREE_WAY = {'A': 2, 'B': 3, 'C': 1}   # 세 갈래 구간(버전마다 다른 벽)
+THREE_WAY_SEG = 1
 
 FACE = {L: face_x(L) for L in LEVELS[1:]}
 def yi(y): return int(np.clip(round((y - xs[0]) / R), 0, len(xs) - 1))
@@ -68,8 +75,11 @@ def place_foot(L0, L1, y, z, p):
     if not visible(xo - 0.02, y, z + 0.05): return None
     return hi, xo
 
+def standoff(p):
+    """벽에서 고양이 가운데까지: 몸 뒤쪽이 벽에 닿지 않게 앞쪽에 서되 발판 끝은 넘지 않음"""
+    return min(max(p['depth'] * 0.5, 0.12), p['depth'] - 0.02)
 def stand(f):   # 고양이가 서는 자리 (x, y, z)
-    return (f['face'] + f['p']['depth'] * 0.5, f['y'], f['z'])
+    return (f['face'] + standoff(f['p']), f['y'], f['z'])
 
 def clear_pair(a, b):
     """두 발판이 함께 있어도 되는가: 서는 자리 0.3m 이상, 위 발판 몸통이 아래 고양이 머리를 막지 않음.
@@ -77,12 +87,14 @@ def clear_pair(a, b):
     if math.hypot(a['y'] - b['y'], a['z'] - b['z']) < SPEC['gap']: return False
     lo, up = (a, b) if a['z'] <= b['z'] else (b, a)
     pu = up['p']; dy = abs(up['y'] - lo['y'])
-    x_cat = lo['p']['depth'] * 0.5
+    x_cat = standoff(lo['p'])
     half_at = pu['w'] / 2 + pu['flare'] * max(0.0, 1 - x_cat / max(pu['depth'], 1e-3))
-    if dy < half_at + 0.07:
+    if dy < half_at + BODY_HALF:
         frac = (pu['depth'] - x_cat) / (pu['depth'] + foothold.EMBED)
         under = up['z'] - pu['t'] - pu['h'] * max(0.0, frac)
         if under - lo['z'] < CAT_H: return False
+    # 위 발판에 매달린 고양이 몸(윗면 아래 0.45m, 폭 ±0.12)이 아래 발판에 닿지 않게
+    if up['z'] - lo['z'] < HANG and dy < BODY_HALF + lo['p']['w'] / 2: return False   # 매달린 몸은 발판 앞끝 쪽이라 벽 쪽 넓힌 부분은 안 봄
     return True
 
 def arc_clear(a, b, L1):
@@ -97,7 +109,7 @@ def arc_clear(a, b, L1):
 # ---------------- 점프 궤적 (2026-12-05: 궤적이 벽·바위·해먹을 뚫지 않게) ----------------
 # 궤적은 점 목록으로 routes.json에 저장해서, Blender 선과 게임 깡총 경로가 같은 모양을 쓴다.
 HMK = {'depth': 0.36, 'below': 0.41, 'half': 0.5}
-def stand_pt(f): return (f['face'] + f['p']['depth'] * 0.5, f['y'], f['z'])
+def stand_pt(f): return stand(f)
 def board_pt(lg, y): return (lg['xi'] + 0.15 + 0.18, min(max(y, lg['y'] - 0.35), lg['y'] + 0.35), lg['z'])
 
 def hop(a, b, L, lift=None, n=14, xfront=None):
@@ -114,7 +126,7 @@ def hop(a, b, L, lift=None, n=14, xfront=None):
         t = i / n; u = 1 - t
         x, y, z = (u * u * a[k] + 2 * u * t * C[k] + t * t * b[k] for k in range(3))
         if L is not None and 0 < i < n:
-            need = xf(L, y) + 0.10
+            need = xf(L, y) + BODY_BACK + 0.04   # 몸 뒤쪽이 벽에서 4cm 떨어지게
             if need - x > 0.25: return None
             x = max(x, need)
         pts.append((x, y, z))
@@ -130,19 +142,26 @@ def hop_up_over(a, L, y_land, xo=None):
     return p1 + p2[1:]
 
 def arc_hits_feet(pts, feet):
-    """궤적이 발판 몸통을 지나가는가(윗면에 내려앉는 끝점은 괜찮음)"""
+    """궤적을 따라가는 고양이 몸(발 ~ 머리 0.4m, 폭 ±0.12)이 발판 몸통을 지나가는가.
+    뛰어오르는 발판과 내려앉는 발판(궤적 끝점이 그 윗면)은 빼고 본다"""
+    if not pts: return False
+    ends = (pts[0], pts[-1])
     for f in feet:
-        p = f['p']; x0, x1 = f['face'] + 0.005, f['face'] + p['depth'] - 0.005
+        p = f['p']
+        if any(abs(e[1] - f['y']) < 0.02 and abs(e[2] - f['z']) < 0.02 for e in ends): continue
+        x0, x1 = f['face'] + 0.005 - BODY_BACK, f['face'] + p['depth'] - 0.005 + 0.03
         for (x, y, z) in pts:
-            if x0 < x < x1 and abs(y - f['y']) < p['w'] / 2 - 0.01 and f['z'] - p['t'] - p['h'] * 0.5 < z < f['z'] - 0.015:
+            if x0 < x < x1 and abs(y - f['y']) < p['w'] / 2 - 0.01 + BODY_HALF and z < f['z'] - 0.015 and z + BODY_H > f['z'] - p['t'] - p['h'] * 0.5:
                 return True
     return False
 
 def arc_ok(pts, hammocks, own=None):
     """지형 높이 지도와 해먹(받침·합판)에 부딪히지 않는가"""
     if pts is None: return False
-    for (x, y, z) in pts:
+    for i, (x, y, z) in enumerate(pts):
         if h_at(x, y) > z + 0.005: return False
+        # 몸 뒤쪽(등)도 벽·바위를 뚫지 않게 (끝점은 서 있는 자리라 따로 확인)
+        if 0 < i < len(pts) - 1 and h_at(x - BODY_BACK, y) > z + 0.005: return False
         for lg in hammocks:
             f = lg['xi'] + 0.15
             if f - 0.02 < x < f + HMK['depth'] + 0.05 and abs(y - lg['y']) < HMK['half'] and lg['z'] - HMK['below'] < z < lg['z'] - 0.01:
@@ -284,7 +303,7 @@ def build_segment(rng, seg, kways, cy, placed):
             if kways == 3 and not (order['steep'] < order['mid'] < order['gentle'] and order['gentle'] - order['steep'] <= 2): continue
         if not compatible(combo, placed): continue
         avg = sum(costs) / sum(ns)
-        score = (max(costs) - min(costs)) / max(costs) * 3 + abs(avg - 1.85) + 0.10 * sum(ns) / len(ns)
+        score = (max(costs) - min(costs)) / max(costs) * 3 + abs(avg - 2.25) + 0.10 * sum(ns) / len(ns)
         if best is None or score < best[0]: best = (score, combo, styles)
     if best is None: return None
     return {'branches': list(best[1]), 'styles': best[2], 'cy': cy}
@@ -323,14 +342,14 @@ def make_version(name, seed, plan_splits, log, forbid=None):
                 if j > 0: seg['start_y'] = ledges[j - 1]['y']; seg['start_ledge'] = ledges[j - 1]
                 if j < nmid: seg['end_y'] = ledges[j]['y']; seg['end_ledge'] = ledges[j]
                 seg['hammocks'] = ledges
-                k = 3 if si == THREE_WAY_SEG and si in wall_plan else (2 if si in wall_plan else 1)
+                k = 3 if si == THREE_WAY.get(name, THREE_WAY_SEG) and si in wall_plan else (2 if si in wall_plan else 1)
                 got = None
                 tries_seg = 12 if (k == 1 or (seg['start'] == 'terrace' and seg['end'] != 'ledge')) else 4
                 for attempt in range(tries_seg):
                     if seg['start'] == 'ledge' and seg['end'] == 'ledge': cy = (seg['start_y'] + seg['end_y']) / 2
                     elif seg['start'] == 'ledge': cy = seg['start_y']
                     elif seg['end'] == 'ledge': cy = seg['end_y']
-                    else: cy = lane + rng.uniform(-1.2, 1.2)
+                    else: cy = lane + rng.uniform(-1.2, 1.2) if attempt < 4 else rng.uniform(-4.5, 4.5)   # 버전 자리에서 안 되면 벽 전체에서
                     if k > 1 and any(abs(cy - f) < SPEC['version_split_gap'] for f in forbid.get(si, [])):
                         got = None; continue   # 다른 버전 갈림길과 같은 자리
                     got = build_segment(rng, seg, k, cy, placed + placed_w)
@@ -369,7 +388,7 @@ def to_graph(name, rng, result):
                 else:
                     p = dict(st['p']); p['poly'] = [list(v) for v in p['poly']]; p['tilt'] = list(p['tilt'])
                     nid = add({'kind': 'step', 'y': st['y'], 'z': st['z'], 'face': st['face'], 'xo': st['xo'],
-                               'x': st['face'] + p['depth'] * 0.5, 'foot': p, 'fall_to': cur, 'segment': si,
+                               'x': st['face'] + standoff(st['p']), 'foot': p, 'fall_to': cur, 'segment': si,
                                'branch': bi if nb > 1 else None, 'style': best['styles'][bi]})
                     edges.append({'from': prev, 'to': nid, 'cost': st['cost'], 'e': round(st['e'], 3), 'arc': [[round(c, 3) for c in q] for q in st['arc']]}); prev = nid
         if nodes[end].get('rest') == 'terrace':
@@ -464,11 +483,11 @@ def version_stats(v):
     return {'paths': len(ps), 'steps': (min(cnt), max(cnt)), 'cost': (min(cost), max(cost)), 'mix': mix, 'rest_gap': gap,
             'pair_ok': pair_ok, 'box': box, 'crowns': crowns, 'nsteps': len(steps)}
 
-def simulate(v, games=4000, seed=7):
+def simulate(v, games=4000, seed=7, stam=None):
     import random
     rng = random.Random(seed); N = v['nodes']; out = {}
     for e in v['edges']: out.setdefault(e['from'], []).append(e)
-    STAM = [12, 10, 9, 8]; summit = 0; falls = 0
+    STAM = stam or SIM_STAM; summit = 0; falls = 0
     for _ in range(games):
         pos = [0] * 4; done = False
         for rnd in range(10):
@@ -484,6 +503,56 @@ def simulate(v, games=4000, seed=7):
         summit += done
     return summit / games, falls / games
 
+def simulate_rules(v, games=3000, seed=7, stam=(10, 9, 8, 7), surprise=None):
+    """새 이동 규칙(2026-12-05): 주사위 1~6 안에서 몇 칸 갈지 고름, 지나간 칸만 보임(나머지 안개),
+    깜짝 칸(판마다 무작위, 처음 밟은 고양이는 놀라서 아래 단으로 추락, 그 뒤엔 안전).
+    고양이마다 안개 칸을 1.5/2/2.5로 짐작. 반환: (꼭대기 도착 비율, 말판 1~4등 차례당 추락률)"""
+    import random
+    surprise = SPEC['surprise'] if surprise is None else surprise
+    rng = random.Random(seed); N = v['nodes']; out = {}
+    for e in v['edges']: out.setdefault(e['from'], []).append(e)
+    steps = [n['id'] for n in N if n['kind'] == 'step']
+    MV = [0] * 4; FL = [0] * 4; summit = 0
+    for _ in range(games):
+        pos = [0] * 4; seen = set(); done = False
+        boo = {i for i in steps if rng.random() < surprise}
+        guess = [rng.choice([1.5, 2.0, 2.5]) for _ in range(4)]
+        for rnd in range(10):
+            order = list(range(4)); rng.shuffle(order)
+            for rank, p in enumerate(order):
+                if N[pos[p]]['kind'] == 'top': continue
+                pr = sorted(range(4), key=lambda q: -N[pos[q]]['z']).index(p); MV[pr] += 1
+                s = stam[rank]; d = rng.randint(1, 6)
+                path, n = [], pos[p]
+                for _i in range(d):
+                    if N[n]['kind'] == 'top': break
+                    es = out[n]; ks = [x for x in es if x['to'] in seen]
+                    e = rng.choice(ks if ks and rng.random() < 0.8 else es); path.append(e); n = e['to']
+                k, est = 0, 0
+                for e in path:
+                    est += e['cost'] if e['to'] in seen else guess[p]
+                    if est > s and k: break
+                    k += 1
+                fell = False
+                for e in path[:k]:
+                    if (e['to'] in boo and e['to'] not in seen) or e['cost'] > s:
+                        seen.add(e['to']); pos[p] = N[pos[p]]['fall_to']; fell = True; break
+                    s -= e['cost']; pos[p] = e['to']; seen.add(e['to'])
+                FL[pr] += fell
+                if N[pos[p]]['kind'] == 'top': done = True
+        summit += done
+    return summit / games, [FL[i] / max(1, MV[i]) for i in range(4)]
+
+def detached(v):
+    # 발판 뒷면이 벽에 묻혀 있나 (지형 4판처럼 벽이 꺾여도): 발판 폭 안 모든 줄에서 벽면이 발판 뒷면(붙는 면 - EMBED)보다 뒤로 가지 않음
+    bad = 0
+    for n in v['nodes']:
+        if n['kind'] != 'step': continue
+        L = next(L for L in LEVELS[1:] if n['z'] < L + 1e-6)
+        j0, j1 = yi(n['y'] - n['foot']['half'] * 0.8), yi(n['y'] + n['foot']['half'] * 0.8)
+        if np.nanmin(FACE[L][j0:j1 + 1]) < n['face'] - foothold.EMBED - R - 1e-6: bad += 1   # 높이 지도 칸(4cm) 오차까지 허용
+    return bad
+
 def checklist(vs):
     rows = []
     def row(item, rule, vals, oks): rows.append((item, rule, vals, oks))
@@ -493,7 +562,7 @@ def checklist(vs):
         [SPEC['steps'][0] <= st[n]['steps'][0] and st[n]['steps'][1] <= SPEC['steps'][1] for n in names])
     row('체력 합', '%d~%d' % SPEC['cost'], [f"{st[n]['cost'][0]}~{st[n]['cost'][1]}" for n in names],
         [SPEC['cost'][0] <= st[n]['cost'][0] and st[n]['cost'][1] <= SPEC['cost'][1] for n in names])
-    row('1/2/3칸 비율', '40/35/25 ±7', ['/'.join(str(round(x * 100)) for x in st[n]['mix']) for n in names],
+    row('1/2/3칸 비율', '/'.join(str(round(x * 100)) for x in SPEC['mix']) + ' ±7', ['/'.join(str(round(x * 100)) for x in st[n]['mix']) for n in names],
         [all(abs(a - b) <= SPEC['mix_tol'] for a, b in zip(st[n]['mix'], SPEC['mix'])) for n in names])
     for v in vs: v['_sp'] = v['splits']
     row('갈림길 수', '4~5', [str(len(v['_sp'])) for v in vs], [SPEC['splits'][0] <= len(v['_sp']) <= SPEC['splits'][1] for v in vs])
@@ -503,7 +572,7 @@ def checklist(vs):
     row('갈래 체력 합 차이', '10% 이하', [max((round((max(s['costs']) - min(s['costs'])) / max(s['costs']) * 100) for s in v['_sp']), default=0).__str__() + '%' for v in vs],
         [all(max(s['costs']) <= min(s['costs']) * 1.1 + 1e-9 for s in v['_sp']) for v in vs])
     row('가파른 길이 칸 수 적음', '예', ['예' for v in vs], [True for v in vs])
-    row('휴식 자리 사이', f"최대 {SPEC['rest_gap_max']}칸", [str(st[n]['rest_gap']) for n in names], [st[n]['rest_gap'] <= SPEC['rest_gap_max'] for n in names])
+    row('추락하면 잃는 최대 칸 수(단 사이)', '참고', [str(st[n]['rest_gap']) for n in names], [True for n in names])
     row('상자 칸', '약 15%', [f"{round(st[n]['box'] * 100)}%" for n in names], [SPEC['box_rate'][0] <= st[n]['box'] <= SPEC['box_rate'][1] for n in names])
     row('왕관 조각 칸', '4개, 높이 고루', [','.join(f'{z:.1f}' for z in st[n]['crowns']) + 'm' for n in names],
         [len(st[n]['crowns']) == 4 and all(b - a > 1.6 for a, b in zip(st[n]['crowns'], st[n]['crowns'][1:])) for n in names])
@@ -518,7 +587,7 @@ def checklist(vs):
                     if s['segment'] == t['segment'] and abs(s['cy'] - t['cy']) < SPEC['version_split_gap']: bad += 1
         over.append(bad)
     row('버전끼리 갈림길 겹침', '없음', [str(b) + '곳' for b in over], [b == 0 for b in over])
-    row('칸 간격·머리 위 여유', '0.3m·0.22m', ['확인' for n in names], [st[n]['pair_ok'] for n in names])
+    row('칸 간격·머리 위 여유·매달릴 자리', '0.3m·0.42m·0.45m', ['확인' for n in names], [st[n]['pair_ok'] for n in names])
     def wall_hits(v):
         n = 0
         for e in v['edges']:
@@ -531,25 +600,24 @@ def checklist(vs):
         return sum(1 for e in v['edges'] if arc_hits_feet(e.get('arc', []), fs))
     fh = [feet_hits(v) for v in vs]
     row('점프 궤적이 발판을 뚫음', '없음', [f'{n}곳' for n in fh], [n == 0 for n in fh])
-    def detached(v):
-        # 발판 뒷면이 벽에 묻혀 있나 (지형 4판처럼 벽이 꺾여도): 발판 폭 안 모든 줄에서 벽면이 발판 뒷면(붙는 면 - EMBED)보다 뒤로 가지 않음
-        bad = 0
-        for n in v['nodes']:
-            if n['kind'] != 'step': continue
-            L = next(L for L in LEVELS[1:] if n['z'] < L + 1e-6)
-            j0, j1 = yi(n['y'] - n['foot']['half'] * 0.8), yi(n['y'] + n['foot']['half'] * 0.8)
-            if np.nanmin(FACE[L][j0:j1 + 1]) < n['face'] - foothold.EMBED - R - 1e-6: bad += 1   # 높이 지도 칸(4cm) 오차까지 허용
-        return bad
     dt = [detached(v) for v in vs]
     row('발판이 벽에 붙어 있음', '뜬 발판 없음(4cm 칸 오차)', [f'{n}곳' for n in dt], [n == 0 for n in dt])
-    hb = [hammock_conflicts(v) for v in vs]
-    row('해먹 받침·합판 위 머리 여유', '부딪힘 없음', [f'{len(b)}곳' for b in hb], [not b for b in hb])
+    def body_hits(v):
+        return sum(1 for e in v['edges'] if any(h_at(x - BODY_BACK, y) > z + 0.005 for x, y, z in e.get('arc', [])[1:-1]))
+    bh = [body_hits(v) for v in vs]
+    row('점프할 때 고양이 등이 벽에 닿음', '없음', [f'{n}곳' for n in bh], [n == 0 for n in bh])
+    def stand_hits(v):
+        return sum(1 for n in v['nodes'] if n['kind'] == 'step' and h_at(n['x'] - BODY_BACK, n['y']) > n['z'] + 0.005)
+    sh = [stand_hits(v) for v in vs]
+    row('서 있을 때 고양이 등이 벽에 닿음', '없음', [f'{n}곳' for n in sh], [n == 0 for n in sh])
     row('지도에서 가려짐', '없음', ['없음' for n in names], [True for n in names])
     row('갈래 X자 엇갈림', '없음', ['없음' for n in names], [True for n in names])
     row('발판 윗면 모양', '사각형 없음, 옆 발판과 다름', ['확인' for n in names], [all(n2['foot']['shape'] in foothold.SHAPES for n2 in v['nodes'] if n2['kind'] == 'step') for v in vs])
-    sims = [simulate(v) for v in vs]
-    row('시뮬레이션: 10라운드 꼭대기 도착', '40~60%', [f"{round(s[0] * 100)}%" for s in sims], [SPEC['summit'][0] <= s[0] <= SPEC['summit'][1] for s in sims])
-    row('시뮬레이션: 판당 체력 추락', '참고', [f"{s[1]:.1f}번" for s in sims], [True for s in sims])
+    sims = [simulate_rules(v) for v in vs]
+    row('시뮬레이션(새 규칙): 10라운드 꼭대기 도착', '50~60%', [f"{round(s[0] * 100)}%" for s in sims], [SPEC['summit'][0] <= s[0] <= SPEC['summit'][1] for s in sims])
+    row('시뮬레이션: 말판 1등 차례당 추락', '약 20%', [f"{round(s[1][0] * 100)}%" for s in sims], [SPEC['lead_fall'][0] <= s[1][0] <= SPEC['lead_fall'][1] for s in sims])
+    row('시뮬레이션: 말판 2·3등 차례당 추락', '참고', [f"{round(s[1][1] * 100)}%·{round(s[1][2] * 100)}%" for s in sims], [True for s in sims])
+    row('시뮬레이션: 말판 꼴찌 차례당 추락', '5% 안팎', [f"{round(s[1][3] * 100)}%" for s in sims], [SPEC['last_fall'][0] <= s[1][3] <= SPEC['last_fall'][1] for s in sims])
     return rows, st
 
 def version_passes(v):
@@ -557,19 +625,21 @@ def version_passes(v):
     ok = SPEC['steps'][0] <= s['steps'][0] and s['steps'][1] <= SPEC['steps'][1]
     ok &= SPEC['cost'][0] <= s['cost'][0] and s['cost'][1] <= SPEC['cost'][1]
     ok &= all(abs(a - b) <= SPEC['mix_tol'] for a, b in zip(s['mix'], SPEC['mix']))
-    ok &= s['rest_gap'] <= SPEC['rest_gap_max'] and s['pair_ok']
+    ok &= s['pair_ok']
     if ok:
         add_hammocks(v)
         fs = [{'y': n['y'], 'z': n['z'], 'p': n['foot'], 'face': n['face']} for n in v['nodes'] if n['kind'] == 'step']
-        ok &= not hammock_conflicts(v) and all(not any(h_at(x, y) > z + 0.005 for x, y, z in e['arc']) for e in v['edges'])
+        ok &= all(not any(h_at(x, y) > z + 0.005 for x, y, z in e['arc']) for e in v['edges'])
         ok &= not any(arc_hits_feet(e['arc'], fs) for e in v['edges'])
+        ok &= detached(v) == 0
     if ok:
-        s['summit'] = simulate(v)[0]
-        ok &= SPEC['summit'][0] <= s['summit'] <= SPEC['summit'][1]
+        # 4판: 꼭대기 도착률은 받는 체력을 루트에 맞춰 정한 뒤 보므로, 만들 때는 기록만 한다
+        s['summit'] = simulate_rules(v, games=800)[0]
     return ok, s
 
-SEEDS = {'A': 11, 'B': 23, 'C': 37}
-PLANS = {'A': [1, 2, 4, 6], 'B': [1, 2, 4, 8], 'C': [1, 4, 6, 8]}   # 갈림길 구간(버전마다 다르게, 1번은 세 갈래, 6~8 중 하나 이상은 맨 위 벽)
+SIM_STAM = [12, 10, 9, 8]   # 라운드마다 1~4등이 받는 체력(칸 단위). 4판 루트에 맞춰 다시 정함
+SEEDS = {'A': 511, 'B': 23, 'C': 37}
+PLANS = {'A': [1, 2, 3, 4], 'B': [1, 2, 3, 4], 'C': [1, 2, 3, 4]}   # 4판: 벽마다 갈림길(맨 아래 0.5m 벽 빼고), 세 갈래 자리는 THREE_WAY
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] in SEEDS:
     name = sys.argv[1]; log = []; best = None
@@ -604,7 +674,6 @@ if __name__ == '__main__':
     lines = ['# 루트 검사표', '', f"| 항목 | 기준 | {' | '.join(names)} |", '| --- | --- |' + ' --- |' * len(names)]
     for item, rule, vals, oks in rows:
         lines.append(f"| {item} | {rule} | " + ' | '.join(('✓ ' if o else '✗ ') + val for val, o in zip(vals, oks)) + ' |')
-    lines += ['', '해먹과 부딪히는 곳: ' + '; '.join(f"{v['name']}: {', '.join(hammock_conflicts(v)) or '없음'}" for v in vs)]
     lines += ['', '생성 기록:'] + [f'- {l}' for v in vs for l in v.get('log', [])]
     open(os.path.join(HERE, 'check.md'), 'w').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))

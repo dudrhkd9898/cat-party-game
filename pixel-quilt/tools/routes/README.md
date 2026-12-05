@@ -20,3 +20,5 @@
 
 2026-12-05: 점프 궤적(`hop`, `hop_up_over`)은 발판 앞·위를 지나 윗면에 내려앉는 곡선, 벽·바위(높이 지도)·발판·해먹을 뚫지 않는지 생성 때 확인하고 `edges[].arc`에 저장. 휴식 바위는 사용자 조립 해먹(`art/blender/hammock.blend`), 받침과 합판 위 0.22m 안에는 발판·궤적 금지. 갈림길이 계획대로 안 되면 같은 벽 안 다른 구간으로 옮겨 봄.
 결과 Blender: `python3 build.py ../../../art/blender/terrain-3.blend routes.json ../../../art/blender/terrain-3-routes.blend 그림폴더`
+
+2026-12-05 4판: 고양이 0.4m 몸 규칙(머리 여유 0.42m, 등 0.09m, 매달릴 자리 0.45m), 벽 중간 해먹 없음(벽 하나 = 구간 하나, 단 → 단, 갈림길은 벽마다), 점프 기준 `JUMP_K` 1.05배, 1/2/3칸 25/25/50. 검사표 시뮬레이션은 새 이동 규칙(`simulate_rules`: 주사위 안에서 몇 칸 갈지 고르기, 지나간 칸만 보임, 깜짝 칸 5%, 받는 체력 10/9/8/7)으로 꼭대기 도착·말판 등수별 차례당 추락률을 봄. 순서: `H.npy`를 지형 3판(`hgrid.py terrain-3.blend`)으로 → `gen.py B/C/A` → `../terrain/build_terrain4.py`(새 발판 자리를 3판 벽면 그대로) → `hgrid.py terrain-4.blend` → `gen.py`(합치기 + 검사) → `build.py terrain-4.blend routes.json terrain-4-routes.blend 그림폴더` → `export_board.py terrain-4-routes.blend ../../public/route` → `routes.json`도 `public/route/`로 복사.
