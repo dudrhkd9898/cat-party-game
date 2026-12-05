@@ -1,17 +1,16 @@
 # 동굴 물웅덩이 미니게임 Blender 초안 (2026-12-05)
 # 사용자 Blender(MCP)와 작업 공간(pip bpy)에서 같은 결과. 이미 있는 'Cave_' 모음은 지우고 다시 만듦.
 # 좌표: Blender 기준 X 오른쪽, Y 뒤(화면 위쪽), Z 위. 카메라는 앞(-Y)에서 40° 내려다봄, 원근 없음.
-# 크기: 고양이 0.4m, 큰 연잎 타원 3.0 × 2.2m(화면 가로의 약 70%), 화면 높이 약 2.45m(640×360에서 1m ≈ 147칸).
+# 크기: 고양이 0.4m, 큰 연잎 3.0 × 2.2m(사용자 그림 윤곽 그대로, 2026-12-06)(화면 가로의 약 70%), 화면 높이 약 2.45m(640×360에서 1m ≈ 147칸).
 # 텍스처는 1m = 160칸 기준 밑그림을 Blender 안에서 그려 둠(사용자가 그 위에 그려서 바꿔 넣음):
-#   cave_leaf_top.png 512×384(잎 윗면 색) + cave_leaf_top_glow.png(빛나는 곳, 흰색 = 빛남)
-#   cave_leaf_side.png 1408×16(잎 두께 옆면), cave_rock.png 256×256(돌, 이어 붙는 무늬)
+#   cave_leaf_top.png 512×384(잎 윗면 색) + cave_leaf_top_glow.png(빛나는 곳, 흰색 = 빛남): 그림에서 뽑은 PNG를 불러옴
+#   cave_leaf_side.png (둘레×160)×16(잎 두께 옆면), cave_rock.png 256×256(돌, 이어 붙는 무늬)
 import math, random
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
 
 PX = 160                      # 텍스처 1m당 칸 수
-LEAF_A, LEAF_B = 1.5, 1.1     # 큰 연잎 반지름(가로, 세로)
 PITCH = math.radians(40)
 SCREEN_H = 2.45
 RNG = random.Random(7)
@@ -48,64 +47,34 @@ def make_image(name, w, h, rgba_fn, data=False):
     img.pack()   # 파일 안에 넣어 둠(저장해도 남게). 사용자 그림으로 바꿀 때는 이미지 편집기에서 열기/바꾸기
     return img
 
-def leaf_outline(theta, a=LEAF_A, b=LEAF_B, seed=0, notch=True):
-    """연잎 가장자리 반지름(각도별): 타원 + 잔물결 + 얕은 홈 여러 개 + 오른쪽 깊은 V자 틈"""
-    rr = a * b / math.sqrt((b * math.cos(theta)) ** 2 + (a * math.sin(theta)) ** 2)
-    rr *= 1 + 0.018 * math.sin(7 * theta + seed) + 0.012 * math.sin(13 * theta + 2 * seed)
-    # 얕은 홈(그림의 위·왼쪽·아래 홈): (각도°, 반폭°, 깊이 비율)
-    for ang, hw, dep in [(92, 5, 0.07), (148, 4, 0.05), (212, 5, 0.06), (262, 4, 0.06), (304, 5, 0.07), (40, 4, 0.04)]:
-        d = math.degrees(math.atan2(math.sin(theta - math.radians(ang + seed * 7)), math.cos(theta - math.radians(ang + seed * 7))))
-        if abs(d) < hw: rr *= 1 - dep * (1 - abs(d) / hw)
-    if notch:   # 오른쪽 V자 틈: 가장자리에서 반지름의 약 60%까지 들어감
-        d = math.degrees(math.atan2(math.sin(theta), math.cos(theta)))
-        hw = 13
-        if abs(d) < hw: rr *= 0.38 + 0.62 * (abs(d) / hw) ** 1.3
-    return rr
+# ---------- 큰 연잎 모양 (사용자 제미나이 그림에서 그대로 뽑은 윤곽: leaf_shape.json) ----------
+# 그림을 위에서 본 모양으로 편 것: 가로 3.0m × 세로 2.2m, 오른쪽 V자 틈은 가운데 근처까지, 잎맥은 그림 그대로.
+# MCP로 넣을 때는 LEAF_EMBED / TEX_EMBED(그림 파일 base64)를 앞에 붙여 보냄. 저장소에서는 파일을 읽음.
+import os, json, base64, tempfile
+try: _HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError: _HERE = os.path.join(os.environ.get('CAT_REPO', '/home/claude/cat-party-game'), 'pixel-quilt/tools/cave')
+_REPO = os.path.normpath(os.path.join(_HERE, '../../..'))
+LEAF = globals().get('LEAF_EMBED') or json.load(open(os.path.join(_HERE, 'leaf_shape.json'), encoding='utf-8'))
+OUTLINE = [tuple(p) for p in LEAF['outline']]          # 윗면 가장자리 (m), 시계 반대 방향으로 정리
+if sum(OUTLINE[i][0] * OUTLINE[(i + 1) % len(OUTLINE)][1] - OUTLINE[(i + 1) % len(OUTLINE)][0] * OUTLINE[i][1] for i in range(len(OUTLINE))) < 0:
+    OUTLINE = OUTLINE[::-1]
+PERIM = sum(math.dist(OUTLINE[i], OUTLINE[(i + 1) % len(OUTLINE)]) for i in range(len(OUTLINE)))
 
-def leaf_mask(w, h, a=LEAF_A, b=LEAF_B):
-    ys, xs = np.mgrid[0:h, 0:w]
-    X = (xs + 0.5) / PX - w / PX / 2; Y = (ys + 0.5) / PX - h / PX / 2
-    T = np.arctan2(Y, X); R = np.hypot(X, Y)
-    Ro = np.vectorize(lambda t: leaf_outline(t, a, b))(T)
-    return R <= Ro, R, T, Ro, X, Y
-
-def leaf_top_color(w, h):
-    m, R, T, Ro, X, Y = leaf_mask(w, h)
-    out = np.zeros((h, w, 4))
-    base = np.array(hexs('#2f6b4f')); out[m] = base
-    # 16칸마다 옅은 칸선(그릴 때 크기 감 잡기용)
-    grid = ((np.arange(w) % 16) == 0)[None, :] | ((np.arange(h) % 16) == 0)[:, None]
-    out[m & grid] = np.array(hexs('#346f53'))
-    # 가장자리 1칸 밝게, 앞쪽(카메라 쪽, 아래) 가장자리 바깥은 빨간 띠로 '앞' 표시
-    edge = m & (R > Ro - 1.5 / PX); out[edge] = np.array(hexs('#9ff7e0'))
-    front = (~m) & (R < Ro + 4 / PX) & (Y < -0.6); out[front] = np.array(hexs('#d94040'))
-    return out
-
-def leaf_top_glow(w, h):
-    m, R, T, Ro, X, Y = leaf_mask(w, h)
-    out = np.zeros((h, w, 4)); out[..., 3] = 1
-    rng = np.random.default_rng(3)
-    # 임시 잎맥: 가운데에서 뻗는 굵은 맥 + 갈라지는 가는 맥 (사용자가 다시 그릴 자리)
-    angs = np.linspace(-np.pi, np.pi, 17)[:-1] + 0.1
-    for a0 in angs:
-        if abs(math.degrees(a0)) < 14: continue
-        for k in range(int(1.8 * PX)):
-            r = k / PX
-            a1 = a0 + 0.08 * math.sin(r * 3 + a0)
-            x, y = r * math.cos(a1), r * math.sin(a1)
-            if r > leaf_outline(a1) - 0.04: break
-            px, py = int((x + w / PX / 2) * PX), int((y + h / PX / 2) * PX)
-            if 0 <= px < w and 0 <= py < h: out[py, px, :3] = 1
-            if k > 40 and k % 34 == 0:   # 갈래
-                for s in (-1, 1):
-                    for j in range(int(0.25 * PX)):
-                        a2 = a1 + s * 0.5; rx, ry = x + j / PX * math.cos(a2), y + j / PX * math.sin(a2)
-                        if math.hypot(rx, ry) > leaf_outline(math.atan2(ry, rx)) - 0.04: break
-                        qx, qy = int((rx + w / PX / 2) * PX), int((ry + h / PX / 2) * PX)
-                        if 0 <= qx < w and 0 <= qy < h: out[qy, qx, :3] = 0.6
-    edge = m & (R > Ro - 1.5 / PX); out[edge, :3] = 1
-    out[~m, :3] = 0
-    return out
+def load_png(name, data=False):
+    """잎 윗면 그림은 그림에서 뽑아 만든 PNG를 불러옴(저장소 art/textures/cave/)"""
+    img = bpy.data.images.get(name)
+    if img: bpy.data.images.remove(img)
+    emb = globals().get('TEX_EMBED', {})
+    if name in emb:
+        path = os.path.join(tempfile.gettempdir(), name + '.png')
+        open(path, 'wb').write(base64.b64decode(emb[name]))
+    else:
+        path = os.path.join(_REPO, 'art/textures/cave', name + '.png')
+    img = bpy.data.images.load(path)
+    img.name = name
+    if data: img.colorspace_settings.name = 'Non-Color'
+    img.pack(); img.filepath_raw = f'//textures/{name}.png'
+    return img
 
 def solid_guide(hex_base, hex_grid, step=16):
     def f(w, h):
@@ -115,9 +84,9 @@ def solid_guide(hex_base, hex_grid, step=16):
     return f
 
 IMG = {
-    'top': make_image('cave_leaf_top', 512, 384, leaf_top_color),
-    'glow': make_image('cave_leaf_top_glow', 512, 384, leaf_top_glow, data=True),
-    'side': make_image('cave_leaf_side', 1408, 16, solid_guide('#163a35', '#1d4a43')),
+    'top': load_png('cave_leaf_top'),
+    'glow': load_png('cave_leaf_top_glow', data=True),
+    'side': make_image('cave_leaf_side', int(round(PERIM * PX)), 16, solid_guide('#163a35', '#1d4a43')),
     'rock': make_image('cave_rock', 256, 256, solid_guide('#2c2738', '#3a3349')),
 }
 
@@ -153,40 +122,27 @@ M_SHADOW = mat_color('Cave_Shadow', '#0b0a10')
 
 def link(obj, c=C3D): c.objects.link(obj); return obj
 
-# ---------- 연잎 (윗면 + 두께) ----------
-def make_leaf(name, a=LEAF_A, b=LEAF_B, seed=0, thick=0.06, rim=0.03, at=(0, 0, 0), rot=0.0, uv_scale=1.0):
-    N, K = 192, 12
-    bm = bmesh.new()
-    uvl = bm.loops.layers.uv.new('UVMap')
-    th = [i / N * 2 * math.pi for i in range(N)]
-    ro = [leaf_outline(t, a, b, seed) for t in th]
-    def z_of(f): return rim * max(0.0, (f - 0.8) / 0.2) ** 2
-    rings = [[bm.verts.new((f * r * math.cos(t), f * r * math.sin(t), z_of(f))) for t, r in zip(th, ro)] for f in [(k + 1) / K for k in range(K)]]
-    ctr = bm.verts.new((0, 0, 0))
-    bot = [bm.verts.new((0.97 * r * math.cos(t), 0.97 * r * math.sin(t), -thick)) for t, r in zip(th, ro)]
-    bctr = bm.verts.new((0, 0, -thick))
-    top_faces = []
-    for i in range(N):
-        j = (i + 1) % N
-        top_faces.append(bm.faces.new((ctr, rings[0][i], rings[0][j])))
-        for k in range(K - 1):
-            top_faces.append(bm.faces.new((rings[k][i], rings[k + 1][i], rings[k + 1][j], rings[k][j])))
-    side_faces = [bm.faces.new((rings[-1][j], rings[-1][i], bot[i], bot[j])) for i in range(N) for j in [(i + 1) % N]]
-    bot_faces = [bm.faces.new((bctr, bot[(i + 1) % N], bot[i])) for i in range(N)]
+# ---------- 연잎 (윗면 평평 + 두께, 옆면은 곧게) ----------
+def make_leaf(name, scale=1.0, thick=0.05, at=(0, 0, 0), rot=0.0):
+    """윤곽 그대로 윗면(평평)과 아랫면을 만들고 옆을 둘러 막음. scale = 크기 배율(작은 연잎은 같은 모양을 줄임)"""
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    topv = [bm.verts.new((x * scale, y * scale, 0.0)) for x, y in OUTLINE]
+    botv = [bm.verts.new((x * scale, y * scale, -thick)) for x, y in OUTLINE]
+    ftop = bm.faces.new(topv); fbot = bm.faces.new(botv[::-1])
+    N = len(OUTLINE)
+    side_faces = [bm.faces.new((topv[i], botv[i], botv[(i + 1) % N], topv[(i + 1) % N])) for i in range(N)]
+    res = bmesh.ops.triangulate(bm, faces=[ftop, fbot])
     bm.normal_update()
     W, H = 512 / PX, 384 / PX
-    for f in top_faces + bot_faces:
+    for f in res['faces']:
         for l in f.loops:
-            x, y = l.vert.co.x / uv_scale, l.vert.co.y / uv_scale
-            l[uvl].uv = (x / W + 0.5, y / H + 0.5)
-    # 옆면: 둘레 길이를 따라 펼침
-    L = sum((rings[-1][(i + 1) % N].co - rings[-1][i].co).length for i in range(N)); s = [0.0]
-    for i in range(N): s.append(s[-1] + (rings[-1][(i + 1) % N].co - rings[-1][i].co).length)
+            l[uvl].uv = (l.vert.co.x / scale / W + 0.5, l.vert.co.y / scale / H + 0.5)
+    s = [0.0]
+    for i in range(N): s.append(s[-1] + math.dist(OUTLINE[i], OUTLINE[(i + 1) % N]))
     for i, f in enumerate(side_faces):
-        u0, u1 = s[i] / L, s[i + 1] / L
+        u0, u1 = s[i] / PERIM, s[i + 1] / PERIM
         for l in f.loops:
-            v = 1.0 if l.vert in rings[-1] else 0.0
-            l[uvl].uv = (u1 if l.vert in (rings[-1][(i + 1) % N], bot[(i + 1) % N]) else u0, v)
+            l[uvl].uv = (u1 if l.vert in (topv[(i + 1) % N], botv[(i + 1) % N]) else u0, 1.0 if l.vert in topv else 0.0)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     me.materials.append(M_TOP); me.materials.append(M_SIDE)
     for p in me.polygons: p.material_index = 1 if abs(p.normal.z) < 0.5 else 0
@@ -194,8 +150,9 @@ def make_leaf(name, a=LEAF_A, b=LEAF_B, seed=0, thick=0.06, rim=0.03, at=(0, 0, 
     ob = link(bpy.data.objects.new(name, me)); ob.location = at; ob.rotation_euler.z = rot
     return ob
 leaf = make_leaf('Cave_Leaf_Big')
+HOLE = tuple(LEAF.get('hole', (-0.85, -0.35)))   # 그림 속 찢긴 구멍 자리(2D 그림)
 for i, (r, x, y, rot) in enumerate([(0.25, -2.05, 0.35, 1.2), (0.33, 1.95, 1.0, -0.6), (0.22, 2.1, -0.15, 2.4), (0.28, -1.7, 1.25, 0.5), (0.2, -0.6, -1.55, -1.9), (0.3, 0.75, -1.6, 2.9), (0.24, -2.0, -0.9, 0.9), (0.18, 0.4, 1.45, -2.2)]):
-    make_leaf(f'Cave_Leaf_Small_{i + 1}', a=r * LEAF_A / LEAF_B, b=r, seed=0, thick=0.025, rim=0.012, at=(x, y, -0.015), rot=rot, uv_scale=r / LEAF_B)
+    make_leaf(f'Cave_Leaf_Small_{i + 1}', scale=r / 1.1, thick=0.025, at=(x, y, -0.015), rot=rot)
 
 # ---------- 물 ----------
 bpy.ops.mesh.primitive_plane_add(size=1)
@@ -277,7 +234,7 @@ for i, (x, y) in enumerate([(-1.45, 1.25), (1.75, 1.45), (-2.25, 0.0), (2.0, 0.2
     marker(f'꽃봉오리_{i + 1}', (x, y, 0.0))
 for i, (x, y) in enumerate([(-1.85, 0.85), (1.6, 1.15), (0.2, -1.6), (-2.3, -0.6)]):
     marker(f'가는풀_{i + 1}', (x, y, 0.0))
-marker('찢긴구멍', (-0.85, -0.35, 0.04), 0.2, 'CIRCLE').rotation_euler.x = math.pi / 2
+marker('찢긴구멍', (HOLE[0], HOLE[1], 0.04), 0.2, 'CIRCLE').rotation_euler.x = math.pi / 2
 marker('물방울_1', (0.6, 0.55, 0.9)); marker('물방울_2', (0.25, 0.9, 1.1))
 marker('물결_시작', (2.2, -0.2, 0.0), 0.3, 'SINGLE_ARROW').rotation_euler.y = -math.pi / 2
 
