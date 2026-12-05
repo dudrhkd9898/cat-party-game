@@ -27,14 +27,14 @@ let dollP = null, userP = null;
  * 뼈대·동작 + 인형 몸을 불러온다.
  * user: Blender에서 다듬어 내보낸 glb 주소(있으면 치즈 고양이는 그걸로 만든다). 없으면 코드로 빚은 몸만.
  */
-export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || null) {
+export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || null, { all = false } = {}) {
   const rig = await loadCatRig(onProgress, DOLL_K);
   dollP ??= loadGLB(window.CAT_DOLL || './figure/cat-doll.glb');
   const doll = await dollP;
   const geo = {};
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
   if (user) userP ??= loadGLB(user);
-  return { ...rig, geo, user: user ? await userP : null };
+  return { ...rig, geo, user: user ? await userP : null, userAll: all };
 }
 
 const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
@@ -113,7 +113,7 @@ function skinWeights(geo, J) {
 
 /** 고양이 인형 하나 (Blender 파일이 있으면 치즈는 그걸로) */
 export function makeFeltDoll(fabrics, rig, kind = 'cheese') {
-  if (rig.user && kind === 'cheese') return makeFromBlender(fabrics, rig, rig.user, kind);
+  if (rig.user && (kind === 'cheese' || rig.userAll)) return makeFromBlender(fabrics, rig, rig.user, kind);
   const pal = DOLL_KINDS[kind] || DOLL_KINDS.cheese;
   const object = cloneSkeleton(rig.object);
   const B = {};
@@ -283,6 +283,31 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
   }
   object.updateMatrixWorld(true);
 
+  // 게임 뼈를 Blender 뼈 자리로 옮긴다(방향은 게임 것 그대로라 동작은 그대로 맞음). 사용자 고양이처럼 비율이 다른 몸도 쓸 수 있게
+  const pelvis0 = B.pelvis.position.clone();
+  const tmp = new THREE.Vector3();
+  for (const b of [...joints.values()].sort((a, b) => depth(a) - depth(b))) {
+    const g = B[b.name];
+    if (!g || extra.includes(g) || !g.parent) continue;
+    g.parent.updateMatrixWorld(true);
+    g.position.copy(g.parent.worldToLocal(tmp.setFromMatrixPosition(b.matrixWorld)));
+    g.updateMatrixWorld(true);
+  }
+  object.updateMatrixWorld(true);
+  // 엉덩이 높이 동작 값도 새 다리 길이에 맞춤
+  const legK = B.pelvis.position.length() / (pelvis0.length() || 1);
+  const clips = {};
+  for (const [name, clip] of Object.entries(rig.clips)) {
+    if (Math.abs(legK - 1) < 0.01) { clips[name] = clip; continue; }
+    const c = clip.clone();
+    for (const tr of c.tracks) if (tr.name === 'pelvis.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= legK;
+    clips[name] = c;
+  }
+
+  // 무늬 정보로 칠한 몸(cat_codes)이면 고양이마다 색을 다시 칠함
+  let codes = false;
+  src.traverse((o) => { if (o.userData?.cat_codes) codes = true; });
+  const pal = DOLL_KINDS[kind] || DOLL_KINDS.cheese;
   const wool = fabrics.felt('#ffffff', { vertexColors: true, sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color('#fff3e2').multiplyScalar(0.55) });
   const mats = [wool];
   const matFor = (m) => {
@@ -295,8 +320,13 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
   for (const m of meshes) {
     if (m.isSkinnedMesh) {
       // 쉬는 자세의 모양으로 바꾼 뒤 우리 뼈에 다시 입힘
-      const geo = m.geometry.clone();
+      let geo = m.geometry.clone();
       geo.applyMatrix4(m.bindMatrix);
+      if (codes && geo.getAttribute('color')) {
+        const skin = [geo.getAttribute('skinIndex'), geo.getAttribute('skinWeight')];
+        geo = recolor(geo, pal);
+        geo.setAttribute('skinIndex', skin[0]); geo.setAttribute('skinWeight', skin[1]);
+      }
       if (!geo.getAttribute('uv')) addBoxUV(geo);
       const names = m.skeleton.bones.map((b) => b.name);
       const bones = names.map((n) => B[n]);
@@ -316,7 +346,9 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
     }
   }
 
-  const bob = new THREE.Group(); bob.position.set(0, 0.99, 0.02);
+  // 머리 위 표시(별·핀) 자리: 몸 높이의 80% 쯤
+  const hb = new THREE.Box3().setFromObject(src);
+  const bob = new THREE.Group(); bob.position.set(0, codes ? hb.max.y * 0.8 : 0.99, 0.02);
   object.add(bob); bob.updateMatrixWorld(true); B.Head.attach(bob);
 
   /** 뼈에 안 입혀진 점(Blender가 neutral_bone에 붙인 점)은 구역 규칙으로 무게를 다시 정한다. 안 그러면 제자리에 남아 길게 늘어남 */
@@ -350,7 +382,7 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
   // ---------- 동작 (makeFeltDoll과 같음) ----------
   const mixer = new THREE.AnimationMixer(object);
   const actions = {};
-  for (const [name, clip] of Object.entries(rig.clips)) actions[name] = mixer.clipAction(clip);
+  for (const [name, clip] of Object.entries(clips)) actions[name] = mixer.clipAction(clip);
   const on = new Set();
   function poseMix(mix) {
     const used = new Set();
@@ -384,7 +416,7 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
   }
   function flash(k) { for (const m of mats) if (m.emissive) { m.emissive.setRGB(1, 0.97, 0.9); m.emissiveIntensity = k * 0.35; } }
   function setHeadSquash(q) { B.Head.scale.set(1 + q * 0.1, 1 - q * 0.15, 1 + q * 0.1); }
-  return { object, B, pose: (n, t) => poseMix([[n, t, 1]]), poseMix, swish, flash, ears: [], bob, tail: tails, actions, motion: rig.motion, kind, clips: rig.clips, setHeadSquash, earFlick, doll: true, blender: true };
+  return { object, B, pose: (n, t) => poseMix([[n, t, 1]]), poseMix, swish, flash, ears: [], bob, tail: tails, actions, motion: rig.motion, kind, clips, setHeadSquash, earFlick, doll: true, blender: true };
 }
 
 /** UV가 없는 몸에 펠트 결을 붙이려고 상자 투영 UV를 만든다 */

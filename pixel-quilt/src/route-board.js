@@ -158,7 +158,9 @@ for (const n of N) {
 
 // ---------- 고양이 4마리 ----------
 const fabrics = createFabrics();
-const rig = await loadDollRig();
+// 고양이: 기본은 사용자 고양이(cat1204, 임시로 뼈대만 넣음 tools/doll/rig_user_cat.py), ?cat=doll 이면 예전 펠트 인형
+const USER_CAT = Q.get('cat') !== 'doll';
+const rig = await loadDollRig(undefined, USER_CAT ? (window.CAT_USER || './figure/cat-user.glb') : null, { all: USER_CAT });
 const KINDS = ['cheese', 'mack', 'berry', 'tux'];
 const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
 const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
