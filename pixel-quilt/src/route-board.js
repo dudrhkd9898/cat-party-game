@@ -533,7 +533,7 @@ function drawUI(t) {
 // ============================================================
 // 그리기
 // ============================================================
-const sprite = createSpriteLook(renderer, scene, { orthoHeight: MAP.h });
+const sprite = createSpriteLook(renderer, scene, { orthoHeight: MAP.h, lowH: Number(Q.get('px')) || 360 });   // ?px=240 처럼 화면 높이 픽셀 수 비교
 sprite.prepare(scene);
 sprite.useToon(true);
 sprite.setPaint({ on: LK.paint, dark: LK.paintDark !== false });

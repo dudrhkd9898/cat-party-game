@@ -167,7 +167,7 @@ function makeLineMaterial() {
   });
 }
 
-export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
+export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: targetH = LOW_H } = {}) {   // lowH: 화면 높이 픽셀 수(기본 360)
   const ramp = makeRamp();
   const fineRamp = makeFineRamp();
   const idMat = makeIdMaterial();
@@ -182,7 +182,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0 } = {}) {
   function resize() {
     const size = renderer.getSize(new THREE.Vector2());
     // 큰 화면이 작은 그림의 정수 배가 되도록 높이를 고름 (1080 → 360, 800 → 400)
-    const k = Math.max(1, Math.round(size.y / LOW_H));
+    const k = Math.max(1, Math.round(size.y / targetH));
     lowH = Math.round(size.y / k); lowW = Math.round(lowH * size.x / size.y);
     colorRT?.dispose(); idRT?.dispose();
     colorRT = new THREE.WebGLRenderTarget(lowW, lowH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: 0 });
