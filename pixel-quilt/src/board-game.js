@@ -7,7 +7,7 @@ import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { createSpriteLook } from './sprite-look.js';
 import { loadUserGrass, userGrassField } from './flora.js';
-import { createGame, STAM } from './game/board-rules.js';
+import { createGame, STAM, ITEMS, WIN_CROWNS, BAG_MAX } from './game/board-rules.js';
 import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -346,17 +346,21 @@ for (const n of N) {
     g.add(m);
   }
   g.position.copy(c); scene.add(g);
-  FOG[n.id] = { g, gone: Infinity };
+  FOG[n.id] = { g, ev: [{ t: -Infinity, on: true }] };
 }
+const fogOn = (f) => f.ev.at(-1).on;
 function clearFog(id, t) {
-  const f = FOG[id]; if (!f || f.gone < Infinity) return;
-  f.gone = t; EV.push({ t, kind: 'puff', pos: standOf(id).add(V(0, 0.08, 0.08)), n: 8, size: 1.0 });
+  const f = FOG[id]; if (!f || !fogOn(f)) return;
+  f.ev.push({ t, on: false }); EV.push({ t, kind: 'puff', pos: standOf(id).add(V(0, 0.08, 0.08)), n: 8, size: 1.0 });
 }
+function refog(id, t) { const f = FOG[id]; if (!f || fogOn(f)) return; f.ev.push({ t, on: true }); }
 function updateFog(t) {
   for (const id in FOG) {
-    const f = FOG[id], q = clamp01((t - f.gone) / 0.35);
-    f.g.visible = q < 1;
-    if (q > 0) f.g.scale.setScalar(1 + q * 0.6);
+    const f = FOG[id]; let e = f.ev[0];
+    for (const x of f.ev) if (x.t <= t) e = x;
+    const q = clamp01((t - e.t) / 0.35);
+    if (e.on) { f.g.visible = true; f.g.scale.setScalar(q < 1 ? 0.3 + 0.7 * q : 1); }
+    else { f.g.visible = q < 1; f.g.scale.setScalar(1 + q * 0.6); }
   }
 }
 
@@ -369,6 +373,36 @@ const START = N.find((n) => n.kind === 'start').id;
 for (const k of KINDS) catSegs[k].push({ t0: 0, t1: Infinity, kind: 'idle', node: START });
 for (const id of G.S.seen) clearFog(id, -10);
 camKeys.push({ t: 0, ...mapView() });
+
+// ---------- 상자 칸·왕관 조각 칸 표시 (안개가 걷혀야 보임), 아이템 오이 ----------
+const MARK = {};
+for (const n of N) {
+  if (n.kind !== 'step' || !n.special) continue;
+  let m;
+  if (n.special === 'box') {
+    m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.09), new THREE.MeshStandardMaterial({ color: '#b07a45', roughness: 1 }));
+  } else {
+    m = new THREE.Group();
+    const gold = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4a00', roughness: 0.5 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 8), gold); m.add(base);
+    for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.04, 4), gold); t.position.set((i - 1) * 0.03, 0.035, 0); m.add(t); }
+  }
+  m.position.copy(standOf(n.id)).add(V(0.12, 0.04, 0.02));
+  scene.add(m);
+  MARK[n.id] = { m, gone: Infinity };
+}
+const TRAP = {};   // 아이템 오이 (보이는 덫)
+function trapMesh(id, t) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.11, 4, 8), new THREE.MeshStandardMaterial({ color: '#4f8a3a', roughness: 0.8 }));
+  body.rotation.z = Math.PI / 2; g.add(body);
+  g.position.copy(standOf(id)).add(V(-0.1, 0.025, 0.05)); scene.add(g); sprite.prepare(g);
+  TRAP[id] = { g, t0: t, gone: Infinity };
+}
+function updateMarks(t) {
+  for (const id in MARK) { const k = MARK[id]; k.m.visible = t < k.gone && !fogOn(FOG[id]); if (k.m.visible) { k.m.rotation.y = t * 1.5; sprite.snap(k.m); } }
+  for (const id in TRAP) { const k = TRAP[id]; k.g.visible = t >= k.t0 && t < k.gone; }
+}
 // ============================================================
 // 시각 → 모습
 // ============================================================
@@ -504,27 +538,32 @@ const $ = (id) => document.getElementById(id);
 const pad = $('pad');
 const hud = $('hud');
 let banner = null;     // {text, sub, t0, t1}
-let diceShow = null;   // {value, t0, settle}
+let diceShow = null;   // {values, t0, settle}
 let labels = [];       // 화면 위 칸 표시 [{node, text, cls}]
+let gauge = null;      // 힘겨루기 게이지 {a, b, va, vb}
 function showBanner(text, sub, dur = 1.8) { at0(); banner = { text, sub, t0: T, t1: T + dur }; }
+const ICON = { churu: '🍥', claw: '🐾', cushion: '🛏️', catnip: '🌿', scope: '🔭', cloud: '☁️', erase: '👣', punch: '👊', water: '🔫', furball: '🧶', cucumber: '🥒', empty: '📦', crown: '👑', golden: '✨', swap: '🔄' };
+const itemTag = (it) => `${ICON[it] || ''} ${ITEMS[it].name}`;
 function hudHTML() {
   const S = G.S, br = G.boardRank();
-  const turnK = ['roll', 'choose', 'move', 'fork', 'turnEnd'].includes(S.phase) ? S.order[S.turn] : null;
-  return `<div class="rd">${S.round} / ${S.rounds} 라운드 · 루트 ${VER}</div>` + PLAY.map((k) => {
+  const turnK = !['rank', 'over'].includes(S.phase) ? S.order[S.turn] : null;
+  return `<div class="rd">${S.round} / ${S.rounds} 라운드 · 루트 ${VER} · 👑${WIN_CROWNS}개 + 꼭대기 = 승리</div>` + PLAY.map((k) => {
     const p = G.P(k), on = k === turnK;
-    const pips = p.rank ? Array.from({ length: STAM[p.rank - 1] }, (_, i) => `<s class="${i < p.stam ? '' : 'e'}"></s>`).join('') : '';
-    return `<div class="row ${on ? 'on' : ''}"><i style="background:${COLOR[k]}"></i><b>${NAMES[k]}</b><em>${br.indexOf(k) + 1}위 · ${N[p.pos].z.toFixed(1)}m</em><span class="pips">${pips}</span></div>`;
+    const pips = p.rank ? Array.from({ length: Math.max(STAM[p.rank - 1], p.stam) }, (_, i) => `<s class="${i < p.stam ? '' : 'e'}"></s>`).join('') : '';
+    const st = (p.crowns ? `👑${p.crowns}` : '') + p.items.map((it) => ICON[it]).join('') + (p.cushion ? '🛏️' : '') + (p.rest ? '💤' : '');
+    return `<div class="row ${on ? 'on' : ''}"><i style="background:${COLOR[k]}"></i><b>${NAMES[k]}</b><em>${br.indexOf(k) + 1}위 · ${N[p.pos].z.toFixed(1)}m</em><span class="st">${st}</span><span class="pips">${pips}</span></div>`;
   }).join('');
 }
 const drawHud = () => { hud.innerHTML = hudHTML(); };
-function setPad(html) { pad.innerHTML = html; }
+function setPad(html) { pad.innerHTML = html; padResolve = null; }
 const btn = (label, act, cls = '') => `<button class="${cls}" data-act="${act}">${label}</button>`;
 let padResolve = null;
 pad.addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b && padResolve) { const r = padResolve; padResolve = null; r(b.dataset.act); } });
-const ask = (html) => { setPad(html); return new Promise((res) => { padResolve = res; }); };
+const ask = (html) => { pad.innerHTML = html; return new Promise((res) => { padResolve = res; }); };
 const catTag = (k) => `<i class="dot" style="background:${COLOR[k]}"></i>${NAMES[k]}`;
+const catPlain = (k) => NAMES[k];
 
-// 흔들어서 주사위 (센서가 되는 기기에서만, 안 되면 버튼만)
+// 흔들어서 주사위·상자 (센서가 되는 기기에서만, 안 되면 버튼만)
 let shakeHook = null, motionOK = false;
 addEventListener('devicemotion', (ev) => {
   const a = ev.accelerationIncludingGravity || ev.acceleration; if (!a) return;
@@ -534,6 +573,108 @@ addEventListener('devicemotion', (ev) => {
 });
 async function askMotion() {
   try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) { /* 안 되면 버튼만 */ }
+}
+/** 버튼 하나(흔들기도 됨)를 기다림 */
+async function askShake(html, act) {
+  const p = ask(html);
+  shakeHook = () => { if (padResolve) { const r = padResolve; padResolve = null; r(act); } };
+  const a = await p; shakeHook = null; return a;
+}
+
+// ---------- 공통 연출 ----------
+/** 고양이를 한 자리에서 다른 자리로 포물선 점프 (궤적이 없는 이동: 대결에 밀림, 자리 바꾸기, 쿠션) */
+function jumpTo(k, fromPos, toId, { height = 0.25, tumble = false } = {}) {
+  at0();
+  const b = idlePos(toId, k), path = [];
+  for (let i = 0; i <= 14; i++) { const q = i / 14; path.push(fromPos.clone().lerp(b, q).add(V(0, height * Math.sin(Math.PI * q), 0.05 * Math.sin(Math.PI * q)))); }
+  const dur = 0.6 + Math.min(0.6, fromPos.distanceTo(b) * 0.3);
+  if (tumble) catSegs[k].push({ t0: T, t1: T + dur, kind: 'fall', fromPos, toPos: b, to: toId });
+  else catSegs[k].push({ t0: T, t1: T + dur, kind: 'hop', path, from: toId, to: toId });
+  EV.push({ t: T + dur - 0.1, kind: 'land', who: k, amp: 0.2 }, { t: T + dur - 0.1, kind: 'puff', pos: b, n: 5, size: 0.8 });
+  T += dur;
+  catSegs[k].push({ t0: T, t1: Infinity, kind: 'idle', node: toId });
+}
+const nowPos = (k) => cats[k].object.position.clone();
+/** 상자 열기: 흔들거나 버튼 → TV에 공개 → (꽝 오이면 대상 고르기) */
+async function openBox(k, why) {
+  const p = G.P(k);
+  camTo(0.6, closeP(nowPos(k)));
+  drawHud();
+  await askShake(`<h3>📦 ${catTag(k)} 골판지 상자! <small>${why}</small></h3>
+    <p>${motionOK ? '휴대폰을 흔들거나 ' : ''}버튼을 눌러 열어요</p>
+    <div class="grid">${btn('📦 상자 열기', 'open', 'big')}</div>`, 'open');
+  const r = G.giveBox(k);
+  const def = ITEMS[r.item];
+  EV.push({ t: at0() + 0.05, kind: 'puff', pos: nowPos(k).add(V(0, CAT_H, 0)), n: 10, size: 1.0 }, { t: T + 0.05, kind: 'shake', amp: 0.2 });
+  toast(`${itemTag(r.item)}!`, k, 2.0, true);
+  let msg = def.desc;
+  if (r.item === 'crown') msg = '왕관 조각을 얻었어요!';
+  else if (r.item === 'empty') msg = '꽝! 다음 차례를 쉬어요. 대신 그동안 냥펀치를 안 맞아요';
+  else if (r.full) msg = `가방이 꽉 차서(${BAG_MAX}개) 버렸어요`;
+  else if (!def.now) msg = `가방에 넣었어요 · ${def.desc}`;
+  if (r.needTarget) {
+    const ts = G.targets(k, 'cucumber');
+    if (ts.length) {
+      const a = await ask(`<h3>🥒 꽝! 오이 <small>바로 발동</small></h3><p>누구 앞 칸에 오이를 놓을까요? 밟으면 아래 단까지 추락</p>
+        <div class="grid">${ts.map((t) => btn(catTag(t), 'cat:' + t, 'cat')).join('')}</div>`);
+      const t = a.slice(4), placed = G.placeCucumber(t);
+      for (const id of placed) trapMesh(id, at0());
+      camTo(0.6, closeP(nowPos(t)));
+      toast('앞 칸에 오이!', t, 1.8, true);
+      msg = `${catPlain(t)} 앞 칸에 오이를 놓았어요`;
+    } else msg = '오이를 놓을 고양이가 없어요';
+  }
+  drawHud();
+  await ask(`<h3>${itemTag(r.item)}</h3><p>${msg}</p><div class="grid">${btn('확인', 'ok', 'big')}</div>`);
+  if (G.S.phase === 'over') return;
+}
+/** 5초 힘겨루기: 혼자 시험에서는 양쪽 버튼 연타 */
+async function duelPhase(d) {
+  const a = d.a, b = d.b;
+  const pa = nowPos(a), pb = nowPos(b), mid = pa.clone().add(pb).multiplyScalar(0.5);
+  camTo(0.6, closeP(mid));
+  showBanner(d.why === 'punch' ? '냥펀치!' : '같은 칸 대결!', `${catPlain(a)} vs ${catPlain(b)} · 5초 힘겨루기`, 1.6);
+  await wait(0.3);
+  // 싸움구름: 먼지가 계속 일어남
+  const cloudT0 = at0();
+  await ask(`<h3>${d.why === 'punch' ? '👊 냥펀치' : '💥 같은 칸 대결'}</h3><p>준비되면 시작! 5초 동안 자기 버튼을 마구 눌러요 (휴대폰을 같이 잡고 둘이서 해도 돼요)</p>
+    <div class="grid">${btn('시작', 'go', 'big')}</div>`);
+  let va = 0, vb = 0;
+  pad.innerHTML = `<h3>마구 눌러요! <small id="dl">5</small></h3>
+    <div class="mash"><button data-m="a" style="background:${COLOR[a]}">${catTag(a)}<b id="va">0</b></button><button data-m="b" style="background:${COLOR[b]}">${catTag(b)}<b id="vb">0</b></button></div>`;
+  gauge = { a, b, va: 0, vb: 0 };
+  const onTap = (e) => {
+    const m = e.target.closest('button[data-m]'); if (!m) return;
+    e.preventDefault();
+    if (m.dataset.m === 'a') va++; else vb++;
+    gauge.va = va; gauge.vb = vb;
+    $('va').textContent = va; $('vb').textContent = vb;
+  };
+  pad.addEventListener('pointerdown', onTap);
+  const t0 = performance.now();
+  await new Promise((res) => {
+    const iv = setInterval(() => {
+      const left = 5 - (performance.now() - t0) / 1000;
+      const dl = $('dl'); if (dl) dl.textContent = Math.max(0, Math.ceil(left));
+      if (Math.floor(now() * 6) !== Math.floor((now() - 0.05) * 6)) EV.push({ t: now(), kind: 'puff', pos: mid.clone().add(V((G.rng() - 0.5) * 0.3, 0.1 + G.rng() * 0.2, 0.1)), n: 4, size: 1.3 });
+      if (left <= 0) { clearInterval(iv); res(); }
+    }, 50);
+  });
+  pad.removeEventListener('pointerdown', onTap);
+  gauge = null;
+  const win = va === vb ? (G.rng() < 0.5 ? a : b) : va > vb ? a : b, lose = win === a ? b : a;
+  const r = G.duelResult(win, lose);
+  EV.push({ t: at0(), kind: 'shake', amp: 0.4 }, { t: T, kind: 'puff', pos: mid, n: 14, size: 1.5 });
+  toast(`${catPlain(win)} 승리!`, win, 1.8, true);
+  if (r.from !== r.to) jumpTo(lose, nowPos(lose), r.to, { height: 0.35, tumble: true });
+  if (r.cushion) toast('푹신 쿠션!', lose, 1.6, true);
+  if (r.stole) toast('👑 조각 빼앗음!', win, 2.0, true);
+  camTo(0.8, closeP(idlePos(r.to, lose)));
+  await until(T);
+  drawHud();
+  await ask(`<h3>${catTag(win)} 승리! <small>${va} : ${vb}</small></h3>
+    <p>${catPlain(lose)}는 ${r.from === r.to ? '단이라 더 내려가지 않아요' : r.cushion ? '쿠션 덕에 1칸만' : '2칸 아래로'}${r.stole ? ' · 왕관 조각을 빼앗겼어요' : ''}</p>
+    <div class="grid">${btn('확인', 'ok', 'big')}</div>`);
 }
 
 // ---------- 라운드 시작: 미니게임 등수 (임시) ----------
@@ -546,7 +687,7 @@ async function rankPhase() {
     const left = PLAY.filter((k) => !picked.includes(k));
     if (!left.length) break;
     const html = `<h3>미니게임 등수 정하기 <small>(임시)</small></h3>
-      <p>${picked.length + 1}등 고양이를 누르세요. 1등부터 체력 ${STAM.slice(0, NPLAY).join('/')}</p>
+      <p>${picked.length + 1}등 고양이를 누르세요. 1등부터 체력 ${STAM.slice(0, NPLAY).join('/')}, 꼴찌는 상자 1개</p>
       <div class="list">${picked.map((k, i) => `<span class="chip">${i + 1}등 ${catTag(k)} · 체력 ${STAM[i]}</span>`).join('')}</div>
       <div class="grid">${left.map((k) => btn(catTag(k), 'pick:' + k, 'cat')).join('')}</div>
       <div class="grid">${btn('무작위로 정하기', 'random', 'sub')}${picked.length ? btn('다시', 'reset', 'sub') : ''}</div>`;
@@ -555,32 +696,99 @@ async function rankPhase() {
     else if (a === 'reset') picked.length = 0;
     else picked.push(a.slice(5));
   }
-  G.setRanks(picked);
+  const r = G.setRanks(picked);
   drawHud();
+  await openBox(r.lastBox, '미니게임 꼴찌 위로 상자');
+}
+
+// ---------- 아이템 쓰기 (주사위 전에) ----------
+async function itemsPhase(k) {
+  for (;;) {
+    const p = G.P(k);
+    if (G.S.phase !== 'items') return;
+    const top = N[p.pos].kind === 'top';
+    if (!p.items.length) { if (top) { await ask(`<h3>${catTag(k)} 꼭대기!</h3><p>왕관 조각 ${p.crowns}/${WIN_CROWNS}개. 조각이 모이면 바로 승리예요</p><div class="grid">${btn('차례 넘기기', 'end', 'big')}</div>`); } return; }
+    const a = await ask(`<h3>${catTag(k)} 차례 · 체력 ${p.stam}</h3>
+      <p>주사위 전에 아이템을 쓸 수 있어요</p>
+      <div class="grid items">${p.items.map((it, i) => btn(`<b>${itemTag(it)}</b><small>${ITEMS[it].desc}</small>`, 'use:' + i, 'step')).join('')}</div>
+      <div class="grid">${btn(top ? '차례 넘기기' : '🎲 주사위로', 'skip', 'big')}</div>`);
+    if (a === 'skip') return;
+    const idx = Number(a.slice(4)), it = p.items[idx], def = ITEMS[it];
+    let target = null;
+    if (def.target) {
+      const ts = G.targets(k, it);
+      if (!ts.length) { await ask(`<h3>${itemTag(it)}</h3><p>지금은 고를 수 있는 고양이가 없어요${it === 'punch' ? ' (단·꼭대기·빈 상자로 쉬는 고양이는 안 됨)' : ''}</p><div class="grid">${btn('확인', 'ok', 'big')}</div>`); continue; }
+      const t = await ask(`<h3>${itemTag(it)} · 누구에게?</h3><p>${def.desc}</p>
+        <div class="grid">${ts.map((q) => btn(catTag(q), 'cat:' + q, 'cat')).join('')}</div><div class="grid">${btn('취소', 'cancel', 'sub')}</div>`);
+      if (t === 'cancel') continue;
+      target = t.slice(4);
+    }
+    const r = G.useItem(idx, target);
+    toast(`${itemTag(it)}!`, k, 1.6, true);
+    if (it === 'churu' || it === 'golden') toast(`체력 ${G.P(k).stam}`, k, 1.6, false, nowPos(k).add(V(0, 0.15, 0)));
+    if (it === 'cloud') {
+      camTo(0.6, closeP(nowPos(target)));
+      for (const id of r.fogged) refog(id, at0() + 0.3);
+      toast(r.fogged.length ? '위쪽이 다시 안개로!' : '다시 가릴 칸이 없어요', target, 1.8, true);
+      await wait(1.2);
+    }
+    if (it === 'water' || it === 'furball') { camTo(0.5, closeP(nowPos(target))); toast(it === 'water' ? '다음 주사위 최대 3' : '다음 이동 체력 -2', target, 1.8, true); await wait(1.2); }
+    if (it === 'swap' && r.swapped) {
+      const q = r.target, pk = nowPos(k), pq = nowPos(q);
+      const T0 = at0();
+      jumpTo(k, pk, G.P(k).pos, { height: 0.8 });
+      const T1 = T; T = T0;
+      jumpTo(q, pq, G.P(q).pos, { height: 0.8 });
+      T = Math.max(T, T1);
+      frame([pk, pq], 0.6);
+      toast('자리 바꿔치기!', q, 1.8, true);
+      await until(T);
+      camTo(0.6, closeP(nowPos(k)));
+    }
+    if (r.duel) await duelPhase(r.duel);
+    drawHud();
+    if (G.S.phase === 'over') return;
+    await wait(0.4);
+  }
 }
 
 // ---------- 한 고양이의 차례 ----------
 async function turnPhase() {
-  const p = G.cur(), k = p.kind;
+  const k = G.S.order[G.S.turn], p = G.P(k);
+  const st = G.startTurn();
   showBanner(`${NAMES[k]} 차례`, `미니게임 ${p.rank}등 · 체력 ${p.stam}`, 1.5);
   camTo(1.0, closeP(idlePos(p.pos, k)), true);
   drawHud();
+  if (st.skip) {
+    toast('💤 쉬는 중', k, 1.8, true);
+    await ask(`<h3>${catTag(k)} 💤 쉬어요</h3><p>빈 상자 때문에 이번 차례는 쉬어요</p><div class="grid">${btn('확인', 'ok', 'big')}</div>`);
+    return;
+  }
+  if (st.furball) { toast(`🧶 털뭉치 체력 -${st.furball}`, k, 1.8, true); await wait(1.0); drawHud(); }
   await wait(0.2);
+  await itemsPhase(k);
+  if (G.S.phase === 'over') return;
+  if (G.endItems() === 'top') return;
   // 주사위
-  const rollP = ask(`<h3>${catTag(k)} 차례 · 체력 ${p.stam}</h3>
+  await askShake(`<h3>${catTag(k)} 차례 · 체력 ${p.stam}${G.S.fx.catnip ? ' · 🌿 두 번' : ''}${p.water ? ' · 🔫 최대 3' : ''}</h3>
     <p>${motionOK ? '휴대폰을 흔들거나 ' : ''}버튼을 눌러 주사위를 굴려요</p>
-    <div class="grid">${btn('🎲 주사위 굴리기', 'roll', 'big')}</div>`);
-  shakeHook = () => { if (padResolve) { const r = padResolve; padResolve = null; r('roll'); } };
-  await rollP; shakeHook = null;
-  const d = G.roll();
-  at0(); diceShow = { value: d, t0: T, settle: T + 0.9 };
+    <div class="grid">${btn('🎲 주사위 굴리기', 'roll', 'big')}</div>`, 'roll');
+  const ds = G.roll();
+  at0(); diceShow = { values: ds, t0: T, settle: T + 0.9 };
   setPad(`<h3>주사위 굴리는 중…</h3>`);
   await wait(1.3);
+  if (ds.length > 1) {
+    const a = await ask(`<h3>🌿 캣닢 · 주사위를 골라요</h3><div class="grid">${ds.map((v, i) => btn(`<b>${v}</b>`, 'd:' + i, 'big')).join('')}</div>`);
+    G.pickDice(ds[Number(a.slice(2))]);
+    diceShow = { values: [G.S.dice], t0: now(), settle: now() };
+  }
+  const d = G.S.dice;
   // 몇 칸 갈지
   const pv = G.preview(d);
   const steps = pv.filter((c) => !c.fork);
   frame([idlePos(p.pos, k), ...steps.map((c) => standOf(c.to))]);
-  labels = steps.map((c, i) => ({ node: c.to, text: c.cost == null ? '?' : String(c.cost), cls: c.cost == null ? 'fog' : '' , n: i + 1 }));
+  const mark = (c) => (c.crown ? '👑' : c.special === 'box' ? '📦' : '') + (c.trap ? '🥒' : '');
+  labels = steps.map((c, i) => ({ node: c.to, text: (c.cost == null ? '?' : String(c.cost)) + mark(c), cls: c.cost == null ? 'fog' : '', n: i + 1 }));
   let sum = 0;
   const cells = [];
   for (let i = 0; i < d; i++) {
@@ -588,10 +796,11 @@ async function turnPhase() {
     if (c && c.cost != null) sum += c.cost;
     const known = c && steps.slice(0, i + 1).every((x) => x.cost != null);
     const fork = !c && pv.some((x) => x.fork);
-    cells.push(btn(`<b>${i + 1}칸</b><small>${c ? (c.cost == null ? '안개 ?' : `높이 ${c.cost}`) : fork ? '갈림길 너머' : (c === undefined && pv.at(-1)?.top ? '꼭대기' : '')}</small>${known ? `<small class="${sum > p.stam ? 'warn' : 'ok'}">합 ${sum}${sum > p.stam ? ' 추락!' : ''}</small>` : ''}`, 'go:' + (i + 1), 'step'));
+    cells.push(btn(`<b>${i + 1}칸 ${c ? mark(c) : ''}</b><small>${c ? (c.cost == null ? '안개 ?' : `높이 ${c.cost}`) : fork ? '갈림길 너머' : (pv.at(-1)?.top ? '꼭대기' : '')}</small>${known ? `<small class="${sum > p.stam ? 'warn' : 'ok'}">합 ${sum}${sum > p.stam ? ' 추락!' : ''}</small>` : ''}`, 'go:' + (i + 1), 'step'));
   }
+  const fxs = [G.S.fx.claw && '🐾 칸마다 -1', G.S.fx.scope && '🔭 5칸 보임', G.S.fx.erase && '👣 발자국 안 남김', p.cushion && '🛏️ 쿠션'].filter(Boolean).join(' · ');
   const a = await ask(`<h3>주사위 ${d} · 몇 칸 갈까요? <small>체력 ${p.stam}</small></h3>
-    <p>지나간 칸만 높이가 보여요. 안개 칸은 짐작해서!</p>
+    <p>${fxs || '지나간 칸만 높이가 보여요. 안개 칸은 짐작해서!'}</p>
     <div class="grid steps">${cells.join('')}</div>`);
   labels = [];
   const go = Number(a.slice(3));
@@ -605,37 +814,38 @@ async function turnPhase() {
     if (G.S.phase === 'fork') { await forkPhase(k); continue; }
     const r = G.next();
     if (r.type === 'fork') continue;
-    if (r.type === 'stop' || r.type === 'top') break;
+    if (r.type === 'stop') break;
     if (r.type === 'hop') {
-      const from = r.from;
-      at0(); const tReveal = T + 0.5;
       toast(`-${r.cost}`, k, 1.0);
-      hop(k, from, r.edge); clearFog(r.to, tReveal);
+      at0(); const tReveal = T + 0.5;
+      hop(k, r.from, r.edge); if (r.revealed) clearFog(r.to, tReveal);
       camTo(0.5, closeP(idlePos(r.to, k)));
       left--; await until(T - 0.2);
       setPad(`<h3>${catTag(k)} 이동 중… <small>남은 칸 ${left} · 체력 ${r.stam}</small></h3>`); drawHud();
       if (r.win) { await wait(0.4); break; }
     } else if (r.type === 'boo') {
       toast(`-${r.cost}`, k, 1.0);
-      hop(k, r.from, r.edge); clearFog(r.at, T - 0.3);
+      hop(k, r.from, r.edge); if (r.revealed) clearFog(r.at, T - 0.3);
       camTo(0.5, closeP(idlePos(r.at, k)));
-      // 오이를 보고 굳음 → 펄쩍 → 추락
+      // 오이를 보고 굳음 → 펄쩍 → 추락 (쿠션이면 바로 전 칸으로)
       catSegs[k].pop();
-      cucumber(standOf(r.at), T - 0.15, 0, 0);
+      if (TRAP[r.at]) TRAP[r.at].gone = T + 0.9;
+      cucumber(standOf(r.at), T - 0.15, Infinity, 0);
       T += 0.15;
       { const c = closeP(idlePos(r.at, k)); camTo(0.5, { ...c, y: c.y + 0.25 }); }
       catSegs[k].push({ t0: T, t1: T + 0.75, kind: 'boo', node: r.at });
       toast('오이다!!', k, 1.4, true);
       EV.push({ t: T + 0.28, kind: 'stretch', who: k, amp: 0.3 }, { t: T + 0.28, kind: 'shake', amp: 0.25 });
       T += 0.75;
-      const top = idlePos(r.at, k).add(V(0, 0.62, 0));
+      const topP = idlePos(r.at, k).add(V(0, 0.62, 0));
       const c = CUKES.at(-1); c.k0 = T; c.kd = 0.9;
-      fallDown(k, top, r.to);
-      setPad(`<h3>${catTag(k)} 깜짝 칸! 오이에 놀라 들판으로…</h3>`);
+      if (r.cushion) { toast('푹신 쿠션!', k, 1.6, true); jumpTo(k, topP, r.to, { height: 0.1, tumble: true }); camTo(0.6, closeP(idlePos(r.to, k))); }
+      else fallDown(k, topP, r.to);
+      setPad(`<h3>${catTag(k)} 오이에 놀라 ${r.cushion ? '바로 전 칸으로…' : '들판으로…'}</h3>`);
       await until(T); drawHud();
     } else if (r.type === 'fall') {
       // 체력이 모자람: 뛰어올라 매달렸다가 미끄러져 추락
-      clearFog(r.edge.to, now() + 0.4);
+      if (r.revealed) clearFog(r.edge.to, now() + 0.4);
       at0();
       const n2 = N[r.edge.to];
       const grip = n2.kind === 'step' ? hangGrip(r.edge.to) : (() => { const arc = arcOf(r.edge); return arc[Math.floor(arc.length * 0.75)].clone().add(V(0, -0.03, 0.06)); })();
@@ -646,12 +856,29 @@ async function turnPhase() {
       catSegs[k].push({ t0: T, t1: T + 1.3, kind: 'hang', to: r.edge.to, grip });
       EV.push({ t: T, kind: 'grab', who: k, amp: 0.12 });
       T += 1.3;
-      fallDown(k, grip.clone().sub(HAND_OFF), r.to);
-      setPad(`<h3>${catTag(k)} 체력이 모자라 추락…</h3>`);
+      const from = grip.clone().sub(HAND_OFF);
+      if (r.cushion) { toast('푹신 쿠션!', k, 1.6, true); jumpTo(k, from, r.to, { height: 0.05, tumble: true }); camTo(0.6, closeP(idlePos(r.to, k))); }
+      else fallDown(k, from, r.to);
+      setPad(`<h3>${catTag(k)} 체력이 모자라 ${r.cushion ? '쿠션 위로…' : '추락…'}</h3>`);
       await until(T); drawHud();
     }
   }
   await until(T);
+  drawHud();
+  if (G.S.phase !== 'arrive') return;
+  // 멈춘 칸: 왕관 조각·상자·같은 칸 대결
+  const ar = G.arrive();
+  if (ar.crown) {
+    if (MARK[p.pos]) MARK[p.pos].gone = at0();
+    EV.push({ t: T, kind: 'puff', pos: nowPos(k).add(V(0, CAT_H, 0)), n: 10, size: 1 });
+    toast(`👑 왕관 조각! (${p.crowns}/${WIN_CROWNS})`, k, 2.2, true);
+    drawHud();
+    await ask(`<h3>👑 왕관 조각!</h3><p>${catPlain(k)} 조각 ${p.crowns}/${WIN_CROWNS}개${G.S.phase === 'over' ? ' · 꼭대기에서 다 모았어요!' : ''}</p><div class="grid">${btn('확인', 'ok', 'big')}</div>`);
+    if (G.S.phase === 'over') return;
+  }
+  if (ar.box) await openBox(k, '상자 칸에 멈춤');
+  if (G.S.phase === 'over') return;
+  if (ar.duel) await duelPhase(ar.duel);
   drawHud();
 }
 /** 여러 자리가 한 화면에 들어오게 카메라 맞추기 */
@@ -664,7 +891,6 @@ async function forkPhase(k) {
   const opts = G.forkOptions();
   const names = opts.length === 3 ? ['왼쪽', '가운데', '오른쪽'] : ['왼쪽', '오른쪽'];
   labels = opts.map((o, i) => ({ node: o.to, text: names[i], cls: 'fork' }));
-  // 갈림길 전체가 보이게
   frame([idlePos(G.cur().pos, k), ...opts.map((o) => standOf(o.to))]);
   const end = performance.now() + 5000;
   const html = (s) => `<h3>갈림길! <small>${s}초 안에 고르세요</small></h3>
@@ -683,11 +909,11 @@ async function forkPhase(k) {
 async function overPhase() {
   const w = G.S.winner;
   camTo(1.2, G.S.endReason === 'top' ? closeP(idlePos(G.P(w).pos, w)) : mapView(), true);
-  showBanner(`${NAMES[w]} 승리!`, G.S.endReason === 'top' ? '꼭대기에 먼저 도착' : '10라운드 동안 가장 높이 오름', 999);
+  showBanner(`${NAMES[w]} 승리!`, G.S.endReason === 'top' ? `왕관 조각 ${WIN_CROWNS}개 + 꼭대기` : '10라운드 동안 가장 높이 오름', 999);
   drawHud();
   await ask(`<h3>${catTag(w)} 승리!</h3>
-    <p>${G.S.endReason === 'top' ? `${G.S.round}라운드에 꼭대기 도착` : '10라운드가 끝나 가장 높은 고양이가 이겼어요'}</p>
-    <div class="list">${G.boardRank().map((k, i) => `<span class="chip">${i + 1}위 ${catTag(k)} ${N[G.P(k).pos].z.toFixed(1)}m · 추락 ${G.P(k).falls}번</span>`).join('')}</div>
+    <p>${G.S.endReason === 'top' ? `${G.S.round}라운드에 왕관 조각 ${WIN_CROWNS}개를 가지고 꼭대기 도착` : '10라운드가 끝나 가장 높은 고양이가 이겼어요'}</p>
+    <div class="list">${G.boardRank().map((k, i) => `<span class="chip">${i + 1}위 ${catTag(k)} ${N[G.P(k).pos].z.toFixed(1)}m · 👑${G.P(k).crowns} · 추락 ${G.P(k).falls}번</span>`).join('')}</div>
     <div class="grid">${btn('새 게임', 'again', 'big')}</div>`);
   location.reload();
 }
@@ -699,7 +925,7 @@ async function setupPhase() {
       <p>고양이 ${NPLAY}마리를 번갈아 조작해요. 아래가 차례인 고양이의 휴대폰 화면이에요.</p>
       <div class="grid">${ns}</div><div class="grid">${vs}</div>
       <div class="grid">${btn('시작', 'start', 'big')}</div>
-      <p class="note">아직 없는 것: 상자·아이템, 같은 칸 대결, 왕관 조각, 추락 예측</p>`);
+      <p class="note">승리: 왕관 조각 ${WIN_CROWNS}개를 가지고 꼭대기 도착 (10라운드 끝나면 가장 높은 고양이). 아직 없는 것: 밧줄, 진짜 미니게임</p>`);
     if (a === 'start') break;
     const u = new URL(location.href);
     if (a.startsWith('v:')) u.searchParams.set('v', a.slice(2));
@@ -713,8 +939,8 @@ async function main() {
   await setupPhase();
   for (;;) {
     if (G.S.phase === 'rank') await rankPhase();
-    else if (G.S.phase === 'roll') await turnPhase();
-    else if (G.S.phase === 'turnEnd') { G.nextTurn(); await wait(0.5); }
+    else if (G.S.phase === 'turnStart') await turnPhase();
+    else if (['turnEnd', 'arriveDone', 'arrive', 'items'].includes(G.S.phase)) { G.nextTurn(); await wait(0.5); }
     else if (G.S.phase === 'over') { await overPhase(); return; }
     else throw new Error('모르는 단계 ' + G.S.phase);
   }
@@ -729,10 +955,16 @@ function drawOverlay(t) {
   if (diceShow && t >= diceShow.t0) {
     die.style.opacity = '1';
     const rolling = t < diceShow.settle;
-    die.textContent = rolling ? String(1 + Math.floor(rnd(Math.floor(t * 14), 5) * 6)) : String(diceShow.value);
+    die.innerHTML = diceShow.values.map((v, i) => `<span>${rolling ? 1 + Math.floor(rnd(Math.floor(t * 14), 5 + i) * 6) : v}</span>`).join('');
     const pop = rolling ? 1 : 1 + 0.35 * Math.exp(-8 * (t - diceShow.settle)) * Math.cos((t - diceShow.settle) * 20);
     die.style.transform = `scale(${pop}) rotate(${rolling ? (rnd(Math.floor(t * 14), 9) - 0.5) * 30 : 0}deg)`;
   } else die.style.opacity = '0';
+  const gg = $('gauge');
+  if (gauge) {
+    gg.style.display = 'block';
+    const tot = gauge.va + gauge.vb, k = tot ? gauge.va / tot : 0.5;
+    gg.innerHTML = `<div style="width:${(k * 100).toFixed(1)}%;background:${COLOR[gauge.a]}"></div><div style="width:${((1 - k) * 100).toFixed(1)}%;background:${COLOR[gauge.b]}"></div><b>${gauge.va} : ${gauge.vb}</b>`;
+  } else gg.style.display = 'none';
   let html = '';
   for (const x of toasts) {
     if (t < x.t0 || t >= x.t1) continue;
@@ -775,6 +1007,7 @@ function tick() {
   for (const k of PLAY) { const r = poseCat(k, t); if (r.dizzy > dz.dizzy) dz = r; }
   drawBursts(t, dz.pos, dz.dizzy);
   updateFog(t);
+  updateMarks(t);
   const c = camAtTime(t);
   const tr = trauma(t), sh = tr * tr;
   sprite.setOrthoHeight(c.h);

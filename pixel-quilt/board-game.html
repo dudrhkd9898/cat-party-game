@@ -48,7 +48,15 @@
       #banner { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; background: #2b2a33; border: 3px solid #fff; box-shadow: 0 4px 0 #11131a; padding: 8px 20px 10px; opacity: 0; pointer-events: none; white-space: nowrap; }
       #banner h2 { margin: 0; font-size: 22px; }
       #banner p { margin: 4px 0 0; font-size: 12px; color: #d8d3c4; }
-      #dice { position: absolute; right: 12px; top: max(10px, env(safe-area-inset-top)); width: 60px; height: 60px; display: grid; place-items: center; background: #fffdf6; color: #2b2a33; border: 3px solid #2b2a33; box-shadow: 0 5px 0 #2b2a33; font-size: 38px; font-weight: 700; opacity: 0; pointer-events: none; }
+      #dice { position: absolute; right: 12px; top: max(10px, env(safe-area-inset-top)); min-width: 60px; height: 60px; display: flex; gap: 10px; padding: 0 8px; box-sizing: border-box; align-items: center; justify-content: center; background: #fffdf6; color: #2b2a33; border: 3px solid #2b2a33; box-shadow: 0 5px 0 #2b2a33; font-size: 38px; font-weight: 700; opacity: 0; pointer-events: none; }
+      #gauge { display: none; position: absolute; left: 8%; right: 8%; bottom: 14px; height: 26px; border: 3px solid #fff; background: #11131a; overflow: hidden; }
+      #gauge div { float: left; height: 100%; }
+      #gauge b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; text-shadow: 2px 0 #2b2a33, -2px 0 #2b2a33, 0 2px #2b2a33, 0 -2px #2b2a33; }
+      #hud .st { font-size: 11px; }
+      #pad .grid.items { grid-template-columns: 1fr 1fr; }
+      #pad .mash { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: calc(100% - 40px); min-height: 150px; }
+      #pad .mash button { color: #fff; font-size: 18px; font-weight: 700; text-shadow: 2px 0 #2b2a33, -2px 0 #2b2a33, 0 2px #2b2a33, 0 -2px #2b2a33; touch-action: none; }
+      #pad .mash button b { font-size: 34px; }
       #toasts > div { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; }
       .toast { font-size: 17px; font-weight: 700; color: #fff; text-shadow: 2px 0 #2b2a33, -2px 0 #2b2a33, 0 2px #2b2a33, 0 -2px #2b2a33, 2px 2px #2b2a33; }
       .toast.big { font-size: 19px; color: #ffe27a; }
@@ -65,6 +73,7 @@
         <div id="hud"></div>
         <div id="banner"><h2></h2><p></p></div>
         <div id="dice"></div>
+        <div id="gauge"></div>
         <div id="toasts"></div>
       </div>
       <div id="pad"></div>
