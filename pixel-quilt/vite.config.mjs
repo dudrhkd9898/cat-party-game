@@ -10,6 +10,7 @@ export default {
     target: 'es2022',
     outDir: `${here}dist`,
     emptyOutDir: true,
-    rollupOptions: { input: { pixel: `${here}index.html`, quilt: `${here}quilt.html`, cat: `${here}cat.html`, biped: `${here}biped.html`, tune: `${here}tune.html`, board: `${here}board.html`, assets: `${here}assets-compare.html`, cliff: `${here}cliff.html`, rocks: `${here}rocks.html`, island: `${here}island.html`, routeBoard: `${here}route-board.html`, wallSample: `${here}wall-sample.html`, floraSample: `${here}flora-sample.html` } },
+    rollupOptions: { input: { pixel: `${here}index.html`, quilt: `${here}quilt.html`, cat: `${here}cat.html`, biped: `${here}biped.html`, tune: `${here}tune.html`, board: `${here}board.html`, assets: `${here}assets-compare.html`, cliff: `${here}cliff.html`, rocks: `${here}rocks.html`, island: `${here}island.html`, routeBoard: `${here}route-board.html`, wallSample: `${here}wall-sample.html`, cucumberPond: `${here}cucumber-pond.html`, cucumberDraft: `${here}cucumber-draft.html`,
+        floraSample: `${here}flora-sample.html` } },
   },
 };
