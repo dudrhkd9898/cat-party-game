@@ -11,7 +11,8 @@ import { createGame, STAM, ITEMS, WIN_CROWNS, BAG_MAX } from './game/board-rules
 import { runCaveGame, CAVE_CSS } from './cave-game.js';
 import { runHockeyGame, HOCKEY_CSS, TEAM } from './hockey-game.js';
 import { runKingGame } from './king-game.js';
-{ const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS; document.head.appendChild(st); }
+import { runLaserGame, LASER_CSS } from './laser-game.js';
+{ const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS + LASER_CSS; document.head.appendChild(st); }
 import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -719,24 +720,27 @@ async function rankPhase() {
   }
   let how = await ask(`<h3>${G.S.round}라운드 미니게임</h3>
     <p>개인전은 등수대로 체력 ${STAM.slice(0, NPLAY).join('/')}${four ? ', 2대2는 이긴 팀 9 · 진 팀 7 · 팀 MVP +1' : ''}. 꼴찌는 상자 1개</p>
-    ${four ? `<div class="grid">${btn('🎰 룰렛 돌리기', 'roulette', 'big')}</div>` : ''}
-    <div class="grid">${btn('🌊 동굴 물웅덩이<small>개인전</small>', 'cave', 'step')}${four ? btn('🏒 털뭉치 하키<small>2대2</small>', 'hockey', 'step') + btn('👑 왕을 잡아라<small>1대3 (시험)</small>', 'king', 'step') : ''}</div>
+    <div class="grid">${btn('🎰 룰렛 돌리기', 'roulette', 'big')}</div>
+    <div class="grid">${btn('🌊 동굴 물웅덩이<small>개인전</small>', 'cave', 'step')}${btn('🔴 레이저 포인터<small>개인전</small>', 'laser', 'step')}${four ? btn('🏒 털뭉치 하키<small>2대2</small>', 'hockey', 'step') + btn('👑 왕을 잡아라<small>1대3 (시험)</small>', 'king', 'step') : ''}</div>
     <div class="grid">${btn('등수 직접 정하기 (임시)', 'manual', 'sub')}</div>`);
   if (how === 'king') { const b = G.boardRank(); return kingRound(b[0], b.slice(1)); }
+  // 룰렛: 4마리면 개인전/2대2 반반, 개인전이면 동굴·레이저 중 하나
+  const TITLE = { cave: '🌊 동굴 물웅덩이', laser: '🔴 레이저 포인터 쟁탈', hockey: '🏒 털뭉치 하키' };
   if (how === 'roulette') {
-    how = G.rng() < 0.5 ? 'cave' : 'hockey';
-    showBanner(how === 'cave' ? '개인전!' : '2대2 팀전!', how === 'cave' ? '🌊 동굴 물웅덩이' : '🏒 털뭉치 하키', 1.8);
+    how = four && G.rng() < 0.5 ? 'hockey' : G.rng() < 0.5 ? 'cave' : 'laser';
+    showBanner(how === 'hockey' ? '2대2 팀전!' : '개인전!', TITLE[how], 1.8);
   }
-  if (how === 'cave' || how === 'hockey') {
+  if (how === 'cave' || how === 'laser' || how === 'hockey') {
     const teams = how === 'hockey' ? G.teamSplit() : null;
     const teamNote = teams ? `<p>지금 높이 1위+4위 대 2위+3위: <b style="color:${TEAM[0].color}">${teams[0].map(catPlain).join('·')}</b> vs <b style="color:${TEAM[1].color}">${teams[1].map(catPlain).join('·')}</b></p>` : '';
-    const who = await ask(`<h3>${how === 'cave' ? '🌊 동굴 물웅덩이' : '🏒 털뭉치 하키'}</h3>${teamNote}<p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
+    const who = await ask(`<h3>${TITLE[how]}</h3>${teamNote}<p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
       <div class="grid">${PLAY.map((k) => btn(catTag(k), 'cat:' + k, 'cat')).join('')}</div>
       <div class="grid">${btn('관전 (모두 컴퓨터)', 'watch', 'sub')}</div>`);
     const human = who === 'watch' ? null : who.slice(4);
     renderer.setAnimationLoop(null);
     const seed = Math.floor(G.rng() * 1e9);
     if (how === 'cave') picked.push(...await runCaveGame({ host: VIEW, pad, kinds: PLAY, human, rig, fabrics, seed }));
+    else if (how === 'laser') picked.push(...await runLaserGame({ host: VIEW, pad, kinds: PLAY, human, rig, fabrics, seed }));
     else teamRes = await runHockeyGame({ host: VIEW, pad, teams, human, rig, fabrics, seed });
     last = performance.now(); renderer.setAnimationLoop(tick);
     if (teamRes) {
