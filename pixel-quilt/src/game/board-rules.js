@@ -9,6 +9,7 @@
 // - 승리: 왕관 조각 3개를 가지고 꼭대기에 도착하면 즉시. 10라운드가 끝나면 가장 높은 고양이(같으면 조각 많은 쪽)
 // 아직 뺀 것: 밧줄(3단계), 팀전·왕 사냥. 추락 예측은 없앰(2026-12-06 사용자 결정)
 export const STAM = [10, 9, 8, 7];
+export const TEAM_STAM = { win: 9, lose: 7, mvp: 1 };   // 2대2 팀전 체력 (임시)
 export const DICE_MAX = 6;
 export const BAG_MAX = 2;
 export const WIN_CROWNS = 3;
@@ -100,9 +101,10 @@ export function createGame(route, kinds, { rounds = 10, surprise = 0.05, seed = 
 
   // ---------- 라운드 시작 ----------
   /** 미니게임 등수(1등부터 고양이 이름 순서) → 체력. 꼴찌 상자는 반환값으로 알려 줌 */
-  function setRanks(ranked) {
+  /** 미니게임 결과 반영. ranked = 굴리는 순서(1등부터). 팀전처럼 체력이 등수와 다르면 stam {고양이: 체력} */
+  function setRanks(ranked, { stam = null } = {}) {
     if (S.phase !== 'rank') throw new Error('지금은 등수를 정할 때가 아님');
-    ranked.forEach((k, i) => { const p = P(k); p.rank = i + 1; p.stam = STAM[i]; });
+    ranked.forEach((k, i) => { const p = P(k); p.rank = i + 1; p.stam = stam ? stam[k] : STAM[i]; });
     S.order = ranked.slice();
     S.turn = 0; S.phase = 'turnStart';
     return { lastBox: ranked.at(-1) };
@@ -295,7 +297,18 @@ export function createGame(route, kinds, { rounds = 10, surprise = 0.05, seed = 
     return S.phase;
   }
   /** 말판 등수(높이 순, 같으면 조각 많은 쪽) */
+  /** 2대2 팀전 결과 → 굴리는 순서와 체력 (기획서 5장: 이긴 팀 각 9, 진 팀 각 7, 팀 MVP +1). r = 하키 result() */
+  function teamStams(r) {
+    const stam = {};
+    r.win.forEach((k) => (stam[k] = TEAM_STAM.win)); r.lose.forEach((k) => (stam[k] = TEAM_STAM.lose));
+    stam[r.mvp] += TEAM_STAM.mvp;
+    // 체력 많은 쪽 먼저, 같으면 골 많은 쪽 (win·lose는 이미 골 순)
+    const ranked = [r.mvp, ...r.win.filter((k) => k !== r.mvp), ...r.lose];
+    return { ranked, stam };
+  }
+  /** 2대2 팀 나누기: 지금 높이 1위+4위 대 2위+3위 */
+  const teamSplit = () => { const b = boardRank(); return [[b[0], b[3]], [b[1], b[2]]]; };
   const boardRank = () => [...S.players].sort((a, b) => zOf(b) - zOf(a) || b.crowns - a.crowns).map((p) => p.kind);
   const visible = (id) => seen.has(id);
-  return { S, P, cur, setRanks, startTurn, giveBox, targets, placeCucumber, useItem, endItems, roll, pickDice, preview, choose, forkOptions, pickFork, next, arrive, duelResult, nextTurn, boardRank, visible, rng, back };
+  return { S, P, cur, setRanks, teamStams, teamSplit, startTurn, giveBox, targets, placeCucumber, useItem, endItems, roll, pickDice, preview, choose, forkOptions, pickFork, next, arrive, duelResult, nextTurn, boardRank, visible, rng, back };
 }

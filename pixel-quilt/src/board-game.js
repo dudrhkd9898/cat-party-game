@@ -9,7 +9,8 @@ import { createSpriteLook } from './sprite-look.js';
 import { loadUserGrass, userGrassField } from './flora.js';
 import { createGame, STAM, ITEMS, WIN_CROWNS, BAG_MAX } from './game/board-rules.js';
 import { runCaveGame, CAVE_CSS } from './cave-game.js';
-{ const st = document.createElement('style'); st.textContent = CAVE_CSS; document.head.appendChild(st); }
+import { runHockeyGame, HOCKEY_CSS, TEAM } from './hockey-game.js';
+{ const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS; document.head.appendChild(st); }
 import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -685,20 +686,42 @@ async function rankPhase() {
   showBanner(`${G.S.round}라운드`, '미니게임으로 체력을 정해요', 1.6);
   drawHud();
   const picked = [];
-  // 미니게임: 동굴 물웅덩이 (나 1마리 + 나머지 컴퓨터), 또는 임시로 등수 직접 정하기
-  const how = await ask(`<h3>${G.S.round}라운드 미니게임</h3>
-    <p>미니게임 등수대로 체력 ${STAM.slice(0, NPLAY).join('/')}, 꼴찌는 상자 1개</p>
-    <div class="grid">${btn('🌊 동굴 물웅덩이', 'cave', 'big')}</div>
+  let teamRes = null;
+  // 미니게임 고르기: 룰렛(4마리면 개인전/2대2 반반), 또는 직접 고르기, 또는 임시로 등수 직접 정하기
+  const four = NPLAY === 4;
+  let how = await ask(`<h3>${G.S.round}라운드 미니게임</h3>
+    <p>개인전은 등수대로 체력 ${STAM.slice(0, NPLAY).join('/')}${four ? ', 2대2는 이긴 팀 9 · 진 팀 7 · 팀 MVP +1' : ''}. 꼴찌는 상자 1개</p>
+    ${four ? `<div class="grid">${btn('🎰 룰렛 돌리기', 'roulette', 'big')}</div>` : ''}
+    <div class="grid">${btn('🌊 동굴 물웅덩이<small>개인전</small>', 'cave', 'step')}${four ? btn('🏒 털뭉치 하키<small>2대2</small>', 'hockey', 'step') : ''}</div>
     <div class="grid">${btn('등수 직접 정하기 (임시)', 'manual', 'sub')}</div>`);
-  if (how === 'cave') {
-    const who = await ask(`<h3>🌊 동굴 물웅덩이</h3><p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
+  if (how === 'roulette') {
+    how = G.rng() < 0.5 ? 'cave' : 'hockey';
+    showBanner(how === 'cave' ? '개인전!' : '2대2 팀전!', how === 'cave' ? '🌊 동굴 물웅덩이' : '🏒 털뭉치 하키', 1.8);
+  }
+  if (how === 'cave' || how === 'hockey') {
+    const teams = how === 'hockey' ? G.teamSplit() : null;
+    const teamNote = teams ? `<p>지금 높이 1위+4위 대 2위+3위: <b style="color:${TEAM[0].color}">${teams[0].map(catPlain).join('·')}</b> vs <b style="color:${TEAM[1].color}">${teams[1].map(catPlain).join('·')}</b></p>` : '';
+    const who = await ask(`<h3>${how === 'cave' ? '🌊 동굴 물웅덩이' : '🏒 털뭉치 하키'}</h3>${teamNote}<p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
       <div class="grid">${PLAY.map((k) => btn(catTag(k), 'cat:' + k, 'cat')).join('')}</div>
       <div class="grid">${btn('관전 (모두 컴퓨터)', 'watch', 'sub')}</div>`);
+    const human = who === 'watch' ? null : who.slice(4);
     renderer.setAnimationLoop(null);
-    const res = await runCaveGame({ host: VIEW, pad, kinds: PLAY, human: who === 'watch' ? null : who.slice(4), rig, fabrics, seed: Math.floor(G.rng() * 1e9) });
+    const seed = Math.floor(G.rng() * 1e9);
+    if (how === 'cave') picked.push(...await runCaveGame({ host: VIEW, pad, kinds: PLAY, human, rig, fabrics, seed }));
+    else teamRes = await runHockeyGame({ host: VIEW, pad, teams, human, rig, fabrics, seed });
     last = performance.now(); renderer.setAnimationLoop(tick);
-    picked.push(...res);
-    await ask(`<h3>미니게임 결과</h3><div class="list">${res.map((k, i) => `<span class="chip">${i + 1}등 ${catTag(k)} · 체력 ${STAM[i]}</span>`).join('')}</div><div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
+    if (teamRes) {
+      const { ranked, stam } = G.teamStams(teamRes);
+      await ask(`<h3 style="color:${TEAM[teamRes.winnerTeam].color}">${TEAM[teamRes.winnerTeam].name} 승리! <small>${teamRes.score[0]} : ${teamRes.score[1]}</small></h3>
+        <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]} · 골 ${teamRes.goals[k]}${k === teamRes.mvp ? ' ⭐MVP' : ''}</span>`).join('')}</div>
+        <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 같으면 골 많은 쪽. 진 팀에서 골이 적은 ${catPlain(ranked.at(-1))}에게 상자 1개</p>
+        <div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
+      const r = G.setRanks(ranked, { stam });
+      drawHud();
+      await openBox(r.lastBox, '진 팀 위로 상자');
+      return;
+    }
+    await ask(`<h3>미니게임 결과</h3><div class="list">${picked.map((k, i) => `<span class="chip">${i + 1}등 ${catTag(k)} · 체력 ${STAM[i]}</span>`).join('')}</div><div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
   }
   for (;;) {
     const left = PLAY.filter((k) => !picked.includes(k));
