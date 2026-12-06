@@ -691,9 +691,9 @@ async function kingRound(king, hunters) {
   const r = await runKingGame({ host: VIEW, pad, king, hunters, human: who === 'watch' ? null : who.slice(4), rig, fabrics, seed: Math.floor(G.rng() * 1e9) });
   last = performance.now(); renderer.setAnimationLoop(tick);
   const { ranked, stam } = G.kingStams(r);
-  await ask(`<h3>${r.kingWin ? `👑 ${catTag(king)} 왕 승리!` : '사냥꾼 승리!'} <small>터치 ${r.total}/3</small></h3>
-    <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]}${k === king ? ' 👑' : ` · 터치 ${r.tags[k]}`}</span>`).join('')}</div>
-    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 터치 많은 쪽. ${catPlain(ranked.at(-1))}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
+  await ask(`<h3>${r.kingWin ? `👑 ${catTag(king)} 왕 승리!` : '사냥꾼 승리!'} <small>생선 ${r.total}/3마리 빼 감</small></h3>
+    <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]}${k === king ? ' 👑' : ` · 생선 ${r.tags[k]}`}</span>`).join('')}</div>
+    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 생선 많이 가져간 쪽. ${catPlain(ranked.at(-1))}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
     <div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
   const res = G.setRanks(ranked, { stam });
   drawHud();
@@ -713,7 +713,7 @@ async function rankPhase() {
   const kc = G.kingCheck();
   if (kc) {
     showBanner('👑 왕 사냥!', `${catPlain(kc.king)}가 ${kc.gap}칸 앞서 있어요`, 2.2);
-    await ask(`<h3>👑 왕 사냥!</h3><p>1위 ${catTag(kc.king)}가 2위보다 ${kc.gap}칸 앞서서 룰렛 없이 1대3이에요. 크고 빠른 왕을 사냥꾼 셋이 60초 안에 3번 터치!</p>
+    await ask(`<h3>👑 왕 사냥!</h3><p>1위 ${catTag(kc.king)}가 2위보다 ${kc.gap}칸 앞서서 룰렛 없이 1대3이에요. 왕 등 뒤 바구니의 생선 3마리를 사냥꾼 셋이 60초 안에 다 빼 가면 사냥꾼 승리!</p>
       <p class="note">왕 승리: 왕 10 · 사냥꾼 7 / 사냥꾼 승리: 사냥꾼 9 · 왕 6</p><div class="grid">${btn('좋아', 'ok', 'big')}</div>`);
     return kingRound(kc.king, kc.hunters);
   }
