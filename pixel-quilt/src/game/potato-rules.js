@@ -5,8 +5,9 @@
 // - 냥!(또는 휘두르기): 들고 있으면 보는 쪽으로 던짐(가장 가까운 고양이 쪽으로 조금 휘어 날아감).
 //   **받은 뒤 1.5초는 못 던짐**(사용자 결정: 계속 던지기만 하지 않게). 들고 있는 고양이는 조금 빠름.
 // - 날아오는 고구마는 몸에 닿으면 자동으로 받음. 안 들고 있으면 냥! = 몸 비틀어 피하기(0.3초, 2초에 한 번).
-// - 빗나가 땅에 떨어지면 1초 뒤 가장 가까운 고양이 쪽으로 데굴데굴 굴러가 달라붙음(사용자 결정, 점점 빨라짐).
-// - 아무도 안 들고 있을 때(날아가는 중·굴러가는 중) 터지면 가장 가까운 고양이 탈락.
+// - 던지는 거리는 짧음(1.4m). 빗나가 땅에 떨어지면 0.6초 뒤 **던진 고양이에게** 빠르게 굴러감(3판 사용자 결정: 막판에 던지고 도망가기 막기,
+//   가는 길에 다른 고양이가 닿으면 그 고양이가 받음).
+// - 아무도 안 받은 채(날아가는 중·떨어짐·굴러가는 중) 터지면 던진 고양이 탈락.
 // - 등수: 늦게 탈락할수록 높음. 끝까지 남은 고양이가 1등.
 import { makeRng } from './board-rules.js';
 
@@ -14,10 +15,10 @@ export const POTATO = {
   W: 4.4, H: 2.6, R: 0.12,
   SPEED: 1.15, HOLD_SPEED: 1.2, ACCEL: 10, FRICTION: 6,
   FUSE_MIN: 8, FUSE_MAX: 15, HOLD_MIN: 1.5,
-  THROW_V: 3.2, THROW_RANGE: 2.4, HOME: 2.6, HOME_CONE: 1.05, THROWER_SAFE: 0.4,
+  THROW_V: 3.0, THROW_RANGE: 1.4, HOME: 2.6, HOME_CONE: 1.05, THROWER_SAFE: 0.4,
   CATCH_R: 0.08,     // 고구마 반지름(닿음 판정에 더함)
   DODGE_T: 0.45, DODGE_CD: 2.0, DODGE_V: 1.8,
-  ROLL_DELAY: 1.0, ROLL_V0: 0.5, ROLL_V1: 1.5, ROLL_ACC: 0.35,
+  ROLL_DELAY: 0.6, ROLL_V0: 1.0, ROLL_V1: 2.2, ROLL_ACC: 0.8,
   GAP: 1.6,          // 펑! 뒤 다음 고구마까지
   SPAWN_T: 0.9,      // 새 고구마가 모닥불에서 튀어나와 머리 위로 날아가는 시간(이동 중엔 시간 안 감)
   FIRE: { x: 0, y: 0.15, r: 0.26 },
@@ -142,8 +143,8 @@ export function createPotato(kinds, { seed = Date.now() } = {}) {
           pot.vx *= Math.exp(-6 * dt); pot.vy *= Math.exp(-6 * dt);
           if (S.t - pot.landT >= POTATO.ROLL_DELAY) { pot.state = 'roll'; pot.rollV = POTATO.ROLL_V0; ev({ type: 'roll', x: pot.x, y: pot.y }); }
         } else if (pot.state === 'roll') {
-          // 가장 가까운 고양이 쪽으로 데굴데굴, 점점 빨라짐
-          const tg = nearestAlive(pot.x, pot.y);
+          // 던진 고양이 쪽으로 데굴데굴, 점점 빨라짐 (던진 고양이가 없으면 가장 가까운 고양이)
+          const th = pot.thrower && P(pot.thrower), tg = th && th.alive ? th : nearestAlive(pot.x, pot.y);
           pot.rollV = Math.min(POTATO.ROLL_V1, pot.rollV + POTATO.ROLL_ACC * dt);
           if (tg) { const dx = tg.x - pot.x, dy = tg.y - pot.y, d = Math.hypot(dx, dy) || 1; pot.vx += ((dx / d) * pot.rollV - pot.vx) * Math.min(1, 5 * dt); pot.vy += ((dy / d) * pot.rollV - pot.vy) * Math.min(1, 5 * dt); pot.target = tg.kind; }
         }
@@ -166,7 +167,8 @@ export function createPotato(kinds, { seed = Date.now() } = {}) {
       }
       // ---- 펑! ----
       if (S.t - pot.born >= pot.fuse) {
-        const victim = pot.state === 'held' ? P(pot.holder) : nearestAlive(pot.x, pot.y);
+        const th = pot.thrower && P(pot.thrower);
+        const victim = pot.state === 'held' ? P(pot.holder) : th && th.alive ? th : nearestAlive(pot.x, pot.y);
         victim.alive = false; victim.out = S.t; S.outOrder.push(victim.kind);
         ev({ type: 'boom', who: victim.kind, x: pot.x, y: pot.y, held: pot.state === 'held' });
         S.pot = null; S.nextPotAt = S.t + POTATO.GAP;
@@ -180,7 +182,7 @@ export function createPotato(kinds, { seed = Date.now() } = {}) {
 }
 
 /** 컴퓨터 고양이: 들고 있으면 가까운 고양이를 쫓아가 던지고, 안 들고 있으면 도망 + 날아오면 가끔 피함 */
-export const POTATO_BOT = { LAG0: 0.2, LAG1: 0.25, THROW_DIST: 1.5, AIM_NOISE: 0.35, DODGE_P: 0.45, FLEE_W: 1.0, PANIC: 0.7 };
+export const POTATO_BOT = { LAG0: 0.2, LAG1: 0.25, THROW_DIST: 1.0, AIM_NOISE: 0.35, DODGE_P: 0.45, FLEE_W: 1.0, PANIC: 0.7 };
 export function potatoBot(G, kind, mem, B = POTATO_BOT) {
   const S = G.S, p = S.players.find((q) => q.kind === kind), pot = S.pot;
   mem.skill ??= 0.6 + G.rng() * 0.35;

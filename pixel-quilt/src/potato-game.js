@@ -250,7 +250,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
             if (e.type === 'tooHot' && e.who === human) pop(`아직! ${POTATO.HOLD_MIN}초는 들고 있어야 해`, '#ffe27a');
             if (e.type === 'dodge') ringFx(p.x, p.y, 0.05, 0.25, '#bfeaf4', 0.3);
             if (e.type === 'land') burst(e.x, e.y, 0.05, '#cfae80', 5, 0.018, 0.25);
-            if (e.type === 'roll') pop('🍠 데굴데굴…', '#ffe27a');
+            if (e.type === 'roll') { const th = G.S.pot && G.S.pot.thrower; pop(th ? `🍠 데굴데굴… ${NAMES[th]}에게 돌아간다!` : '🍠 데굴데굴…', '#ffe27a'); }
             if (e.type === 'bounce') burst(e.x, e.y, 0.08, '#f4f1ea', 3, 0.015, 0.15);
             if (e.type === 'boom') {
               burst(e.x, e.y, 0.2, '#ffd04a', 14, 0.035, 0.7, 1.2); burst(e.x, e.y, 0.2, '#ff5a2b', 10, 0.03, 0.6, 1.0); burst(e.x, e.y, 0.2, '#3a2a20', 12, 0.03, 0.5, 0.8);
