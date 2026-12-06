@@ -186,8 +186,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const padOld = pad.innerHTML;
   if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
-      <div class="cbtns"><button class="cpush ppush" style="background:${COLOR[human]}">피하기<small style="color:#fff">몸 비틀기</small><i></i></button></div>
-      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 🍠 들고 있으면 냥!(또는 휘두르기)으로 던지기, 받고 ${POTATO.HOLD_MIN}초 뒤부터 · 안 들고 있으면 냥! = 피하기 · 키보드: 방향키, K</p></div>`;
+      <div class="cbtns"><button class="cpush ppush" style="background:${COLOR[human]}">돌진<small style="color:#fff">앞으로 휙</small><i></i></button></div>
+      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 🍠 들고 있으면 냥!(또는 휘두르기)으로 던지기, 받고 ${POTATO.HOLD_MIN}초 뒤부터 · 안 들고 있으면 냥! = 앞으로 돌진(부딪히면 밀침) · 키보드: 방향키, K</p></div>`;
   } else pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 군고구마를 돌려요</p>`;
   const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.ppush');
   let stickId = null, sx = 0, sy = 0;
@@ -248,7 +248,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
             if (e.type === 'throw') ringFx(e.x, e.y, 0.03, 0.2, '#ffffff', 0.25);
             if (e.type === 'catch') { burst(e.x, e.y, 0.3, '#f4f1ea', 5, 0.02, 0.2); if (e.who === human) pop('앗 뜨거!', HOT); }
             if (e.type === 'tooHot' && e.who === human) pop(`아직! ${POTATO.HOLD_MIN}초는 들고 있어야 해`, '#ffe27a');
-            if (e.type === 'dodge') ringFx(p.x, p.y, 0.05, 0.25, '#bfeaf4', 0.3);
+            if (e.type === 'dash') burst(e.x - Math.cos(e.face) * 0.1, e.y - Math.sin(e.face) * 0.1, 0.03, '#cfae80', 6, 0.02, 0.2, 0.4);
+            if (e.type === 'dashHit') { burst(e.x, e.y, 0.2, '#ffffff', 8, 0.025, 0.35); ringFx(e.x, e.y, 0.05, 0.3, '#ffffff', 0.25); shakeT = G.S.t; if (e.target === human) pop('으앗, 밀렸다!', '#fff'); }
             if (e.type === 'land') burst(e.x, e.y, 0.05, '#cfae80', 5, 0.018, 0.25);
             if (e.type === 'roll') { const th = G.S.pot && G.S.pot.thrower; pop(th ? `🍠 데굴데굴… ${NAMES[th]}에게 돌아간다!` : '🍠 데굴데굴…', '#ffe27a'); }
             if (e.type === 'bounce') burst(e.x, e.y, 0.08, '#f4f1ea', 3, 0.015, 0.15);
@@ -300,16 +301,18 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           if (c.mark) c.mark.position.copy(W(x, y, 0.5));
           continue;
         }
-        const dodge = clamp01((G.S.t - p.dodgeT) / POTATO.DODGE_T);
+        const dash = clamp01((G.S.t - p.dashT) / POTATO.DASH_T);
         const hop = holding ? Math.abs(Math.sin(nowMs / 110)) * 0.04 : 0;   // 뜨거워서 동동
         o.position.copy(W(p.x, p.y, hop));
-        o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)) + (dodge < 1 ? dodge * Math.PI * 2 : 0), 0);
+        o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
+        if (dash < 1) o.rotateX(0.35);   // 돌진: 앞으로 숙임
         o.scale.setScalar(S);
         const sp = Math.hypot(p.vx, p.vy);
         const justThrew = pt && pt.thrower === p.kind && G.S.t - pt.throwT < 0.3;
         let mix;
         if (justThrew) mix = [['Punch_Jab', (G.S.t - pt.throwT) * 1.8, 1]];
-        else if (dodge < 1) mix = [['Jump_Loop', dodge, 1]];
+        else if (p.stun > 0.05) mix = [['Hit_Knockback', 0.15 + (POTATO.PUSH_STUN - p.stun) * 0.8, 1]];
+        else if (dash < 1) mix = [['Jog_Fwd_Loop', tt * 2.5, 1]];
         else if (sp > 0.6) mix = [['Jog_Fwd_Loop', tt * 1.2, 1]];
         else if (sp > 0.08) mix = [['Walk_Loop', tt * 1.3, 1]];
         else mix = [['Idle_Loop', tt * (holding ? 3 : 1), 1]];
@@ -324,10 +327,10 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         let mode, fill;
         if (!me.alive) { mode = 'out'; fill = 0; }
         else if (holding) { const q = clamp01((G.S.t - me.holdT) / POTATO.HOLD_MIN); mode = q >= 1 ? 'throw' : 'wait'; fill = q; }
-        else { mode = 'dodge'; fill = 1 - clamp01(me.dodgeCd / POTATO.DODGE_CD); }
+        else { mode = 'dash'; fill = 1 - clamp01(me.dashCd / POTATO.DASH_CD); }
         if (btn.dataset.mode !== mode) {
           btn.dataset.mode = mode;
-          btn.innerHTML = { throw: '던지기!<small style="color:#fff">냥! 또는 휘두르기</small>', wait: '앗 뜨거!<small style="color:#fff">조금만 들고 있어</small>', dodge: '피하기<small style="color:#fff">몸 비틀기</small>', out: '탈락<small style="color:#fff">구경 중</small>' }[mode] + '<i></i>';
+          btn.innerHTML = { throw: '던지기!<small style="color:#fff">냥! 또는 휘두르기</small>', wait: '앗 뜨거!<small style="color:#fff">조금만 들고 있어</small>', dash: '돌진<small style="color:#fff">앞으로 휙 · 부딪히면 밀침</small>', out: '탈락<small style="color:#fff">구경 중</small>' }[mode] + '<i></i>';
           btn.classList.toggle('hot', mode === 'throw');
         }
         const bar = btn.querySelector('i'); if (bar) bar.style.width = `${Math.round(fill * 100)}%`;
