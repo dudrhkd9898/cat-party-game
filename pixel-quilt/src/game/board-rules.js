@@ -10,6 +10,8 @@
 // 아직 뺀 것: 밧줄(3단계), 팀전·왕 사냥. 추락 예측은 없앰(2026-12-06 사용자 결정)
 export const STAM = [10, 9, 8, 7];
 export const TEAM_STAM = { win: 9, lose: 7, mvp: 1 };   // 2대2 팀전 체력 (임시)
+export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 6, hunter: 9 } };   // 1대3 왕 사냥 체력 (임시)
+export const KING_GAP = 7;   // 1위와 2위가 이만큼(칸) 넘게 벌어지면 왕 사냥 (루트 30~38칸 기준)
 export const DICE_MAX = 6;
 export const BAG_MAX = 2;
 export const WIN_CROWNS = 3;
@@ -306,9 +308,27 @@ export function createGame(route, kinds, { rounds = 10, surprise = 0.05, seed = 
     const ranked = [r.mvp, ...r.win.filter((k) => k !== r.mvp), ...r.lose];
     return { ranked, stam };
   }
+  /** 출발에서 몇 칸 올라왔는지(가장 짧은 길 기준) */
+  const cellsFrom = (() => { const d = { [start]: 0 }, q = [start]; while (q.length) { const a = q.shift(); for (const e of OUT[a] || []) if (d[e.to] === undefined) { d[e.to] = d[a] + 1; q.push(e.to); } } return d; })();
+  S.kingCool = 0;
+  /** 왕 사냥 조건: 4마리, 1위와 2위가 KING_GAP칸 이상 차이, 지난 왕 사냥 뒤 2라운드 지남. 맞으면 {king, hunters, gap} */
+  function kingCheck() {
+    if (S.players.length !== 4 || S.round < S.kingCool) return null;
+    const b = boardRank(), gap = (cellsFrom[P(b[0]).pos] ?? 0) - (cellsFrom[P(b[1]).pos] ?? 0);
+    return gap >= KING_GAP ? { king: b[0], hunters: b.slice(1), gap } : null;
+  }
+  /** 왕 사냥을 했으면 2라운드 동안 다시 안 나옴 */
+  const kingUsed = () => { S.kingCool = S.round + 3; };
+  /** 왕 사냥 결과 → 굴리는 순서와 체력. r = 왕을 잡아라 result() */
+  function kingStams(r) {
+    const t = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, stam = { [r.king]: t.king };
+    r.hunters.forEach((k) => (stam[k] = t.hunter));
+    const ranked = r.kingWin ? [r.king, ...r.hunters] : [...r.hunters, r.king];   // 사냥꾼끼리는 터치 많은 순
+    return { ranked, stam };
+  }
   /** 2대2 팀 나누기: 지금 높이 1위+4위 대 2위+3위 */
   const teamSplit = () => { const b = boardRank(); return [[b[0], b[3]], [b[1], b[2]]]; };
   const boardRank = () => [...S.players].sort((a, b) => zOf(b) - zOf(a) || b.crowns - a.crowns).map((p) => p.kind);
   const visible = (id) => seen.has(id);
-  return { S, P, cur, setRanks, teamStams, teamSplit, startTurn, giveBox, targets, placeCucumber, useItem, endItems, roll, pickDice, preview, choose, forkOptions, pickFork, next, arrive, duelResult, nextTurn, boardRank, visible, rng, back };
+  return { S, P, cur, setRanks, teamStams, teamSplit, kingCheck, kingUsed, kingStams, cellsFrom, startTurn, giveBox, targets, placeCucumber, useItem, endItems, roll, pickDice, preview, choose, forkOptions, pickFork, next, arrive, duelResult, nextTurn, boardRank, visible, rng, back };
 }
