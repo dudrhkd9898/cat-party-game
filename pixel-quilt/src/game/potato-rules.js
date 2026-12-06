@@ -1,6 +1,6 @@
 // 개인전 미니게임 "뜨거운 군고구마" 규칙 (화면과 따로, 2026-12-06 첫 판 — 기획서 9장)
 // 좌표는 마당 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
-// - 군고구마 하나가 무작위 한 마리 손에. 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
+// - 새 군고구마는 모닥불에서 펑 튀어나와 무작위 한 마리 머리 위로 날아감(사용자 결정, 0.9초). 그 고양이가 들게 됨. 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
 //   김이 점점 많이 나고, 터지기 직전엔 빨갛게 깜빡임(화면). 마지막 한 마리가 남을 때까지 새 고구마로 반복.
 // - 냥!(또는 휘두르기): 들고 있으면 보는 쪽으로 던짐(가장 가까운 고양이 쪽으로 조금 휘어 날아감).
 //   **받은 뒤 1.5초는 못 던짐**(사용자 결정: 계속 던지기만 하지 않게). 들고 있는 고양이는 조금 빠름.
@@ -12,13 +12,14 @@ import { makeRng } from './board-rules.js';
 
 export const POTATO = {
   W: 4.4, H: 2.6, R: 0.12,
-  SPEED: 1.15, HOLD_SPEED: 1.3, ACCEL: 10, FRICTION: 6,
+  SPEED: 1.15, HOLD_SPEED: 1.2, ACCEL: 10, FRICTION: 6,
   FUSE_MIN: 8, FUSE_MAX: 15, HOLD_MIN: 1.5,
   THROW_V: 3.2, THROW_RANGE: 2.4, HOME: 2.6, HOME_CONE: 1.05, THROWER_SAFE: 0.4,
   CATCH_R: 0.08,     // 고구마 반지름(닿음 판정에 더함)
-  DODGE_T: 0.3, DODGE_CD: 2.0, DODGE_V: 1.8,
+  DODGE_T: 0.45, DODGE_CD: 2.0, DODGE_V: 1.8,
   ROLL_DELAY: 1.0, ROLL_V0: 0.5, ROLL_V1: 1.5, ROLL_ACC: 0.35,
   GAP: 1.6,          // 펑! 뒤 다음 고구마까지
+  SPAWN_T: 0.9,      // 새 고구마가 모닥불에서 튀어나와 머리 위로 날아가는 시간(이동 중엔 시간 안 감)
   FIRE: { x: 0, y: 0.15, r: 0.26 },
 };
 
@@ -42,12 +43,12 @@ export function createPotato(kinds, { seed = Date.now() } = {}) {
   const P = (k) => players.find((p) => p.kind === k);
 
   function newPotato() {
+    // 모닥불에서 튀어나와 무작위 고양이 머리 위로 (날아가는 동안은 시간이 안 감, 내려앉으면 시작)
     const a = alive(), h = a[Math.floor(rng() * a.length)];
     S.n++;
-    S.pot = { state: 'held', holder: h.kind, x: h.x, y: h.y, vx: 0, vy: 0, fuse: POTATO.FUSE_MIN + rng() * (POTATO.FUSE_MAX - POTATO.FUSE_MIN), born: S.t,
-      thrower: null, throwT: -9, landT: -9, flown: 0, target: null, rollV: 0 };
-    h.holdT = S.t;
-    ev({ type: 'give', who: h.kind, n: S.n });
+    S.pot = { state: 'spawn', holder: null, x: POTATO.FIRE.x, y: POTATO.FIRE.y, vx: 0, vy: 0, fuse: POTATO.FUSE_MIN + rng() * (POTATO.FUSE_MAX - POTATO.FUSE_MIN), born: 1e9,
+      spawnT: S.t, thrower: null, throwT: -9, landT: -9, flown: 0, target: h.kind, rollV: 0 };
+    ev({ type: 'spawn', target: h.kind, n: S.n });
   }
   function grab(p) {
     const pot = S.pot;
@@ -122,7 +123,11 @@ export function createPotato(kinds, { seed = Date.now() } = {}) {
     }
     // ---- 고구마 ----
     if (pot) {
-      if (pot.state === 'held') { const h = P(pot.holder); pot.x = h.x + Math.cos(h.face) * 0.1; pot.y = h.y + Math.sin(h.face) * 0.1; }
+      if (pot.state === 'spawn') {
+        const h = P(pot.target), q = Math.min(1, (S.t - pot.spawnT) / POTATO.SPAWN_T);
+        pot.x = POTATO.FIRE.x + (h.x - POTATO.FIRE.x) * q; pot.y = POTATO.FIRE.y + (h.y - POTATO.FIRE.y) * q;
+        if (q >= 1) { pot.state = 'held'; pot.holder = h.kind; pot.born = S.t; h.holdT = S.t; ev({ type: 'give', who: h.kind, n: S.n }); }
+      } else if (pot.state === 'held') { const h = P(pot.holder); pot.x = h.x + Math.cos(h.face) * 0.1; pot.y = h.y + Math.sin(h.face) * 0.1; }
       else {
         if (pot.state === 'fly') {
           const tg = pot.target && P(pot.target);

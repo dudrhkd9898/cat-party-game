@@ -243,7 +243,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
             const p = e.who && P(e.who);
-            if (e.type === 'give') { pop(`🍠 ${NAMES[e.who]}에게 군고구마!`, HOT); ringFx(p.x, p.y, 0.05, 0.4, HOT, 0.5); }
+            if (e.type === 'spawn') { const f = POTATO.FIRE; burst(f.x, f.y, 0.25, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.25, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
+            if (e.type === 'give') { pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.05, 0.4, HOT, 0.5); burst(p.x, p.y, 0.5, '#f4f1ea', 6, 0.02, 0.25); }
             if (e.type === 'throw') ringFx(e.x, e.y, 0.03, 0.2, '#ffffff', 0.25);
             if (e.type === 'catch') { burst(e.x, e.y, 0.3, '#f4f1ea', 5, 0.02, 0.2); if (e.who === human) pop('앗 뜨거!', HOT); }
             if (e.type === 'tooHot' && e.who === human) pop(`아직! ${POTATO.HOLD_MIN}초는 들고 있어야 해`, '#ffe27a');
@@ -266,12 +267,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       const pt = G.S.pot;
       potObj.visible = !!pt; potShadow.visible = !!pt && pt.state === 'fly';
       if (pt) {
-        const heat = clamp01((G.S.t - pt.born) / pt.fuse);
+        const heat = pt.state === 'spawn' ? 0 : clamp01((G.S.t - pt.born) / pt.fuse);
         let h = 0.05;
-        if (pt.state === 'held') h = 0.46 + Math.abs(Math.sin(nowMs / 90)) * 0.04;
+        if (pt.state === 'spawn') { const q = clamp01((G.S.t - pt.spawnT) / POTATO.SPAWN_T); h = 0.2 + (0.46 - 0.2) * q + 4 * 0.9 * q * (1 - q); }   // 모닥불에서 높이 포물선 → 머리 위
+        else if (pt.state === 'held') h = 0.46 + Math.abs(Math.sin(nowMs / 90)) * 0.04;
         else if (pt.state === 'fly') { const q = clamp01(pt.flown / POTATO.THROW_RANGE); h = 0.3 + 0.5 * q * (1 - q) * 2 - q * 0.25; potShadow.position.copy(W(pt.x, pt.y, 0.012)); }
         potObj.position.copy(W(pt.x, pt.y, h));
-        if (pt.state === 'roll' || pt.state === 'fly') potObj.rotation.z -= dt * 12; else potObj.rotation.set(0, nowMs / 400, Math.sin(nowMs / 70) * 0.15);
+        if (pt.state === 'roll' || pt.state === 'fly' || pt.state === 'spawn') potObj.rotation.z -= dt * 12; else potObj.rotation.set(0, nowMs / 400, Math.sin(nowMs / 70) * 0.15);
         const blink = heat > 0.82 ? (Math.sin(nowMs / (heat > 0.93 ? 40 : 90)) > 0 ? 1 : 0.2) : heat * 0.3;
         potObj.userData.skin.emissive.setRGB(blink * 0.9, blink * 0.15, 0);
         potObj.scale.setScalar(1 + (heat > 0.82 ? 0.08 * Math.sin(nowMs / 50) : 0));
