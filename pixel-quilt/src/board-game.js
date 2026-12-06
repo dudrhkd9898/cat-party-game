@@ -11,6 +11,7 @@ import { createGame, STAM, ITEMS, WIN_CROWNS, BAG_MAX } from './game/board-rules
 import { runCaveGame, CAVE_CSS } from './cave-game.js';
 import { runHockeyGame, HOCKEY_CSS, TEAM } from './hockey-game.js';
 import { runKingGame } from './king-game.js';
+import { runHideGame } from './hide-game.js';
 import { runLaserGame, LASER_CSS } from './laser-game.js';
 { const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS + LASER_CSS; document.head.appendChild(st); }
 import { LOOKS, PAL, wallTexture, grassTexture, snowTexture, fringeTexture, leafTexture, worldUV, buildFringe, makeTree } from './route-looks.js';
@@ -683,18 +684,24 @@ async function duelPhase(d) {
 }
 
 // ---------- 왕 사냥 라운드 (1대3) ----------
-async function kingRound(king, hunters) {
+// 왕 사냥 게임 두 가지: 왕을 잡아라(생선 바구니) / 덤불 숨바꼭질(생쥐 왕이 숨기)
+const KING_GAMES = {
+  king: { title: '👑 왕을 잡아라', run: runKingGame, unit: '생선', head: (r) => `생선 ${r.total}/3마리 빼 감` },
+  hide: { title: '🌿 덤불 숨바꼭질', run: runHideGame, unit: '찾기', head: (r) => `${r.total}/3번 찾음` },
+};
+async function kingRound(king, hunters, which = G.rng() < 0.5 ? 'king' : 'hide') {
   G.kingUsed();
-  const who = await ask(`<h3>👑 왕을 잡아라</h3><p>왕 ${catTag(king)} vs 사냥꾼 ${hunters.map(catTag).join(' ')}</p><p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
+  const KG = KING_GAMES[which];
+  const who = await ask(`<h3>${KG.title}</h3><p>왕 ${catTag(king)} vs 사냥꾼 ${hunters.map(catTag).join(' ')}</p><p>누구로 할까요? 나머지는 컴퓨터가 해요</p>
     <div class="grid">${PLAY.map((k) => btn(catTag(k) + (k === king ? ' 👑' : ''), 'cat:' + k, 'cat')).join('')}</div>
     <div class="grid">${btn('관전 (모두 컴퓨터)', 'watch', 'sub')}</div>`);
   renderer.setAnimationLoop(null);
-  const r = await runKingGame({ host: VIEW, pad, king, hunters, human: who === 'watch' ? null : who.slice(4), rig, fabrics, seed: Math.floor(G.rng() * 1e9) });
+  const r = await KG.run({ host: VIEW, pad, king, hunters, human: who === 'watch' ? null : who.slice(4), rig, fabrics, seed: Math.floor(G.rng() * 1e9) });
   last = performance.now(); renderer.setAnimationLoop(tick);
   const { ranked, stam } = G.kingStams(r);
-  await ask(`<h3>${r.kingWin ? `👑 ${catTag(king)} 왕 승리!` : '사냥꾼 승리!'} <small>생선 ${r.total}/3마리 빼 감</small></h3>
-    <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]}${k === king ? ' 👑' : ` · 생선 ${r.tags[k]}`}</span>`).join('')}</div>
-    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 생선 많이 가져간 쪽. ${catPlain(ranked.at(-1))}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
+  await ask(`<h3>${r.kingWin ? `👑 ${catTag(king)} 왕 승리!` : '사냥꾼 승리!'} <small>${KG.head(r)}</small></h3>
+    <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]}${k === king ? ' 👑' : ` · ${KG.unit} ${r.tags[k]}`}</span>`).join('')}</div>
+    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 많이 해낸 쪽. ${catPlain(ranked.at(-1))}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
     <div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
   const res = G.setRanks(ranked, { stam });
   drawHud();
@@ -714,16 +721,16 @@ async function rankPhase() {
   const kc = G.kingCheck();
   if (kc) {
     showBanner('👑 왕 사냥!', `${catPlain(kc.king)}가 ${kc.gap}칸 앞서 있어요`, 2.2);
-    await ask(`<h3>👑 왕 사냥!</h3><p>1위 ${catTag(kc.king)}가 2위보다 ${kc.gap}칸 앞서서 룰렛 없이 1대3이에요. 왕 등 뒤 바구니의 생선 3마리를 사냥꾼 셋이 60초 안에 다 빼 가면 사냥꾼 승리!</p>
+    await ask(`<h3>👑 왕 사냥!</h3><p>1위 ${catTag(kc.king)}가 2위보다 ${kc.gap}칸 앞서서 룰렛 없이 1대3이에요. 왕을 잡아라(생선 바구니)와 덤불 숨바꼭질 중 하나가 골라져요!</p>
       <p class="note">왕 승리: 왕 10 · 사냥꾼 7 / 사냥꾼 승리: 사냥꾼 9 · 왕 6</p><div class="grid">${btn('좋아', 'ok', 'big')}</div>`);
     return kingRound(kc.king, kc.hunters);
   }
   let how = await ask(`<h3>${G.S.round}라운드 미니게임</h3>
     <p>개인전은 등수대로 체력 ${STAM.slice(0, NPLAY).join('/')}${four ? ', 2대2는 이긴 팀 9 · 진 팀 7 · 팀 MVP +1' : ''}. 꼴찌는 상자 1개</p>
     <div class="grid">${btn('🎰 룰렛 돌리기', 'roulette', 'big')}</div>
-    <div class="grid">${btn('🌊 동굴 물웅덩이<small>개인전</small>', 'cave', 'step')}${btn('🔴 레이저 포인터<small>개인전</small>', 'laser', 'step')}${four ? btn('🏒 털뭉치 하키<small>2대2</small>', 'hockey', 'step') + btn('👑 왕을 잡아라<small>1대3 (시험)</small>', 'king', 'step') : ''}</div>
+    <div class="grid">${btn('🌊 동굴 물웅덩이<small>개인전</small>', 'cave', 'step')}${btn('🔴 레이저 포인터<small>개인전</small>', 'laser', 'step')}${four ? btn('🏒 털뭉치 하키<small>2대2</small>', 'hockey', 'step') + btn('👑 왕을 잡아라<small>1대3 (시험)</small>', 'king', 'step') + btn('🌿 덤불 숨바꼭질<small>1대3 (시험)</small>', 'hide', 'step') : ''}</div>
     <div class="grid">${btn('등수 직접 정하기 (임시)', 'manual', 'sub')}</div>`);
-  if (how === 'king') { const b = G.boardRank(); return kingRound(b[0], b.slice(1)); }
+  if (how === 'king' || how === 'hide') { const b = G.boardRank(); return kingRound(b[0], b.slice(1), how); }
   // 룰렛: 4마리면 개인전/2대2 반반, 개인전이면 동굴·레이저 중 하나
   const TITLE = { cave: '🌊 동굴 물웅덩이', laser: '🔴 레이저 포인터 쟁탈', hockey: '🏒 털뭉치 하키' };
   if (how === 'roulette') {
