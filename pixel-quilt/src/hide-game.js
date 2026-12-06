@@ -120,17 +120,17 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
   for (const o of ROCKS) scene.add(makeRock(o));
   scene.add(new THREE.HemisphereLight('#dff2ff', '#4a6a30', 1.0));
   const sun = new THREE.DirectionalLight('#fff1d0', 1.6); sun.position.set(-2, 6, 3); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 0.5, far: 15 }); sun.shadow.bias = -0.002;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4.2, right: 4.2, top: 4.2, bottom: -4.2, near: 0.5, far: 15 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.002;
   scene.add(sun);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(3.1, 4.9 / asp);
+    const Hh = Math.max(2.65, (HIDE.W + 0.35) / asp);   // 정원이 화면 가로에 꽉 차게
     cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.updateProjectionMatrix();
     const up = V(0, Math.cos(PITCH), -Math.sin(PITCH));
     const n = performance.now();
-    const tgt = V(Math.sin(n / 23) * shake * 0.04, 0.14 + Math.sin(n / 17) * shake * 0.04, 0);
+    const tgt = V(Math.sin(n / 23) * shake * 0.04, 0.16 + Math.sin(n / 17) * shake * 0.04, 0);
     cam.position.copy(tgt).addScaledVector(dir, -15); cam.up.copy(up); cam.lookAt(tgt);
   }
   // ---------- 고양이 ----------
@@ -147,6 +147,12 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
     if (costume) scene.add(costume);
     cats[k] = { ...c, ring, mark, costume };
   }
+  // 화들짝 느낌표
+  const bang = new THREE.Group();
+  { const m = new THREE.MeshBasicMaterial({ color: '#ffe27a' });
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 0.035), m); bar.position.y = 0.09; bang.add(bar);
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), m); bang.add(dot);
+    bang.visible = false; scene.add(bang); }
   // 내가 왕일 때 숨은 내 자리 표시(반투명 생쥐 머리)
   const ghost = new THREE.Group();
   { const m = new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.5, depthTest: false });
@@ -196,7 +202,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
   const padOld = pad.innerHTML;
   if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
-      <div class="cbtns">${amKing ? '<p class="chint" style="max-width:120px">🐭 덤불 속에서 가만히! 움직이면 가끔 바스락</p>' : `<button class="cpush" style="background:${COLOR[human]}">냥!<small style="color:#fff">뒤지기</small></button><div class="hcharge" title="가까움"><div></div></div>`}</div>
+      <div class="cbtns">${amKing ? '<p class="chint" style="max-width:120px">🐭 덤불에 숨기! 10초마다 찍 소리가 나면 있는 덤불이 흔들려요</p>' : `<button class="cpush" style="background:${COLOR[human]}">냥!<small style="color:#fff">뒤지기</small></button><div class="hcharge" title="가까움"><div></div></div>`}</div>
       <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · <b style="color:${amKing ? GOLD : HUNT}">${amKing ? '👑 생쥐 왕: 덤불에 숨기' : `사냥꾼: 왕을 ${HIDE.FINDS}번 찾기 · 막대가 찰수록 가까움`}</b> · 키보드: 방향키${amKing ? '' : ', K'}</p></div>`;
   } else pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 겨뤄요</p>`;
   const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.cpush'), nearBar = pad.querySelector('.hcharge div');
@@ -251,10 +257,11 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
             const p = e.who && G.S.players.find((q) => q.kind === e.who);
-            if (e.type === 'search') { const fx0 = p.x + Math.cos(p.face) * 0.2, fy0 = p.y + Math.sin(p.face) * 0.2; ringFx(fx0, fy0, 0.05, HIDE.SEARCH_R, '#ffffff', 0.3, 0.8); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
+            if (e.type === 'search') { const fx0 = p.x + Math.cos(p.face) * 0.2, fy0 = p.y + Math.sin(p.face) * 0.2; ringFx(fx0, fy0, 0.05, HIDE.SEARCH_R, '#ffffff', 0.3, 0.8); }
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); burst(e.x, e.y, 0.25, LEAF[1], 6, 0.025, 0.3); }
-            if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, GOLD, 1.2, 0.9); pop('🐭 찍~ (어디선가 소리가…)', 1300); }
-            if (e.type === 'find') { smoke(e.x, e.y); burst(e.x, e.y, 0.2, '#ffe27a', 10, 0.025, 0.5); shakeT = G.S.t; pop(`👀 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1400); }
+            if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, GOLD, 1.2, 0.9); pop('🐭 찍~ (어디선가 바스락…)', 1300); }
+            if (e.type === 'find') { burst(e.x, e.y, 0.2, '#ffe27a', 10, 0.025, 0.5); burst(e.x, e.y, 0.1, LEAF[1], 8, 0.025, 0.45); shakeT = G.S.t; pop(`👀 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1400); }
+            if (e.type === 'land') smoke(e.x, e.y);
             if (e.type === 'show' && G.S.t > 0.1) burst(e.x, e.y, 0.05, LEAF[2], 4, 0.02, 0.2);
           }
           G.S.events.length = 0;
@@ -267,16 +274,22 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
       const k = G.S.players[0];
       for (const p of G.S.players) {
         const c = cats[p.kind], o = c.object;
-        o.position.copy(W(p.x, p.y, 0));
+        // 찾힌 왕: 화들짝 위로 튀어 오름(높이 0.55m, 늘어났다 찌그러짐)
+        const jq = p.king ? (G.S.t - p.jumpT) / HIDE.JUMP_T : 9;
+        const lift = jq >= 0 && jq < 1 ? 4 * 0.55 * jq * (1 - jq) : 0;
+        const stretch = jq >= 0 && jq < 1 ? 1 + 0.35 * Math.sin(jq * Math.PI) * (jq < 0.5 ? 1 : -0.6) : 1;
+        o.position.copy(W(p.x, p.y, lift));
         o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
         const base = S * (p.king ? KSCALE : 1);
-        o.scale.setScalar(base);
+        o.scale.set(base / Math.sqrt(stretch), base * stretch, base / Math.sqrt(stretch));
+        if (p.king) { bang.visible = lift > 0; if (bang.visible) bang.position.copy(W(p.x, p.y, lift + 0.4 * KSCALE + 0.18)); }
         // 숨은 왕은 안 그림
         const show = !(p.king && p.hidden);
         o.visible = show; c.ring.visible = show;
         const sp = Math.hypot(p.vx, p.vy), tt = G.S.t + kinds.indexOf(p.kind) * 0.3;
         let mix;
-        if (p.daze > 0) mix = [['Hit_Knockback', 0.4, 1]];
+        if (lift > 0) mix = [['Jump_Loop', jq, 1]];
+        else if (p.daze > 0) mix = [['Hit_Knockback', 0.4, 1]];
         else if (G.S.t - p.searchT < HIDE.SEARCH_T) mix = [['Punch_Jab', (G.S.t - p.searchT) * 1.8, 1]];
         else if (sp > 0.6) mix = [['Jog_Fwd_Loop', tt * 1.3, 1]];
         else if (sp > 0.08) mix = [['Walk_Loop', tt * 1.3, 1]];
@@ -286,11 +299,11 @@ export async function runHideGame({ host, pad, king, hunters, human = null, rig,
         c.ring.position.copy(W(p.x, p.y, 0.006));
         if (c.costume) {
           c.costume.visible = show;
-          c.costume.position.copy(W(p.x, p.y, 0.4 * KSCALE * 0.95)); c.costume.rotation.y = Math.atan2(Math.cos(p.face), -Math.sin(p.face));
+          c.costume.position.copy(W(p.x, p.y, lift + 0.4 * KSCALE * 0.95 * stretch)); c.costume.rotation.y = Math.atan2(Math.cos(p.face), -Math.sin(p.face));
           c.costume.scale.setScalar(KSCALE * 1.2);
         }
         if (p.daze > 0 && Math.floor(nowMs / 120) % 3 === 0) burst(p.x, p.y, 0.45, '#ffe27a', 1, 0.015, 0.1);
-        if (c.mark) c.mark.position.copy(W(p.x, p.y, (p.king ? 0.4 * KSCALE + 0.15 : 0.55) + 0.02 * Math.sin(nowMs / 150)));
+        if (c.mark) c.mark.position.copy(W(p.x, p.y, lift + (p.king ? 0.4 * KSCALE + 0.15 : 0.55) + 0.02 * Math.sin(nowMs / 150)));
         if (c.mark) c.mark.visible = show || amKing;
       }
       // 내가 왕이면 숨은 내 자리를 반투명으로

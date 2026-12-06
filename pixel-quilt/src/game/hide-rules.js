@@ -1,39 +1,44 @@
 // 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 규칙 (화면과 따로, 2026-12-06 첫 판 — 기획서 9장)
 // 좌표는 정원 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
 // - 왕 1마리: 작고(생쥐 옷) 빠름. 덤불 안에 들어가면 TV에서 사라짐. 왕 휴대폰에만 모든 위치가 보임. 시작 3초는 왕만 움직임.
-// - 단서: 덤불 안에서 움직이면 **가끔** 덤불이 바스락(사용자 결정: 항상 흔들리지 않게), 15초마다 "냥~" 울음(대략 위치를 넓은 원으로),
+// - 단서: 10초마다 "찍~" 소리(대략 위치를 넓은 원으로) + 그때 왕이 있는 덤불이 바스락(사용자 결정: 덤불은 찍 소리 날 때만 흔들림),
 //   사냥꾼 휴대폰은 왕과 가까울수록 진동이 세짐(near()).
-// - 사냥꾼 3마리: 냥! = 앞 뒤지기. 0.25m 안(앞쪽, 아주 가까우면 어느 쪽이든)에 왕이 있으면 덤불 안이어도 "찾았다!". 2초에 한 번.
-// - 찾힌 왕은 "찍!" 놀래켜 둘레 사냥꾼을 2.5초 얼리고, 펑! 연막 속에 3.5초 동안 사라짐(안 잡힘) → 다시 숨으러 감. 60초 안에 셋이 합쳐 3번 찾으면 사냥꾼 승리, 아니면 왕 승리.
+// - 사냥꾼 3마리: 냥! = 앞 뒤지기. 0.3m 안(앞쪽, 아주 가까우면 어느 쪽이든)에 왕이 있으면 덤불 안이어도 "찾았다!". 2초에 한 번.
+// - 찾힌 왕은 화들짝 위로 튀어 오르며 둘레 사냥꾼을 2초 얼리고, 내려오면서 펑! 연막 속에 사라짐(찾힌 뒤 3.5초 안 잡힘) → 다시 숨으러 감. 60초 안에 셋이 합쳐 3번 찾으면 사냥꾼 승리, 아니면 왕 승리.
 import { makeRng } from './board-rules.js';
 
 export const HIDE = {
-  DUR: 60, W: 4.4, H: 2.6, FINDS: 3, HEAD: 3,
+  DUR: 60, W: 5.6, H: 3.2, FINDS: 3, HEAD: 3,
   R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.7, BUSH_SLOW: 0.6, KING_BUSH_SLOW: 0.9, ACCEL: 10,
-  SEARCH_R: 0.25, SEARCH_CONE: 1.0, SEARCH_NEAR: 0.1, SEARCH_CD: 2.0, SEARCH_T: 0.3,
-  SAFE_T: 3.5, POP_V: 2.2, DAZE_R: 1.2, DAZE_T: 2.5,
-  MEOW_EVERY: 15, MEOW_SPREAD: 0.45, MEOW_R: 0.7,
-  RUSTLE_GAP: 2.5, RUSTLE_P: 0.5, NEAR_RANGE: 1.6,
+  SEARCH_R: 0.3, SEARCH_CONE: 1.0, SEARCH_NEAR: 0.1, SEARCH_CD: 2.0, SEARCH_T: 0.3,
+  SAFE_T: 3.5, POP_V: 2.2, JUMP_T: 0.6, DAZE_R: 1.2, DAZE_T: 2.0,
+  MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7,
+  NEAR_RANGE: 1.6,
 };
 
 /** 덤불 무리: 동그라미 여러 개가 이어진 것. 무리마다 이름(patch) */
 export const BUSHES = [
   // 왼쪽 큰 덤불숲 (ㄱ자)
-  { x: -1.7, y: 0.75, r: 0.36, patch: 0 }, { x: -1.25, y: 0.85, r: 0.34, patch: 0 }, { x: -1.75, y: 0.25, r: 0.34, patch: 0 }, { x: -1.7, y: -0.25, r: 0.32, patch: 0 },
+  { x: -2.25, y: 1.0, r: 0.42, patch: 0 }, { x: -1.75, y: 1.1, r: 0.4, patch: 0 }, { x: -1.25, y: 1.15, r: 0.34, patch: 0 },
+  { x: -2.3, y: 0.45, r: 0.4, patch: 0 }, { x: -2.25, y: -0.1, r: 0.38, patch: 0 }, { x: -1.85, y: 0.65, r: 0.32, patch: 0 },
   // 오른쪽 큰 덤불숲 (ㄴ자)
-  { x: 1.7, y: -0.75, r: 0.36, patch: 1 }, { x: 1.25, y: -0.85, r: 0.34, patch: 1 }, { x: 1.75, y: -0.25, r: 0.34, patch: 1 }, { x: 1.7, y: 0.25, r: 0.32, patch: 1 },
+  { x: 2.25, y: -1.0, r: 0.42, patch: 1 }, { x: 1.75, y: -1.1, r: 0.4, patch: 1 }, { x: 1.25, y: -1.15, r: 0.34, patch: 1 },
+  { x: 2.3, y: -0.45, r: 0.4, patch: 1 }, { x: 2.25, y: 0.1, r: 0.38, patch: 1 }, { x: 1.85, y: -0.65, r: 0.32, patch: 1 },
   // 가운데 길쭉한 덤불
-  { x: -0.4, y: 0.1, r: 0.32, patch: 2 }, { x: 0.05, y: 0.0, r: 0.34, patch: 2 }, { x: 0.45, y: -0.1, r: 0.3, patch: 2 },
-  // 위·아래 작은 덤불
-  { x: 0.75, y: 0.9, r: 0.3, patch: 3 }, { x: 1.1, y: 0.95, r: 0.24, patch: 3 },
-  { x: -0.75, y: -0.9, r: 0.3, patch: 4 }, { x: -1.1, y: -0.95, r: 0.24, patch: 4 },
+  { x: -0.75, y: 0.15, r: 0.36, patch: 2 }, { x: -0.25, y: 0.05, r: 0.4, patch: 2 }, { x: 0.25, y: -0.05, r: 0.4, patch: 2 }, { x: 0.75, y: -0.15, r: 0.36, patch: 2 },
+  // 위 덤불
+  { x: 0.55, y: 1.05, r: 0.36, patch: 3 }, { x: 1.0, y: 1.15, r: 0.32, patch: 3 }, { x: 1.4, y: 1.05, r: 0.28, patch: 3 },
+  // 아래 덤불
+  { x: -0.55, y: -1.05, r: 0.36, patch: 4 }, { x: -1.0, y: -1.15, r: 0.32, patch: 4 }, { x: -1.4, y: -1.05, r: 0.28, patch: 4 },
 ];
 /** 바위·화분 (모두 막힘) */
 export const ROCKS = [
-  { x: 0.0, y: 0.85, r: 0.13, kind: 'rock' },
-  { x: 0.2, y: -0.9, r: 0.11, kind: 'pot' },
-  { x: -0.9, y: 0.5, r: 0.1, kind: 'pot' },
-  { x: 0.95, y: 0.35, r: 0.12, kind: 'rock' },
+  { x: -0.2, y: 1.05, r: 0.14, kind: 'rock' },
+  { x: 0.2, y: -1.05, r: 0.12, kind: 'pot' },
+  { x: -1.3, y: 0.55, r: 0.11, kind: 'pot' },
+  { x: 1.3, y: -0.55, r: 0.13, kind: 'rock' },
+  { x: 1.65, y: 0.6, r: 0.11, kind: 'pot' },
+  { x: -1.65, y: -0.6, r: 0.12, kind: 'rock' },
 ];
 export const inBush = (x, y, pad = 0) => BUSHES.findIndex((b) => Math.hypot(x - b.x, y - b.y) < b.r - pad);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -41,7 +46,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function createHide(king, hunters, { seed = Date.now(), dur = HIDE.DUR } = {}) {
   const rng = makeRng(seed);
   const hw = HIDE.W / 2, hh = HIDE.H / 2;
-  const mk = (kind, isKing, x, y) => ({ kind, king: isKing, x, y, vx: 0, vy: 0, face: 0, r: isKing ? HIDE.KING_R : HIDE.R, cd: 0, searchT: -9, safe: 0, finds: 0, hidden: false, daze: 0 });
+  const mk = (kind, isKing, x, y) => ({ kind, king: isKing, x, y, vx: 0, vy: 0, face: 0, r: isKing ? HIDE.KING_R : HIDE.R, cd: 0, searchT: -9, safe: 0, finds: 0, hidden: false, daze: 0, jumpT: -9 });
   const side = rng() < 0.5 ? 1 : -1;
   const players = [mk(king, true, 0.2 * side, -0.55)];
   hunters.forEach((k, i) => players.push(mk(k, false, -side * (1.9 - i * 0.05), 1.0 - i * 0.9)));
@@ -59,11 +64,12 @@ export function createHide(king, hunters, { seed = Date.now(), dur = HIDE.DUR } 
       const inp = inputs[p.kind] || {};
       p.cd = Math.max(0, p.cd - dt); p.safe = Math.max(0, p.safe - dt); p.daze = Math.max(0, p.daze - dt);
       const frozen = !p.king && (S.t < HIDE.HEAD || p.daze > 0);   // 시작 3초·놀란 동안은 사냥꾼이 못 움직임   // 시작 3초는 왕만 움직임
-      let ix = frozen ? 0 : inp.x || 0, iy = frozen ? 0 : inp.y || 0; const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
+      const airborne = p.king && S.t - p.jumpT < HIDE.JUMP_T;
+      let ix = frozen || airborne ? 0 : inp.x || 0, iy = frozen || airborne ? 0 : inp.y || 0; const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
       const inB = inBush(p.x, p.y) >= 0;
       const sp = (p.king ? HIDE.KING_SPEED : HIDE.SPEED) * (inB ? (p.king ? HIDE.KING_BUSH_SLOW : HIDE.BUSH_SLOW) : 1);   // 작은 생쥐 왕은 덤불을 잘 빠져나감
       const a = Math.min(1, HIDE.ACCEL * dt);
-      p.vx += (ix * sp - p.vx) * a; p.vy += (iy * sp - p.vy) * a;
+      if (!airborne) { p.vx += (ix * sp - p.vx) * a; p.vy += (iy * sp - p.vy) * a; }
       if (Math.hypot(ix, iy) > 0.2) p.face = Math.atan2(iy, ix);
       // 사냥꾼: 뒤지기
       if (!p.king && !frozen && inp.push && p.cd <= 0) {
@@ -75,8 +81,9 @@ export function createHide(king, hunters, { seed = Date.now(), dur = HIDE.DUR } 
         if (k.safe <= 0 && (d < HIDE.SEARCH_NEAR + k.r + p.r || (d < HIDE.SEARCH_R + k.r && ahead))) {
           p.finds++; S.finds++; k.safe = HIDE.SAFE_T;
           // 왕이 찾은 고양이 반대쪽으로 튀어나옴
+          // 화들짝 위로 튀어 오름: 0.6초 공중(거의 제자리, 찾은 고양이 반대쪽으로 조금)
           const ux = d > 1e-6 ? dx / d : Math.cos(p.face), uy = d > 1e-6 ? dy / d : Math.sin(p.face);
-          k.vx = ux * HIDE.POP_V; k.vy = uy * HIDE.POP_V;
+          k.jumpT = S.t; k.vx = ux * 0.4; k.vy = uy * 0.4;
           // 찾힌 왕이 "찍!" 하고 놀래켜 둘레 사냥꾼이 잠깐 얼어붙음 → 다시 숨을 틈
           for (const q of players) if (!q.king && Math.hypot(q.x - k.x, q.y - k.y) < HIDE.DAZE_R) { q.daze = HIDE.DAZE_T; q.vx = q.vy = 0; }
           ev({ type: 'find', who: p.kind, n: S.finds, x: k.x, y: k.y });
@@ -101,14 +108,12 @@ export function createHide(king, hunters, { seed = Date.now(), dur = HIDE.DUR } 
     // 왕 숨음: 덤불 안 + 찾힌 직후가 아님
     const bi = inBush(k.x, k.y, k.r * 0.5);
     const was = k.hidden;
-    k.hidden = bi >= 0 || k.safe > 0;   // 찾힌 직후 2초는 연막 속에 숨음(펑!)
+    const up = S.t - k.jumpT < HIDE.JUMP_T;
+    if (k.jumpT > 0 && !up && !k.landed) { k.landed = true; ev({ type: 'land', x: k.x, y: k.y }); }
+    if (up) k.landed = false;
+    k.hidden = !up && (bi >= 0 || k.safe > 0);   // 화들짝 뛰는 동안은 보이고, 내려오면 펑! 연막 속에 숨음
     if (was !== k.hidden) ev({ type: k.hidden ? 'hide' : 'show', x: k.x, y: k.y });
     if (!k.hidden) clue('seen', k.x, k.y, 0.15);
-    // 가끔 바스락 (덤불 안에서 움직일 때만, 최소 간격 있음)
-    if (k.hidden && bi >= 0 && Math.hypot(k.vx, k.vy) > 0.3 && S.t - S.lastRustle > HIDE.RUSTLE_GAP && rng() < HIDE.RUSTLE_P * dt) {
-      S.lastRustle = S.t; ev({ type: 'rustle', bush: bi, x: BUSHES[bi].x, y: BUSHES[bi].y });
-      clue('rustle', BUSHES[bi].x, BUSHES[bi].y, BUSHES[bi].r);
-    }
     // 10초마다 울음: 대략 위치
     if (S.t >= S.nextMeow) {
       S.nextMeow += HIDE.MEOW_EVERY;
@@ -116,6 +121,9 @@ export function createHide(king, hunters, { seed = Date.now(), dur = HIDE.DUR } 
       const mx = Math.max(-hw, Math.min(hw, k.x + Math.cos(a) * rr)), my = Math.max(-hh, Math.min(hh, k.y + Math.sin(a) * rr));
       ev({ type: 'meow', x: mx, y: my, r: HIDE.MEOW_R });
       clue('meow', mx, my, HIDE.MEOW_R);
+      // 덤불은 찍 소리 날 때만 흔들림(사용자 결정): 왕이 덤불 안이면 그 덤불이 바스락
+      const kb = inBush(k.x, k.y);
+      if (kb >= 0) { ev({ type: 'rustle', bush: kb, x: BUSHES[kb].x, y: BUSHES[kb].y }); clue('rustle', BUSHES[kb].x, BUSHES[kb].y, BUSHES[kb].r); }
     }
     if (S.t >= S.dur) finish(true);
   }

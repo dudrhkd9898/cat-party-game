@@ -18,7 +18,7 @@ function ask(html) { pad.innerHTML = html; return new Promise((res) => pad.oncli
 let last = null;
 for (;;) {
   const a = await ask(`<h3>🌿 덤불 숨바꼭질 · 1대3 왕 사냥 미니게임 시험</h3>
-    <p>생쥐 옷을 입은 작고 빠른 왕이 덤불에 숨어요. 덤불 안에 들어가면 화면에서 사라지고, 움직이면 가끔 바스락! 15초마다 "찍~" 소리로 대략 위치가 보여요. 사냥꾼 셋은 냥!으로 앞을 뒤져서 60초 안에 3번 찾으면 승리. 찾힌 왕은 "찍!" 놀래키고 연막 속으로 사라져요.</p>
+    <p>생쥐 옷을 입은 작고 빠른 왕이 덤불에 숨어요. 덤불 안에 들어가면 화면에서 사라져요. 10초마다 "찍~" 소리가 나면 대략 위치가 원으로 보이고, 숨어 있는 덤불이 바스락 흔들려요. 사냥꾼 셋은 냥!으로 앞을 뒤져서 60초 안에 3번 찾으면 승리. 찾힌 왕은 화들짝 위로 튀어 오르며 사냥꾼을 놀래키고, 내려오면 연막 속으로 사라져요.</p>
     <p class="note">진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동해요. 이 한 화면 시험에서는 내가 왕이면 숨은 자리가 반투명하게, 내가 사냥꾼이면 가까움 막대와 진동으로 보여요.</p>
     ${last ? `<div class="list"><span class="chip">${last.kingWin ? '👑 왕 승리' : '사냥꾼 승리'} · ${last.total}번 찾음</span>${last.hunters.map((k) => `<span class="chip">${tag(k)} 찾기 ${last.tags[k]}</span>`).join('')}</div>` : ''}
     <div class="grid"><button class="big" data-act="king">🐭 왕 하기</button><button class="big" data-act="hunter">사냥꾼 하기</button></div>
