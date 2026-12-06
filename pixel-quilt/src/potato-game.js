@@ -1,10 +1,11 @@
 // 개인전 미니게임 "뜨거운 군고구마" 화면 (2026-12-06 첫 판)
 // 규칙은 game/potato-rules.js. 여기서는 그리기 + 조작(화면 조이스틱·냥! / 휴대폰 휘두르기 / 키보드) + 컴퓨터 고양이.
 // runPotatoGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(늦게 탈락한 순 고양이 이름)를 돌려줌.
-// 그림은 첫 판: 코드로 그린 흙 마당 + 나무 울타리, 가운데 모닥불, 장작더미, 김이 나는 군고구마.
+// 마당(바닥·울타리·벽·물건·빛)은 맵 데이터(map 인자, 맵 편집기에서 만듦)대로 map-view.js가 그림. 없으면 기본 마당.
 import * as THREE from 'three';
 import { makeFeltDoll } from './felt-doll.js';
-import { createPotato, potatoBot, POTATO, OBSTACLES } from './game/potato-rules.js';
+import { createPotato, potatoBot, POTATO } from './game/potato-rules.js';
+import { buildMap, applyLight } from './map-view.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -14,65 +15,6 @@ const HOT = '#ff7a3b';
 const PITCH = THREE.MathUtils.degToRad(40);
 const W = (x, y, h = 0) => V(x, h, -y);
 
-/** 흙 마당 그림: 흙 + 풀 가장자리 + 자갈 점 (64칸 = 1m) */
-function yardTexture() {
-  const PX = 64, w = Math.round(POTATO.W * PX), h = Math.round(POTATO.H * PX);
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d');
-  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  g.fillStyle = '#b48a5a'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) { g.fillStyle = i % 2 ? '#a97f50' : '#bd9464'; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 6 + rnd() * 16, 3 + rnd() * 8, 0, 0, Math.PI * 2); g.fill(); }
-  for (let i = 0; i < 500; i++) { g.fillStyle = ['#8f6a40', '#cfae80', '#9b9488'][i % 3]; g.fillRect(rnd() * w | 0, rnd() * h | 0, 1, 1); }
-  // 가장자리 풀
-  for (let i = 0; i < 900; i++) {
-    const e = rnd() * 4 | 0, t = rnd(), d = Math.pow(rnd(), 2) * 14;
-    const [x, y] = e === 0 ? [t * w, d] : e === 1 ? [t * w, h - d] : e === 2 ? [d, t * h] : [w - d, t * h];
-    g.fillStyle = ['#7fae4f', '#6f9d45', '#93c25e'][i % 3]; g.fillRect(x | 0, y | 0, 1, 2);
-  }
-  // 모닥불 둘레 그을음
-  const [fx, fy] = [(POTATO.FIRE.x + POTATO.W / 2) * PX, (POTATO.H / 2 - POTATO.FIRE.y) * PX];
-  const gr = g.createRadialGradient(fx, fy, 4, fx, fy, 40); gr.addColorStop(0, 'rgba(40,25,15,.6)'); gr.addColorStop(1, 'rgba(40,25,15,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-function makeFence() {
-  const g = new THREE.Group(), hw = POTATO.W / 2 + 0.05, hh = POTATO.H / 2 + 0.05;
-  const wood = new THREE.MeshStandardMaterial({ color: '#8a5d38', roughness: 1, flatShading: true }), wood2 = new THREE.MeshStandardMaterial({ color: '#a06f46', roughness: 1, flatShading: true });
-  const rail = (x0, y0, x1, y1) => {
-    const L = Math.hypot(x1 - x0, y1 - y0), n = Math.round(L / 0.35);
-    for (let i = 0; i <= n; i++) { const t = i / n, p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), wood); p.position.copy(W(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0.11)); g.add(p); }
-    for (const hgt of [0.08, 0.17]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.03, 0.025), wood2); r.position.copy(W((x0 + x1) / 2, (y0 + y1) / 2, hgt)); r.rotation.y = -Math.atan2(y1 - y0, x1 - x0); g.add(r); }
-  };
-  rail(-hw, -hh, hw, -hh); rail(-hw, hh, hw, hh); rail(-hw, -hh, -hw, hh); rail(hw, -hh, hw, hh);
-  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  return g;
-}
-/** 모닥불: 돌 고리 + 장작 + 흔들리는 불꽃 + 빛 */
-function makeFire(o) {
-  const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 1, flatShading: true });
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 0), stone); m.position.set(Math.cos(a) * o.r * 0.9, 0.04, Math.sin(a) * o.r * 0.9); m.scale.y = 0.7; g.add(m); }
-  const wood = new THREE.MeshStandardMaterial({ color: '#5b3a1e', roughness: 1, flatShading: true });
-  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, o.r * 1.4, 5), wood); l.rotation.z = Math.PI / 2; l.rotation.y = i * 1.05; l.position.y = 0.05; g.add(l); }
-  const flames = [];
-  const fcols = ['#ffd04a', '#ff9a3b', '#ff5a2b'];
-  for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.05 + (i % 2) * 0.02, 0.18 + (i % 3) * 0.05, 5), new THREE.MeshBasicMaterial({ color: fcols[i % 3] })); f.position.set((i - 2) * 0.03, 0.15, ((i * 7) % 5 - 2) * 0.02); g.add(f); flames.push(f); }
-  const light = new THREE.PointLight('#ff9a4a', 1.2, 2.2, 1.5); light.position.y = 0.35; g.add(light);
-  g.position.copy(W(o.x, o.y, 0));
-  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  g.userData = { flames, light };
-  return g;
-}
-function makeLogs(o) {
-  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#7a5029', roughness: 1, flatShading: true }), end = new THREE.MeshStandardMaterial({ color: '#d9b07a', roughness: 1 });
-  [[0, 0.035, 0], [0.07, 0.035, 0.02], [-0.07, 0.035, -0.02], [0.035, 0.1, 0.01], [-0.035, 0.1, 0]].forEach(([x, y, z]) => {
-    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, o.r * 2, 6), [wood, end, end]); l.rotation.x = Math.PI / 2; l.position.set(x, y, z); g.add(l);
-  });
-  g.position.copy(W(o.x, o.y, 0)); g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  return g;
-}
 /** 군고구마: 자줏빛 껍질 + 갈라진 노란 속 (빨갛게 달아오르게 emissive) */
 function makePotato() {
   const g = new THREE.Group();
@@ -89,13 +31,14 @@ function makePotato() {
  * @param {object} o host, pad, kinds(고양이 이름들), human(내 고양이, null이면 관전), rig·fabrics, seed
  * @returns {Promise<string[]>} 등수(늦게 탈락한 순) 고양이 이름
  */
-export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff }) {
-  const G = createPotato(kinds, { seed });
+export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, map = null }) {
+  const G = createPotato(kinds, { seed, map });
+  const MAP = G.S.map;
   const P = (k) => G.S.players.find((p) => p.kind === k);
   // ---------- 그림 준비 ----------
   const wrap = document.createElement('div');
   wrap.className = 'cave-wrap';
-  wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#5e7f3c;z-index:5';
+  wrap.style.cssText = `position:absolute;inset:0;overflow:hidden;background:${MAP.env.bg};z-index:5`;
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   const LOWH = 300;
@@ -106,18 +49,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#5e7f3c');
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), new THREE.MeshStandardMaterial({ color: '#6f9d45', roughness: 1 }));
-  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.01; grass.receiveShadow = true; scene.add(grass);
-  const yard = new THREE.Mesh(new THREE.PlaneGeometry(POTATO.W, POTATO.H), new THREE.MeshStandardMaterial({ map: yardTexture(), roughness: 1 }));
-  yard.rotation.x = -Math.PI / 2; yard.receiveShadow = true; scene.add(yard);
-  scene.add(makeFence());
-  const fire = makeFire(OBSTACLES[0]); scene.add(fire);
-  for (const o of OBSTACLES) if (o.kind === 'logs') scene.add(makeLogs(o));
-  scene.add(new THREE.HemisphereLight('#fff3e0', '#4a5a30', 0.9));
+  const mv = buildMap(MAP); scene.add(mv.group);
+  const hemi = new THREE.HemisphereLight('#fff3e0', '#4a5a30', 0.9); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffe2b8', 1.4); sun.position.set(-2, 6, 3); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.5, far: 15 }); sun.shadow.bias = -0.002;
+  const SH = Math.max(MAP.w, MAP.h) / 2 + 1;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 0.5, far: 15 }); sun.shadow.bias = -0.002;
   scene.add(sun);
+  applyLight(MAP.env.light, hemi, sun, scene, MAP.env.bg);
   const potObj = makePotato(); potObj.visible = false; scene.add(potObj);
   // 고구마 그림자 점(날아갈 때 어디 떨어질지 보이게)
   const potShadow = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
@@ -126,7 +64,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(2.75, (POTATO.W + 0.5) / asp);
+    const Hh = Math.max(MAP.h + 0.6, (MAP.w + 0.5) / asp);
     cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.updateProjectionMatrix();
     const up = V(0, Math.cos(PITCH), -Math.sin(PITCH)), n = performance.now();
     const tgt = V(Math.sin(n / 23) * shake * 0.05, 0.16 + Math.sin(n / 17) * shake * 0.05, 0.05);
@@ -147,7 +85,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   let S = 1;
   { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; S = 0.4 / h; }
   // 탈락한 고양이가 앉을 자리: 울타리 뒤쪽 바깥
-  const SEATS = [[-1.2, POTATO.H / 2 + 0.35], [-0.4, POTATO.H / 2 + 0.35], [0.4, POTATO.H / 2 + 0.35], [1.2, POTATO.H / 2 + 0.35]];
+  const SEATS = [-1.2, -0.4, 0.4, 1.2].map((x) => [x, MAP.h / 2 + 0.35]);
   // ---------- 효과 ----------
   const fx = [];
   function burst(x, y, h, color, n = 8, size = 0.025, spread = 0.4, up = 0.8) {
@@ -243,7 +181,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
             const p = e.who && P(e.who);
-            if (e.type === 'spawn') { const f = POTATO.FIRE; burst(f.x, f.y, 0.25, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.25, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
+            if (e.type === 'spawn') { const f = G.S.fire; burst(f.x, f.y, 0.25, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.25, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
             if (e.type === 'give') { pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.05, 0.4, HOT, 0.5); burst(p.x, p.y, 0.5, '#f4f1ea', 6, 0.02, 0.25); }
             if (e.type === 'throw') ringFx(e.x, e.y, 0.03, 0.2, '#ffffff', 0.25);
             if (e.type === 'catch') { burst(e.x, e.y, 0.3, '#f4f1ea', 5, 0.02, 0.2); if (e.who === human) pop('앗 뜨거!', HOT); }
@@ -281,9 +219,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         steamAcc += dt * (2 + heat * 14);
         while (steamAcc >= 1) { steamAcc -= 1; steam(pt.x, pt.y, h + 0.05, 0.02 + heat * 0.02); }
       }
-      // 모닥불 흔들림
-      fire.userData.flames.forEach((f, i) => { f.scale.y = 0.8 + 0.4 * Math.abs(Math.sin(nowMs / (90 + i * 23) + i)); f.rotation.z = Math.sin(nowMs / 130 + i) * 0.15; });
-      fire.userData.light.intensity = 1.0 + 0.3 * Math.sin(nowMs / 70);
+      mv.update(nowMs);   // 모닥불 흔들림
       // 고양이
       for (const p of G.S.players) {
         const c = cats[p.kind], o = c.object;
