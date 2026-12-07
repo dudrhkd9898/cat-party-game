@@ -3,15 +3,15 @@
 // 값은 이 브라우저에 저장된다(localStorage). 단독 시험 화면(tools)에서만 쓰고, 말판에서 부르는 게임은 기본값 그대로.
 const KEY = 'catparty-cave-tune-v1';
 
-/** 기본값 = 2026-12-07 4차 손질까지 정한 값 */
+/** 기본값 = 2026-12-07 4차 손질까지 정한 값 + 2026-12-08 사용자가 패널로 맞춘 값(어두운 곳 2.1, 반딧불이 2.25, 번짐 0.8 / 3) */
 export const TUNE_DEFAULT = {
-  ambCol: '#4a4486', amb: 2.2,
+  ambCol: '#4a4486', amb: 2.1,
   underCol: '#5ff0d6', underSize: 2.6,
-  flyCol: '#7ff0d8', flySize: 2.15,
+  flyCol: '#7ff0d8', flySize: 2.25,
   mushCol: '#7ff0d8', mushSize: 0.8,
   budCol: '#c79bff', budSize: 0.45,
   steps: 2, core: 0.42, ring: 0.14, gain: 1.6, wob: 0.12,
-  bloomPixel: 1, bloomSoft: 1.6,
+  bloomPixel: 0.8, bloomSoft: 3,
 };
 
 // [값 이름, 화면 글, 최소, 최대, 간격] (색은 숫자 없이)
