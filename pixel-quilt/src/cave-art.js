@@ -15,7 +15,10 @@ export const SLOTS = [
     at: [[-1.45, 1.25, 0], [1.75, 1.45, 0], [-2.25, 0, 0], [2.0, 0.25, 0], [-0.95, -1.5, 0], [1.15, -1.55, 0]] },
   { id: 'grass', name: '가는 풀 무리', kind: 'sprite', size: '40×24 안팎',
     at: [[-1.85, 0.85, 0], [1.6, 1.15, 0], [0.2, -1.6, 0], [-2.3, -0.6, 0]] },
-  { id: 'hole', name: '찢긴 구멍 자국', kind: 'decal', size: '64×64', note: '위에서 내려다본 모양으로. 가운데 지름 50칸이 물에 빠지는 구멍' },
+  { id: 'water', name: '물 위 장식', kind: 'sprite', size: '16×24 안팎', note: '물 위 곳곳에 여러 개(여러 장이면 돌아가며)',
+    at: [[-1.75, 0.55, -0.02], [-2.05, 0.2, -0.02], [-1.6, -0.9, -0.02], [-1.25, 1.05, -0.02], [-0.55, 1.3, -0.02], [0.45, 1.3, -0.02], [1.25, 1.1, -0.02], [1.8, 0.7, -0.02],
+         [2.1, -0.15, -0.02], [1.7, -0.95, -0.02], [0.95, -1.35, -0.02], [-0.35, -1.4, -0.02], [-1.15, -1.25, -0.02], [-2.2, -0.35, -0.02], [2.25, 0.45, -0.02], [0.1, 1.45, -0.02]] },
+  { id: 'hole', name: '찢긴 구멍 자국', kind: 'decal', size: '64×64', note: '위에서 내려다본 모양으로. 가운데 지름 50칸이 물에 빠지는 구멍. 입체가 아니라 자동 외곽선이 안 들어가니 선은 직접 그려요' },
   { id: 'drop', name: '떨어지는 물방울', kind: 'fx', size: '6×10', note: '여러 장 = 움직임 장면(이름 순서)' },
   { id: 'splash', name: '물보라', kind: 'fx', size: '40×24', note: '물방울이 떨어지거나 고양이가 빠질 때' },
   { id: 'bits', name: '연잎 부스러기', kind: 'fx', size: '32×32', note: '종유석이 연잎에 꽂힐 때' },
@@ -40,6 +43,12 @@ export function defaultArt() {
     mushroom: placeholderMushroom(),
     bud: [{ name: '꽃봉오리 1', url: base() + 'bud_1.png', glow: base() + 'bud_1_glow.png', base: true }],
     hole: [{ name: '구멍 자국 1', url: base() + 'hole_1.png', base: true }],
+    grass: [{ name: '가는 풀 2', url: base() + 'grass_2.png', glow: base() + 'grass_2_glow.png', base: true }],
+    water: [
+      { name: '노란 빛', url: base() + 'water_1.png', glow: base() + 'water_1_glow.png', base: true },
+      { name: '가는 풀 2', url: base() + 'grass_2.png', glow: base() + 'grass_2_glow.png', base: true },
+      { name: '꽃봉오리 1', url: base() + 'bud_1.png', glow: base() + 'bud_1_glow.png', base: true },
+    ],
   };
 }
 /** 칸마다 내 그림이 있으면 내 그림, 없으면 기본 그림 */
@@ -98,7 +107,9 @@ export async function buildArt(W, pitch) {
   // 세워 둔 그림: 아래 가운데가 바닥, 카메라를 똑바로 봄
   const billboard = (p, mat = spriteMat(p)) => {
     const g = new THREE.PlaneGeometry(p.w, p.h); g.translate(0, p.h / 2, 0);
-    const m = new THREE.Mesh(g, mat); m.rotation.x = -pitch; m.userData.cutMap = p.map; made.push(g, mat); return m;
+    const m = new THREE.Mesh(g, mat); m.rotation.x = -pitch; m.userData.cutMap = p.map; made.push(g, mat);
+    if (p.glow) { const gm = new THREE.MeshBasicMaterial({ map: p.glow, alphaTest: 0.5, side: THREE.DoubleSide }); m.userData.glowMat = gm; made.push(gm); }   // 번짐용 광원 그림
+    return m;
   };
   for (const s of SLOTS.filter((x) => x.kind === 'sprite')) {
     const list = P[s.id]; if (!list.length) continue;
@@ -107,7 +118,7 @@ export async function buildArt(W, pitch) {
   // 구멍 자국: 연잎 위에 눕힘
   const hole = P.hole[0] ? (x, y) => {
     const p = P.hole[0], g = new THREE.PlaneGeometry(p.w, p.h), mat = spriteMat(p);
-    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.007)); m.userData.cutMap = p.map; made.push(g, mat); return m;
+    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.007)); m.userData.glass = true; made.push(g, mat); return m;   // 구멍 자국 선은 그림에 직접(자동 외곽선 없음)
   } : null;
   // 효과: 여러 장이면 장면을 넘기며 재생
   const fxOf = (id) => (P[id].length ? P[id] : null);

@@ -75,13 +75,13 @@ function makeIdMaterial() {
 /** 저해상도 그림 + 물체 정보 → 1픽셀 선을 긋고 큰 화면으로 */
 function makeLineMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 },
+    uniforms: { tColor: { value: null }, tId: { value: null }, texel: { value: new THREE.Vector2() }, lineDark: { value: 0.6 }, depthK: { value: 0.06 },
       innerMode: { value: 1 }, creaseCos: { value: 0.9 }, innerDark: { value: 0.58 }, innerLight: { value: 1.3 }, uPaintOn: { value: 1 }, uPaintDark: { value: 1 }, hiLit: { value: 0.55 }, hiGain: { value: 1.3 }, edgeCos: { value: 0.94 }, pix: { value: 0.01 }, hazeOn: { value: 0 }, hazeColor: { value: new THREE.Color('#a9cdef') }, hazeNear: { value: 30 }, hazeFar: { value: 70 }, hazeMax: { value: 0.75 }, lightView: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */`
       uniform sampler2D tColor, tId;
       uniform vec2 texel;
-      uniform float lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, uPaintDark, edgeCos, hiLit, hiGain, pix, hazeOn, hazeNear, hazeFar, hazeMax;
+      uniform float depthK, lineDark, innerDark, innerLight, creaseCos, innerMode, uPaintOn, uPaintDark, edgeCos, hiLit, hiGain, pix, hazeOn, hazeNear, hazeFar, hazeMax;
       uniform vec3 hazeColor;
       uniform vec3 lightView;   // 해 방향 (카메라 기준)
       varying vec2 vUv;
@@ -110,7 +110,7 @@ function makeLineMaterial() {
             if (other && (e.x < 0.5 || d.y < e.y - 0.02)) edge = 1.0;   // (e.x < 0.5 = 배경)
             // 2) 같은 물체 안의 깊이 차이: 가파른 면일수록 기준을 넉넉하게
             float slope = 1.0 / max(0.15, n.z);
-            if (!other && e.y - d.y > 0.06 * slope * max(1.0, d.y * 0.25)) edge = 1.0;
+            if (!other && e.y - d.y > depthK * slope * max(1.0, d.y * 0.25)) edge = 1.0;
             // 3) 인라인(능선): 같은 물체 안에서 면 방향이 꺾이는 곳 (발표의 "노멀로 능선 찾기 + 각도 기준")
             //    선이 2픽셀로 두꺼워지지 않게 한쪽에만 긋는다:
             //    어두운 선(손그림 느낌) = 그늘 쪽 면에, 밝은 선(발표 방식) = 해를 받는 쪽 면에
@@ -212,6 +212,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: tar
     if (lit !== undefined) lineMat.uniforms.hiLit.value = lit;
   }
 
+  /** 같은 물체 안 깊이 차이 선의 기준(클수록 가파른 면에 선이 덜 생김, 기본 0.06) */
+  function setDepthLine(k) { lineMat.uniforms.depthK.value = k; }
   /** 공기(거리 안개): on, color(색 이름), near·far(카메라에서 거리), max(가장 먼 곳 섞는 정도). 계단 4단계 */
   function setHaze({ on, color, near, far, max } = {}) {
     const u = lineMat.uniforms;
@@ -367,5 +369,5 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: tar
     return [(tmpV.x * 0.5 + 0.5) * s.x, (-tmpV.y * 0.5 + 0.5) * s.y];
   }
   resize();
-  return { camera, prepare, setMaterial, setInner, setSun, setPaint, setHaze, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
+  return { camera, setDepthLine, prepare, setMaterial, setInner, setSun, setPaint, setHaze, setOrthoHeight, toScreen, get orthoHeight() { return orthoHeight; }, useToon, placeCamera, snap, render, resize, get pixel() { return pixel(); }, get size() { return [lowW, lowH]; } };
 }

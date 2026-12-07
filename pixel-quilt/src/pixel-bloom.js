@@ -15,6 +15,7 @@ export function createBloom(renderer) {
   const rtScene = new THREE.WebGLRenderTarget(1, 1, { ...opt, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const rtA = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const rtB = rtA.clone();
+  const rtGlow = new THREE.WebGLRenderTarget(1, 1, { ...opt, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const quadScene = new THREE.Scene(), quadCam = new THREE.Camera();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; quadScene.add(quad);
   const px = new THREE.Vector2(1, 1);
@@ -37,9 +38,10 @@ export function createBloom(renderer) {
   });
   // 합치기: 원래 그림 + 픽셀 번짐(밝은 이웃 중 가장 밝은 것을 거리 단계별로) + 부드러운 번짐
   const comp = new THREE.ShaderMaterial({
-    uniforms: { base: { value: null }, soft: { value: null }, px: { value: px }, kp: { value: 0 }, ks: { value: 0 }, th: { value: 0.75 } }, vertexShader: VERT,
-    fragmentShader: `uniform sampler2D base; uniform sampler2D soft; uniform vec2 px; uniform float kp; uniform float ks; uniform float th; varying vec2 vUv;
-      vec3 br(vec2 uv){ vec3 c = texture2D(base, uv).rgb; float l = dot(c, vec3(0.2126,0.7152,0.0722)); return l > th ? c : vec3(0.0); }
+    uniforms: { base: { value: null }, glow: { value: null }, soft: { value: null }, px: { value: px }, kp: { value: 0 }, ks: { value: 0 }, th: { value: 0.75 } }, vertexShader: VERT,
+    fragmentShader: `uniform sampler2D base; uniform sampler2D glow; uniform sampler2D soft; uniform vec2 px; uniform float kp; uniform float ks; uniform float th; varying vec2 vUv;
+      // 번짐은 광원 그림(빛나는 생물·반딧불이)에서만: 빛을 받아 밝아진 표면(고양이 이마 등)은 번지지 않음
+      vec3 br(vec2 uv){ return texture2D(glow, uv).rgb; }
       void main(){
         vec3 c = texture2D(base, vUv).rgb;
         vec3 g = vec3(0.0);
@@ -61,7 +63,7 @@ export function createBloom(renderer) {
   function size() {
     const v = renderer.getDrawingBufferSize(new THREE.Vector2());
     if (rtScene.width !== v.x || rtScene.height !== v.y) {
-      rtScene.setSize(v.x, v.y); rtA.setSize(v.x, v.y); rtB.setSize(v.x, v.y);
+      rtScene.setSize(v.x, v.y); rtA.setSize(v.x, v.y); rtB.setSize(v.x, v.y); rtGlow.setSize(v.x, v.y);
       px.set(1 / v.x, 1 / v.y);
     }
   }
@@ -69,25 +71,28 @@ export function createBloom(renderer) {
   function render(scene, cam, mode = 'pixel') {
     renderWith((t) => { renderer.setRenderTarget(t); renderer.render(scene, cam); }, mode);
   }
-  /** draw(target) 가 그린 그림에 번짐을 얹음 (선 긋기 같은 다른 단계 뒤에 쓰려고) */
-  function renderWith(draw, mode = 'pixel') {
+  /** draw(target) 가 그린 그림에 번짐을 얹음 (선 긋기 같은 다른 단계 뒤에 쓰려고).
+   *  drawGlow(target) = 광원만 그린 그림(나머지는 검정). 번짐은 이 그림에서만 나옴 */
+  function renderWith(draw, mode = 'pixel', drawGlow = null) {
     if (mode === 'none' || !BLOOM_MODES[mode]) { draw(null); return; }
     size();
     draw(rtScene);
+    if (drawGlow) drawGlow(rtGlow);
+    const src = drawGlow ? rtGlow.texture : rtScene.texture;
     const useSoft = mode === 'soft' || mode === 'mix';
     if (useSoft) {
-      bright.uniforms.tex.value = rtScene.texture; bright.uniforms.th.value = mode === 'mix' ? 0.9 : 0.7; pass(bright, rtA);
-      for (let i = 0; i < 2; i++) {
-        blur.uniforms.tex.value = rtA.texture; blur.uniforms.dir.value.set(px.x * (1 + i), 0); pass(blur, rtB);
-        blur.uniforms.tex.value = rtB.texture; blur.uniforms.dir.value.set(0, px.y * (1 + i)); pass(blur, rtA);
+      bright.uniforms.tex.value = src; bright.uniforms.th.value = drawGlow ? 0.0 : (mode === 'mix' ? 0.9 : 0.7); pass(bright, rtA);
+      for (let i = 0; i < 4; i++) {   // 부드러운 번짐: 4번, 갈수록 넓게(약 15픽셀)
+        blur.uniforms.tex.value = rtA.texture; blur.uniforms.dir.value.set(px.x * (1 + i * 1.5), 0); pass(blur, rtB);
+        blur.uniforms.tex.value = rtB.texture; blur.uniforms.dir.value.set(0, px.y * (1 + i * 1.5)); pass(blur, rtA);
       }
     }
-    comp.uniforms.base.value = rtScene.texture; comp.uniforms.soft.value = rtA.texture;
+    comp.uniforms.base.value = rtScene.texture; comp.uniforms.glow.value = src; comp.uniforms.soft.value = rtA.texture;
     comp.uniforms.kp.value = mode === 'pixel' || mode === 'mix' ? 1 : 0;
-    comp.uniforms.ks.value = mode === 'soft' ? 1.6 : mode === 'mix' ? 0.6 : 0;
+    comp.uniforms.ks.value = mode === 'soft' ? 2.4 : mode === 'mix' ? 1.0 : 0;
     comp.uniforms.th.value = 0.7;
     pass(comp, null);
   }
-  function dispose() { for (const o of [rtScene, rtA, rtB, bright, blur, comp, quad.geometry]) o.dispose(); }
+  function dispose() { for (const o of [rtScene, rtA, rtB, rtGlow, bright, blur, comp, quad.geometry]) o.dispose(); }
   return { render, renderWith, dispose };
 }

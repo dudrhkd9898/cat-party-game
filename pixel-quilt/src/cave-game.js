@@ -97,7 +97,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   for (const [x, y, h, col] of FLY) {
     const L = new THREE.PointLight(col, 1, 2.15, 1); scene.add(L);
     const dots = [];
-    for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.014), flyMat); d.userData.glass = true; scene.add(d); dots.push(d); }
+    for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.014), flyMat); d.userData.glass = true; d.userData.glowMat = flyMat; scene.add(d); dots.push(d); }
     lights.fly.push({ L, dots, x, y, h, ph: Math.random() * 6.28 });
   }
   // 버섯(청록)·꽃봉오리(보라) 자리에 작은 빛
@@ -109,6 +109,24 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     }
   }
   const pooler = createPooler();
+  // 번짐용 광원 그림: 빛나는 생물·반딧불이만 그대로, 나머지는 검정(앞에 있으면 가림)
+  const blackOf = new Map(), saved = [];
+  const black = (m) => { let b = blackOf.get(m); if (!b) { b = new THREE.MeshBasicMaterial({ color: 0, map: m.alphaTest ? m.map : null, alphaTest: m.alphaTest || 0, side: m.side }); blackOf.set(m, b); } return b; };
+  function drawGlow(target) {
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      saved.push([o, o.material]);
+      if (o.userData.glowMat) o.material = o.userData.glowMat;
+      else if (o.material?.transparent && o.material.isMeshBasicMaterial) o.visible = false;   // 그림자 원·물결 고리 등은 빼기
+      else o.material = Array.isArray(o.material) ? o.material.map(black) : black(o.material);
+    });
+    const bgc = scene.background; scene.background = null;
+    const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, look.camera);
+    renderer.setClearColor(cc, ca); scene.background = bgc;
+    for (const [o, m] of saved) { if (o.material === m) o.visible = true; o.material = m; }
+    saved.length = 0;
+  }
   // 빛 번짐 + 사용자 그림
   const bloom = createBloom(renderer);
   let bloomMode = localStorage.getItem(BLOOM_KEY) || 'pixel';
@@ -126,7 +144,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   }) : null;
   // 픽셀 스프라이트 그리기(Never's End 방식): 360픽셀 직교 카메라, 1px 외곽선(선 색 = 그 자리 색을 진하게), 카메라·고양이 픽셀 맞춤
   look = createSpriteLook(renderer, scene, { orthoHeight: 2.45, lowH: LOWH });
-  look.setPaint({ on: false }); look.setInner({ mode: 0 });
+  look.setPaint({ on: false }); look.setInner({ mode: 0 }); look.setDepthLine(0.085);   // 가파른 종유석에 바둑판 선이 덜 생기게
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   const camUp = V(0, Math.cos(PITCH), -Math.sin(PITCH));
   function placeCam(shake = 0) {
@@ -353,7 +371,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
       // 투명한 보조 그림(그림자 원·물결 고리·물거품)은 선·번호 그리기에서 뺌
       scene.traverse((o) => { if (o.isMesh && !o.userData.spriteReady && o.material?.isMeshBasicMaterial && o.material.transparent) o.userData.glass = true; });
       pooler.apply(scene); look.prepare(scene);
-      bloom.renderWith((t) => look.render(t), bloomMode);
+      bloom.renderWith((t) => look.render(t), bloomMode, drawGlow);
       hud.innerHTML = hudHTML();
       if (phase === 'end' && nowMs - endAt > 2600) {
         cleanup();
@@ -368,7 +386,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     function cleanup() {
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
-      bloom.dispose(); art?.dispose(); ui?.remove(); pooler.dispose();
+      bloom.dispose(); art?.dispose(); ui?.remove(); pooler.dispose(); for (const b of blackOf.values()) b.dispose();
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
