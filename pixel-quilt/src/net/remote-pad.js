@@ -55,6 +55,9 @@ export function byPath(root, path) {
   return el || null;
 }
 
+/** TV 쪽: 보낼 조작 화면에서 조이스틱 손잡이 위치를 뺌(움직일 때마다 화면 전체를 다시 보내지 않게) */
+export const stripKnobs = (html) => html.replace(/(class="knob")\s+style="[^"]*"/g, '$1');
+
 /** 휴대폰 쪽: 새 HTML과 지금 화면을 비교해 바뀐 부분만 고친다(누르고 있는 버튼·조이스틱이 사라지지 않게) */
 export function morph(cur, next) {
   const a = cur.childNodes, b = next.childNodes;
@@ -65,8 +68,9 @@ export function morph(cur, next) {
     if (!o) { cur.appendChild(m.cloneNode(true)); continue; }
     if (o.nodeType !== m.nodeType || (o.nodeType === 1 && o.tagName !== m.tagName)) { cur.replaceChild(m.cloneNode(true), o); continue; }
     if (o.nodeType !== 1) { if (o.nodeValue !== m.nodeValue) o.nodeValue = m.nodeValue; continue; }
-    for (const at of [...o.attributes]) if (!m.hasAttribute(at.name)) o.removeAttribute(at.name);
-    for (const at of m.attributes) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+    const own = o.classList.contains('knob');   // 조이스틱 손잡이 위치는 휴대폰이 직접 그림(TV 값은 늦게 오고 크기도 달라 튐)
+    for (const at of [...o.attributes]) if (!m.hasAttribute(at.name) && !(own && at.name === 'style')) o.removeAttribute(at.name);
+    for (const at of m.attributes) if (o.getAttribute(at.name) !== at.value && !(own && at.name === 'style')) o.setAttribute(at.name, at.value);
     morph(o, m);
   }
 }

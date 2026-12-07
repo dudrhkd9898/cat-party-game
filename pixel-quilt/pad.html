@@ -17,6 +17,9 @@
       #cover #msg { color: #d8d3c4; margin: 0 0 16px; }
       #cover button { font: inherit; font-size: 20px; font-weight: 700; color: #2b2a33; background: #f6c84b; border: 3px solid #11131a; box-shadow: 0 4px 0 #11131a; padding: 14px 40px; margin: 0 auto; }
       #cover .note { font-size: 12px; color: #8f8a9c; margin-top: 16px; }
+      /* 연결 상태 작은 글(왼쪽 아래): 연결 방식·왕복 시간·끊긴 횟수 */
+      #stat { position: fixed; left: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 4; font-size: 11px; color: #8f8a9c; pointer-events: none; }
+      #stat.bad { color: #fff; background: #b8433a; padding: 2px 6px; }
     </style>
     <!-- TV가 보내 준 모양 다음에 오는 휴대폰 전용 모양 -->
     <style id="phone-style">
@@ -30,6 +33,7 @@
   </head>
   <body>
     <div id="pad"></div>
+    <div id="stat"></div>
     <div id="cover"><div>
       <h1>냥봉산 등반대회</h1>
       <div class="room">방 코드<span id="room">····</span></div>

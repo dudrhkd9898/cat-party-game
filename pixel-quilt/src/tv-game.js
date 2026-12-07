@@ -1,7 +1,7 @@
 // 냥봉산 말판 · TV (2026-12-07): TV 화면 = 말판(board-game.js) 그림, 조작 화면은 휴대폰으로
 // 1단계: 휴대폰 1대가 모든 고양이 차례를 맡는다(지금 '혼자 시험'과 같음). 여러 대 나눠 맡기는 다음 단계.
 // 주소 ?v=A|B|C&n=2|3|4 는 말판과 같음. 테스트용 ?peerhost=127.0.0.1&peerport=9000
-import { peerOptions, passQuery, hostId, randomCode, pathOf, byPath } from './net/remote-pad.js';
+import { peerOptions, passQuery, hostId, randomCode, pathOf, byPath, stripKnobs } from './net/remote-pad.js';
 
 window.TV_MODE = true;
 const pad = document.getElementById('pad');
@@ -27,16 +27,17 @@ function openRoom() {
     conns.add(conn);
     conn.on('data', (m) => onMsg(conn, m));
     conn.on('close', () => onClose(conn));
-    conn.on('error', () => onClose(conn));
+    conn.on('error', () => { if (!conn.open) onClose(conn); });   // 작은 오류로 열린 연결을 끊긴 것으로 보지 않음
   });
-  peer.on('disconnected', () => { setNet('서버 연결이 끊겨 다시 연결하는 중…', true); setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 1500); });
+  // 방 찾기 서버와의 연결만 끊긴 것: 휴대폰과의 직접 연결은 그대로라 화면에는 알리지 않고 조용히 다시 붙음
+  peer.on('disconnected', () => { if (!ctrl || !ctrl.conn.open) setNet('서버 연결이 끊겨 다시 연결하는 중…', true); setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 1500); });
   peer.on('error', (err) => {
     if (err.type === 'unavailable-id') {   // 방금 닫은 방이 서버에 잠깐 남아 있을 수 있음 → 잠시 뒤 다시, 계속 안 되면 새 코드
       peer.destroy();
       if (++idTries > 8) room = '';
       setTimeout(openRoom, 1500); return;
     }
-    setNet('연결 문제: ' + err.type, true);
+    if (!ctrl || !ctrl.conn.open) setNet('연결 문제: ' + err.type, true);
   });
 }
 function joinUrl() {
@@ -60,7 +61,7 @@ function showJoinBig(on, msg) {
 let sentHtml = '', sendQueued = false;
 function sendPad(force = false) {
   if (!ctrl || !ctrl.conn.open) return;
-  const html = pad.innerHTML;
+  const html = stripKnobs(pad.innerHTML);
   if (!force && html === sentHtml) return;
   sentHtml = html;
   ctrl.conn.send({ t: 'pad', html });
@@ -112,7 +113,7 @@ function onMsg(conn, m) {
     } else conn.send({ t: 'hello', room, role: 'watch' });
     return;
   }
-  if (m.t === 'ping') { conn.send({ t: 'pong', ts: m.ts }); return; }
+  if (m.t === 'ping') { conn.send({ t: 'pong', ts: m.ts }); if (m.via && ctrl && conn === ctrl.conn) setNet('휴대폰 연결됨 · ' + m.via + (m.ms != null ? ' · ' + m.ms + 'ms' : '') + (m.drops ? ' · 끊김 ' + m.drops + '번' : '')); return; }
   if (!ctrl || conn !== ctrl.conn) return;   // 조작은 맡은 휴대폰만
   if (m.t === 'ev') onEv(m);
   else if (m.t === 'dm') {
