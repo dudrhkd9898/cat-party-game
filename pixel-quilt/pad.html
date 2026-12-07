@@ -20,6 +20,8 @@
       /* 연결 상태 작은 글(왼쪽 아래): 연결 방식·왕복 시간·끊긴 횟수 */
       #stat { position: fixed; left: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 4; font-size: 11px; color: #8f8a9c; pointer-events: none; }
       #stat.bad { color: #fff; background: #b8433a; padding: 2px 6px; }
+      /* 센서가 안 켜졌을 때만 나오는 버튼(아이폰 허락 다시 묻기) */
+      #sensor { position: fixed; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 4; font: inherit; font-size: 14px; font-weight: 700; color: #2b2a33; background: #f6c84b; border: 3px solid #11131a; padding: 8px 12px; }
     </style>
     <!-- TV가 보내 준 모양 다음에 오는 휴대폰 전용 모양 -->
     <style id="phone-style">
@@ -36,12 +38,13 @@
   <body>
     <div id="pad"></div>
     <div id="stat"></div>
+    <button id="sensor" style="display:none">📳 센서 켜기</button>
     <div id="cover"><div>
       <h1>냥봉산 등반대회</h1>
       <div class="room">방 코드<span id="room">····</span></div>
       <p id="msg">준비되면 눌러 주세요</p>
       <button id="go">참가하기</button>
-      <p class="note">흔들기·기울기를 쓰려면 동작 센서를 허락해 주세요</p>
+      <p class="note">아이폰은 참가하기를 누르면 동작 센서 허락 창이 떠요(허용을 눌러 주세요).<br>갤럭시 등 안드로이드는 허락 없이 바로 켜져요.</p>
     </div></div>
     <script src="./vendor/peerjs.min.js"></script>
     <script type="module" src="/src/pad-remote.js"></script>

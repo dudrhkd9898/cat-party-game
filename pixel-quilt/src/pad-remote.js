@@ -21,7 +21,7 @@ const stat = document.getElementById('stat');
 function drawStat() {
   if (!stat) return;
   const on = conn && conn.open;
-  stat.textContent = on ? `연결됨 · ${net.via || '…'}${net.ms != null ? ' · ' + net.ms + 'ms' : ''}${net.drops ? ` · 끊김 ${net.drops}번(${net.why})` : ''}` : '다시 연결하는 중…';
+  stat.textContent = on ? `연결됨 · ${net.via || '…'}${net.ms != null ? ' · ' + net.ms + 'ms' : ''}${net.drops ? ` · 끊김 ${net.drops}번(${net.why})` : ''} · 센서 ${sensorText()}` : '다시 연결하는 중…';
   stat.className = on ? '' : 'bad';
 }
 const send = (m) => { if (conn && conn.open) conn.send(m); };
@@ -31,8 +31,9 @@ go.addEventListener('click', async () => {
   if (started) { connect(); return; }
   started = true;
   // 아이폰: 두 가지 허락을 같은 누름 안에서 한꺼번에 물어봄
-  await Promise.all([window.DeviceMotionEvent, window.DeviceOrientationEvent].map((E) =>
-    (E && typeof E.requestPermission === 'function' ? E.requestPermission().catch(() => null) : null)));
+  const asks = [window.DeviceMotionEvent, window.DeviceOrientationEvent].map((E) =>
+    (E && typeof E.requestPermission === 'function' ? E.requestPermission().catch(() => null) : null));   // 둘 다 같은 누름 안에서 바로 물어야 허락 창이 뜸
+  await Promise.all(asks);
   keepAwake();
   connect();
 });
@@ -165,11 +166,39 @@ pad.addEventListener('contextmenu', (e) => e.preventDefault());
 // 아이폰: 두 손가락 확대 몸짓 막기(버튼 동시 입력이 취소되지 않게)
 for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault());
 
+// ---------- 센서 상태 ----------
+// 아이폰(사파리): 허락을 받아야 켜짐(버튼을 눌렀을 때만 물어볼 수 있음) / 안드로이드: https면 허락 없이 켜짐
+// 카카오톡 등 앱 안 브라우저나 http 주소에서는 안 켜질 수 있음
+let sensorOK = false;
+const pageT0 = performance.now();
+const needsAsk = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+const sensorBtn = document.getElementById('sensor');
+function sensorText() {
+  if (sensorOK) return '켜짐';
+  if (!window.isSecureContext) return '꺼짐(https 주소 필요)';
+  if (typeof DeviceMotionEvent === 'undefined') return '없음(이 브라우저는 지원 안 함)';
+  if (needsAsk) return '꺼짐(오른쪽 아래 버튼)';
+  return performance.now() - pageT0 > 5000 ? '꺼짐(카톡 등 앱 안이면 크롬으로 열기)' : '확인 중…';
+}
+function drawSensor() {
+  if (sensorBtn) sensorBtn.style.display = !sensorOK && needsAsk && started && cover.style.display === 'none' ? 'block' : 'none';
+  drawStat();
+}
+sensorBtn?.addEventListener('click', async () => {
+  for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) {
+    if (E && typeof E.requestPermission === 'function') { try { await E.requestPermission(); } catch { /* 거절 */ } }
+  }
+  setTimeout(drawSensor, 800);
+});
+setInterval(drawSensor, 1500);
+
 // ---------- 센서 보내기 ----------
 const r2 = (v) => Math.round((v || 0) * 100) / 100;
 const vec = (a) => (a && a.x != null ? [r2(a.x), r2(a.y), r2(a.z)] : null);
 let lastDm = 0, dmBest = null, dmMag = -1;
 addEventListener('devicemotion', (ev) => {
+  const gg = ev.accelerationIncludingGravity;
+  if (!sensorOK && gg && gg.x != null) { sensorOK = true; drawSensor(); }
   const a = vec(ev.acceleration), m = a ? Math.hypot(a[0], a[1], a[2]) : 0;
   if (m >= dmMag) { dmMag = m; dmBest = { t: 'dm', a, g: vec(ev.accelerationIncludingGravity) }; }
   const n = performance.now(); if (n - lastDm < 16) return;
