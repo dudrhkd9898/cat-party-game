@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createCave, botInput, CAVE } from './game/cave-rules.js';
-import { createBloom, BLOOM_MODES } from './pixel-bloom.js';
+import { createBloom, BLOOM_MODES, BLOOM_K } from './pixel-bloom.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createPooler, POOL } from './pool-light.js';
 import { buildArt, artTools, ART_CSS, SLOTS } from './cave-art.js';
+import { loadTune, tunePanel, TUNE_DEFAULT, TUNE_CSS } from './cave-tune.js';
 
 const BLOOM_KEY = 'catparty-cave-bloom';
 
@@ -90,8 +91,8 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   scene.add(bg);
   const leaf = makeLeaf(A); scene.add(leaf);
   // ---------- 빛 (2026-12-07): 광원은 물 아래·천장 발광 이끼·반딧불이·버섯·꽃봉오리. 빛 받은 면을 2단계 색 면으로(pool-light.js) ----------
-  scene.add(new THREE.AmbientLight('#4a4486', 2.2));   // 빛이 안 닿는 곳 = 짙은 남보라 한 면
-  const lights = { fly: [], under: null };
+  const lights = { fly: [], under: null, mush: [], bud: [], amb: new THREE.AmbientLight('#4a4486', 2.2) };   // amb: 빛이 안 닿는 곳 = 짙은 남보라 한 면
+  scene.add(lights.amb);
   // 물 아래: 연잎 가장자리·옆면·고양이 아랫면을 청록으로
   lights.under = new THREE.PointLight('#5ff0d6', 1, 2.6, 1); lights.under.position.copy(W(0, 0, -0.35)); scene.add(lights.under);
   // 천장 발광 이끼·반딧불이 무리: 연잎 위에 넓은 청록 빛 면, 천천히 떠다님
@@ -108,10 +109,23 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     if (s.id !== 'mushroom' && s.id !== 'bud') continue;
     for (const [x, y, h] of s.at) {
       const L = s.id === 'mushroom' ? new THREE.PointLight('#7ff0d8', 1, 0.8, 1) : new THREE.PointLight('#c79bff', 1, 0.45, 1);
-      L.position.copy(W(x, y, h + 0.35)); scene.add(L);
+      L.position.copy(W(x, y, h + 0.35)); scene.add(L); (s.id === 'mushroom' ? lights.mush : lights.bud).push(L);
     }
   }
   const pooler = createPooler();
+  // 빛 조절 값(cave-tune.js): 단독 시험 화면에서만 저장된 값을 쓰고, 말판에서 부를 때는 기본값
+  const T = tools ? loadTune() : { ...TUNE_DEFAULT };
+  function applyTune() {
+    lights.amb.color.set(T.ambCol); lights.amb.intensity = T.amb;
+    lights.under.color.set(T.underCol); lights.under.distance = T.underSize;
+    for (const f of lights.fly) { f.L.color.set(T.flyCol); f.L.distance = T.flySize; }
+    flyMat.color.set(T.flyCol);
+    for (const L of lights.mush) { L.color.set(T.mushCol); L.distance = T.mushSize; }
+    for (const L of lights.bud) { L.color.set(T.budCol); L.distance = T.budSize; }
+    POOL.uPoolSteps.value = T.steps; POOL.uPoolCore.value = T.core; POOL.uPoolRing.value = T.ring; POOL.uPoolGain.value = T.gain; POOL.uPoolWob.value = T.wob;
+    BLOOM_K.pixel = T.bloomPixel; BLOOM_K.soft = T.bloomSoft;
+  }
+  applyTune();
   // 번짐용 광원 그림: 빛나는 생물·반딧불이만 그대로, 나머지는 검정(앞에 있으면 가림)
   const blackOf = new Map(), saved = [];
   const black = (m) => { let b = blackOf.get(m); if (!b) { b = new THREE.MeshBasicMaterial({ color: 0, map: m.alphaTest ? m.map : null, alphaMap: m.alphaMap || null, alphaTest: m.alphaTest || 0, side: m.side }); blackOf.set(m, b); } return b; };
@@ -143,8 +157,9 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   const ui = tools ? artTools(wrap, {
     modes: BLOOM_MODES, getMode: () => bloomMode,
     onBloom: (m) => { bloomMode = m; try { localStorage.setItem(BLOOM_KEY, m); } catch { /* 저장 안 돼도 이번엔 적용 */ } },
-    onPause: (p) => { paused = p; }, onArt: () => rebuildArt(), canvas: renderer.domElement,
+    onPause: (p) => { paused = p; }, onArt: () => rebuildArt(), onTune: () => tuneUi.toggle(), canvas: renderer.domElement,
   }) : null;
+  const tuneUi = tools ? tunePanel(wrap, T, applyTune) : null;
   // 픽셀 스프라이트 그리기(Never's End 방식): 360픽셀 직교 카메라, 1px 외곽선(선 색 = 그 자리 색을 진하게), 카메라·고양이 픽셀 맞춤
   look = createSpriteLook(renderer, scene, { orthoHeight: 2.45, lowH: LOWH });
   look.setPaint({ on: false }); look.setInner({ mode: 0 }); look.setDepthLine(0.085);   // 가파른 종유석에 바둑판 선이 덜 생기게
@@ -440,7 +455,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     function cleanup() {
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
-      bloom.dispose(); art?.dispose(); ui?.remove(); pooler.dispose(); for (const b of blackOf.values()) b.dispose();
+      bloom.dispose(); art?.dispose(); ui?.remove(); tuneUi?.remove(); pooler.dispose(); for (const b of blackOf.values()) b.dispose();
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
@@ -449,7 +464,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
 }
 
 /** 미니게임 화면 칸 모양 (말판·단독 페이지 공통) */
-export const CAVE_CSS = ART_CSS + `
+export const CAVE_CSS = ART_CSS + TUNE_CSS + `
 .cave-hud{position:absolute;inset:0;pointer-events:none;font-family:'Galmuri11',system-ui,sans-serif;color:#fff}
 .cave-hud i{display:inline-block;width:10px;height:10px;border:2px solid #fff;margin-right:3px;vertical-align:middle}
 .cave-hud .ctop{position:absolute;left:8px;top:8px;right:8px;display:flex;justify-content:space-between;align-items:center;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}

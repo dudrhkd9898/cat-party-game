@@ -150,19 +150,20 @@ export const ART_CSS = `
 `;
 
 /** 오른쪽 위 도구(번짐 고르기·멈춤·내 그림) + 그림 고르는 칸. onArt = 그림이 바뀌면, onBloom(mode) */
-export function artTools(wrap, { modes, getMode, onBloom, onPause, onArt, canvas }) {
+export function artTools(wrap, { modes, getMode, onBloom, onPause, onArt, onTune, canvas }) {
   const bar = document.createElement('div'); bar.className = 'cave-tools'; wrap.appendChild(bar);
   const panel = document.createElement('div'); panel.className = 'cave-art'; panel.style.display = 'none'; wrap.appendChild(panel);
-  let paused = false, gray = false;
+  let paused = false, gray = false, tune = false;
   const drawBar = () => {
     bar.innerHTML = `<span class="lbl">빛 번짐</span>${Object.entries(modes).map(([k, n]) => `<button data-b="${k}" class="${getMode() === k ? 'on' : ''}">${n}</button>`).join('')}
-      <button data-p class="${paused ? 'on' : ''}">${paused ? '▶ 계속' : '⏸ 멈춤'}</button><button data-g class="${gray ? 'on' : ''}">흑백 보기</button><button data-a class="${panel.style.display === 'none' ? '' : 'on'}">🎨 내 그림</button>`;
+      <button data-p class="${paused ? 'on' : ''}">${paused ? '▶ 계속' : '⏸ 멈춤'}</button><button data-g class="${gray ? 'on' : ''}">흑백 보기</button><button data-a class="${panel.style.display === 'none' ? '' : 'on'}">🎨 내 그림</button>${onTune ? `<button data-t class="${tune ? 'on' : ''}">🎛 빛 조절</button>` : ''}`;
   };
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.b) onBloom(b.dataset.b);
     if (b.dataset.p !== undefined) { paused = !paused; onPause(paused); }
     if (b.dataset.g !== undefined) { gray = !gray; if (canvas) canvas.style.filter = gray ? 'grayscale(1)' : ''; }   // 명도 점검: 밝음·중간·그늘·선이 구분되는지
+    if (b.dataset.t !== undefined) tune = onTune();
     if (b.dataset.a !== undefined) { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; drawPanel(); }
     drawBar();
   });

@@ -6,6 +6,8 @@
 // 낮은 해상도 화면 그대로 처리한다(렌더러의 그리기 크기 = 픽셀 화면).
 import * as THREE from 'three';
 
+/** 번짐 세기(동굴 빛 조절 패널에서 바꿈). 섞기의 부드러운 번짐 = soft × 0.625 */
+export const BLOOM_K = { pixel: 1, soft: 1.6 };
 export const BLOOM_MODES = { none: '없음', pixel: '픽셀 번짐', soft: '부드럽게', mix: '섞기' };
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -88,8 +90,8 @@ export function createBloom(renderer) {
       }
     }
     comp.uniforms.base.value = rtScene.texture; comp.uniforms.glow.value = src; comp.uniforms.soft.value = rtA.texture;
-    comp.uniforms.kp.value = mode === 'pixel' || mode === 'mix' ? 1 : 0;
-    comp.uniforms.ks.value = mode === 'soft' ? 1.6 : mode === 'mix' ? 1.0 : 0;   // 부드럽게 = 처음 세기(1.6), 넓이는 넓힌 그대로
+    comp.uniforms.kp.value = mode === 'pixel' || mode === 'mix' ? BLOOM_K.pixel : 0;
+    comp.uniforms.ks.value = mode === 'soft' ? BLOOM_K.soft : mode === 'mix' ? BLOOM_K.soft * 0.625 : 0;   // 부드럽게 = 처음 세기(1.6), 넓이는 넓힌 그대로
     comp.uniforms.th.value = 0.7;
     pass(comp, null);
   }

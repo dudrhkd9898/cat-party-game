@@ -13,11 +13,12 @@ export const POOL = {
   uPoolRing: { value: 0.14 },  // 이 값보다 세면 옅은 테두리
   uPoolGain: { value: 1.6 },   // 진한 면 밝기
   uPoolWob: { value: 0.12 },   // 가장자리 일렁임 정도
+  uPoolSteps: { value: 2 },    // 면 단계 수(1 = 진한 면만, 2 = + 옅은 테두리, 3 = 사이에 한 단 더)
 };
 
 const CHUNK = /* glsl */`
 varying vec3 vViewPosition;
-uniform float uPoolT, uPoolCore, uPoolRing, uPoolGain, uPoolWob;
+uniform float uPoolT, uPoolCore, uPoolRing, uPoolGain, uPoolWob, uPoolSteps;
 struct ToonMaterial { vec3 diffuseColor; };
 float poolNoise(vec3 p) {
   return 0.55 * sin(p.x * 6.0 + uPoolT * 0.8) * sin(p.y * 5.0 - uPoolT * 0.6) + 0.45 * sin((p.x - p.z) * 11.0 + uPoolT * 1.2);
@@ -28,7 +29,10 @@ void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPo
   if (m <= 0.0001) return;
   float nl = max(dot(geometryNormal, directLight.direction), 0.0);
   float v = m * nl * (1.0 + uPoolWob * poolNoise(geometryPosition));
-  float s = v > uPoolCore ? 1.0 : (v > uPoolRing ? 0.5 : 0.0);
+  float s = 0.0;
+  if (v > uPoolCore) s = 1.0;
+  else if (uPoolSteps > 2.5 && v > mix(uPoolRing, uPoolCore, 0.5)) s = 0.75;
+  else if (uPoolSteps > 1.5 && v > uPoolRing) s = 0.5;
   reflectedLight.directDiffuse += (c / m) * (s * uPoolGain) * BRDF_Lambert(material.diffuseColor) * 3.14159;
 }
 void RE_IndirectDiffuse_Toon(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight) {
@@ -51,7 +55,7 @@ export function poolMaterial(m) {
     Object.assign(sh.uniforms, POOL);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', CHUNK);
   };
-  t.customProgramCacheKey = () => 'pool-light-1';
+  t.customProgramCacheKey = () => 'pool-light-2';
   return t;
 }
 
