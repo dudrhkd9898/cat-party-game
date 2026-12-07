@@ -91,7 +91,7 @@ function spriteMat(p) {
 
 /**
  * 그림을 장면에 놓기. W(x, y, h) = 연잎 좌표 → 3D, pitch = 카메라 내려다보는 각.
- * @returns {Promise<{group, hole(x,y)→mesh, fx{splash,bits,rocks}(x,y,h)→{mesh,set(q)}, drop()→{mesh,set(t)}, dispose}>}
+ * @returns {Promise<{group, holeImg, fx{splash,bits,rocks}(x,y,h)→{mesh,set(q)}, drop()→{mesh,set(t)}, dispose}>}
  */
 export async function buildArt(W, pitch) {
   const group = new THREE.Group();
@@ -109,11 +109,8 @@ export async function buildArt(W, pitch) {
     const list = P[s.id]; if (!list.length) continue;
     s.at.forEach(([x, y, h], i) => { const m = billboard(list[i % list.length]); m.position.copy(W(x, y, h)); m.position.z += 0.001 * i; group.add(m); });
   }
-  // 구멍 자국: 연잎 위에 눕힘
-  const hole = P.hole[0] ? (x, y) => {
-    const p = P.hole[0], g = new THREE.PlaneGeometry(p.w, p.h), mat = spriteMat(p);
-    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.007)); m.userData.glass = true; made.push(g, mat); return m;   // 구멍 자국 선은 그림에 직접(자동 외곽선 없음)
-  } : null;
+  // 구멍 자국: 그림만 넘겨줌(게임이 연잎 모양 한 장에 모아 그려서 연잎 밖·겹친 곳을 정리함)
+  const holeImg = P.hole[0] ? P.hole[0].map.image : null;
   // 효과: 여러 장이면 장면을 넘기며 재생
   const fxOf = (id) => (P[id].length ? P[id] : null);
   const fx = {};
@@ -129,7 +126,7 @@ export async function buildArt(W, pitch) {
   const dropMats = dropFrames ? dropFrames.map(spriteMat) : null; if (dropMats) made.push(...dropMats);
   const drop = dropFrames ? () => { const m = billboard(dropFrames[0], dropMats[0]); return { mesh: m, set: (t) => { m.material = dropMats[Math.floor(t * 10) % dropMats.length]; } }; } : null;
   const dispose = () => { for (const o of made) o.dispose(); for (const id in P) for (const p of P[id]) { p.map.dispose(); p.glow?.dispose(); } };
-  return { group, hole, fx, drop, dispose };
+  return { group, holeImg, fx, drop, dispose };
 }
 
 // ---------- 고르는 칸 ----------
