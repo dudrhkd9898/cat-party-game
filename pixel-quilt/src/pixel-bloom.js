@@ -67,9 +67,13 @@ export function createBloom(renderer) {
   }
   /** 장면 그리기. mode = none|pixel|soft|mix */
   function render(scene, cam, mode = 'pixel') {
-    if (mode === 'none' || !BLOOM_MODES[mode]) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
+    renderWith((t) => { renderer.setRenderTarget(t); renderer.render(scene, cam); }, mode);
+  }
+  /** draw(target) 가 그린 그림에 번짐을 얹음 (선 긋기 같은 다른 단계 뒤에 쓰려고) */
+  function renderWith(draw, mode = 'pixel') {
+    if (mode === 'none' || !BLOOM_MODES[mode]) { draw(null); return; }
     size();
-    renderer.setRenderTarget(rtScene); renderer.render(scene, cam);
+    draw(rtScene);
     const useSoft = mode === 'soft' || mode === 'mix';
     if (useSoft) {
       bright.uniforms.tex.value = rtScene.texture; bright.uniforms.th.value = mode === 'mix' ? 0.9 : 0.7; pass(bright, rtA);
@@ -85,5 +89,5 @@ export function createBloom(renderer) {
     pass(comp, null);
   }
   function dispose() { for (const o of [rtScene, rtA, rtB, bright, blur, comp, quad.geometry]) o.dispose(); }
-  return { render, dispose };
+  return { render, renderWith, dispose };
 }

@@ -322,7 +322,8 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: tar
   function setSun(dir) { sunWorld.copy(dir).normalize(); }
 
   const clear = new THREE.Color();
-  function render() {
+  /** target: 선까지 그린 결과를 넣을 곳(기본 = 화면) */
+  function render(target = null) {
     lineMat.uniforms.pix.value = pixel();
     lineMat.uniforms.lightView.value.copy(sunWorld).transformDirection(camera.matrixWorldInverse);
     syncFlash();
@@ -346,7 +347,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: tar
     scene.background = bg;
     renderer.setClearColor(clear, a);
     // 3) 선 긋고 큰 화면으로
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(target);
     renderer.render(quadScene, quadCam);
   }
 

@@ -25,6 +25,25 @@ export const SLOTS = [
 // ---------- 저장 ----------
 let memArt = null;   // 저장 공간이 모자랄 때 이번 화면에서만 쓰는 그림
 export function loadArt() { if (memArt) return memArt; try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
+/** 게임 기본 그림 (사용자가 보내 준 그림은 public/cave/art/, 아직 없는 것은 코드로 그린 임시 그림). 내 그림을 넣으면 그게 먼저 */
+const base = () => (window.CAVE_ART_BASE || './cave/art/');
+function placeholderMushroom() {
+  const cv = document.createElement('canvas'); cv.width = 24; cv.height = 32; const g = cv.getContext('2d');
+  g.fillStyle = '#b9b3c9'; g.fillRect(10, 14, 4, 18); g.fillStyle = '#3d8a7c'; g.fillRect(4, 6, 16, 9); g.fillRect(6, 4, 12, 2); g.fillRect(2, 9, 20, 5);
+  g.fillStyle = '#7ff0d8'; g.fillRect(6, 7, 12, 5); g.fillStyle = '#d9fff6'; g.fillRect(8, 8, 3, 2);
+  const gl = document.createElement('canvas'); gl.width = 24; gl.height = 32; const h = gl.getContext('2d');
+  h.fillStyle = '#000'; h.fillRect(0, 0, 24, 32); h.fillStyle = '#fff'; h.fillRect(2, 4, 20, 11);
+  return [{ name: '임시 버섯', url: cv.toDataURL(), glow: gl.toDataURL(), base: true }];
+}
+export function defaultArt() {
+  return {
+    mushroom: placeholderMushroom(),
+    bud: [{ name: '꽃봉오리 1', url: base() + 'bud_1.png', glow: base() + 'bud_1_glow.png', base: true }],
+    hole: [{ name: '구멍 자국 1', url: base() + 'hole_1.png', base: true }],
+  };
+}
+/** 칸마다 내 그림이 있으면 내 그림, 없으면 기본 그림 */
+export function artFor(id) { const a = loadArt(); return a[id]?.length ? a[id] : (defaultArt()[id] || []); }
 function saveArt(a) {
   try { localStorage.setItem(KEY, JSON.stringify(a)); memArt = null; return true; } catch { memArt = a; return false; }
 }
@@ -72,15 +91,14 @@ function spriteMat(p) {
  * @returns {Promise<{group, hole(x,y)→mesh, fx{splash,bits,rocks}(x,y,h)→{mesh,set(q)}, drop()→{mesh,set(t)}, dispose}>}
  */
 export async function buildArt(W, pitch) {
-  const art = loadArt();
   const group = new THREE.Group();
   const made = [];
   const P = {};
-  for (const s of SLOTS) P[s.id] = (await Promise.all((art[s.id] || []).map(prep))).filter(Boolean);
+  for (const s of SLOTS) P[s.id] = (await Promise.all(artFor(s.id).map(prep))).filter(Boolean);
   // 세워 둔 그림: 아래 가운데가 바닥, 카메라를 똑바로 봄
   const billboard = (p, mat = spriteMat(p)) => {
     const g = new THREE.PlaneGeometry(p.w, p.h); g.translate(0, p.h / 2, 0);
-    const m = new THREE.Mesh(g, mat); m.rotation.x = -pitch; made.push(g, mat); return m;
+    const m = new THREE.Mesh(g, mat); m.rotation.x = -pitch; m.userData.cutMap = p.map; made.push(g, mat); return m;
   };
   for (const s of SLOTS.filter((x) => x.kind === 'sprite')) {
     const list = P[s.id]; if (!list.length) continue;
@@ -89,7 +107,7 @@ export async function buildArt(W, pitch) {
   // 구멍 자국: 연잎 위에 눕힘
   const hole = P.hole[0] ? (x, y) => {
     const p = P.hole[0], g = new THREE.PlaneGeometry(p.w, p.h), mat = spriteMat(p);
-    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.007)); made.push(g, mat); return m;
+    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.007)); m.userData.cutMap = p.map; made.push(g, mat); return m;
   } : null;
   // 효과: 여러 장이면 장면을 넘기며 재생
   const fxOf = (id) => (P[id].length ? P[id] : null);
@@ -130,18 +148,19 @@ export const ART_CSS = `
 `;
 
 /** 오른쪽 위 도구(번짐 고르기·멈춤·내 그림) + 그림 고르는 칸. onArt = 그림이 바뀌면, onBloom(mode) */
-export function artTools(wrap, { modes, getMode, onBloom, onPause, onArt }) {
+export function artTools(wrap, { modes, getMode, onBloom, onPause, onArt, canvas }) {
   const bar = document.createElement('div'); bar.className = 'cave-tools'; wrap.appendChild(bar);
   const panel = document.createElement('div'); panel.className = 'cave-art'; panel.style.display = 'none'; wrap.appendChild(panel);
-  let paused = false;
+  let paused = false, gray = false;
   const drawBar = () => {
     bar.innerHTML = `<span class="lbl">빛 번짐</span>${Object.entries(modes).map(([k, n]) => `<button data-b="${k}" class="${getMode() === k ? 'on' : ''}">${n}</button>`).join('')}
-      <button data-p class="${paused ? 'on' : ''}">${paused ? '▶ 계속' : '⏸ 멈춤'}</button><button data-a class="${panel.style.display === 'none' ? '' : 'on'}">🎨 내 그림</button>`;
+      <button data-p class="${paused ? 'on' : ''}">${paused ? '▶ 계속' : '⏸ 멈춤'}</button><button data-g class="${gray ? 'on' : ''}">흑백 보기</button><button data-a class="${panel.style.display === 'none' ? '' : 'on'}">🎨 내 그림</button>`;
   };
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.b) onBloom(b.dataset.b);
     if (b.dataset.p !== undefined) { paused = !paused; onPause(paused); }
+    if (b.dataset.g !== undefined) { gray = !gray; if (canvas) canvas.style.filter = gray ? 'grayscale(1)' : ''; }   // 명도 점검: 밝음·중간·그늘·선이 구분되는지
     if (b.dataset.a !== undefined) { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; drawPanel(); }
     drawBar();
   });
@@ -154,8 +173,8 @@ export function artTools(wrap, { modes, getMode, onBloom, onPause, onArt }) {
       <p>PNG(투명 배경)를 고르면 바로 게임에 나와요. 그림 1칸 = 화면 1픽셀, 고양이 키 ≈ ${Math.round(0.4 * PX_PER_M)}칸. 발광 그림(흑백)은 같은 이름 뒤에 <b>_glow</b>를 붙여 함께 골라요. 이 브라우저에 저장돼요.</p>
       ${warn ? `<p class="warn">${warn}</p>` : ''}
       ${SLOTS.map((s) => `<div class="slot"><b>${s.name}</b> <small>권장 ${s.size}칸${s.note ? ' · ' + s.note : ''}</small>
-        <div class="thumbs">${(art[s.id] || []).map((it) => `<span><img src="${it.url}">${it.glow ? '✦발광' : ''}</span>`).join('')}</div>
-        <button data-pick="${s.id}">그림 고르기</button>${(art[s.id] || []).length ? `<button class="del" data-del="${s.id}">지우기</button>` : ''}</div>`).join('')}
+        <div class="thumbs">${artFor(s.id).map((it) => `<span><img src="${it.url}">${it.glow ? '✦발광' : ''}${it.base ? ' 기본' : ''}</span>`).join('')}</div>
+        <button data-pick="${s.id}">그림 고르기</button>${(art[s.id] || []).length ? `<button class="del" data-del="${s.id}">내 그림 지우기(기본으로)</button>` : ''}</div>`).join('')}
       <input type="file" accept="image/png,image/*" multiple style="display:none">`;
   }
   panel.addEventListener('click', (e) => {

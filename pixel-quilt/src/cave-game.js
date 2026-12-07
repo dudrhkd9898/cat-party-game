@@ -7,7 +7,9 @@ import { loadGLB } from './load-glb.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createCave, botInput, CAVE } from './game/cave-rules.js';
 import { createBloom, BLOOM_MODES } from './pixel-bloom.js';
-import { buildArt, artTools, ART_CSS } from './cave-art.js';
+import { createSpriteLook } from './sprite-look.js';
+import { createPooler, POOL } from './pool-light.js';
+import { buildArt, artTools, ART_CSS, SLOTS } from './cave-art.js';
 
 const BLOOM_KEY = 'catparty-cave-bloom';
 
@@ -37,13 +39,13 @@ function loadAssets() {
   return assetsP;
 }
 
-/** 큰 연잎: 윤곽 그대로 두께 5cm, 윗면에 사용자 그림 + 발광 맵 */
+/** 큰 연잎: 윤곽 그대로 두께 5cm, 윗면에 사용자 그림 */
 function makeLeaf(A) {
   const sh = new THREE.Shape(A.shape.outline.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 1 });
   const pos = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 3.2 + 0.5, pos.getY(i) / 2.4 + 0.5);
-  const top = new THREE.MeshStandardMaterial({ map: A.top, emissiveMap: A.glow, emissive: new THREE.Color('#7ff0d8'), emissiveIntensity: 1.5, roughness: 0.9, alphaTest: 0.5, transparent: false });
+  const top = new THREE.MeshStandardMaterial({ map: A.top, roughness: 0.9, alphaTest: 0.5, transparent: false });   // 2026-12-07: 잎맥은 스스로 빛나지 않음(빛은 주변에서)
   const side = new THREE.MeshStandardMaterial({ color: '#163a35', roughness: 1 });
   const m = new THREE.Mesh(g, [top, side]);
   m.rotation.x = -Math.PI / 2; m.position.y = -0.05;
@@ -66,7 +68,8 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   const LOWH = 360;   // 화면 높이 픽셀 수(픽셀 느낌, 기획서 640×360)
-  const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(1, LOWH / Math.max(1, h))); renderer.setSize(w, h); };
+  let look = null;
+  const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(1, LOWH / Math.max(1, h))); renderer.setSize(w, h); look?.resize(); };
   fit();
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated';
   wrap.appendChild(renderer.domElement);
@@ -74,12 +77,38 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0d0c14');
   const bg = A.scene.scene.clone(true);
-  bg.traverse((o) => { if (o.isMesh && o.material?.map) { o.material = o.material.clone(); o.material.map.magFilter = THREE.NearestFilter; } });
+  bg.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    if (o.material.map) o.material.map.magFilter = THREE.NearestFilter;
+    if (o.material.emissive) { o.material.emissive.set(0, 0, 0); o.material.emissiveMap = null; }   // 작은 연잎 잎맥도 스스로 안 빛남
+    if (/Cave_(Ceiling|Wall|Water)/.test(o.name)) o.userData.noLine = true;   // 먼 벽·천장·물은 외곽선 없음
+  });
   scene.add(bg);
   scene.add(makeLeaf(A));
-  scene.add(new THREE.HemisphereLight('#5a5a88', '#103030', 0.9));
-  const sun = new THREE.DirectionalLight('#ffe2b0', 1.1); sun.position.set(-1, 6, 1); scene.add(sun);
-  const glowL = new THREE.PointLight('#7ff0d8', 2.2, 4, 1.5); glowL.position.set(0, 0.5, 0.3); scene.add(glowL);
+  // ---------- 빛 (2026-12-07): 광원은 물 아래·천장 발광 이끼·반딧불이·버섯·꽃봉오리. 빛 받은 면을 2단계 색 면으로(pool-light.js) ----------
+  scene.add(new THREE.AmbientLight('#4a4486', 2.2));   // 빛이 안 닿는 곳 = 짙은 남보라 한 면
+  const lights = { fly: [], under: null };
+  // 물 아래: 연잎 가장자리·옆면·고양이 아랫면을 청록으로
+  lights.under = new THREE.PointLight('#5ff0d6', 1, 2.6, 1); lights.under.position.copy(W(0, 0, -0.35)); scene.add(lights.under);
+  // 천장 발광 이끼·반딧불이 무리: 연잎 위에 넓은 연두·청록 빛 면, 천천히 떠다님
+  const FLY = [[-0.85, 0.3, 1.5, '#c8ffb0'], [0.85, 0.05, 1.45, '#a8ffe0'], [0.0, -0.6, 1.5, '#d0ffd8']];
+  const flyMat = new THREE.MeshBasicMaterial({ color: '#f4ffd0' });
+  for (const [x, y, h, col] of FLY) {
+    const L = new THREE.PointLight(col, 1, 2.15, 1); scene.add(L);
+    const dots = [];
+    for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.014), flyMat); d.userData.glass = true; scene.add(d); dots.push(d); }
+    lights.fly.push({ L, dots, x, y, h, ph: Math.random() * 6.28 });
+  }
+  // 버섯(청록)·꽃봉오리(보라) 자리에 작은 빛
+  for (const s of SLOTS) {
+    if (s.id !== 'mushroom' && s.id !== 'bud') continue;
+    for (const [x, y, h] of s.at) {
+      const L = s.id === 'mushroom' ? new THREE.PointLight('#7ff0d8', 1, 0.8, 1) : new THREE.PointLight('#c79bff', 1, 0.45, 1);
+      L.position.copy(W(x, y, h + 0.35)); scene.add(L);
+    }
+  }
+  const pooler = createPooler();
   // 빛 번짐 + 사용자 그림
   const bloom = createBloom(renderer);
   let bloomMode = localStorage.getItem(BLOOM_KEY) || 'pixel';
@@ -93,17 +122,18 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   const ui = tools ? artTools(wrap, {
     modes: BLOOM_MODES, getMode: () => bloomMode,
     onBloom: (m) => { bloomMode = m; try { localStorage.setItem(BLOOM_KEY, m); } catch { /* 저장 안 돼도 이번엔 적용 */ } },
-    onPause: (p) => { paused = p; }, onArt: () => rebuildArt(),
+    onPause: (p) => { paused = p; }, onArt: () => rebuildArt(), canvas: renderer.domElement,
   }) : null;
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
+  // 픽셀 스프라이트 그리기(Never's End 방식): 360픽셀 직교 카메라, 1px 외곽선(선 색 = 그 자리 색을 진하게), 카메라·고양이 픽셀 맞춤
+  look = createSpriteLook(renderer, scene, { orthoHeight: 2.45, lowH: LOWH });
+  look.setPaint({ on: false }); look.setInner({ mode: 0 });
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
+  const camUp = V(0, Math.cos(PITCH), -Math.sin(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const H = Math.max(2.45, 3.5 / asp);   // 연잎 가로가 다 들어오게
-    cam.left = -H * asp / 2; cam.right = H * asp / 2; cam.top = H / 2; cam.bottom = -H / 2; cam.updateProjectionMatrix();
-    const up = V(0, Math.cos(PITCH), -Math.sin(PITCH));
-    const tgt = V(0, 0, 0).addScaledVector(up, 0.2).add(V(Math.sin(performance.now() / 23) * shake * 0.03, Math.sin(performance.now() / 17) * shake * 0.03, 0));
-    cam.position.copy(tgt).addScaledVector(dir, -15); cam.up.copy(up); cam.lookAt(tgt);
+    look.setOrthoHeight(Math.max(2.45, 3.5 / asp));   // 연잎 가로가 다 들어오게
+    const tgt = V(0, 0, 0).addScaledVector(camUp, 0.2).add(V(Math.sin(performance.now() / 23) * shake * 0.03, Math.sin(performance.now() / 17) * shake * 0.03, 0));
+    look.camera.up.copy(camUp); look.placeCamera(tgt, dir);
   }
   // ---------- 고양이 ----------
   const cats = {};
@@ -145,7 +175,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     scene.add(f.mesh); fx.push({ mesh: f.mesh, t0: C.S.t, dur, update: (q) => f.set(q) });
     return true;
   }
-  let shakeT = -9;
+  let shakeT = -9, lastFt = 0;
   function syncHazards() {
     const t = C.S.t;
     for (const s of C.S.stal) {
@@ -195,7 +225,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
       const h = C.S.holes[holeVis.length];
       const g = new THREE.Group();
       const d = disc(h.r, waterMat); d.position.y = 0.004; g.add(d);
-      const r = new THREE.Mesh(new THREE.RingGeometry(h.r, h.r + 0.02, 24), rimMat); r.rotation.x = -Math.PI / 2; r.position.y = 0.005; g.add(r);
+      const r = new THREE.Mesh(new THREE.RingGeometry(h.r, h.r + 0.02, 24), rimMat); r.rotation.x = -Math.PI / 2; r.position.y = 0.005; r.userData.glass = true; g.add(r);
       g.position.copy(W(h.x, h.y, 0));
       if (art?.hole) { const m = art.hole(0, 0); m.position.y = 0.007; m.position.z = 0; g.add(m); r.visible = false; }
       scene.add(g); holeVis.push(g);
@@ -307,12 +337,23 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
         c.poseMix(mix.map(([n, t, w]) => [n, Math.floor(t * 12) / 12, w]));
         c.swish?.(C.S.t, 1);
         c.shadow.position.copy(W(p.x, p.y, 0.008)); c.shadow.scale.setScalar(1 - Math.min(0.5, p.z * 2));
+        look.snap(o);   // 같은 자세면 항상 같은 모양(픽셀 맞춤)
       }
       syncHazards(); syncHoles();
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (C.S.t - f.t0) / f.dur; if (paused) { f.update(Math.min(0.999, Math.max(0, q)), C.S.t - f.t0); continue; } if (q >= 1) { scene.remove(f.mesh); fx.splice(i, 1); } else f.update(q, C.S.t - f.t0); }
-      glowL.intensity = 2.0 + 0.3 * Math.sin(nowMs / 400);
+      // 반딧불이 무리가 천천히 떠다님(빛 면도 같이 미끄러짐)
+      const ft = paused ? lastFt : nowMs / 1000; lastFt = ft;
+      POOL.uPoolT.value = ft;
+      for (const f of lights.fly) {
+        const fx0 = f.x + 0.18 * Math.sin(ft * 0.23 + f.ph), fy0 = f.y + 0.14 * Math.cos(ft * 0.19 + f.ph * 1.3);
+        f.L.position.copy(W(fx0, fy0, f.h));
+        f.dots.forEach((d, i) => { const a = ft * (0.6 + i * 0.13) + i * 1.7 + f.ph; d.position.copy(W(fx0 + 0.16 * Math.cos(a), fy0 + 0.12 * Math.sin(a * 1.3), f.h - 0.55 + 0.08 * Math.sin(a * 0.7))); });
+      }
       placeCam(Math.max(0, 1 - (C.S.t - shakeT) / 0.4));
-      bloom.render(scene, cam, bloomMode);
+      // 투명한 보조 그림(그림자 원·물결 고리·물거품)은 선·번호 그리기에서 뺌
+      scene.traverse((o) => { if (o.isMesh && !o.userData.spriteReady && o.material?.isMeshBasicMaterial && o.material.transparent) o.userData.glass = true; });
+      pooler.apply(scene); look.prepare(scene);
+      bloom.renderWith((t) => look.render(t), bloomMode);
       hud.innerHTML = hudHTML();
       if (phase === 'end' && nowMs - endAt > 2600) {
         cleanup();
@@ -327,7 +368,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     function cleanup() {
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
-      bloom.dispose(); art?.dispose(); ui?.remove();
+      bloom.dispose(); art?.dispose(); ui?.remove(); pooler.dispose();
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
