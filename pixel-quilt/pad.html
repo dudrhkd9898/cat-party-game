@@ -25,6 +25,8 @@
     <style id="phone-style">
       #pad { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; border: 0 !important; box-sizing: border-box; overflow-y: auto; background: #2b2a33; padding: max(14px, env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)) !important; }
       #pad button { min-height: 52px; }
+      /* 두 손가락을 동시에 대면 휴대폰이 '확대 몸짓'으로 보고 누름을 취소해 버림 → 조작하는 곳은 몸짓을 끔(버튼 동시 입력·연타) */
+      #pad button, #pad .stick, #pad .stick *, #pad .mash, #pad .cave-pad, #pad .cave-pad * { touch-action: none; -webkit-tap-highlight-color: transparent; }
       /* 미니게임 조작(조이스틱 + 버튼)은 휴대폰 화면에 맞게 크게 */
       #pad .cave-pad { min-height: calc(100vh - 40px); }
       #pad .cave-pad .stick { width: min(100%, 300px, 62vh) !important; max-height: none !important; }

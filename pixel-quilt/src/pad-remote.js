@@ -126,7 +126,8 @@ function drawKnob(stick, e) {
   k.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
 }
 const isStick = (el) => el && el.classList && el.classList.contains('stick');
-let lastMove = 0, moveTimer = null, pendingMove = null;
+// 움직임 보내기는 손가락마다 따로(조이스틱과 다른 손가락이 서로 덮어쓰지 않게)
+const moves = new Map();   // 손가락 번호 → {last, timer, msg}
 pad.addEventListener('pointerdown', (e) => {
   const el = anchorOf(elOf(e.target)), path = pathOf(pad, el); if (!path) return;
   held.set(e.pointerId, el);
@@ -141,25 +142,28 @@ for (const type of ['pointermove', 'pointerup', 'pointercancel']) {
     const [x, y] = rel(el, e);
     if (type === 'pointermove') {
       if (isStick(el)) drawKnob(el, e);
-      // 움직임은 많아야 초당 40번(마지막 위치는 꼭 보냄)
-      pendingMove = { t: 'ev', type, x, y, id: e.pointerId };
-      const wait = 25 - (performance.now() - lastMove);
-      if (wait <= 0) { lastMove = performance.now(); send(pendingMove); pendingMove = null; }
-      else if (!moveTimer) moveTimer = setTimeout(() => { moveTimer = null; if (pendingMove) { lastMove = performance.now(); send(pendingMove); pendingMove = null; } }, wait);
+      // 움직임은 손가락마다 많아야 초당 40번(마지막 위치는 꼭 보냄)
+      let mv = moves.get(e.pointerId); if (!mv) { mv = { last: 0, timer: null, msg: null }; moves.set(e.pointerId, mv); }
+      mv.msg = { t: 'ev', type, x, y, id: e.pointerId };
+      const wait = 25 - (performance.now() - mv.last);
+      if (wait <= 0) { mv.last = performance.now(); send(mv.msg); mv.msg = null; }
+      else if (!mv.timer) mv.timer = setTimeout(() => { mv.timer = null; if (mv.msg) { mv.last = performance.now(); send(mv.msg); mv.msg = null; } }, wait);
       return;
     }
-    if (pendingMove && pendingMove.id === e.pointerId) { send(pendingMove); pendingMove = null; }
+    const mv = moves.get(e.pointerId); if (mv) { clearTimeout(mv.timer); if (mv.msg) send(mv.msg); moves.delete(e.pointerId); }
     if (isStick(el)) drawKnob(el, null);
     send({ t: 'ev', type, x, y, id: e.pointerId });
     held.delete(e.pointerId);
   }, true);
 }
 /** 연결이 끊기면 누르고 있던 것을 놓은 것으로(다시 붙은 뒤 고양이가 한쪽으로 계속 걷지 않게) */
-function releaseHeld() { for (const el of held.values()) if (isStick(el)) drawKnob(el, null); held.clear(); pendingMove = null; }
+function releaseHeld() { for (const el of held.values()) if (isStick(el)) drawKnob(el, null); held.clear(); for (const mv of moves.values()) clearTimeout(mv.timer); moves.clear(); }
 pad.addEventListener('click', (e) => {
   const path = pathOf(pad, anchorOf(elOf(e.target))); if (path) send({ t: 'ev', type: 'click', path });
 }, true);
 pad.addEventListener('contextmenu', (e) => e.preventDefault());
+// 아이폰: 두 손가락 확대 몸짓 막기(버튼 동시 입력이 취소되지 않게)
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault());
 
 // ---------- 센서 보내기 ----------
 const r2 = (v) => Math.round((v || 0) * 100) / 100;
