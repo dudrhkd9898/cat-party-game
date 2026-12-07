@@ -10,3 +10,6 @@ pixel-quilt/tools/routes/v_*.json
 # 빌드 결과·Blender 백업
 pixel-quilt/dist/
 *.blend1
+
+# 루트 생성기 실행 기록(다시 만들 수 있음)
+pixel-quilt/tools/routes/log*_*.txt
