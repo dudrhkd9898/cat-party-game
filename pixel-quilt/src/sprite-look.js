@@ -235,7 +235,7 @@ export function createSpriteLook(renderer, scene, { orthoHeight = 3.0, lowH: tar
         map: noMap ? null : (m.map || null),   // 고양이 펠트 결(얼룩 무늬)은 픽셀에선 지글거려서 뺌
         vertexColors: !!m.vertexColors,
         gradientMap: fine ? fineRamp : ramp,
-        transparent: m.transparent, opacity: m.opacity, side: m.side, flatShading: !!m.flatShading, alphaTest: m.alphaTest || 0,
+        transparent: m.transparent, opacity: m.opacity, side: m.side, flatShading: !!m.flatShading, alphaTest: m.alphaTest || 0, alphaMap: m.alphaMap || null,
         emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0),
       });
       // 반질반질한 단추 눈은 아주 어둡게 + 반짝이는 따로 붙어 있음

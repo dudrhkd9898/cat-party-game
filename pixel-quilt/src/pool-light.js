@@ -42,7 +42,7 @@ void RE_IndirectDiffuse_Toon(const in vec3 irradiance, const in vec3 geometryPos
 export function poolMaterial(m) {
   const t = new THREE.MeshToonMaterial({
     color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
-    map: m.map || null, vertexColors: !!m.vertexColors, alphaTest: m.alphaTest || 0,
+    map: m.map || null, alphaMap: m.alphaMap || null, vertexColors: !!m.vertexColors, alphaTest: m.alphaTest || 0,
     transparent: m.transparent, opacity: m.opacity, side: m.side,
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 1,
     depthWrite: m.depthWrite,
