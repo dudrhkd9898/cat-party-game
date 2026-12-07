@@ -89,7 +89,7 @@ export function createBloom(renderer) {
     }
     comp.uniforms.base.value = rtScene.texture; comp.uniforms.glow.value = src; comp.uniforms.soft.value = rtA.texture;
     comp.uniforms.kp.value = mode === 'pixel' || mode === 'mix' ? 1 : 0;
-    comp.uniforms.ks.value = mode === 'soft' ? 2.4 : mode === 'mix' ? 1.0 : 0;
+    comp.uniforms.ks.value = mode === 'soft' || mode === 'mix' ? 1.0 : 0;   // 부드럽게 = 섞기와 같은 세기
     comp.uniforms.th.value = 0.7;
     pass(comp, null);
   }
