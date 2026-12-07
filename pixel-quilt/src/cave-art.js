@@ -41,7 +41,7 @@ export function defaultArt() {
   return {
     mushroom: placeholderMushroom(),
     bud: [{ name: '꽃봉오리 1', url: base() + 'bud_1.png', glow: base() + 'bud_1_glow.png', base: true }],
-    hole: [{ name: '구멍 자국 1', url: base() + 'hole_1.png', base: true }],
+    hole: [{ name: '구멍 자국 2', url: base() + 'hole_2.png', base: true }],   // 파일 이름을 바꿔야 브라우저가 옛 그림을 안 씀
     // 가는 풀·물 위 장식은 뺌(2026-12-07 사용자 결정). 빛나는 그림은 빛이 있는 자리(버섯·꽃봉오리)에만 둔다
   };
 }

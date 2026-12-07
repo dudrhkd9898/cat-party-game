@@ -241,29 +241,40 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     }
   }
   const holeVis = [];
-  // 구멍 자국 그림(2026-12-07): 연잎 크기 그림 한 장에 모든 구멍을 그림 → 연잎 밖으로 나간 부분은 잘라 내고,
-  // 구멍끼리 겹치면 다른 구멍 안쪽(물)이 테두리를 덮어 한 구멍처럼 보이게
+  // 구멍 자국 그림(2026-12-07): 연잎 크기 그림 한 장에 모든 구멍을 그림
+  //  1) 구멍 그림 전체(테두리 포함)를 연잎 윤곽 안에서만 → 연잎 밖으로 나간 테두리는 안 보임
+  //  2) 그다음 모든 구멍의 '물' 칸(파란 기가 초록보다 센 칸)만 다시, 연잎 윤곽 밖까지 → 겹친 구멍의 테두리를 서로 덮고,
+  //     연잎 가장자리에 걸친 구멍은 물이 연잎 옆면·외곽선까지 덮어 연잎이 뚫린 것처럼 보임
   const HPX = 147, OW = Math.round(3.2 * HPX), OH = Math.round(2.4 * HPX);
   const holeCv = document.createElement('canvas'); holeCv.width = OW; holeCv.height = OH;
   const hctx = holeCv.getContext('2d');
   const holeTex = new THREE.CanvasTexture(holeCv); holeTex.magFilter = holeTex.minFilter = THREE.NearestFilter; holeTex.generateMipmaps = false; holeTex.colorSpace = THREE.SRGBColorSpace;
   const holePlane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), new THREE.MeshStandardMaterial({ map: holeTex, alphaTest: 0.5, roughness: 1 }));
-  holePlane.rotation.x = -Math.PI / 2; holePlane.position.copy(W(0, 0, 0.007)); holePlane.userData.glass = true; holePlane.visible = false; scene.add(holePlane);
+  holePlane.rotation.x = -Math.PI / 2; holePlane.position.copy(W(0, 0, 0.007)); holePlane.visible = false;
+  holePlane.userData.noLine = true; holePlane.userData.cutMap = holeTex;   // 물이 덮은 곳은 연잎 외곽선도 가려지게(자기 외곽선은 없음)
+  scene.add(holePlane);
   const cpx = (x, y) => [(x / 3.2 + 0.5) * OW, (0.5 - y / 2.4) * OH];
+  let waterOf = null, waterSrc = null;
+  function waterOnly(img) {   // 구멍 그림에서 물 칸만 남긴 그림
+    if (waterSrc === img) return waterOf;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) if (!(p[i + 3] > 0 && p[i + 2] > p[i + 1])) p[i + 3] = 0;
+    g.putImageData(d, 0, 0); waterSrc = img; waterOf = c; return c;
+  }
   function drawHoles() {
     const img = art?.holeImg;
     holePlane.visible = !!img && C.S.holes.length > 0;
     if (!holePlane.visible) return;
     hctx.clearRect(0, 0, OW, OH); hctx.imageSmoothingEnabled = false;
+    const put = (h, src) => { const s = h.r / 0.17, w = src.width * s, ht = src.height * s, [u, v] = cpx(h.x, h.y); hctx.drawImage(src, Math.round(u - w / 2), Math.round(v - ht / 2), Math.round(w), Math.round(ht)); };
     hctx.save();
-    hctx.beginPath(); A.shape.outline.forEach(([x, y], i) => { const [u, v] = cpx(x, y); i ? hctx.lineTo(u, v) : hctx.moveTo(u, v); }); hctx.closePath(); hctx.clip();   // 연잎 밖은 그리지 않음
-    const put = (h) => { const s = h.r / 0.17, w = img.width * s, ht = img.height * s, [u, v] = cpx(h.x, h.y); hctx.drawImage(img, Math.round(u - w / 2), Math.round(v - ht / 2), Math.round(w), Math.round(ht)); return [u, v, s]; };
-    for (const h of C.S.holes) put(h);                       // 1) 구멍 그림(테두리 포함)
-    for (const h of C.S.holes) {                             // 2) 안쪽(지름 50칸)만 다시: 겹친 다른 구멍의 테두리를 덮음
-      const [u, v] = cpx(h.x, h.y), s = h.r / 0.17;
-      hctx.save(); hctx.beginPath(); hctx.arc(u, v, 25 * s, 0, Math.PI * 2); hctx.clip(); put(h); hctx.restore();
-    }
+    hctx.beginPath(); A.shape.outline.forEach(([x, y], i) => { const [u, v] = cpx(x, y); i ? hctx.lineTo(u, v) : hctx.moveTo(u, v); }); hctx.closePath(); hctx.clip();
+    for (const h of C.S.holes) put(h, img);              // 1) 테두리까지, 연잎 안에서만
     hctx.restore();
+    const water = waterOnly(img);
+    for (const h of C.S.holes) put(h, water);            // 2) 물만, 연잎 밖까지
     holeTex.needsUpdate = true;
   }
   function syncHoles() {
