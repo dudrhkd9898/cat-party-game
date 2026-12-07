@@ -3,6 +3,7 @@
 // runLaserGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 등수(점수 높은 순 고양이 이름)를 돌려줌.
 // 그림은 첫 판: 코드로 그린 거실(마루 + 러그, 쿠션, 낮은 탁자), 빨간 점과 레이저 빛줄기, 생쥐.
 import * as THREE from 'three';
+import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createLaser, laserBot, LASER, OBSTACLES } from './game/laser-rules.js';
 
@@ -205,7 +206,8 @@ export async function runLaserGame({ host, pad, kinds, human = null, rig, fabric
     btn.addEventListener('pointerdown', (e) => { press(); e.preventDefault(); });
   }
   // 휴대폰 흔들기 → 게이지 (센서가 되는 기기에서만, 감도는 pad.js 흔들기와 같은 식)
-  const onMotion = (ev) => { const a = ev.acceleration; if (!a) return; const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0); input.shake = clamp01((mag - 2) / 18); };
+  const mo = createMotion();
+  const onMotion = (ev) => { const r = mo.read(ev); if (!r) return; const mag = r.mag; input.shake = clamp01((mag - 2) / 18); };
   addEventListener('devicemotion', onMotion);
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));

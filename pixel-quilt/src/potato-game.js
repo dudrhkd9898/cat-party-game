@@ -3,6 +3,7 @@
 // runPotatoGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(늦게 탈락한 순 고양이 이름)를 돌려줌.
 // 마당(바닥·울타리·벽·물건·빛)은 맵 데이터(map 인자, 맵 편집기에서 만듦)대로 map-view.js가 그림. 없으면 기본 마당.
 import * as THREE from 'three';
+import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createPotato, potatoBot, POTATO } from './game/potato-rules.js';
 import { buildMap, applyLight } from './map-view.js';
@@ -143,7 +144,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   }
   // 휴대폰 휘두르기 → 던지기 (세게 휘두를 때만, 0.6초에 한 번)
   let lastSwing = 0;
-  const onMotion = (ev) => { const a = ev.acceleration; if (!a) return; const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0); const n = performance.now(); if (mag > 16 && n - lastSwing > 600) { lastSwing = n; input.swing = true; } };
+  const mo = createMotion();
+  const onMotion = (ev) => { const r = mo.read(ev); if (!r) return; const mag = r.mag; const n = performance.now(); if (mag > 16 && n - lastSwing > 600) { lastSwing = n; input.swing = true; } };
   addEventListener('devicemotion', onMotion);
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));

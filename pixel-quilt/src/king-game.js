@@ -4,6 +4,7 @@
 // 기둥 바로 옆에서 냥!을 누르면 기둥을 쓰러뜨림.
 // runKingGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 터치 순)를 돌려줌.
 import * as THREE from 'three';
+import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createKing, kingBot, KING, OBSTACLES, PADS, DOORS } from './game/king-rules.js';
 
@@ -284,7 +285,8 @@ export async function runKingGame({ host, pad, king, hunters, human = null, rig,
     btn.addEventListener('pointerdown', (e) => { try { btn.setPointerCapture(e.pointerId); } catch {} press(); e.preventDefault(); });
     btn.addEventListener('pointerup', release); btn.addEventListener('pointercancel', release);
   }
-  const onMotion = (ev) => { const a = ev.acceleration; if (!a || !amKing) return; const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (mag > 2) input.shake = Math.min(1, input.shake + ((mag - 2) / 18) * 0.05); };
+  const mo = createMotion();
+  const onMotion = (ev) => { const r = mo.read(ev); if (!r || !amKing) return; const mag = r.mag; if (mag > 2) input.shake = Math.min(1, input.shake + ((mag - 2) / 18) * 0.05); };
   addEventListener('devicemotion', onMotion);
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));

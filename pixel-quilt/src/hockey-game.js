@@ -3,6 +3,7 @@
 // runHockeyGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀 고양이, 골, MVP)를 돌려줌.
 // 그림은 첫 판: 코드로 만든 풀밭 경기장 + 낮은 나무 울타리 + 상자 골대 + 털실 뭉치, 낮은 해상도로 픽셀 느낌.
 import * as THREE from 'three';
+import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createHockey, hockeyBot, HOCKEY } from './game/hockey-rules.js';
 
@@ -214,7 +215,8 @@ export async function runHockeyGame({ host, pad, teams, human = null, rig, fabri
     btn.addEventListener('pointerup', release); btn.addEventListener('pointercancel', release);
   }
   // 휴대폰 흔들기 → 힘 모으기 (센서가 되는 기기에서만, 감도는 pad.js 흔들기와 같은 식)
-  const onMotion = (ev) => { const a = ev.acceleration; if (!a) return; const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (mag > 2) input.shake = Math.min(1, input.shake + ((mag - 2) / 18) * 0.05); };
+  const mo = createMotion();
+  const onMotion = (ev) => { const r = mo.read(ev); if (!r) return; const mag = r.mag; if (mag > 2) input.shake = Math.min(1, input.shake + ((mag - 2) / 18) * 0.05); };
   addEventListener('devicemotion', onMotion);
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));

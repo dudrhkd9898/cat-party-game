@@ -3,6 +3,7 @@
 // runCaveGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 등수(1등부터 고양이 이름)를 돌려줌.
 // 그림은 첫 판: Blender 초안 배경(public/cave/cave-scene.glb) + 사용자가 그린 연잎 윗면 + 발광 맵, 낮은 해상도로 픽셀 느낌.
 import * as THREE from 'three';
+import { createMotion } from './game/motion.js';
 import { loadGLB } from './load-glb.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createCave, botInput, CAVE } from './game/cave-rules.js';
@@ -352,7 +353,8 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     pad.querySelector('.cpush').addEventListener('pointerdown', (e) => { input.push = true; e.preventDefault(); });
   }
   // 휴대폰을 위로 휘두르면 점프 (센서가 되는 기기에서만)
-  const onMotion = (ev) => { const a = ev.acceleration; if (a && (a.y || 0) > 9) input.jump = true; };
+  const mo = createMotion({ onJump: () => { input.jump = true; } });   // 위로 휘두르기 = 점프(예전 컨트롤러와 같은 감도)
+  const onMotion = (ev) => { mo.read(ev); };
   addEventListener('devicemotion', onMotion);
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));
