@@ -1006,8 +1006,8 @@ async function setupPhase() {
   const vs = ['A', 'B', 'C'].map((v) => btn(`루트 ${v}`, 'v:' + v, v === VER ? 'on' : '')).join('');
   const ns = [2, 3, 4].map((n) => btn(`${n}마리`, 'n:' + n, n === NPLAY ? 'on' : '')).join('');
   for (;;) {
-    const a = await ask(`<h3>냥봉산 말판 · 혼자 시험</h3>
-      <p>고양이 ${NPLAY}마리를 번갈아 조작해요. 아래가 차례인 고양이의 휴대폰 화면이에요.</p>
+    const a = await ask(`<h3>${window.TV_MODE ? '냥봉산 등반대회' : '냥봉산 말판 · 혼자 시험'}</h3>
+      <p>${window.TV_MODE ? `이 휴대폰으로 고양이 ${NPLAY}마리 차례를 번갈아 맡아요.` : `고양이 ${NPLAY}마리를 번갈아 조작해요. 아래가 차례인 고양이의 휴대폰 화면이에요.`}</p>
       <div class="grid">${ns}</div><div class="grid">${vs}</div>
       <div class="grid">${btn('시작', 'start', 'big')}</div>
       <p class="note">승리: 왕관 조각 ${WIN_CROWNS}개를 가지고 꼭대기 도착 (10라운드 끝나면 가장 높은 고양이). 아직 없는 것: 밧줄, 진짜 미니게임</p>`);

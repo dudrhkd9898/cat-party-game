@@ -45,6 +45,7 @@
 | `pixel-quilt/tools/terrain/` | **지형 4판**(2026-12-05): `build_terrain4.py`가 지형 3판 윤곽(`outlines3.json`)을 0.35~0.9m마다 꺾어 진짜 세로 모서리를 만들고(발판·해먹 자리는 3판 벽면 그대로) 벽마다 무늬 그림(`painted_wall3.py`, 밝기 0~3 패턴, 128칸=1m)을 입혀 `art/blender/terrain-4.blend`(+`terrain-4-tex/`)를 만듦. 루트는 그대로 쓰고 `routes/gen.py`로 검사(새 줄 '발판이 벽에 붙어 있음'), `build.py`·`export_board.py`로 `terrain-4-routes.blend`·`public/route/`. 견본 `wall-sample.html?sample=painted`(`painted_sample3.py`). 이전: **지형 다듬기**(2026-12-05): 사용자 지형 `terrain-2.blend`의 단 윤곽에서 4cm 계단과 약 1m보다 작은 굴곡을 펴서(`smooth_outline.py`, 가우스 흐림 1m) 수직 벽 + 평평한 단으로 다시 세움(`build_terrain.py`) → `art/blender/terrain-3.blend`(물체 이름 `Plane`, 단 높이·크기 같음). 비교 그림 `art/reference/terrain2-vs-terrain3-2026-12-05.png` |
 | `art/blender/cave-pool-draft.blend` | **동굴 물웅덩이 미니게임 Blender 초안**(2026-12-05, 기획서 9장): 큰 연잎(3.0×2.2m, **2026-12-06부터 사용자 제미나이 그림 `art/reference/cave-gemini-2026-12-06.png`의 윤곽·잎맥을 그대로 뽑아 씀**: 윤곽 `pixel-quilt/tools/cave/leaf_shape.json`, 뽑는 코드 `tools/cave/leaf_trace/`(그림 40° 시점을 위에서 본 모양으로 펼침), 윗면 평평·두께 5cm), 작은 연잎 8, 종유석 10 + 떨어지는 것, 석순 10, 뒤쪽 낮은 천장·양옆 벽, 물, 2D 자리 표시(`Cave_2D_자리표시`), 고양이 0.4m 크기 표시, 카메라 40° 원근 없음 640×360, 조명(천장 따뜻한 빛·잎 빛·버섯 점빛), 컴포지터 Glare. 만드는 코드 `pixel-quilt/tools/cave/make_cave_draft.py`(사용자 Blender에도 MCP로 넣음). 텍스처 밑그림 `art/textures/cave/`(1m=160칸, 바꿔 넣는 법 `README.md`), 팔레트 `art/palettes/cave-palette.txt` |
 | `assets/packs/` | 받은 3D 에셋 원본 압축 파일(**CC0 등 다시 나눠 줘도 되는 것만**, 공개 저장소라서). 목록·라이선스·쓸 곳은 `README.md`. 재배포가 안 되는 묶음·라이선스 불명 묶음은 **비공개 저장소 `dudrhkd9898/cat-party-assets-private`**(`packs/`, 목록 `README.md`)에 둔다 |
+| `pixel-quilt/tv-game.html`, `pixel-quilt/pad.html` | **진짜 TV + 휴대폰 1대**(2026-12-07): TV = 말판 그림(board-game.js를 그대로 불러옴, 조작 화면 `#pad`는 화면 밖에 숨김) + QR·방 코드, 휴대폰 = TV가 보내는 조작 화면을 그대로 보여 주고 누름·끌기·흔들기·기울기를 TV로 보냄(TV의 숨긴 #pad에 같은 자리 '누름'을 일으킴, 진동은 휴대폰에서). 코드 `src/tv-game.js`, `src/pad-remote.js`, 공용 `src/net/remote-pad.js`(PeerJS 설정, 바뀐 곳만 고치는 `morph`). PeerJS id `catparty-tv1-<방코드>`, 방 코드는 다시 불러와도 유지(sessionStorage). 휴대폰 1대가 모든 차례를 맡음. **배포: `pixel-quilt/tools/build-tv.sh` → 저장소 맨 위 `game/`(빌드 결과, 직접 고치지 않음) → https://dudrhkd9898.github.io/cat-party-game/game/** |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
 | `docs/기획서.md` | 기획서 |
 | `docs/사용자-할-일.md` | **사용자가 따로 할 일**(그림·Blender·결정·나중에 맞출 밸런스·배포). 새로 생기거나 끝나면 고친다 |
@@ -71,7 +72,7 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 
 ## 배포
 
-- `main` 브랜치에 올리면 Netlify가 자동으로 배포한다(`netlify.toml`, 빌드 명령 없음).
+- `main` 브랜치에 올리면 **GitHub Pages**가 저장소를 그대로 보여 준다(https://dudrhkd9898.github.io/cat-party-game/, Netlify는 무료 크레딧 소진으로 멈춤). Vite로 만든 게임은 `pixel-quilt/tools/build-tv.sh`로 `game/`에 빌드해서 함께 올린다.
 - 커밋과 푸시는 테스트를 통과한 뒤에 한다.
 
 ## 비주얼 규칙 (자세한 건 기획서 10장)
@@ -184,3 +185,4 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 - 2026-12-06 (claude.ai): 군고구마 3판. 사용자 시험: 끝까지 들고 있다 터지기 직전 던지면 무조건 이김 → 사용자 결정: 던지는 거리 줄이기(2.4 → 1.4m) + 떨어진 고구마는 던진 고양이에게 더 빨리 굴러감. 아무도 안 받은 채 터지면 던진 고양이 탈락으로 맞춤. 맞힌 막판 던지기는 여전히 통하므로, 사람 시험 뒤 '받은 직후 1.5초 안에 터지면 던진 고양이 탈락' 같은 보호 규칙을 더 넣을지 정하기.
 - 2026-12-06 (claude.ai): 군고구마 4판. 사용자 결정: 몸 비틀기 대신 앞으로 돌진 + 부딪히면 밀치기, 돌진 중에도 고구마는 받음(안 받는 시간 없앰).
 - 2026-12-06 (claude.ai): **맵 편집기 첫 판**. 사용자 결정: 미니게임 공용 편집기 + 지형(바닥)·벽도 편집. 군고구마 규칙·화면을 맵 데이터로 바꿈(모닥불 자리·장애물·벽·물·마당 크기). 시험 중 발견: 벽 미리보기에 두께 대신 다른 값이 들어가 그림이 깨지던 것 고침. 다음: 사용자 편집 시험 → 다른 미니게임 마당도 편집기에 연결.
+- 2026-12-07 (claude.ai): **진짜 TV + 휴대폰 1대 연결** 첫 판. 사용자 결정: 말판+미니게임을 TV·휴대폰에 붙이기, 휴대폰 1대가 모든 차례(여러 대는 다음 단계). 게임 코드는 거의 그대로 두고 조작 화면을 휴대폰에 비추는 방식. 로컬 PeerJS로 TV + 가상 휴대폰 시험: 말판 진행, 군고구마 조이스틱 왕복, 흔들기·기울기·진동 전달, TV 다시 불러오기 뒤 5초 안에 자동 재연결. 배포 주소 https://dudrhkd9898.github.io/cat-party-game/game/. 다음: 사용자 실기기 시험 → 고칠 것 → 여러 대 나눠 맡기.
