@@ -91,9 +91,9 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   const lights = { fly: [], under: null };
   // 물 아래: 연잎 가장자리·옆면·고양이 아랫면을 청록으로
   lights.under = new THREE.PointLight('#5ff0d6', 1, 2.6, 1); lights.under.position.copy(W(0, 0, -0.35)); scene.add(lights.under);
-  // 천장 발광 이끼·반딧불이 무리: 연잎 위에 넓은 보라 빛 면, 천천히 떠다님
-  const FLY = [[-0.85, 0.3, 1.5, '#c79bff'], [0.85, 0.05, 1.45, '#c79bff'], [0.0, -0.6, 1.5, '#c79bff']];   // 반딧불이 = 꽃봉오리와 같은 보라
-  const flyMat = new THREE.MeshBasicMaterial({ color: '#c79bff' });
+  // 천장 발광 이끼·반딧불이 무리: 연잎 위에 넓은 청록 빛 면, 천천히 떠다님
+  const FLY = [[-0.85, 0.3, 1.5, '#7ff0d8'], [0.85, 0.05, 1.45, '#7ff0d8'], [0.0, -0.6, 1.5, '#7ff0d8']];   // 반딧불이 = 청록
+  const flyMat = new THREE.MeshBasicMaterial({ color: '#7ff0d8' });
   for (const [x, y, h, col] of FLY) {
     const L = new THREE.PointLight(col, 1, 2.15, 1); scene.add(L);
     const dots = [];
