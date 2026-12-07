@@ -6,6 +6,10 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { createCave, botInput, CAVE } from './game/cave-rules.js';
+import { createBloom, BLOOM_MODES } from './pixel-bloom.js';
+import { buildArt, artTools, ART_CSS } from './cave-art.js';
+
+const BLOOM_KEY = 'catparty-cave-bloom';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -48,10 +52,11 @@ function makeLeaf(A) {
 
 /**
  * 미니게임 한 판.
- * @param {object} o host(그림 넣을 칸), pad(조작 칸), kinds(고양이들), human(내가 조작할 고양이, null이면 관전), rig·fabrics(고양이 모델), seed
+ * @param {object} o host(그림 넣을 칸), pad(조작 칸), kinds(고양이들), human(내가 조작할 고양이, null이면 관전), rig·fabrics(고양이 모델), seed,
+ *   tools(true면 오른쪽 위에 빛 번짐 고르기·멈춤·내 그림 넣기)
  * @returns {Promise<string[]>} 등수(1등부터)
  */
-export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, quick = false }) {
+export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, quick = false, tools = false }) {
   const A = await loadAssets();
   const C = createCave(A.shape.outline, kinds, { seed, dur: quick ? 25 : CAVE.DUR });
   // ---------- 그림 준비 ----------
@@ -60,7 +65,7 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#0d0c14;z-index:5';
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  const LOWH = 300;   // 화면 높이 픽셀 수(픽셀 느낌)
+  const LOWH = 360;   // 화면 높이 픽셀 수(픽셀 느낌, 기획서 640×360)
   const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(1, LOWH / Math.max(1, h))); renderer.setSize(w, h); };
   fit();
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated';
@@ -75,6 +80,21 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   scene.add(new THREE.HemisphereLight('#5a5a88', '#103030', 0.9));
   const sun = new THREE.DirectionalLight('#ffe2b0', 1.1); sun.position.set(-1, 6, 1); scene.add(sun);
   const glowL = new THREE.PointLight('#7ff0d8', 2.2, 4, 1.5); glowL.position.set(0, 0.5, 0.3); scene.add(glowL);
+  // 빛 번짐 + 사용자 그림
+  const bloom = createBloom(renderer);
+  let bloomMode = localStorage.getItem(BLOOM_KEY) || 'pixel';
+  let art = null, paused = false;
+  const artRoot = new THREE.Group(); scene.add(artRoot);
+  async function rebuildArt() {
+    const old = art; art = await buildArt(W, PITCH);
+    artRoot.clear(); artRoot.add(art.group); old?.dispose();
+    for (const g of holeVis) scene.remove(g); holeVis.length = 0;   // 구멍도 새 그림으로 다시
+  }
+  const ui = tools ? artTools(wrap, {
+    modes: BLOOM_MODES, getMode: () => bloomMode,
+    onBloom: (m) => { bloomMode = m; try { localStorage.setItem(BLOOM_KEY, m); } catch { /* 저장 안 돼도 이번엔 적용 */ } },
+    onPause: (p) => { paused = p; }, onArt: () => rebuildArt(),
+  }) : null;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
@@ -119,6 +139,12 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.01)); scene.add(m);
     fx.push({ mesh: m, t0: C.S.t, dur, update: (q) => { m.scale.setScalar(r0 + (r1 - r0) * q); m.material.opacity = 1 - q; } });
   }
+  /** 사용자 효과 그림(여러 장면) 재생. 그림이 없으면 false */
+  function flip(id, x, y, h = 0, dur = 0.45) {
+    const f = art?.fx[id]?.(x, y, h); if (!f) return false;
+    scene.add(f.mesh); fx.push({ mesh: f.mesh, t0: C.S.t, dur, update: (q) => f.set(q) });
+    return true;
+  }
   let shakeT = -9;
   function syncHazards() {
     const t = C.S.t;
@@ -134,13 +160,18 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     }
     for (const s of C.S.drops) {
       let v = vis.get(s);
-      if (!v && !s.done) { v = { sh: disc(CAVE.DR_R, shadowMat.clone()), d: new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), dropMat) }; scene.add(v.sh, v.d); vis.set(s, v); }
+      if (!v && !s.done) {
+        const spr = art?.drop?.();
+        v = { sh: disc(CAVE.DR_R, shadowMat.clone()), d: spr ? spr.mesh : new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), dropMat), spr };
+        scene.add(v.sh, v.d); vis.set(s, v);
+      }
       if (!v) continue;
       if (s.done) { scene.remove(v.sh, v.d); vis.delete(s); continue; }
       const q = clamp01((t - s.t0) / CAVE.DR_WARN);
       v.sh.position.copy(W(s.x, s.y, 0.005)); v.sh.material.opacity = 0.15 + 0.3 * q;
       const fq = clamp01((t - (s.hit - 0.25)) / 0.25);
       v.d.position.copy(W(s.x, s.y, 1.8 - 1.75 * fq * fq)); v.d.visible = fq > 0;
+      v.spr?.set(t);
     }
     for (const w of C.S.waves) {
       let v = vis.get(w);
@@ -165,9 +196,12 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
       const g = new THREE.Group();
       const d = disc(h.r, waterMat); d.position.y = 0.004; g.add(d);
       const r = new THREE.Mesh(new THREE.RingGeometry(h.r, h.r + 0.02, 24), rimMat); r.rotation.x = -Math.PI / 2; r.position.y = 0.005; g.add(r);
-      g.position.copy(W(h.x, h.y, 0)); scene.add(g); holeVis.push(g);
+      g.position.copy(W(h.x, h.y, 0));
+      if (art?.hole) { const m = art.hole(0, 0); m.position.y = 0.007; m.position.z = 0; g.add(m); r.visible = false; }
+      scene.add(g); holeVis.push(g);
     }
   }
+  await rebuildArt();
   // ---------- 조작 ----------
   const input = { x: 0, y: 0, jump: false, push: false };
   const keys = new Set();
@@ -217,9 +251,11 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
   };
   return new Promise((resolve) => {
     function frame() {
-      const nowMs = performance.now(); let dt = Math.min(0.1, (nowMs - last) / 1000); last = nowMs;
+      const nowMs = performance.now(); let dt = Math.min(0.1, (nowMs - last) / 1000);
+      if (paused) { t0 += nowMs - last; endAt += nowMs - last; }   // 멈춘 동안은 카운트다운·끝 화면 시간도 멈춤
+      last = nowMs;
       if (phase === 'count' && nowMs - t0 > 2400) phase = 'go';
-      if (phase === 'go') {
+      if (phase === 'go' && !paused) {
         acc += dt;
         while (acc >= 1 / 60) {
           acc -= 1 / 60;
@@ -234,9 +270,13 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
           }
           C.step(1 / 60, inputs);
           for (const e of C.S.events) {
-            if (e.type === 'stal') { burst(e.x, e.y, 0.05, '#6a6080', 10, 0.035); ring(e.x, e.y, 0.1, 0.45, e.hole ? '#9ff7e0' : '#bfeeff'); shakeT = C.S.t; }
-            if (e.type === 'drop') ring(e.x, e.y, 0.03, 0.18, '#bfeeff', 0.4);
-            if (e.type === 'splash') { burst(e.x, e.y, 0, '#bfeeff', 12, 0.025, 0.5); ring(e.x, e.y, 0.1, 0.5, '#d6fbff', 0.8); }
+            if (e.type === 'stal') {
+              const a = flip('rocks', e.x, e.y, 0.02), b = e.hole && flip('bits', e.x, e.y, 0.01);
+              if (!a && !b) burst(e.x, e.y, 0.05, '#6a6080', 10, 0.035);
+              ring(e.x, e.y, 0.1, 0.45, e.hole ? '#9ff7e0' : '#bfeeff'); shakeT = C.S.t;
+            }
+            if (e.type === 'drop') { if (!flip('splash', e.x, e.y, 0, 0.35)) ring(e.x, e.y, 0.03, 0.18, '#bfeeff', 0.4); }
+            if (e.type === 'splash') { if (!flip('splash', e.x, e.y, 0, 0.6)) burst(e.x, e.y, 0, '#bfeeff', 12, 0.025, 0.5); ring(e.x, e.y, 0.1, 0.5, '#d6fbff', 0.8); }
             if (e.type === 'pushHit') { const p = C.S.players.find((q) => q.kind === e.target); burst(p.x, p.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
             if (e.type === 'stalHit' || e.type === 'dropHit') { const p = C.S.players.find((q) => q.kind === e.who); burst(p.x, p.y, 0.3, '#ffe27a', 5, 0.02, 0.2); }
           }
@@ -269,10 +309,10 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
         c.shadow.position.copy(W(p.x, p.y, 0.008)); c.shadow.scale.setScalar(1 - Math.min(0.5, p.z * 2));
       }
       syncHazards(); syncHoles();
-      for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (C.S.t - f.t0) / f.dur; if (q >= 1) { scene.remove(f.mesh); fx.splice(i, 1); } else f.update(q, C.S.t - f.t0); }
+      for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (C.S.t - f.t0) / f.dur; if (paused) { f.update(Math.min(0.999, Math.max(0, q)), C.S.t - f.t0); continue; } if (q >= 1) { scene.remove(f.mesh); fx.splice(i, 1); } else f.update(q, C.S.t - f.t0); }
       glowL.intensity = 2.0 + 0.3 * Math.sin(nowMs / 400);
       placeCam(Math.max(0, 1 - (C.S.t - shakeT) / 0.4));
-      renderer.render(scene, cam);
+      bloom.render(scene, cam, bloomMode);
       hud.innerHTML = hudHTML();
       if (phase === 'end' && nowMs - endAt > 2600) {
         cleanup();
@@ -287,15 +327,16 @@ export async function runCaveGame({ host, pad, kinds, human = null, rig, fabrics
     function cleanup() {
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
+      bloom.dispose(); art?.dispose(); ui?.remove();
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
-    window.__cave = { C, cats, input };
+    window.__cave = { C, cats, input, setBloom: (m) => { bloomMode = m; }, rebuildArt };
   });
 }
 
 /** 미니게임 화면 칸 모양 (말판·단독 페이지 공통) */
-export const CAVE_CSS = `
+export const CAVE_CSS = ART_CSS + `
 .cave-hud{position:absolute;inset:0;pointer-events:none;font-family:'Galmuri11',system-ui,sans-serif;color:#fff}
 .cave-hud i{display:inline-block;width:10px;height:10px;border:2px solid #fff;margin-right:3px;vertical-align:middle}
 .cave-hud .ctop{position:absolute;left:8px;top:8px;right:8px;display:flex;justify-content:space-between;align-items:center;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}

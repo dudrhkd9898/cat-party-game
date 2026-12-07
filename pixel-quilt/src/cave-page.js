@@ -18,8 +18,8 @@ for (;;) {
   const a = await ask(`<h3>동굴 물웅덩이 · 미니게임 시험</h3>
     <p>빛나는 연잎 위에서 60초 버티기! 종유석 그림자를 피하고, 물결이 오면 점프, 냥!으로 밀치기. 물에 빠지면 탈락.</p>
     ${last ? `<div class="list">${last.map((k, i) => `<span class="chip">${i + 1}등 ${tag(k)}</span>`).join('')}</div>` : ''}
-    <p>누구로 할까요? (나머지는 컴퓨터)</p>
+    <p>누구로 할까요? (나머지는 컴퓨터)</p><p class="note">게임 화면 오른쪽 위: 빛 번짐 고르기 · ⏸ 멈춤 · 🎨 내 그림 넣어 보기</p>
     <div class="grid">${KINDS.map((k) => `<button class="cat" data-act="${k}">${tag(k)}</button>`).join('')}</div>
     <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
-  last = await runCaveGame({ host: view, pad, kinds: KINDS, human: a === 'watch' ? null : a, rig, fabrics });
+  last = await runCaveGame({ host: view, pad, kinds: KINDS, human: a === 'watch' ? null : a, rig, fabrics, tools: true });
 }
