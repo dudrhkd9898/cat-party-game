@@ -53,5 +53,6 @@ def apply(isl, water='Waterfall'):
     c = mix(less(nz, P['STEEP']), c, col['rock'])
     c = mix(less(nz, P['CLIFF']), c, col['cliff'])
     L.new(c, bsdf.inputs['Base Color'])
-    me.materials[0] = m
+    if len(me.materials): me.materials[0] = m
+    else: me.materials.append(m)
     return m
