@@ -75,6 +75,9 @@ print('안으로 휘는 곳', [round(x, 1) for x in must], '| 칸', len(cuts) - 
 # ---- ②~④ 칸 만들기 ----
 bm = bmesh.new(); UP = Vector((0, 0, 1))
 def P(s, out): p, _, n = at(s); return p + n * out
+STEP3 = os.environ.get('STEP3') == '1'        # 1이면 ③까지만(윗모서리 깎기·높이 차 없이 한 덩어리 벽) → 사용자가 Blender에서 이어서 다듬음
+NAME = 'ledge_wall_step3' if STEP3 else 'ledge_wall_v1'
+OUT = []
 notch = []                                   # 나눈 자리마다: (홈 꼭짓점, 반폭)
 for i, c in enumerate(cuts):
     deep = random.uniform(*NOTCH_D) * (1.3 if any(abs(c - x) < 0.05 for x in must) else 1.0)   # 안으로 휘는 곳은 더 깊고 넓게
@@ -93,6 +96,7 @@ for i, (a, b) in enumerate(zip(cuts[:-1], cuts[1:])):
         s = a + wa + (wid - wa - wb) * t
         o = push + (bul * random.uniform(0.7, 1.2) if 0 < t < 1 else random.uniform(0.0, 0.04))
         front.append((P(s, o), True))
+    OUT += [na] + [p for p, _ in front]
     top = HF + 0.03 - (random.uniform(0.06, 0.2) if random.random() < LOWER else 0.0)   # 섬 윗면과 딱 겹치지 않게 3cm 위(합칠 때 구멍 방지)
     ring = [(na, False)] + front + [(nb, False), (P(b, -BACK), False), (P(a, -BACK), False)]
     cen = sum((p for p, _ in ring), Vector()) / len(ring)
@@ -113,17 +117,28 @@ for i, (a, b) in enumerate(zip(cuts[:-1], cuts[1:])):
         bm.faces.new((lo[j], lo[j2], mid[j2], mid[j]))
         if (mid[j].co - hi[j].co).length < 1e-6 and (mid[j2].co - hi[j2].co).length < 1e-6: continue
         bm.faces.new((mid[j], mid[j2], hi[j2], hi[j]))
+if STEP3:                                    # 칸 조각 대신 윤곽 한 줄을 그대로 내린 한 덩어리(안쪽 면 없음)
+    bm.clear(); OUT.append(notch[-1][0])
+    ringp = OUT + [P(s_, -BACK) for s_ in np.arange(LEN, -0.01, -0.3)]   # 뒤쪽을 너무 깊이 잡으면 벽이 꺾이는 곳에서 윤곽이 꼬임
+    lo = [bm.verts.new(p + UP * (FOOT - 0.45)) for p in ringp]; hi = [bm.verts.new(p + UP * (HF + 0.02)) for p in ringp]
+    bm.faces.new(lo[::-1]); bm.faces.new(hi)
+    for j in range(len(ringp)): bm.faces.new((lo[j], lo[(j + 1) % len(ringp)], hi[(j + 1) % len(ringp)], hi[j]))
+    bp = []
+else:
+    bp = None
 # 뒤 받침(칸 뒤 ~ 선반 안쪽, 윗면 = 선반 높이): 낮은 칸 뒤로 선반이 이어지게
-bp = [P(s, -BACK + 0.02) for s in np.arange(0, LEN + 0.01, 0.25)] + [P(s, -BACK - 0.9) for s in np.arange(LEN, -0.01, -0.25)]
-nb_ = len(bp) // 2
-lo = [bm.verts.new(p + UP * (FOOT - 0.45)) for p in bp]; hi = [bm.verts.new(p + UP * (HF + 0.015 if j < nb_ else HF - 0.25)) for j, p in enumerate(bp)]
-bm.faces.new(lo[::-1]); bm.faces.new(hi)
-for j in range(len(bp)): bm.faces.new((lo[j], lo[(j + 1) % len(bp)], hi[(j + 1) % len(bp)], hi[j]))
+if not STEP3:
+    bp = [P(s, -BACK + 0.02) for s in np.arange(0, LEN + 0.01, 0.25)] + [P(s, -BACK - 0.9) for s in np.arange(LEN, -0.01, -0.25)]
+    nb_ = len(bp) // 2
+    lo = [bm.verts.new(p + UP * (FOOT - 0.45)) for p in bp]; hi = [bm.verts.new(p + UP * (HF + 0.015 if j < nb_ else HF - 0.25)) for j, p in enumerate(bp)]
+    bm.faces.new(lo[::-1]); bm.faces.new(hi)
+    for j in range(len(bp)): bm.faces.new((lo[j], lo[(j + 1) % len(bp)], hi[(j + 1) % len(bp)], hi[j]))
 bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4], ngon_method='EAR_CLIP')   # 오목한 윗면은 삼각형으로 나눠야 제대로 그려짐
 wm = bpy.data.meshes.new('LedgeWall'); bm.to_mesh(wm); bm.free()
-wall = bpy.data.objects.new('LedgeWall_v1', wm); sc.collection.objects.link(wall)
+wall = bpy.data.objects.new('LedgeWall_v1', wm)
+if STEP3: wall.name = 'LedgeWall_step3'; sc.collection.objects.link(wall)
 
 # ---- 선반을 벽 윗면 높이로 평평하게(가장자리에서 0.9m 안쪽까지는 HF, 1.7m에서 원래 높이로) ----
 ls = LineString(line)
@@ -140,7 +155,7 @@ for v in me.vertices:
 for p in wm.polygons: p.use_smooth = False
 surface_rule.apply(isl); surface_rule.apply(wall)
 
-KEEP = {'Island', 'Sea', 'Waterfall', 'FaceHoles', 'Stone', 'LedgeWall_v1'}
+KEEP = {'Island', 'Sea', 'Waterfall', 'FaceHoles', 'Stone', 'LedgeWall_v1', 'LedgeWall_step3'}
 for o in bpy.data.objects:
     if o.type == 'MESH' and o.name not in KEEP: o.hide_render = True; o.hide_viewport = True
 cam = sc.camera; sc.cycles.samples = 48
@@ -149,6 +164,6 @@ def shot(name, loc, scale):
     cam.location = loc; cam.data.ortho_scale = scale
     sc.render.filepath = os.path.join(ART, name); bpy.ops.render.render(write_still=True)
 beach = cam.location.copy()
-shot('ledge_wall_v1_close_raw.png', Vector(((X0 + X1) / 2, 2.6, 1.6)) - fwd * 120, 8.5)
-shot('ledge_wall_v1_beach_raw.png', beach, 20)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, 'ledge_wall_v1.blend'))
+shot(NAME + '_close_raw.png', Vector(((X0 + X1) / 2, 2.6, 1.6)) - fwd * 120, 8.5)
+shot(NAME + '_beach_raw.png', beach, 20)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, NAME + '.blend'))
