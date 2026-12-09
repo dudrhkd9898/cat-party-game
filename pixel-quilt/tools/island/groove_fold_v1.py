@@ -20,6 +20,9 @@ CELL = (0.5, 1.35)               # 홈 사이 간격(불규칙)
 DEPTH = (0.10, 0.24)             # 홈 깊이(사용자 예시에서 잰 범위)
 TOP_END = (0.02, 0.09)           # 윗면 쪽 끝의 깊이
 KINK = 0.035                     # 홈 선이 모서리마다 꺾이는 폭
+OUT_FROM, OUT_TO = 0.15, 0.62    # 홈에서 이 거리 사이의 벽 점을 바깥으로 내밈
+OUT = (0.04, 0.11)               # 내미는 양(사용자 예시에서 잰 범위)
+BIG = (0.3, (0.10, 0.20))        # 돌 한 칸 가운데를 더 크게 불룩하게: 확률, 양
 SIDE = 0.22                      # 홈 양옆 이만큼 안의 점을 같이 옮김
 SIDE_IN = 0.18                   # 옆 점이 따라 들어가는 정도(홈 깊이의 배수)
 BULGE = (0.2, (0.04, 0.08))      # 한쪽을 바깥으로 불룩하게: 확률, 폭
@@ -80,14 +83,14 @@ while True:
     cuts.append(nxt)
 cuts = [c for c in cuts if not near_user(at(c)[0] + Vector((0, 0, LEVEL))) and c > SKIP_LEFT]
 
-UP = Vector((0, 0, 1)); info = []
+UP = Vector((0, 0, 1)); info = []; done = []
 for g in cuts:
     Pp, tan, nor = at(g); df, lo, dt, hi = profile(g)
     P0 = Pp + UP * LEVEL
     # 1) 나이프: 벽을 세로로 지나는 면으로 그 둘레의 면만 자름(자른 자리마다 원래 모서리 위에 새 점이 생김)
     pn = (Matrix.Rotation(math.radians(random.uniform(-8, 8)), 3, 'Z') @ (Matrix.Rotation(math.radians(random.uniform(-6, 6)), 3, nor) @ tan)).normalized()
     reach_top = dt + random.uniform(0.04, 0.10)                # 윗면 위로는 조금만(길게 올리면 풀밭에 뾰족한 조각이 생김)
-    def in_band(c, pad=0.0):
+    def in_band(c, pad=0.0, P0=P0, nor=nor, reach_top=reach_top, df=df, lo=lo, hi=hi):   # 값을 이 홈의 것으로 묶어 둠
         u = (c - P0).dot(nor)
         return -reach_top - pad < u < df + 0.04 + pad and lo - 0.04 - pad < c.z < hi + 0.12 + pad
     faces = [f for f in bm.faces if abs((f.calc_center_median() - P0).dot(tan)) < 0.5 and in_band(f.calc_center_median(), 0.04)]
@@ -107,21 +110,36 @@ for g in cuts:
         else: d = D * (0.85 if u > df - 0.08 else 1.0)
         nv = v.normal.copy()
         v.co += -(nv * 0.5 + nor * 0.5 * (0 if nv.z > 0.6 else 1)).normalized() * d + tan * random.uniform(-KINK, KINK)
-    # 3) 홈 양옆의 원래 점을 같이 옮겨 홈을 벌림, 가끔 한쪽을 바깥으로 불룩하게
-    bside = random.choice((-1, 1)) if random.random() < BULGE[0] else 0; bamt = random.uniform(*BULGE[1])
-    newset = set(new)
-    for v in before:
-        if v.index >= N_ORIG and v.index < N_ORIG + len(user_pts): continue     # 사용자가 만든 점은 그대로
-        if not in_band(v.co) or v.co.z < lo + 0.04: continue
-        t = (v.co - P0).dot(pn)
-        if abs(t) < SIDE:
-            v.co += -(v.normal * 0.5 + nor * 0.5).normalized() * D * SIDE_IN * (1 - abs(t) / SIDE) * random.uniform(0.6, 1.2) 
-        elif bside and 0 < t * bside < 0.55 and v.normal.z < 0.6:
-            v.co += nor * bamt * (1 - abs(abs(t) - 0.4) / 0.25 if abs(abs(t) - 0.4) < 0.25 else 0)
-    info.append((round(g, 1), len(new), round(D, 2), bside))
+    done.append(dict(s=g, P0=P0, pn=pn, nor=nor, lo=lo, hi=hi, band=in_band, new=set(new)))
+    info.append((round(g, 1), len(new), round(D, 2)))
+
+# 3) 홈 옆의 원래 점은 따라 들어가지 않는다. 오히려 조금 튀어나오게(사용자 예시 분석: 홈에서 0.2~0.65m 떨어진 벽 점이 4~11cm 바깥으로,
+#    홈 바로 옆 0.15m 안과 윗면 점은 거의 그대로). 가끔 돌 한 칸 가운데를 더 크게 불룩하게(예시에서 15~36cm, 여기서는 조금 약하게).
+allnew = set().union(*[d['new'] for d in done]) if done else set()
+big = {k for k in range(len(done) - 1) if random.random() < BIG[0]}          # k번째와 k+1번째 홈 사이 칸
+big_amt = {k: random.uniform(*BIG[1]) for k in big}
+side_amt = {(k, sgn): random.uniform(*OUT) for k in range(len(done)) for sgn in (-1, 1)}
+moved = 0
+for v in bm.verts:
+    if v in allnew or v.index >= N_ORIG or v.normal.z > 0.75: continue
+    k = min(range(len(done)), key=lambda q: abs((v.co - done[q]['P0']).dot(done[q]['pn'])) + (0 if done[q]['band'](v.co) else 9), default=None)
+    if k is None: continue
+    d = done[k]
+    if not d['band'](v.co) or v.co.z < d['lo'] + 0.05 or near_user(v.co): continue
+    t = (v.co - d['P0']).dot(d['pn']); a = abs(t); out = 0.0
+    if OUT_FROM < a < OUT_TO:                                               # 홈 옆 띠: 가운데(약 0.35m)에서 가장 많이
+        w = math.sin(math.pi * (a - OUT_FROM) / (OUT_TO - OUT_FROM))
+        out = side_amt[(k, 1 if t > 0 else -1)] * w * random.uniform(0.7, 1.15)
+    kk = k if t > 0 else k - 1                                              # 이 점이 속한 칸
+    if kk in big and 0 <= kk < len(done) - 1:
+        wid = abs((done[kk + 1]['P0'] - done[kk]['P0']).dot(done[kk]['pn'])); pos = abs((v.co - done[kk]['P0']).dot(done[kk]['pn'])) / max(wid, 1e-3)
+        if 0.15 < pos < 0.85: out += big_amt[kk] * math.sin(math.pi * (pos - 0.15) / 0.7)
+    if out > 0:
+        v.co += (v.normal * 0.6 + d['nor'] * 0.4).normalized() * out; moved += 1
+print('바깥으로 내민 점', moved, '| 크게 불룩한 칸', sorted(big))
 bm.normal_update(); nf0 = len(me.polygons)
 bm.to_mesh(me); bm.free(); me.update()
-print('벽', round(LEN, 1), 'm | 사용자가 판 홈의 점', len(user_pts), '| 새 홈(위치, 선의 점 수, 깊이, 불룩)', info, '| 면', nf0, '→', len(me.polygons))
+print('벽', round(LEN, 1), 'm | 사용자가 판 홈의 점', len(user_pts), '| 새 홈(위치, 선의 점 수, 깊이)', info, '| 면', nf0, '→', len(me.polygons))
 
 surface_rule.apply(isl)
 KEEP = {'Island', 'Sea', 'Waterfall', 'FaceHoles', 'Stone'}
