@@ -1,7 +1,7 @@
 # 냥봉섬 지형 손보기 2차 (2026-12-09 사용자 방식): 원래 지형을 그대로 쓴다.
 #  ① 벽과 바닥이 만나는 위·아래 모서리를 조금 더 부드럽게(옆에서 볼 때 벽이 둥글어 보이게) — 시험 구간만
 #  ② (끔: 사용자 결정으로 면 수는 줄이지 않음. RATIO 를 1보다 작게 주면 다시 켜짐)
-#  ③ 벽을 폭 0.5~1.35m의 제각각인 칸으로 나누고(벽 선이 안으로 휘는 곳은 반드시) 칸 사이에 V자 홈을 위에서 발치까지 판다(좁은 홈 30~60°·깊이 20~30cm가 대부분, 넓은 홈 80~130°·5~10cm는 15%까지). 정면에서 보면 홈 가장자리가 )( 모양: 위·아래 15~20% 지점에서 110~130°로 꺾여 벌어짐
+#  ③ 벽을 폭 0.5~1.35m의 제각각인 칸으로 나누고(벽 선이 안으로 휘는 곳은 반드시) 세로 선마다 ⓐ 위·아래 귀퉁이를 사면체로 도려내고(윗면 세모 + 앞면 세모, 안쪽은 모서리 → 옆에서 보면 돌 귀퉁이가 보석처럼 꺾임) ⓑ V자 홈(90~130°, 각이 작으면 깊게·크면 얕게)을 위에서 발치까지 곧게 판다
 # beach_v1.blend 를 열어 art/island/terrain_cut_v2.blend 로 저장(원본은 고치지 않음). 실행: python3 terrain_cut_v2.py (bpy 5.3, contourpy, shapely)
 import bpy, bmesh, math, os, random, sys
 import numpy as np
@@ -20,11 +20,11 @@ LEVEL = 1.5                      # 벽 가운데 높이
 SMOOTH_N = int(os.environ.get('SMOOTH', 2))   # 모서리 부드럽게 하는 횟수(클수록 둥긂)
 RATIO = float(os.environ.get('RATIO', 1.0))   # 면 수를 이만큼으로 줄임(작을수록 각짐)
 CELL = (0.5, 1.35)               # 칸 폭(제각각)
-V_NARROW = dict(ang=(30, 60), dep=(0.20, 0.30))    # 좁은 홈: 벌어진 각·깊이
-V_WIDE = dict(ang=(80, 130), dep=(0.05, 0.10))     # 넓은 홈: 얕게
-WIDE_MAX = 0.15                  # 넓은 홈 비율(최대)
-BEND_AT = (0.15, 0.20)           # 홈 가장자리가 꺾이는 높이(위·아래에서 벽 높이의 이만큼)
-BEND_ANG = (110, 130)            # 꺾이는 각(정면에서 볼 때 홈 가장자리가 )( 모양)
+V_ANG = (90, 130)                # V자 홈이 벌어진 각
+V_DEP = (0.16, 0.06)             # 깊이: 각이 작으면(90°) 깊게, 크면(130°) 얕게
+FACET_AT = (0.15, 0.20)          # 귀퉁이 도려내기: 위·아래에서 벽 높이의 이만큼까지
+FACET_ANG = (110, 130)           # 옆에서 볼 때 벽 면과 도려낸 면이 이루는 각
+FACET_W = (0.16, 0.30)           # 도려내는 폭(세로 선에서 양옆으로)
 
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, 'beach_v1.blend'))
 sc = bpy.context.scene
@@ -112,33 +112,40 @@ def surf(s_, z):
         prev = g
     return 0.7
 cb = bmesh.new(); UP = Vector((0, 0, 1)); info = []
-n_wide = int(len(lines_s) * WIDE_MAX); wide_idx = set(random.sample(range(len(lines_s)), n_wide)) if n_wide else set()
+def tetra(A, B, C, D, grow=1.5):
+    """사면체 틀. A·B = 모서리 위 두 점, C·D = 세로 선 위 두 점. A·B 만 바깥으로 늘려(같은 면을 유지) 둥근 모서리도 다 덮게 함"""
+    M = (C + D) / 2; A = M + (A - M) * grow; B = M + (B - M) * grow
+    v = [cb.verts.new(p) for p in (A, B, C, D)]
+    for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)): cb.faces.new([v[k] for k in f])
 for k_, g in enumerate(lines_s):
     foot, midp, top, tan, nor = profile(g); Pp = at(g)[0]
-    kind = V_WIDE if k_ in wide_idx else V_NARROW
-    ang = math.radians(random.uniform(*kind['ang'])); dep = random.uniform(*kind['dep']); th = math.tan(ang / 2)
+    deg = random.uniform(*V_ANG); ang = math.radians(deg); th = math.tan(ang / 2)
+    dep = V_DEP[0] + (V_DEP[1] - V_DEP[0]) * (deg - V_ANG[0]) / (V_ANG[1] - V_ANG[0]) * random.uniform(0.9, 1.1)
     near = min(g - lines_s[k_ - 1] if k_ else 9, lines_s[k_ + 1] - g if k_ + 1 < len(lines_s) else 9)
     z0, z1 = foot.z + 0.02, top.z; H = z1 - z0
-    w_mid = dep * th                                        # 가운데 구간의 입구 반폭
-    lean = random.uniform(-0.06, 0.06); OUTW = 0.9
-    # 정면에서 본 가장자리: 위·아래 f 지점에서 꺾여 바깥으로 벌어짐(양쪽이 조금씩 다름)
-    fl, fh = random.uniform(*BEND_AT), random.uniform(*BEND_AT)
-    def flare(f):
-        dev = math.radians(180 - random.uniform(*BEND_ANG))   # 세로선에서 벗어나는 각
-        return min(f * H * math.tan(dev), max(0.42 * near - w_mid, 0.04))   # 옆 칸을 다 먹지 않게
-    wl = [w_mid + flare(fl), w_mid, w_mid, w_mid + flare(fh)]   # 왼쪽 가장자리 반폭(발치, 아래 꺾임, 위 꺾임, 윗모서리)
-    wr = [w_mid + flare(fl), w_mid, w_mid, w_mid + flare(fh)]
-    zs = [z0, z0 + fl * H, z1 - fh * H, z1]
+    S = lambda z: Pp + nor * surf(g, z) + UP * z            # 높이 z 에서 세로 선이 지나는 벽 면 위의 점
+    # 1) 세로 선의 위·아래에서 사면체로 도려냄 → 홈 옆 돌의 귀퉁이가 보석 옆면처럼 비스듬한 면이 됨
+    for up_side in (True, False):
+        f = random.uniform(*FACET_AT) * H; dev = math.radians(180 - random.uniform(*FACET_ANG))
+        x = f * math.tan(dev); W = min(random.uniform(*FACET_W), 0.42 * near)
+        if up_side:
+            rim = S(z1 - 0.01); rim.z = z1                    # 윗모서리
+            tetra(rim + tan * W, rim - tan * W, rim - nor * x, S(z1 - f))      # 윗면 세모 + 앞면 세모, 안쪽은 모서리
+        else:
+            base = S(z0)                                     # 발치
+            tetra(base + tan * W, base - tan * W, base - nor * x, S(z0 + f), grow=1.0)   # 발치는 늘리지 않음(늘리면 앞 바닥까지 파임)
+    # 2) V자 홈을 위에서 발치까지 곧게
+    w_mid = dep * th; lean = random.uniform(-0.05, 0.05); OUTW = 0.9
     rings = []
-    for z, a_, b_, sh in zip(zs + [z1 + 0.22], wl + [wl[-1]], wr + [wr[-1]], (-lean, -lean * 0.6, lean * 0.6, lean, lean)):
+    for z, sh in ((z0, -lean), ((z0 + z1) / 2, 0.0), (z1, lean), (z1 + 0.22, lean)):
         b = Pp + nor * surf(g, min(z, z1 - 0.01)) + UP * z + tan * sh
-        k = (dep + OUTW) / dep                               # 벽 면에서의 폭이 a_, b_ 가 되게 바깥쪽을 넓힘
-        rings.append([b - nor * dep, b + nor * OUTW + tan * b_ * k, b + nor * OUTW - tan * a_ * k])
+        k = (dep + OUTW) / dep
+        rings.append([b - nor * dep, b + nor * OUTW + tan * w_mid * k, b + nor * OUTW - tan * w_mid * k])
     vr = [[cb.verts.new(p) for p in r] for r in rings]
     cb.faces.new(vr[0]); cb.faces.new(vr[-1][::-1])
     for a_, b_ in zip(vr[:-1], vr[1:]):
         for j in range(3): cb.faces.new((a_[j], b_[j], b_[(j + 1) % 3], a_[(j + 1) % 3]))
-    info.append((round(g, 1), round(math.degrees(ang)), round(dep, 2)))
+    info.append((round(g, 1), round(deg), round(dep, 2)))
 print('칸 폭', widths)
 print('벽', round(LEN, 1), 'm | 안으로 휘는 곳', [round(x, 1) for x in must], '| 홈(위치, 각도, 깊이)', info)
 bmesh.ops.recalc_face_normals(cb, faces=cb.faces[:])
