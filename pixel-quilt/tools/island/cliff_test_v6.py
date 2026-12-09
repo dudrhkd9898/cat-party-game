@@ -1,0 +1,309 @@
+# 냥봉섬 암벽 시험 6차 (2026-12-09): 5차에 대한 사용자 의견.
+#  1) 윗면을 고치다 보면 자꾸 이상해짐 → 섬을 고치지 않고 **윗면을 새 면으로 만든다**: 기둥들 윗면의 바깥 모서리를 그대로 따라 그린 한 장(Ledge_top).
+#     기둥 윗면 높이가 기본이고, 섬이 조금 더 높은 곳은 섬 바로 위를 따라감. 섬(Island)은 건드리지 않고 그 위에 얹는다.
+#  2) 사용자는 왼쪽 기둥 무리가 좋다고 함(좁은 기둥, 들쭉날쭉한 앞뒤, 깊은 틈) → 왼쪽은 그대로 두고 오른쪽을 그 느낌으로 바꿈(S_SPLIT 뒤는 새 주사위 r2).
+#  옆 실루엣 여섯 가지(PROFILES)와 가로선은 5차 그대로. 실행: python3 cliff_test_v6.py (pip bpy 5.3, contourpy, shapely)
+import bpy, bmesh, math, os, random
+import numpy as np
+from contourpy import contour_generator
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from shapely.geometry import Polygon, Point
+from shapely.ops import unary_union
+import shapely
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ART = os.path.join(HERE, '..', '..', '..', 'art', 'island')
+SEED = 11                                  # 1차와 같음
+X0, X1, Y0, Y1 = -7.6, -0.9, 0.4, 5.2
+LEVEL = 1.5
+WIDEN = 1.12                               # 덩어리 폭을 조금 넓혀 서로 붙임
+random.seed(SEED); r2 = random.Random(5)   # r2 = 3차에서 새로 쓰는 주사위(1차 순서를 흐트러뜨리지 않게)
+
+bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, 'beach_v1.blend'))
+sc = bpy.context.scene
+bvh = BVHTree.FromObject(bpy.data.objects['Island'], bpy.context.evaluated_depsgraph_get())
+def ground(x, y):
+    h = bvh.ray_cast(Vector((x, y, 60)), Vector((0, 0, -1)))
+    return h[0].z if h[0] is not None else 0.0
+
+# ---- 1. 벽 선(1차와 같은 방법) ----
+ST = 0.05
+xs = np.arange(X0 - 0.5, X1 + 0.5, ST); ys = np.arange(Y0, Y1, ST)
+Z = np.array([[ground(x, y) for x in xs] for y in ys])
+line = max((l for l in contour_generator(xs, ys, Z).lines(LEVEL) if len(l) > 20), key=len)
+line = line[(line[:, 0] > X0) & (line[:, 0] < X1)]
+if line[0, 0] > line[-1, 0]: line = line[::-1]
+k = 9; pad = np.pad(line, ((k // 2, k // 2), (0, 0)), mode='edge')
+line = np.stack([np.convolve(pad[:, i], np.ones(k) / k, mode='valid') for i in (0, 1)], axis=1)
+seg = np.linalg.norm(np.diff(line, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(seg)]); L = cum[-1]
+def at(s):
+    s = min(max(s, 0), L - 1e-4); i = max(int(np.searchsorted(cum, s)) - 1, 0)
+    t = (s - cum[i]) / max(seg[i], 1e-6); p = line[i] * (1 - t) + line[i + 1] * t
+    a = line[max(i - 6, 0)]; b = line[min(i + 7, len(line) - 1)]
+    tan = Vector((b[0] - a[0], b[1] - a[1], 0)).normalized(); nor = Vector((tan.y, -tan.x, 0))
+    P = Vector((p[0], p[1], 0))
+    if ground(*(P + nor * 0.5).xy) > ground(*(P - nor * 0.5).xy): nor = -nor
+    lo = min(ground(*(P + nor * 0.55).xy), ground(*(P + nor * 0.8).xy))
+    return P, tan, nor, lo, min(max(ground(*(P - nor * 0.55).xy), ground(*(P - nor * 0.8).xy), ground(*(P - nor * 1.1).xy)), lo + 1.3)
+# 선반 높이를 선을 따라 부드럽게(선반 높이 덩어리의 윗면이 한 높이로 이어지게)
+SS = np.arange(0, L + 0.05, 0.05); hs = np.array([at(s)[4] for s in SS])
+hs = np.array([hs[max(i - 5, 0):i + 6].max() for i in range(len(hs))])
+kk = np.hanning(43)[1:-1]; kk /= kk.sum(); hs = np.convolve(np.pad(hs, 20, mode='edge'), kk, mode='valid')   # 약 2m 창: 윗면 높이가 거의 한 높이
+def HI(s): return float(np.interp(s, SS, hs))
+
+# ---- 2. 재질 ----
+def mat(name):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree
+    b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 1.0
+    a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'tint'; nt.links.new(a.outputs['Color'], b.inputs['Base Color'])
+    return m
+M_ROCK = mat('c6_rock'); M_PAINT = mat('c6_paint')
+SUN = (bpy.data.objects['Sun'].matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()
+FACE_COL = dict(top=(0.80, 0.64, 0.50), lit=(0.46, 0.34, 0.36), mid=(0.27, 0.19, 0.27), dark=(0.13, 0.09, 0.19))
+col = bpy.data.collections.new('CliffTest_v6'); sc.collection.children.link(col)
+
+# ---- 3. 덩어리 ----
+def cut(bm, co, no, keep):
+    """평면 바깥(no 쪽)을 조금 잘라 내고 메운다. keep(윗면 점)이 잘리면 하지 않음."""
+    no = no.normalized()
+    if any((k_ - co).dot(no) > 1e-4 for k_ in keep): return False
+    if not any((v.co - co).dot(no) > 1e-3 for v in bm.verts): return False
+    r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, clear_outer=True, dist=1e-5)
+    ed = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+    if ed: bmesh.ops.edgeloop_fill(bm, edges=ed)
+    return True
+
+# 옆에서 본 실루엣 여섯 가지(사용자 그림 왼쪽부터): drop = 비스듬한 윗면이 내려오는 깊이(높이의 비율), back = 윗면 모서리가 어깨보다 물러난 거리(m),
+# bottom = 바닥 앞이 어깨보다 나온(+)/들어간(-) 거리, foot = 발치에서 한 번 더 꺾여 들어가는 높이 비율(없으면 0)
+PROFILES = [dict(drop=0.35, back=0.30, bottom=0.00, foot=0.14), dict(drop=0.25, back=0.18, bottom=0.14, foot=0),
+            dict(drop=0.40, back=0.20, bottom=0.00, foot=0), dict(drop=0.50, back=0.36, bottom=0.06, foot=0),
+            dict(drop=0.25, back=0.16, bottom=-0.10, foot=0), dict(drop=0.15, back=0.10, bottom=0.00, foot=0)]
+prof_bag = []
+def next_profile():
+    if not prof_bag: prof_bag.extend(r2.sample(range(6), 6))
+    return PROFILES[prof_bag.pop()]
+all_bm = bmesh.new(); tone_of = []
+tops = []                                   # (윗면 고리 점들, 벽 쪽 방향 nor, 선반 높이 덩어리인가, 윗면 높이)
+def chunk(P, tan, nor, w, d, z0, z1, lean=0.0, tone=1.0, R=random, full=False, widen=1.0, small=False):
+    n = R.choice((5, 5, 6, 6, 7)); a0 = R.uniform(0, 6.28)
+    ang = sorted(a0 + (i + R.uniform(-0.3, 0.3)) * 6.2832 / n for i in range(n))
+    base = [(math.cos(a) * w / 2 * R.uniform(0.82, 1.08), math.sin(a) * d / 2 * R.uniform(0.82, 1.08)) for a in ang]
+    bev = R.uniform(0.14, 0.30) * min(1.0, (z1 - z0) / 0.8)
+    tilt = R.uniform(-0.10, 0.10); back = R.uniform(0.02, 0.10)
+    spec = ((z0, R.uniform(0.92, 1.12), 0.0), (z1 - bev, 1.0, lean * 0.7), (z1, R.uniform(0.62, 0.8), lean - back))
+    t = (tone * R.uniform(0.97, 1.03), tone, tone * R.uniform(0.97, 1.05))
+    if full: tilt = 0.0
+    bm = bmesh.new(); rings = []
+    h = z1 - z0; pf = dict(drop=0.3, back=0.06, bottom=0.0, foot=0) if small else next_profile()
+    levels = [(z0, pf['bottom'] - (0.12 if pf['foot'] else 0))]            # (높이, 앞쪽 점이 어깨보다 나온 거리)
+    if pf['foot']: levels.append((z0 + h * pf['foot'], pf['bottom']))       # 발치에서 한 번 더 꺾임(가로선 하나 더)
+    levels += [(z1 - h * pf['drop'], 0.0), (z1, -pf['back'])]              # 어깨(가로선) → 윗면 모서리
+    for zz, fo in levels:
+        ring = []
+        for (u, v) in base:
+            fr = max(0.0, min(1.0, (v / (d / 2) + 0.15) / 0.6))            # 앞쪽 점일수록 1(뒤쪽은 그대로 → 벽에 붙음)
+            q = P + tan * (u * widen) + nor * (v + fo * fr + (lean if zz > z0 else 0))
+            q.z = zz
+            ring.append(bm.verts.new(q))
+        rings.append(ring)
+    for ra, rb_ in zip(rings, rings[1:]):
+        for i in range(n): bm.faces.new((ra[i], ra[(i + 1) % n], rb_[(i + 1) % n], rb_[i]))
+    bm.faces.new(rings[-1]); bm.faces.new(rings[0][::-1])
+    top_pts = [v.co.copy() for v in rings[-2]]; bot_pts = [v.co.copy() for v in rings[0]]       # 깎기는 어깨 꼭짓점 기준
+    cen = sum(top_pts, Vector()) / n; up = Vector((0, 0, 1)); zs = top_pts[0].z; hb = zs - z0
+    for i in range(n):
+        if (top_pts[i] - P).dot(nor) < 0.0: continue                    # 벽 쪽 꼭짓점은 그대로
+        outv = (top_pts[i] - cen); outv.z = 0; outv.normalize()
+        k_ = r2.random()
+        if not small and k_ < 0.28:                                      # Y자: 윗 꼭짓점을 비스듬히 자른 세모 면(가로 4~7cm, 세로는 높이의 12~30%)
+            dh, dv = r2.uniform(0.04, 0.07), hb * r2.uniform(0.12, 0.28)
+            no = outv * dv + up * dh
+            cut(bm, top_pts[i] - outv * dh * 0.5 - up * dv * 0.5, no, [])
+        elif not small and k_ < 0.45:                                    # 긴 빗금: 세로 모서리를 위는 얕게·아래는 깊게(또는 반대로) 자른 길쭉한 세모 면
+            d_top, d_bot = (0.01, r2.uniform(0.10, 0.20)) if r2.random() < 0.6 else (r2.uniform(0.08, 0.14), 0.01)
+            p_top = top_pts[i] - outv * d_top; p_bot = bot_pts[i] - outv * d_bot
+            side = outv.cross(up); no = (p_top - p_bot).cross(side)
+            if no.dot(outv) < 0: no = -no
+            cut(bm, p_top, no, [])
+        elif small and k_ < 0.6:                                         # 낮은 바위: 앞 윗 꼭짓점을 크게 자름(면 한가운데 Y자)
+            dv = h * r2.uniform(0.35, 0.55); dh = r2.uniform(0.05, 0.09)
+            cut(bm, top_pts[i] - outv * dh * 0.5 - up * dv * 0.5, outv * dv + up * dh, [])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    tp = max((f for f in bm.faces if f.normal.z > 0.9), key=lambda f: f.calc_area(), default=None)
+    if tp is not None and not small: tops.append(([v.co.copy() for v in tp.verts], nor, full, z1))
+    me = bpy.data.meshes.new('tmp'); bm.to_mesh(me); bm.free()
+    n0 = len(all_bm.faces); all_bm.from_mesh(me); bpy.data.meshes.remove(me)
+    tone_of.extend([t] * (len(all_bm.faces) - n0))
+    return top_pts
+
+n_low_seen = []; LOW_KEEP = (2, 4)
+fulls = []                                  # 선반 높이 덩어리 줄(벌어진 곳 찾기용): (선 위 거리, 앞 중심, 폭, 앞으로 나온 정도)
+S_SPLIT = float(cum[np.argmax((line[:, 0] > -3.75) & (cum > 3.0))])       # 여기부터 오른쪽: 왼쪽 느낌(좁은 기둥, 앞뒤 들쭉날쭉, 깊은 틈)으로 새로 놓음
+right_low = 0
+s = 0.0
+while s < L:
+    right = s >= S_SPLIT; R = r2 if right else random                    # 왼쪽은 1차와 같은 주사위 순서 그대로
+    w = R.uniform(0.42, 0.8) if right else R.uniform(0.5, 1.15)
+    sm = s + w / 2; P, tan, nor, lo, hi = at(sm)
+    d = R.uniform(0.55, 0.95) if right else R.uniform(0.5, 0.8)
+    z1 = hi + R.choice((R.uniform(-0.32, -0.12), R.uniform(-0.10, 0.03), R.uniform(-0.10, 0.03)))
+    out = R.uniform(0.02, 0.50) if right else R.uniform(0.08, 0.34)
+    low = z1 < hi - 0.11
+    if low and not right: n_low_seen.append(1); low = len(n_low_seen) in LOW_KEEP
+    elif low: low = right_low < 1; right_low += 1
+    lean_, tone_ = R.uniform(-0.06, 0.02), R.uniform(0.9, 1.08)
+    chunk(P + nor * out, tan, nor, w, d, lo - 0.12, z1 if low else HI(sm), lean=lean_, tone=tone_, R=R, full=not low, widen=WIDEN)
+    if low:
+        chunk(P + nor * 0.02, tan, nor, w * 1.05, 0.5, lo - 0.12, HI(sm), lean=-0.02, tone=r2.uniform(0.9, 1.05), R=r2, full=True)
+        fulls.append((sm, w, 0.02))
+    else: fulls.append((sm, w, out))
+    if R.random() < (0.4 if right else 0.3):                              # 발치의 낮은 돌
+        w2 = R.uniform(0.25, 0.45)
+        chunk(P + nor * (out + d / 2 + R.uniform(0.02, 0.15)) + tan * R.uniform(-0.2, 0.2), tan, nor,
+              w2, w2 * R.uniform(0.8, 1.1), lo - 0.1, lo + R.uniform(0.18, 0.5), tone=R.uniform(0.92, 1.1), R=R, small=True)
+    s += w * (R.uniform(0.6, 0.82) if right else R.uniform(0.72, 0.9))
+# (2) 크게 벌어진 곳에 사이 덩어리를 넣어 붙임
+for (sa, wa, oa), (sb, wb, ob) in zip(fulls, fulls[1:]):
+    Pa, ta, na, _, _ = at(sa); Pb, tb, nb, _, _ = at(sb)
+    fa, fb_ = Pa + na * (oa + 0.25), Pb + nb * (ob + 0.25)               # 앞면 가운데쯤
+    gap = (fa - fb_).length - (wa + wb) / 2 * WIDEN * 0.82
+    if gap > 0.02:
+        sm = (sa + sb) / 2; P, tan, nor, lo, hi = at(sm)
+        chunk(P + nor * (min(oa, ob) + 0.02), tan, nor, max(0.45, gap + 0.4), 0.6, lo - 0.12, HI(sm), lean=-0.03, tone=r2.uniform(0.9, 1.05), R=r2, full=True)
+
+# (2) 뒤에 선반 높이의 이어진 바위 띠: 덩어리 윗면 사이가 비지 않고 위쪽에서 서로 이어짐(영상의 빨간 점)
+BAND_F, BAND_B = 0.12, 0.55
+bm = bmesh.new(); prev = None; ss = [0.0]
+while ss[-1] < L: ss.append(min(ss[-1] + r2.uniform(0.3, 0.6), L))
+for s_ in ss:
+    P, tan, nor, lo, hi = at(s_); z = HI(s_)
+    f0 = P + nor * (BAND_F + r2.uniform(-0.03, 0.03)); b0 = P - nor * BAND_B
+    cur = [bm.verts.new(Vector((f0.x, f0.y, lo - 0.12))), bm.verts.new(Vector((f0.x, f0.y, z))), bm.verts.new(Vector((b0.x, b0.y, z))), bm.verts.new(Vector((b0.x, b0.y, lo - 0.12)))]
+    if prev:
+        for i in range(4): bm.faces.new((prev[i], prev[(i + 1) % 4], cur[(i + 1) % 4], cur[i]))
+    else: bm.faces.new(cur)
+    prev = cur
+bm.faces.new(prev[::-1])
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+me = bpy.data.meshes.new('tmp'); bm.to_mesh(me); bm.free(); n0 = len(all_bm.faces); all_bm.from_mesh(me); bpy.data.meshes.remove(me)
+tone_of.extend([(0.96, 0.96, 0.98)] * (len(all_bm.faces) - n0))
+
+me = bpy.data.meshes.new('Cliff_rocks'); all_bm.to_mesh(me); all_bm.free(); me.update()
+ca = me.color_attributes.new('tint', 'FLOAT_COLOR', 'CORNER'); nsides = {}
+for p in me.polygons:
+    p.use_smooth = False; n = p.normal; kd = n.dot(SUN); t = tone_of[p.index]
+    c = FACE_COL['top'] if n.z > 0.75 else FACE_COL['lit'] if (n.z > 0.3 or kd > 0.5) else FACE_COL['mid'] if kd > 0.0 else FACE_COL['dark']
+    for li in p.loop_indices: ca.data[li].color = (c[0] * t[0], c[1] * t[1], c[2] * t[2], 1)
+    nsides[len(p.vertices)] = nsides.get(len(p.vertices), 0) + 1
+o = bpy.data.objects.new('Cliff_rocks', me); me.materials.append(M_ROCK); col.objects.link(o)
+print('chunks', len(tops), 'face sides', dict(sorted(nsides.items())))
+
+# ---- 4. 채색(따로 그림): 뾰족한 풀 없이 납작한 색 덩어리. 가장자리는 둥글게 울퉁불퉁, 짙은 테 → 풀색 → 밝은 얼룩 ----
+G_MAIN, G_EDGE, G_LIGHT = (0.33, 0.52, 0.17), (0.19, 0.36, 0.13), (0.45, 0.62, 0.20)
+G_LOW, G_LOW_EDGE = (0.30, 0.46, 0.20), (0.18, 0.32, 0.15)               # 낮은 덩어리의 제 풀(선반 풀과 조금 다른 색)
+pb = bmesh.new(); pcol = {}
+def poly(pts, z, colr):
+    if len(pts) < 3: return
+    f = pb.faces.new([pb.verts.new(Vector((p.x, p.y, z))) for p in pts]); pcol[f] = colr
+def lumpy(pts, amp):
+    """꺾은선의 변마다 점을 더 넣고 안팎으로 조금 흔들어 둥글게 울퉁불퉁한 가장자리로"""
+    out_ = []; m = len(pts)
+    c = sum(pts, Vector()) / m
+    for i in range(m):
+        a, b = pts[i], pts[(i + 1) % m]
+        for t in (0.0, 0.33, 0.66):
+            q = a.lerp(b, t); dirv = (q - c); dirv.z = 0
+            out_.append(q + dirv.normalized() * r2.uniform(-amp, amp * 0.6))
+    return out_
+def shrink(pts, nor, front, backpush):
+    """윗면 고리를 풀 모양으로: 앞쪽 점은 안으로 들여 바위 테를 남기고, 뒤쪽 점은 선반 쪽으로 밀어 덮개와 겹침"""
+    c = sum(pts, Vector()) / len(pts); res = []
+    for p in pts:
+        if (p - c).dot(nor) > -0.02: res.append(p + (c - p).normalized() * front * r2.uniform(0.7, 1.4))
+        else: res.append(p - nor * backpush)
+    return res
+def zat(x, y):                              # 가장 가까운 벽 선 자리의 선반 높이
+    i = int(np.argmin((line[:, 0] - x) ** 2 + (line[:, 1] - y) ** 2)); return HI(cum[i])
+# (1) 새 윗면: 기둥 윗면들의 바깥 모서리를 그대로 따라 그린 한 장
+INNER = 1.5
+fr = [at(c_) for c_ in cum]                 # 벽 선의 점마다 (P, tan, nor, lo, hi)
+def inner_d(i):                             # 안쪽으로 어디까지 덮을지(윗 선반 벽에 닿기 전까지)
+    P, tan, nor, lo, hi = fr[i]; d_ = 0.5
+    while d_ < INNER and ground(*(P - nor * (d_ + 0.1)).xy) < HI(cum[i]) + 0.25: d_ += 0.1
+    return d_
+ind = np.full(len(line), 1.35)             # 안쪽으로 1.35m까지 평평하게 덮음(윗 선반 벽의 아랫자락은 새 윗면에 묻힘)
+step = 2
+inner = [(fr[i][0] - fr[i][2] * ind[i]).xy[:] for i in range(0, len(line), step)]
+outer = [(fr[i][0] + fr[i][2] * BAND_F).xy[:] for i in range(0, len(line), step)]
+full_tops = [(Polygon([(p.x, p.y) for p in tp]).buffer(0), z1) for tp, nor, full, z1 in tops if full]
+U = unary_union([Polygon(inner + outer[::-1]).buffer(0)] + [g for g, z in full_tops]).buffer(0.03).buffer(-0.03)
+if U.geom_type != 'Polygon': U = max(U.geoms, key=lambda g: g.area)
+def ztop(x, y):
+    """기둥 윗면 높이를 기본으로, 원래 섬이 조금 더 높은 곳은 섬 바로 위를 따라감(섬 면이 새 윗면을 뚫고 나오지 않게). 섬이 훨씬 높은 곳(윗 선반 벽)은 섬이 그대로 보임"""
+    i = int(np.argmin((line[:, 0] - x) ** 2 + (line[:, 1] - y) ** 2))
+    pt = Point(x, y); zf = max([z for g, z in full_tops if g.distance(pt) < 0.3] + [HI(cum[i])]) + 0.012   # 가까운 기둥 윗면 중 가장 높은 것에 맞춤(기둥 윗면이 뚫고 나오지 않게)
+    return max(zf, min(ground(x, y) + 0.03, zf + 0.15))
+Us = shapely.segmentize(U.simplify(0.004), 0.12)
+pts = list(Us.exterior.coords)[:-1]
+minx, miny, maxx, maxy = U.bounds; Ug = U.buffer(-0.1)
+for gx in np.arange(minx, maxx, 0.2):       # 안쪽에도 점을 넣어 섬의 굴곡을 따라가게
+    for gy in np.arange(miny, maxy, 0.2):
+        if Ug.contains(Point(gx, gy)): pts.append((gx, gy))
+tb = bmesh.new(); Uc = U.buffer(0.002)
+for t_ in shapely.delaunay_triangles(shapely.MultiPoint(pts)).geoms:
+    if not Uc.contains(t_.representative_point()) or not Uc.contains(t_.centroid): continue
+    f = tb.faces.new([tb.verts.new(Vector((x, y, ztop(x, y)))) for x, y in list(t_.exterior.coords)[:-1]])
+    f.normal_update()
+    if f.normal.z < 0: f.normal_flip()
+bmesh.ops.remove_doubles(tb, verts=tb.verts[:], dist=1e-4)
+me = bpy.data.meshes.new('Ledge_top'); tb.to_mesh(me); tb.free()
+for p_ in me.polygons: p_.use_smooth = True
+me.normals_split_custom_set([(0, 0, 1)] * len(me.loops))   # 빛·색 계산은 평평한 선반처럼
+isl = bpy.data.objects['Island']
+o = bpy.data.objects.new('Ledge_top', me); me.materials.append(isl.data.materials[0]); col.objects.link(o)   # 섬과 같은 재질(풀색이 이어짐). 섬 자체는 건드리지 않음
+print('new top faces', len(me.polygons))
+def paint(shape, dz, colr, zfix=None):
+    for g in getattr(shape, 'geoms', [shape]):
+        if g.is_empty or g.area < 0.004: continue
+        for t in shapely.constrained_delaunay_triangles(g.simplify(0.012)).geoms:
+            f = pb.faces.new([pb.verts.new(Vector((x, y, (ztop(x, y) if zfix is None else zfix) + dz))) for x, y in list(t.exterior.coords)[:-1]]); pcol[f] = colr
+for tp, nor, full, z1 in tops:                            # 낮은 덩어리: 맨 바위 윗면 + 제 풀 얼룩(둥근 모양)
+    if full: continue
+    c = sum(tp, Vector()) / len(tp)
+    blob = Polygon([(p.x, p.y) for p in tp]).buffer(-0.16).buffer(0.07)
+    paint(blob, 0.012, G_LOW_EDGE, zfix=z1); paint(blob.buffer(-0.04), 0.018, G_LOW, zfix=z1)
+safe = U.buffer(-0.3)
+s = 0.2
+while s < L:                                # 선반 풀 위의 밝은 얼룩(둥근 덩어리)
+    P, tan, nor, lo, hi = at(s); c = P - nor * r2.uniform(0.25, 1.0) + tan * r2.uniform(-0.2, 0.2)
+    if safe.contains(Point(c.x, c.y)): paint(Point(c.x, c.y).buffer(r2.uniform(0.09, 0.16), resolution=3), 0.02, G_LIGHT)
+    s += r2.uniform(0.5, 1.1)
+for f in pb.faces:                          # 모든 칠 면이 위를 보게
+    f.normal_update()
+    if f.normal.z < 0: f.normal_flip()
+pb.faces.index_update()
+me = bpy.data.meshes.new('Cliff_paint'); pb.to_mesh(me)
+ca = me.color_attributes.new('tint', 'FLOAT_COLOR', 'CORNER')
+for f in pb.faces:
+    for li in me.polygons[f.index].loop_indices: ca.data[li].color = (*pcol[f], 1)
+pb.free()
+o = bpy.data.objects.new('Cliff_paint', me); me.materials.append(M_PAINT); col.objects.link(o)
+o.visible_shadow = False                    # 칠한 면끼리 그림자가 져서 판처럼 보이지 않게
+for p_ in me.polygons: p_.use_smooth = True
+me.normals_split_custom_set([(0, 0, 1)] * len(me.loops))   # 모두 위를 보는 면으로(한 색으로 칠한 것처럼)
+
+# ---- 5. 렌더 ----
+sc.render.resolution_x, sc.render.resolution_y = 640, 360
+cam = sc.camera
+th = math.radians(60); fwd = Vector((0, math.sin(th), -math.cos(th)))
+def shot(name, target, scale):
+    cam.data.ortho_scale = scale; cam.location = Vector(target) - fwd * 120
+    sc.cycles.samples = 48; sc.render.filepath = os.path.join(ART, name); bpy.ops.render.render(write_still=True)
+shot('cliff_test_v6_beach_raw.png', (0, 0.6, 1.1), 20)
+trees = [o for o in bpy.data.objects if o.name.startswith('Tree_')]
+for o in trees: o.hide_render = True
+shot('cliff_test_v6_close_raw.png', (-4.3, 2.6, 1.4), 8)      # 1차 확대와 같은 구도(표시와 견줘 보기)
+for o in trees: o.hide_render = False
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART, 'cliff_test_v6.blend'))
