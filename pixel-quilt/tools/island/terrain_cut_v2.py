@@ -1,7 +1,7 @@
 # 냥봉섬 지형 손보기 2차 (2026-12-09 사용자 방식): 원래 지형을 그대로 쓴다.
 #  ① 벽과 바닥이 만나는 위·아래 모서리를 조금 더 부드럽게(옆에서 볼 때 벽이 둥글어 보이게) — 시험 구간만
-#  ② 면 수를 줄여 각지게(확정된 얼굴이 있는 머리 쪽은 그대로)
-#  ③ 벽을 폭 0.5~1.35m의 제각각인 칸으로 나누고(벽 선이 안으로 휘는 곳은 반드시) 칸 사이에 V자 홈(벌어진 각 60~110°)을 위에서 발치까지 판다
+#  ② (끔: 사용자 결정으로 면 수는 줄이지 않음. RATIO 를 1보다 작게 주면 다시 켜짐)
+#  ③ 벽을 폭 0.5~1.35m의 제각각인 칸으로 나누고(벽 선이 안으로 휘는 곳은 반드시) 칸 사이에 V자 홈을 위에서 발치까지 판다(좁은 홈 30~60°·깊이 20~30cm가 대부분, 넓은 홈 80~130°·5~10cm는 15%까지). 정면에서 보면 홈 가장자리가 )( 모양: 위·아래 15~20% 지점에서 110~130°로 꺾여 벌어짐
 # beach_v1.blend 를 열어 art/island/terrain_cut_v2.blend 로 저장(원본은 고치지 않음). 실행: python3 terrain_cut_v2.py (bpy 5.3, contourpy, shapely)
 import bpy, bmesh, math, os, random, sys
 import numpy as np
@@ -18,10 +18,13 @@ random.seed(int(os.environ.get('SEED', 3)))
 X0, X1, Y0, Y1 = -7.6, -0.9, 0.4, 5.2   # 시험 구간(첫 선반 벽)
 LEVEL = 1.5                      # 벽 가운데 높이
 SMOOTH_N = int(os.environ.get('SMOOTH', 2))   # 모서리 부드럽게 하는 횟수(클수록 둥긂)
-RATIO = float(os.environ.get('RATIO', 0.72))   # 면 수를 이만큼으로 줄임(작을수록 각짐)
+RATIO = float(os.environ.get('RATIO', 1.0))   # 면 수를 이만큼으로 줄임(작을수록 각짐)
 CELL = (0.5, 1.35)               # 칸 폭(제각각)
-V_ANG = (60, 110)                # V자 홈이 벌어진 각도
-V_DEP = (0.14, 0.3)              # 홈 깊이(벽 면에서 안으로)
+V_NARROW = dict(ang=(30, 60), dep=(0.20, 0.30))    # 좁은 홈: 벌어진 각·깊이
+V_WIDE = dict(ang=(80, 130), dep=(0.05, 0.10))     # 넓은 홈: 얕게
+WIDE_MAX = 0.15                  # 넓은 홈 비율(최대)
+BEND_AT = (0.15, 0.20)           # 홈 가장자리가 꺾이는 높이(위·아래에서 벽 높이의 이만큼)
+BEND_ANG = (110, 130)            # 꺾이는 각(정면에서 볼 때 홈 가장자리가 )( 모양)
 
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, 'beach_v1.blend'))
 sc = bpy.context.scene
@@ -55,9 +58,10 @@ print('부드럽게 한 점', len(vs), '×', SMOOTH_N)
 # ---- ② 면 줄이기(얼굴 아래 2m 보다 낮은 곳만) ----
 ZHEAD = min((bpy.data.objects['FaceHoles'].matrix_world @ v.co).z for v in bpy.data.objects['FaceHoles'].data.vertices) - 2.0
 n_head = sum(1 for v in me.vertices if v.co.z > ZHEAD)
-vg = isl.vertex_groups.new(name='body'); vg.add([v.index for v in me.vertices if v.co.z <= ZHEAD - 0.5], 1.0, 'REPLACE')
-md = isl.modifiers.new('dec', 'DECIMATE'); md.ratio = RATIO; md.vertex_group = 'body'; md.use_collapse_triangulate = True
-bpy.ops.object.modifier_apply(modifier='dec')
+if RATIO < 0.999:
+    vg = isl.vertex_groups.new(name='body'); vg.add([v.index for v in me.vertices if v.co.z <= ZHEAD - 0.5], 1.0, 'REPLACE')
+    md = isl.modifiers.new('dec', 'DECIMATE'); md.ratio = RATIO; md.vertex_group = 'body'; md.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier='dec')
 print('얼굴 쪽 점', n_head, '→', sum(1 for v in me.vertices if v.co.z > ZHEAD), '| 면', len(me.polygons))
 
 # ---- ③ 세로 선 + V자 홈 ----
@@ -99,19 +103,37 @@ while True:
 lines_s = cuts
 widths = [round(b - a, 2) for a, b in zip(cuts[:-1], cuts[1:])]
 
+def surf(s_, z):
+    """높이 z 에서의 벽 면 위치(벽 선에서 바깥으로의 거리). 땅 높이가 z 를 지나는 곳"""
+    Pp, tan, nor = at(s_); prev = None
+    for d in np.arange(-0.7, 0.71, 0.03):
+        g = ground(*(Pp + nor * d).xy)
+        if g <= z: return d if prev is None else d - 0.03 * (z - g) / max(prev - g, 1e-6)
+        prev = g
+    return 0.7
 cb = bmesh.new(); UP = Vector((0, 0, 1)); info = []
-for g in lines_s:
-    foot, midp, top, tan, nor = profile(g)
-    ang = math.radians(random.uniform(*V_ANG)); dep = random.uniform(*V_DEP); th = math.tan(ang / 2)
-    k_ = lines_s.index(g); near = min([g - lines_s[k_ - 1]] if k_ else [9]) ; near = min(near, lines_s[k_ + 1] - g if k_ + 1 < len(lines_s) else 9)
-    dep = min(dep, 0.4 * near / (2 * th))                  # 홈 입구가 옆 칸 폭의 0.4배를 넘지 않게
-    lean = random.uniform(-0.1, 0.1)                       # 세로 선이 살짝 기울어짐
-    OUTW = 0.9                                             # 벽 바깥으로 넉넉히 열어 둠
+n_wide = int(len(lines_s) * WIDE_MAX); wide_idx = set(random.sample(range(len(lines_s)), n_wide)) if n_wide else set()
+for k_, g in enumerate(lines_s):
+    foot, midp, top, tan, nor = profile(g); Pp = at(g)[0]
+    kind = V_WIDE if k_ in wide_idx else V_NARROW
+    ang = math.radians(random.uniform(*kind['ang'])); dep = random.uniform(*kind['dep']); th = math.tan(ang / 2)
+    near = min(g - lines_s[k_ - 1] if k_ else 9, lines_s[k_ + 1] - g if k_ + 1 < len(lines_s) else 9)
+    z0, z1 = foot.z + 0.02, top.z; H = z1 - z0
+    w_mid = dep * th                                        # 가운데 구간의 입구 반폭
+    lean = random.uniform(-0.06, 0.06); OUTW = 0.9
+    # 정면에서 본 가장자리: 위·아래 f 지점에서 꺾여 바깥으로 벌어짐(양쪽이 조금씩 다름)
+    fl, fh = random.uniform(*BEND_AT), random.uniform(*BEND_AT)
+    def flare(f):
+        dev = math.radians(180 - random.uniform(*BEND_ANG))   # 세로선에서 벗어나는 각
+        return min(f * H * math.tan(dev), max(0.42 * near - w_mid, 0.04))   # 옆 칸을 다 먹지 않게
+    wl = [w_mid + flare(fl), w_mid, w_mid, w_mid + flare(fh)]   # 왼쪽 가장자리 반폭(발치, 아래 꺾임, 위 꺾임, 윗모서리)
+    wr = [w_mid + flare(fl), w_mid, w_mid, w_mid + flare(fh)]
+    zs = [z0, z0 + fl * H, z1 - fh * H, z1]
     rings = []
-    for base, zoff, dk, sh in ((foot, 0.02, 0.85, -lean), (midp, 0.0, 1.0, 0.0), (top, 0.0, 1.0, lean), (top, 0.22, 1.0, lean)):   # 위에서 발치까지 이어짐
-        b = base + UP * zoff + tan * sh; d = dep * dk
-        w = (d + OUTW) * th
-        rings.append([b - nor * d, b + nor * OUTW + tan * w, b + nor * OUTW - tan * w])
+    for z, a_, b_, sh in zip(zs + [z1 + 0.22], wl + [wl[-1]], wr + [wr[-1]], (-lean, -lean * 0.6, lean * 0.6, lean, lean)):
+        b = Pp + nor * surf(g, min(z, z1 - 0.01)) + UP * z + tan * sh
+        k = (dep + OUTW) / dep                               # 벽 면에서의 폭이 a_, b_ 가 되게 바깥쪽을 넓힘
+        rings.append([b - nor * dep, b + nor * OUTW + tan * b_ * k, b + nor * OUTW - tan * a_ * k])
     vr = [[cb.verts.new(p) for p in r] for r in rings]
     cb.faces.new(vr[0]); cb.faces.new(vr[-1][::-1])
     for a_, b_ in zip(vr[:-1], vr[1:]):
@@ -126,7 +148,6 @@ nf0 = len(me.polygons)
 bo = isl.modifiers.new('cut', 'BOOLEAN'); bo.operation = 'DIFFERENCE'; bo.object = cut; bo.solver = 'EXACT'; bo.use_self = True
 bpy.ops.object.modifier_apply(modifier='cut')
 cut.hide_render = True; cut.hide_viewport = True
-for p in me.polygons: p.use_smooth = False
 b2 = bmesh.new(); b2.from_mesh(me); print('면', nf0, '→', len(me.polygons), '| 열린 모서리', sum(1 for e in b2.edges if not e.is_manifold)); b2.free()
 surface_rule.apply(isl)
 
