@@ -38,19 +38,56 @@ export const BUILTIN = [
   { id: 'flower', name: '꽃밭', shape: 'special', color: '#f2a6c6', w: 0.4, d: 0.3, h: 0.08, solid: false },
 ];
 
-/** 군고구마 기본 맵 (지금까지 게임에 있던 그대로) */
+/**
+ * 군고구마 기본 맵 = 냥봉산 중턱 캠프 (2026-12-09, 사용자와 정한 제미나이 기준 그림 art/reference/potato-camp-gemini-2026-12-09-v4.png를 옮김)
+ * 그림 → 좌표: 그림의 마당(가로 약 150~1150px, 세로 약 260~620px)을 4.4×2.6m에 맞춤. 지금은 단순한 모양(상자·원기둥·원뿔)으로 자리만.
+ * 왼쪽 = 암벽 + 낮은 돌 테두리, 그 앞(왼쪽 아래)으로 흙 샛길 / 오른쪽 = 절벽 끝(벽 없음, 돌 몇 개) / 뒤 = 암벽 + 랜턴 기둥 / 앞 = 흩어진 돌
+ */
 export function defaultPotatoMap() {
-  return normalizeMap({
-    v: 1, game: 'potato', name: '군고구마 마당',
+  const m = normalizeMap({
+    v: 1, game: 'potato', name: '냥봉산 중턱 캠프',
     w: 4.4, h: 2.6,
-    env: { ground: 'd', fence: true, bg: '#5e7f3c', light: 'day', grassEdge: true },
-    tiles: '', walls: [], defs: [],
+    env: { ground: 'g', fence: false, bg: '#7d6a4e', light: 'dusk', grassEdge: true },
+    tiles: '', defs: [
+      { id: 'bench', name: '통나무 의자', shape: 'box', color: '#7a5029', w: 0.5, d: 0.15, h: 0.14, solid: true },
+      { id: 'tent', name: '고양이 귀 텐트', shape: 'cone', color: '#e2cf98', w: 0.62, d: 0.5, h: 0.5, solid: true },
+      { id: 'fishrack', name: '생선 건조대', shape: 'box', color: '#8a5d38', w: 0.42, d: 0.1, h: 0.34, solid: false },
+      { id: 'pole', name: '랜턴 기둥', shape: 'cyl', color: '#6e4a2a', w: 0.05, d: 0.05, h: 0.62, solid: true },
+    ],
+    walls: [
+      { x1: -2.2, y1: 1.34, x2: 2.2, y2: 1.34, t: 0.14, h: 0.7, mat: 'stone' },       // 뒤 암벽
+      { x1: -2.27, y1: 1.3, x2: -2.27, y2: 0.0, t: 0.14, h: 0.6, mat: 'stone' },      // 왼쪽 암벽
+      { x1: -2.12, y1: 0.0, x2: -1.85, y2: -0.85, t: 0.1, h: 0.14, mat: 'stone' },     // 왼쪽 낮은 돌 테두리(샛길 위쪽)
+    ],
     objects: [
-      { id: 'o1', def: 'fire', x: 0, y: 0.15, rot: 0, s: 1 },
-      { id: 'o2', def: 'logs', x: -1.35, y: -0.55, rot: 0, s: 1 },
-      { id: 'o3', def: 'logs', x: 1.35, y: 0.75, rot: 0.5, s: 1 },
+      { id: 'fire', def: 'fire', x: 0.1, y: 0.1 },
+      { id: 'bench1', def: 'bench', x: 0.1, y: 0.55 },
+      { id: 'bench2', def: 'bench', x: -0.25, y: -0.36, rot: -0.35 },
+      { id: 'rockL', def: 'rock', x: -1.4, y: -0.22, s: 1.6 },
+      { id: 'rockR', def: 'rock', x: 1.47, y: 0.6, s: 1.6 },
+      { id: 'tent', def: 'tent', x: -0.9, y: 1.02 },
+      { id: 'rack', def: 'fishrack', x: 1.8, y: 0.85 },
+      ...[-1.45, -0.55, 0.4, 1.1].map((x, i) => ({ id: 'pole' + i, def: 'pole', x, y: 1.2 })),
+      // 앞쪽 흩어진 돌(크기 제각각), 오른쪽 절벽 끝 돌 몇 개
+      { id: 'f1', def: 'rock', x: -0.95, y: -1.18, s: 0.8 }, { id: 'f2', def: 'rock', x: -0.62, y: -1.22, s: 0.6 }, { id: 'f3', def: 'rock', x: -0.35, y: -1.16, s: 0.7 },
+      { id: 'f4', def: 'rock', x: 0.55, y: -1.2, s: 0.75 }, { id: 'f5', def: 'rock', x: 0.82, y: -1.14, s: 0.55 },
+      { id: 'c1', def: 'rock', x: 2.02, y: 0.15, s: 0.7 }, { id: 'c2', def: 'rock', x: 1.92, y: -0.72, s: 0.85 },
+      { id: 'b1', def: 'bush', x: -2.0, y: -1.15, s: 0.8 },
     ],
   });
+  // 바닥: 모닥불 둘레 흙(타원) + 왼쪽 아래 흙 샛길
+  paintEllipse(m, 0.1, 0.1, 1.0, 0.55, 'd');
+  for (let t = 0; t <= 1; t += 0.05) paintTiles(m, -2.2 + 1.15 * t, -1.05 + 0.5 * t, 0.17, 'd');
+  return m;
+}
+function paintEllipse(m, x0, y0, rx, ry, ch) {
+  const C = cols(m), arr = m.tiles.split('');
+  for (let r = 0; r < rows(m); r++) for (let c = 0; c < C; c++) {
+    const x = -m.w / 2 + (c + 0.5) * CELL, y = m.h / 2 - (r + 0.5) * CELL;
+    const e = ((x - x0) / rx) ** 2 + ((y - y0) / ry) ** 2 + 0.25 * Math.sin(x * 9 + y * 7);   // 가장자리 들쭉날쭉
+    if (e <= 1) arr[r * C + c] = ch;
+  }
+  m.tiles = arr.join('');
 }
 export const DEFAULT_MAPS = { potato: defaultPotatoMap };
 

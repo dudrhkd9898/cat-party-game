@@ -12,7 +12,7 @@ import { buildMap, applyLight, makeWall, W } from './map-view.js';
 const GAMES = { potato: '뜨거운 군고구마' };
 const SHAPES = { box: '상자', cyl: '원기둥', ball: '공', cone: '원뿔' };
 const view = document.getElementById('view'), pad = document.getElementById('pad'), toolsEl = document.getElementById('tools'), labelsEl = document.getElementById('labels'), hintEl = document.getElementById('hint');
-const KEY = (g) => `catparty-map-v1-${g}`;
+const KEY = (g) => `catparty-map-v2-${g}`;   // v2(2026-12-09): 기본 맵이 캠프로 바뀜. 예전 저장(v1)은 지우지 않고 남겨 둠
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
 let game = 'potato';
