@@ -1,7 +1,7 @@
 # 냥봉섬 지형 손보기 2차 (2026-12-09 사용자 방식): 원래 지형을 그대로 쓴다.
 #  ① 벽과 바닥이 만나는 위·아래 모서리를 조금 더 부드럽게(옆에서 볼 때 벽이 둥글어 보이게) — 시험 구간만
 #  ② 면 수를 줄여 각지게(확정된 얼굴이 있는 머리 쪽은 그대로)
-#  ③ 벽에 세로 선을 불규칙한 간격으로 긋고 그 자리에 V자 홈을 판다(벌어진 각 60~110°, 벽 선이 안으로 휘는 곳은 반드시)
+#  ③ 벽을 폭 0.5~1.35m의 제각각인 칸으로 나누고(벽 선이 안으로 휘는 곳은 반드시) 칸 사이에 V자 홈(벌어진 각 60~110°)을 위에서 발치까지 판다
 # beach_v1.blend 를 열어 art/island/terrain_cut_v2.blend 로 저장(원본은 고치지 않음). 실행: python3 terrain_cut_v2.py (bpy 5.3, contourpy, shapely)
 import bpy, bmesh, math, os, random, sys
 import numpy as np
@@ -17,9 +17,9 @@ random.seed(int(os.environ.get('SEED', 3)))
 # ---- 손볼 값 ----
 X0, X1, Y0, Y1 = -7.6, -0.9, 0.4, 5.2   # 시험 구간(첫 선반 벽)
 LEVEL = 1.5                      # 벽 가운데 높이
-SMOOTH_N = int(os.environ.get('SMOOTH', 3))   # 모서리 부드럽게 하는 횟수(클수록 둥긂)
-RATIO = float(os.environ.get('RATIO', 0.5))   # 면 수를 이만큼으로 줄임(작을수록 각짐)
-GAP = (0.6, 1.5)                 # 세로 선 사이 간격(불규칙)
+SMOOTH_N = int(os.environ.get('SMOOTH', 2))   # 모서리 부드럽게 하는 횟수(클수록 둥긂)
+RATIO = float(os.environ.get('RATIO', 0.72))   # 면 수를 이만큼으로 줄임(작을수록 각짐)
+CELL = (0.5, 1.35)               # 칸 폭(제각각)
 V_ANG = (60, 110)                # V자 홈이 벌어진 각도
 V_DEP = (0.14, 0.3)              # 홈 깊이(벽 면에서 안으로)
 
@@ -88,24 +88,28 @@ def concave(s):
     _, t1, _ = at(s - 0.35, 3); _, t2, _ = at(s + 0.35, 3); return (t2 - t1).dot(at(s)[2])
 ss = np.arange(0.4, LEN - 0.4, 0.1); cv = np.array([concave(s) for s in ss])
 must = [float(ss[i]) for i in range(1, len(ss) - 1) if cv[i] > 0.2 and cv[i] >= cv[i - 1] and cv[i] > cv[i + 1]]
-lines_s = []
-for s in must:
-    if all(abs(s - g) > 0.5 for g in lines_s): lines_s.append(s)
-s = random.uniform(0.3, 0.7)
-while s < LEN - 0.3:
-    if all(abs(s - g) > 0.55 for g in lines_s): lines_s.append(s)
-    s += random.uniform(*GAP)
-lines_s.sort()
+# 칸 나누기(돌 띠 벽 때와 같은 방식): 칸 폭 CELL 사이에서 제각각, 안으로 휘는 곳이 다음 칸 안에 들어오면 거기서 나눔
+cuts = [random.uniform(0.25, 0.5)]
+while True:
+    nxt = cuts[-1] + random.uniform(*CELL)
+    m = [x for x in must if cuts[-1] + 0.35 < x < nxt + 0.3]
+    if m: nxt = m[0]
+    if nxt > LEN - 0.3: break
+    cuts.append(nxt)
+lines_s = cuts
+widths = [round(b - a, 2) for a, b in zip(cuts[:-1], cuts[1:])]
 
 cb = bmesh.new(); UP = Vector((0, 0, 1)); info = []
 for g in lines_s:
     foot, midp, top, tan, nor = profile(g)
     ang = math.radians(random.uniform(*V_ANG)); dep = random.uniform(*V_DEP); th = math.tan(ang / 2)
+    k_ = lines_s.index(g); near = min([g - lines_s[k_ - 1]] if k_ else [9]) ; near = min(near, lines_s[k_ + 1] - g if k_ + 1 < len(lines_s) else 9)
+    dep = min(dep, 0.4 * near / (2 * th))                  # 홈 입구가 옆 칸 폭의 0.4배를 넘지 않게
     lean = random.uniform(-0.1, 0.1)                       # 세로 선이 살짝 기울어짐
     OUTW = 0.9                                             # 벽 바깥으로 넉넉히 열어 둠
     rings = []
-    for base, zoff, dk, sh in ((foot, 0.05, 0.55, -lean), (midp, 0.0, 1.0, 0.0), (top, 0.0, 1.0, lean), (top, 0.22, 1.0, lean)):
-        b = base + UP * zoff + tan * sh; d = dep * dk      # 발치 쪽은 얕게(바닥은 파지 않음)
+    for base, zoff, dk, sh in ((foot, 0.02, 0.85, -lean), (midp, 0.0, 1.0, 0.0), (top, 0.0, 1.0, lean), (top, 0.22, 1.0, lean)):   # 위에서 발치까지 이어짐
+        b = base + UP * zoff + tan * sh; d = dep * dk
         w = (d + OUTW) * th
         rings.append([b - nor * d, b + nor * OUTW + tan * w, b + nor * OUTW - tan * w])
     vr = [[cb.verts.new(p) for p in r] for r in rings]
@@ -113,6 +117,7 @@ for g in lines_s:
     for a_, b_ in zip(vr[:-1], vr[1:]):
         for j in range(3): cb.faces.new((a_[j], b_[j], b_[(j + 1) % 3], a_[(j + 1) % 3]))
     info.append((round(g, 1), round(math.degrees(ang)), round(dep, 2)))
+print('칸 폭', widths)
 print('벽', round(LEN, 1), 'm | 안으로 휘는 곳', [round(x, 1) for x in must], '| 홈(위치, 각도, 깊이)', info)
 bmesh.ops.recalc_face_normals(cb, faces=cb.faces[:])
 cm = bpy.data.meshes.new('cutters'); cb.to_mesh(cm); cb.free()
