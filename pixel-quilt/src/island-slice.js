@@ -9,12 +9,12 @@
 //   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
 //   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
 //   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=on|off(포인트 포기) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
-import { buildTurf, grassMask, loadTurfArt } from './island-turf.js';
+import { buildTurf, grassMask, loadTurfArt, CLUMP } from './island-turf.js';
 
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
@@ -36,11 +36,12 @@ const state = {
   rim: Q.get('rim') || 'detail',      // 윗면 가장자리의 바위 테: on = 덩어리 윗면을 바위색으로·풀과 만나는 선을 둥글게, detail = 거기에 이끼 구역·윗면과 앞면의 이음 음영·홈 그늘까지, off
   grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
   turf: Q.get('turf') || 'on',        // 풀결: 풀 면 전체를 덮는 세운 풀 그림(beatender 방식, src/island-turf.js). 조각마다 제 자리의 풀 바탕색 → 구역 경계가 풀 모양
+  clump: Q.get('clump') || 'on',      // 포인트 포기: 깔린 풀 위에 듬성듬성 서는 둥근 잎 포기(둘째 풀 그림 turf-clump)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
-let turf = null, turfNow = '', maskFn = null, maskNow = '';   // 풀결(세운 풀 그림을 모두 합친 물체)과 그것을 만들 때의 조건 · 풀을 심을 자리 지도와 그것을 찍을 때의 지형·바위 테
+let turf = null, clump = null, turfNow = '', maskFn = null, maskNow = '';   // 풀결(세운 풀 그림을 모두 합친 물체)과 그것을 만들 때의 조건 · 풀을 심을 자리 지도와 그것을 찍을 때의 지형·바위 테
 let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
 const ppm = () => ppmNow;
 const view = document.getElementById('view');
@@ -121,6 +122,8 @@ try {
 } catch (e) { console.warn('바위 테 지도를 못 읽음', e); document.querySelector('[data-rim]')?.closest('.set')?.remove(); }
 const shoreMap = await new THREE.TextureLoader().loadAsync(window.ISLAND_SHORE || './island/' + meta.shore.file);
 const turfArt = Q.get('art') === '0' ? null : await loadTurfArt('./island/' + (Q.get('art') ? Q.get('art').replace(/[^\w-]/g, '') + '/' : ''));     // 사용자가 그린 풀 그림(없으면 임시 그림). ?art=0 = 임시 그림으로 보기, ?art=폴더 = public/island/폴더/ 의 그림으로 보기(시험용)
+const clumpArt = await loadTurfArt('./island/', 'turf-clump');     // 포인트 포기 그림(없으면 포기 없이 · 버튼도 뺌)
+if (!clumpArt) document.querySelector('[data-clump]')?.closest('.set')?.remove();
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shoreMap, meta.shore));
 sea.position.y = meta.shore.seaZ; sea.receiveShadow = true; sea.userData.noLine = true;
 scene.add(gltf.scene, sea);
@@ -189,14 +192,19 @@ function layout() {
 function plantTurf() {
   if (state.turf !== 'on') return;
   const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
-  const mKey = `${round}|${look.uniforms.uRimOn.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}`;
+  const clumpOn = !!clumpArt && state.clump === 'on';
+  const mKey = `${round}|${look.uniforms.uRimOn.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}`;
   if (tKey === turfNow) return;
   if (mKey !== maskNow) { maskNow = mKey; maskFn = grassMask(renderer, look, g); }
   turfNow = tKey;
   const vis = turf ? turf.visible : true;
   if (turf) { scene.remove(turf); turf.geometry.dispose(); turf.material.map.dispose(); turf.material.dispose(); }
-  turf = buildTurf(look, maskFn, g.children[1], DIR, ppmNow, turfArt);
+  turf = buildTurf(look, maskFn, g.children[1], DIR, ppmNow, turfArt, null, clumpOn ? CLUMP : null);      // 포기가 켜져 있으면 포기 바로 앞은 비워 심음
   if (turf) { scene.add(turf); sprite.prepare(turf); turf.userData.toonMat = turf.userData.feltMat = turf.material; turf.visible = vis; }
+  const vis2 = clump ? clump.visible : true;
+  if (clump) { scene.remove(clump); clump.geometry.dispose(); clump.material.map.dispose(); clump.material.dispose(); clump = null; }
+  if (clumpOn) clump = buildTurf(look, maskFn, g.children[1], DIR, ppmNow, clumpArt, CLUMP);
+  if (clump) { scene.add(clump); sprite.prepare(clump); clump.userData.toonMat = clump.userData.feltMat = clump.material; clump.visible = vis2; }
 }
 const U0 = target.clone();
 function pan(dx, dy) {
@@ -229,7 +237,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'grass', 'turf', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['shape', 'rim', 'grass', 'turf', 'clump', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
@@ -246,6 +254,7 @@ function apply() {
   cats.visible = state.cat === 'on';
   layout();
   if (turf) turf.visible = state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
+  if (clump) clump.visible = state.turf === 'on' && state.grass === 'video' && state.clump === 'on';      // 포인트 포기는 풀결이 켜져 있을 때만
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
@@ -294,7 +303,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get turf() { return turf; },
+  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get turf() { return turf; }, get clump() { return clump; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },

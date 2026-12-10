@@ -13,6 +13,9 @@
 //   - 여러 색으로 그린 풀 그림도 읽음(tools/island/turf_sheet_shaded.py 가 만든 것: json 에 tones). 그림의 색은 쓰지 않고 '밝기 단계'만 가져와,
 //     자리마다 풀 바탕색 × 단계별 배수로 칠함(어두운 단계는 차갑게 어둡게, 밝은 단계는 노랗게 밝게) → 우리 풀밭 색 계열 그대로 풀잎의 명암이 보임.
 //     심는 간격은 풀 한 장의 크기에 비례(작은 그림이면 촘촘하게).
+//   - 포인트 포기(2026-12-11 사용자: 바닥에 깔리는 풀은 가는 잎 그림으로 → 둥근 잎 그림은 듬성듬성 포인트로): 둘째 그림(turf-clump.png·json)의 풀 조각을
+//     큰 칸(CLUMP)마다 드문드문 하나씩 심은 물체를 따로 만듦(buildTurf 의 sparse). 색·그림자·화면 칸 맞춤은 깔리는 풀과 같음.
+//     포기가 깔린 풀에 묻히지 않게, 깔리는 풀은 포기 바로 앞 한 줄을 비움(buildTurf 의 clear). 포기를 카메라 쪽으로 당기는 방법은 쓰지 않음(뒤에 선 포기가 고양이 몸을 가로지름).
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -31,22 +34,23 @@ const BLADES = [
   [[5.5, 0.25, 3.5, 4.5], [5.5, 0.25, 6.5, 3.5], [5.5, 0.25, 8.5, 2.5]],
 ];
 const CELL = [0.25, 0.12];             // 풀 조각을 심는 칸(화면에서 본 가로·세로 m)
+export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, half: 0.12, front: 0.11 };   // 포인트 포기: 심는 칸(화면에서 본 가로·세로 m) · 칸마다 있을 확률(거리 3m 화면 3 × 1.7m 에 네댓 포기쯤) · 포기 바로 앞(화면에서 좌우 half, 아래로 front m)에는 깔리는 풀을 심지 않음(포기가 풀에 묻히지 않게)
 const STRAY = { cell: [0.3, 0.2], chance: 0.3, reach: 0.8, lift: 0.04 };   // 다른 색 풀 가닥: 심는 칸 · 칸마다 있을 확률 · 색을 따오는 거리(그 절반 ~ 전부, m) · 같은 자리의 풀 조각보다 앞에 오게 카메라 쪽으로 당기는 거리(m)
 
-/** 사용자가 그린 풀 그림 읽기(base 폴더의 turf-user.json·png). 돌려주는 것 = { cell:[가로, 세로], tufts, strays, size:[m, m], W, on } (on = 칠한 칸 1, 위 줄부터). 없거나 못 읽으면 null → 임시 그림을 씀 */
-export async function loadTurfArt(base = './island/') {
+/** 사용자가 그린 풀 그림 읽기(base 폴더의 <name>.json·png. 기본 turf-user = 바닥에 깔리는 풀, turf-clump = 포인트 포기). 돌려주는 것 = { cell:[가로, 세로], tufts, strays, size:[m, m], W, on } (on = 칠한 칸 1, 위 줄부터). 없거나 못 읽으면 null → 임시 그림을 씀 */
+export async function loadTurfArt(base = './island/', name = 'turf-user') {
   try {
-    const meta = await (await fetch(base + 'turf-user.json')).json();
+    const meta = await (await fetch(base + name + '.json')).json(); meta.strays = meta.strays || 0;
     const img = await new THREE.ImageLoader().loadAsync(base + meta.file);
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data, on = new Uint8Array(c.width * c.height);
     for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 127 ? 1 : 0;
-    if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts || !meta.strays) throw new Error('그림 크기와 장 수가 맞지 않음');
+    if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts || (!meta.strays && name === 'turf-user')) throw new Error('그림 크기와 장 수가 맞지 않음');
     let tone = null;                                     // 여러 색으로 그린 그림(json 에 tones 가 있음): 칸마다 밝기 단계 번호(회색 밝기 = 255 × (번호 + 1) / 단계 수)
     if (meta.tones) { tone = new Uint8Array(on.length); for (let i = 0; i < on.length; i++) tone[i] = Math.max(0, Math.min(meta.tones.length - 1, Math.round(d[i * 4] * meta.tones.length / 255) - 1)); }
     return { ...meta, W: c.width, on, tone };
-  } catch (e) { console.warn('사용자 풀 그림을 못 읽어 임시 그림을 씀', e); return null; }
+  } catch (e) { console.warn(`풀 그림(${name})을 못 읽음`, e); return null; }
 }
 /** 풀 그림(풀 조각들 + 풀 가닥 묶음들)을 가로 w칸·세로 h칸으로 한 장에 가로로 늘어놓음. 흰색, 칠하지 않는 칸만 투명. art = 사용자 그림(없으면 임시 그림 여덟 가지를 그림) */
 function turfTexture(w, h, art) {
@@ -109,6 +113,17 @@ function rnd(i, j, s) {
   h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
   return (h >>> 0) / 4294967296;
 }
+/** 화면에서 본 자리 (qx, qy)가 포인트 포기의 바로 앞인지(포기 자리 = 큰 칸마다 정해진 무작위 자리. buildTurf 의 sparse 가 심는 자리와 같은 식) */
+function nearClump(c, qx, qy) {
+  for (let j = Math.floor(qy / c.cell[1]), j1 = Math.floor((qy + c.front) / c.cell[1]); j <= j1; j++) {
+    for (let i = Math.floor((qx - c.half) / c.cell[0]), i1 = Math.floor((qx + c.half) / c.cell[0]); i <= i1; i++) {
+      if (rnd(i, j, 104) >= c.chance) continue;
+      const dx = (i + rnd(i, j, 101)) * c.cell[0] - qx, dy = (j + rnd(i, j, 102)) * c.cell[1] - qy;      // 포기가 이 자리보다 위(뒤)에 dy 만큼
+      if (Math.abs(dx) < c.half && dy > -0.02 && dy < c.front) return true;
+    }
+  }
+  return false;
+}
 /** 풀을 심을 자리 지도: 지형을 위에서 내려다보고 찍음(island-look 의 표면 규칙 그대로). 돌려주는 함수 (x, y, z) → 그 자리가 풀 면인지 */
 export function grassMask(renderer, look, group) {
   const box = new THREE.Box3().setFromObject(group), U = look.uniforms;
@@ -132,10 +147,12 @@ export function grassMask(renderer, look, group) {
 
 /**
  * 풀결 만들기. isGrass = grassMask 가 준 함수, ground = 지금 보이는 지형의 땅 면, dir = 카메라가 보는 방향, ppm = 지금 화면이 1m 를 몇 칸으로 그리는지, art = loadTurfArt 가 준 사용자 그림(없으면 임시 그림).
+ * sparse = { cell:[가로, 세로], chance } 를 주면 그 큰 칸마다 그 확률로 풀 조각 하나씩만 드문드문 심음(포인트 포기. 풀 가닥은 안 심음).
+ * clear = 같은 값(CLUMP)을 주면 그 포기들의 바로 앞 자리에는 심지 않음(깔리는 풀을 만들 때. 포기 자리는 칸 번호만으로 정해지므로 포기를 먼저 만들 필요 없음).
  * 돌려주는 것 = 풀 조각을 모두 합친 물체 하나(풀 면이 없으면 null). 지형·바위 테·화면 칸 수가 바뀌면 다시 불러야 함.
  * shortcut: 카메라 방향이 고정이라고 보고 조각을 그 방향에 맞춰 세워 둠. 카메라를 돌리게 되면 조각이 화면을 따라 돌게 바꿀 것
  */
-export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
+export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
   const size = art ? art.size : SIZE, plant = (art && art.plant) || size, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀 한 장의 크기(m)·심는 간격의 기준(풀 조각의 평균 크기. 없으면 한 장의 크기)·그림 장 수: 사용자 그림이 있으면 그 그림대로
   const wpx = Math.max(4, Math.round(size[0] * ppm)), hpx = Math.max(2, Math.round(size[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것(그린 기준 화면에서는 그린 칸 수 그대로)
@@ -151,12 +168,13 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
     const ax = A.dot(right), ay = A.dot(up), bx = B.dot(right), by = B.dot(up), cx = C.dot(right), cy = C.dot(up);
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(den) < 1e-9) continue;
-    for (const stray of [false, true]) {
-      const cs0 = stray ? STRAY.cell : CELL, cs = [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = stray ? 83 : 71;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
+    for (const stray of sparse ? [false] : [false, true]) {
+      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = sparse ? 101 : stray ? 83 : 71;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
       for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
         for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
-          if (stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
+          if (sparse ? rnd(i, j, seed + 3) >= sparse.chance : stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
           const qx = (i + rnd(i, j, seed)) * cs[0], qy = (j + rnd(i, j, seed + 1)) * cs[1];
+          if (clear && nearClump(clear, qx, qy)) continue;
           const w0 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / den, w1 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / den, w2 = 1 - w0 - w1;
           if (w0 < 0 || w1 < 0 || w2 < 0) continue;
           P.set(0, 0, 0).addScaledVector(A, w0).addScaledVector(B, w1).addScaledVector(C, w2);
@@ -187,7 +205,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
   g.setAttribute('aTurfFoot', new THREE.Float32BufferAttribute(vf, 2));      // 조각이 선 자리의 땅(높이, 앞뒤): 그림자를 그 자리에서 받음
   g.setIndex(vi);
   const tex = turfTexture(wpx, hpx, art), m = new THREE.Mesh(g, look.turfMaterial(tex, !!(art && art.tone)));
-  m.name = 'Turf'; m.receiveShadow = true;
+  m.name = sparse ? 'TurfClump' : 'Turf'; m.receiveShadow = true;
   m.userData.cutMap = tex;             // 선 긋는 단계에서도 투명한 곳은 없는 것으로(sprite-look.js)
   m.userData.noLine = true;
   m.userData.count = vi.length / 6; m.userData.px = [wpx, hpx]; m.userData.art = art ? [nT, nS] : null;
