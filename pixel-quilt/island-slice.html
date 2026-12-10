@@ -23,6 +23,7 @@
       .bar .set { display: flex; align-items: center; gap: 6px; }
       .bar.off { display: none; }
       .bar label, #info { color: #c9c6bb; white-space: nowrap; }
+      #info { white-space: normal; }   /* 좁은 휴대폰에서 글이 화면 밖으로 나가지 않게 줄을 바꿈 */
       .bar .grp { display: flex; flex-wrap: wrap; }
       .bar button { margin: 0 -2px -2px 0; }
       .bar button[aria-pressed="true"], #top button[aria-pressed="true"] { background: #b8433a; }

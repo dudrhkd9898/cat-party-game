@@ -3,10 +3,13 @@
 //   지형: tools/island/export_slice.py 가 art/island/groove_fold_v8.blend 에서 내보낸 public/island/island-slice.glb (섬 모양은 그대로)
 //   색: src/island-look.js (영상 방식) · 선·픽셀 맞춤: src/sprite-look.js
 // 거리(구도)와 픽셀 굵기를 따로 고른다(2026-12-10 사용자: 우리가 보는 거리에 맞는 픽셀 크기를 찾고 싶다).
-//   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
-//   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
-//   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+//   기준 화면 = TV 세로 360줄(가로 640칸), 거리 10m → 1m = 64칸 (2026-12-10 사용자: 기준을 360으로, Never's End 기준으로. 그 전에는 162줄).
+//   거리 = 16:9 TV 의 가로에 몇 m 가 보이는지.  굵기 = 그 TV 의 세로가 그림 몇 줄인지.
+//   → 1m 칸 수 = 줄 수 × 16/9 / 거리.  어느 기기에서나 이 값 그대로 그린다(그림은 1m 에 몇 칸인지에 맞춰 그리는 것이라, 기기마다 달라지면 안 됨).
+//   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
+//   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
+//   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -17,8 +20,8 @@ const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
 const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
-const DEF_LINES = 162;                                      // 기본 굵기: TV 세로 줄 수로 이쯤(2026-12-10 사용자: 162줄이 좋다)
-const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수로 치면 이쯤(기기 화면에 맞춰 정수 배가 되는 값으로 바뀜)
+const DEF_LINES = 360;                                      // 기본 굵기 = 기준 화면: TV 세로 360줄(2026-12-10 사용자: 기준을 360으로. Never's End 와 같은 화면 높이. 그 전에는 162줄)
+const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
 const num = (k, d) => (Q.get(k) === null || Number.isNaN(Number(Q.get(k))) ? d : Number(Q.get(k)));
 
@@ -27,7 +30,7 @@ const state = {
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
   dist: num('dist', 10),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업, 10 = 덩어리 모양을 볼 때(지금 기본)
-  n: num('n', 0),                     // 굵기: 그림 한 칸의 화면 점 수(0 = TV 세로 360줄에 가장 가까운 값)
+  lines: num('lines', DEF_LINES),     // 굵기: TV 세로 줄 수(기준 360)
   tag: Q.get('tag') || 'on',
   shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
   rim: Q.get('rim') || 'detail',      // 윗면 가장자리의 바위 테: on = 덩어리 윗면을 바위색으로·풀과 만나는 선을 둥글게, detail = 거기에 이끼 구역·윗면과 앞면의 이음 음영·홈 그늘까지, off
@@ -160,14 +163,10 @@ const fat = document.getElementById('fat'), info = document.getElementById('info
 function layout() {
   const dpr = window.devicePixelRatio || 1;
   const devW = Math.max(2, Math.round(view.clientWidth * dpr)), devH = Math.max(2, Math.round(view.clientHeight * dpr));
-  const nFor = (lines) => Math.max(1, Math.round(Math.max(devW, devH) * 9 / 16 / lines));
-  if (Math.max(devW, devH) !== longDev) {                    // 굵기 버튼은 기기 화면에 맞춰 다시 만듦
-    longDev = Math.max(devW, devH);
-    const seen = new Set();
-    fat.innerHTML = LINES.map(nFor).filter((n) => !seen.has(n) && seen.add(n)).map((n) => `<button data-n="${n}">${Math.round(longDev * 9 / 16 / n)}줄</button>`).join('');
-  }
-  nNow = Q.get('px') !== null ? Math.max(1, Math.round(num('px', 1) * dpr)) : (state.n || nFor(DEF_LINES));
-  ppmNow = num('ppm', 0) || longDev / state.dist / nNow;
+  const photo = Q.get('px') !== null;                         // 사진용: 한 칸의 크기를 직접 정하고, 긴 쪽에 거리 m 가 다 보이게
+  longDev = Math.max(devW, devH);
+  nNow = photo ? Math.max(1, Math.round(num('px', 1) * dpr)) : Math.max(1, Math.round(longDev * 9 / 16 / state.lines));   // 그림 한 칸의 화면 점 수: 정수 배 가운데 그 줄 수에 가장 가까운 값
+  ppmNow = num('ppm', 0) || (photo ? longDev / state.dist / nNow : state.lines * 16 / 9 / state.dist);                  // 1m 칸 수: 기기와 상관없이 줄 수와 거리로만 정함
   look.uniforms.uRimPx.value = 1 / ppmNow;                    // 그림 한 칸이 땅에서 몇 m 인지(바위 테의 틈이 끊기지 않게)
   k = nNow / dpr;                                             // 그림 한 칸의 CSS 크기
   bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow);
@@ -176,7 +175,7 @@ function layout() {
   sprite.resize();
   sprite.setOrthoHeight(bufH / ppmNow);
   plantTurf();
-  info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(0.4 * ppmNow)}칸 · TV라면 세로 약 ${Math.round(longDev * 9 / 16 / nNow)}줄`;
+  info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(0.4 * ppmNow)}칸 · ${photo || num('ppm', 0) ? '사진용' : `TV ${state.lines}줄`} · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m`;
   dirty = true;
 }
 /** 풀결 심기: 보이는 지형·바위 테(풀이 아닌 자리)가 바뀌면 지도부터 다시 찍고, 화면 칸 수(거리·굵기·창 크기)가 바뀌면 그 칸에 맞춰 다시 심음 */
@@ -223,7 +222,8 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'grass', 'turf', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
+const KEYS = ['shape', 'rim', 'grass', 'turf', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
@@ -240,7 +240,7 @@ function apply() {
   layout();
   if (turf) turf.visible = state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
   for (const b of document.querySelectorAll('.bar button')) {
-    for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(key === 'n' ? Number(b.dataset.n) === nNow : NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
+    for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
