@@ -1,23 +1,27 @@
 # 냥봉섬 풀결: 여러 색(밝고 어두운 단계)으로 그린 풀 그림이 '한 장에 여러 개' 들어 있을 때 잘라서 시험 화면이 읽게 한다.
 # (한 가지 색으로 한 장씩 그린 그림은 turf_sheet.py 를 쓴다)
 # 실행(pixel-quilt 폴더에서):
-#   python3 tools/island/turf_sheet_shaded.py <그림.png> --tufts 4 [--grid 7] [--tones 4] [--ppm 213.3333] [--out public/island/turf-try]
+#   python3 tools/island/turf_sheet_shaded.py <그림.png> --tufts 4 [--grid 7] [--tones 4] [--contrast 0.555] [--ppm 213.3333] [--out public/island] [--keep 이름]
 #   --tufts = 읽는 순서(위 줄 왼쪽부터)로 앞의 몇 개가 풀 조각인지. 나머지는 풀 가닥 묶음.
 #   --grid  = 그림의 한 칸이 그림 파일에서 몇 점인지(키워서 저장한 그림). 안 주면 색이 바뀌는 자리의 간격으로 찾음.
 #   --tones = 밝기 단계 수. 그림의 색을 밝기로 이만큼 나눔(어두운 것부터). 색 자체는 쓰지 않고 '몇 번째 단계인지'만 씀
 #             → 화면이 자리마다 풀 바탕색에 단계별 배수(json 의 tones)를 곱해 칠함. 색을 바꾸려면 json 의 tones 숫자만 고치면 됨.
+#   --contrast = 그림의 밝기 차이를 얼마나 살릴지(1 = 그림 그대로, 0 = 한 색). 배수는 '그림 전체의 평균 밝기 = 바탕색 그대로'가 되게 정함
+#             (밝기 배수 b = (단계 밝기 ÷ 평균 밝기)^contrast, 색은 빨강 b^1.15·초록 b·파랑 b^0.35: 어두운 단계는 차갑게, 밝은 단계는 노랗게)
+#   --keep  = 받은 그림을 ../art/island/turf_user/<이름>.png 로 보관(직접 만든 그림·제미나이로 만든 그림처럼 저장소에 넣어도 되는 것만)
 #   --ppm   = 그림 한 칸이 화면 한 칸이 되는 기준 화면의 1m 칸 수(360줄·거리 3m = 213.3333)
 # 만드는 것: <out>/turf-user.png (왼쪽부터 풀 조각들, 풀 가닥 묶음들. 한 장 = 가장 큰 그림의 크기, 아래 맞춤·가운데 맞춤. 회색 밝기 = 단계 번호)
 #            <out>/turf-user.json
-# 주의: 출처를 모르는 그림으로 만든 결과는 공개 저장소에 넣지 않는다(--out 을 git 이 무시하는 폴더로).
-import argparse, json, os, sys
+# 주의: 출처를 모르는 그림으로 만든 결과는 공개 저장소에 넣지 않는다(--out public/island/turf-try 처럼 git 이 무시하는 폴더로).
+import argparse, json, os, shutil, sys
 import numpy as np
 from PIL import Image
 
 ap = argparse.ArgumentParser()
 ap.add_argument('sheet'); ap.add_argument('--tufts', type=int, required=True)
 ap.add_argument('--grid', type=float, default=0); ap.add_argument('--tones', type=int, default=4)
-ap.add_argument('--ppm', type=float, default=640 / 3); ap.add_argument('--out', default='public/island/turf-try')
+ap.add_argument('--ppm', type=float, default=640 / 3); ap.add_argument('--out', default='public/island')
+ap.add_argument('--contrast', type=float, default=0.555); ap.add_argument('--keep', default='')
 a = ap.parse_args()
 
 im = np.asarray(Image.open(a.sheet).convert('RGBA')).astype(int); H, W = im.shape[:2]
@@ -27,7 +31,7 @@ edge_y = ((np.abs(np.diff(im[..., :3], axis=0)).sum(axis=2) > 40) | (np.diff(fg.
 P = a.grid
 if not P:                                              # 한 칸의 크기 찾기: 색이 바뀌는 자리가 가장 고르게 되풀이되는 간격
     cand = [(abs((edge_x * np.exp(2j * np.pi * np.arange(len(edge_x)) / p)).sum()), p) for p in np.arange(2, 16.01, 0.25)]
-    P = max(cand)[1]
+    top = max(cand)[0]; P = max(p for sc, p in cand if sc >= 0.8 * top)   # 칸 크기의 약수(절반 등)도 똑같이 잘 맞으므로, 잘 맞는 것 가운데 가장 큰 간격
 if abs(P - round(P)) > 0.01: sys.exit(f'한 칸의 크기가 정수가 아님({P}). --grid 로 직접 알려 주세요')
 P = int(round(P))
 ox = int(np.argmax([edge_x[(np.arange(len(edge_x)) + 1) % P == k].sum() for k in range(P)]))
@@ -70,12 +74,17 @@ for k, (x0, y0, x1, y1) in enumerate(boxes):
     sheet[dy:dy + h, dx:dx + w, :3] = g[..., None]; sheet[dy:dy + h, dx:dx + w, 3] = np.where(t >= 0, 255, 0)
 os.makedirs(a.out, exist_ok=True)
 Image.fromarray(sheet, 'RGBA').save(os.path.join(a.out, 'turf-user.png'))
-# 단계별 배수(풀 바탕색 × 이 값. 화면 색 기준): 가장 어두운 단계는 차갑게 어둡게, 둘째 = 바탕색 그대로, 밝은 단계는 노랗게 밝게
-base = {4: [[0.74, 0.80, 0.90], [1, 1, 1], [1.14, 1.08, 1.02], [1.30, 1.20, 1.02]]}
-mul = base.get(a.tones) or [[round(0.74 + (1.30 - 0.74) * i / (a.tones - 1), 3), round(0.80 + (1.20 - 0.80) * i / (a.tones - 1), 3), round(0.90 + (1.02 - 0.90) * i / (a.tones - 1), 3)] for i in range(a.tones)]
+# 단계별 배수(풀 바탕색 × 이 값. 화면 색 기준): 그림 전체의 평균 밝기가 바탕색 그대로가 되게 → 풀밭 색 구역이 그대로 읽힘
+n_t = np.array([(tone == i).sum() for i in range(a.tones)], float); mean = float((cen * n_t).sum() / n_t.sum())
+mul = [[round(float(b ** 1.15), 3), round(float(b), 3), round(float(b ** 0.35), 3)] for b in (cen / mean) ** a.contrast]
+tw, th = boxes[:a.tufts], None
+plant = [float(np.mean([b[2] - b[0] for b in tw])), float(np.mean([b[3] - b[1] for b in tw]))]      # 풀 조각의 평균 크기(칸): 심는 간격을 정할 때 씀(가장 큰 그림에 맞춘 한 장의 크기는 빈 곳이 많음)
 meta = {'file': 'turf-user.png', 'cell': [int(cw), int(ch)], 'tufts': a.tufts, 'strays': len(boxes) - a.tufts, 'ppm': round(a.ppm, 4),
-        'size': [round(cw / a.ppm, 5), round(ch / a.ppm, 5)], 'tones': mul,
-        'note': '여러 색으로 그린 풀 그림을 잘라 만든 것. 그림의 회색 밝기 = 밝기 단계 번호(255 × (번호 + 1) / 단계 수), tones = 단계마다 풀 바탕색에 곱하는 값(어두운 것부터)'}
+        'size': [round(cw / a.ppm, 5), round(ch / a.ppm, 5)], 'plant': [round(plant[0] / a.ppm, 5), round(plant[1] / a.ppm, 5)], 'tones': mul,
+        'note': '여러 색으로 그린 풀 그림을 잘라 만든 것. 그림의 회색 밝기 = 밝기 단계 번호(255 × (번호 + 1) / 단계 수), tones = 단계마다 풀 바탕색에 곱하는 값(어두운 것부터), plant = 풀 조각의 평균 크기(m): 심는 간격의 기준'}
 json.dump(meta, open(os.path.join(a.out, 'turf-user.json'), 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+if a.keep:
+    keep = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'art', 'island', 'turf_user'); os.makedirs(keep, exist_ok=True)
+    shutil.copyfile(a.sheet, os.path.join(keep, a.keep + '.png'))
 print('한 칸', P, '점 · 원래 그림', (nx, ny), '칸 · 그림', len(boxes), '개', [(b[2] - b[0], b[3] - b[1]) for b in boxes], '· 한 장', (int(cw), int(ch)), '칸 · 풀 크기(m)', meta['size'])
-print('밝기 단계', [round(float(c)) for c in cen], '칸 수', [int((tone == i).sum()) for i in range(a.tones)], '대표 색', ['#%02X%02X%02X' % tuple(np.median(small[tone == i], axis=0).astype(int)) for i in range(a.tones)])
+print('밝기 단계', [round(float(c)) for c in cen], '칸 수', [int((tone == i).sum()) for i in range(a.tones)], '대표 색', ['#%02X%02X%02X' % tuple(np.median(small[tone == i], axis=0).astype(int)) for i in range(a.tones)], '배수', mul)

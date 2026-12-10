@@ -137,7 +137,7 @@ export function grassMask(renderer, look, group) {
  */
 export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
-  const size = art ? art.size : SIZE, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀의 크기(m)와 그림 장 수: 사용자 그림이 있으면 그 그림대로
+  const size = art ? art.size : SIZE, plant = (art && art.plant) || size, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀 한 장의 크기(m)·심는 간격의 기준(풀 조각의 평균 크기. 없으면 한 장의 크기)·그림 장 수: 사용자 그림이 있으면 그 그림대로
   const wpx = Math.max(4, Math.round(size[0] * ppm)), hpx = Math.max(2, Math.round(size[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것(그린 기준 화면에서는 그린 칸 수 그대로)
   const W = wpx / ppm, H = hpx / ppm / up.y;               // 세운 그림이 화면에서 딱 그 칸 수로 보이게(비스듬히 내려다보므로 키를 그만큼 늘림)
   const geo = ground.geometry, pos = geo.attributes.position, dat = geo.attributes.aIslData, idx = geo.index;
@@ -152,7 +152,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(den) < 1e-9) continue;
     for (const stray of [false, true]) {
-      const cs0 = stray ? STRAY.cell : CELL, cs = [cs0[0] * size[0] / SIZE[0], cs0[1] * size[1] / SIZE[1]], seed = stray ? 83 : 71;   // 심는 칸은 풀 한 장의 크기에 비례(작은 그림이면 촘촘하게)
+      const cs0 = stray ? STRAY.cell : CELL, cs = [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = stray ? 83 : 71;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
       for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
         for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
           if (stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
