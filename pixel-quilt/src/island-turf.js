@@ -46,7 +46,7 @@ export async function loadTurfArt(base = './island/', name = 'turf-user') {
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data, on = new Uint8Array(c.width * c.height);
     for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 127 ? 1 : 0;
-    if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts || (!meta.strays && name === 'turf-user')) throw new Error('그림 크기와 장 수가 맞지 않음');
+    if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts) throw new Error('그림 크기와 장 수가 맞지 않음');
     let tone = null;                                     // 여러 색으로 그린 그림(json 에 tones 가 있음): 칸마다 밝기 단계 번호(회색 밝기 = 255 × (번호 + 1) / 단계 수)
     if (meta.tones) { tone = new Uint8Array(on.length); for (let i = 0; i < on.length; i++) tone[i] = Math.max(0, Math.min(meta.tones.length - 1, Math.round(d[i * 4] * meta.tones.length / 255) - 1)); }
     return { ...meta, W: c.width, on, tone };
@@ -186,7 +186,8 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
           P.addScaledVector(right, Math.round((qx - W / 2) * ppm) / ppm + W / 2 - qx);
           P.y += (Math.floor(qy * ppm) / ppm - qy) / up.y;      // 아래로만 맞춤(땅에서 뜨지 않게)
           if (stray) P.addScaledVector(dir, -STRAY.lift);
-          const k = (stray ? nT : 0) + Math.min((stray ? nS : nT) - 1, Math.floor(rnd(i, j, seed + 6) * (stray ? nS : nT))), flip = rnd(i, j, seed + 7) < 0.5, b = vp.length / 3;
+          const kn = stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
+          const k = (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6) * kn)), flip = rnd(i, j, seed + 7) < 0.5, b = vp.length / 3;
           const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
           vp.push(P.x - W / 2, y0, P.z, P.x + W / 2, y0, P.z, P.x + W / 2, y0 + H, P.z, P.x - W / 2, y0 + H, P.z);
           vu.push(u0, 0, u1, 0, u1, 1, u0, 1);
