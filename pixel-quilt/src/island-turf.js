@@ -10,6 +10,9 @@
 //   - 심을 자리(풀 면, 바위 테·이끼·모래·마른 땅 제외)는 화면의 표면 규칙 그대로: 지형을 위에서 내려다보고 찍은 지도를 읽어 옴.
 //   - 풀 그림 = 사용자가 그린 그림(2026-12-11: 풀 조각 3장 + 풀 가닥 묶음 3장, 한 장 80×40칸, 360줄·거리 3m 기준. public/island/turf-user.png·json ← tools/island/turf_sheet.py).
 //     그린 기준 화면에서는 그림 그대로(한 칸 = 화면 한 칸), 다른 거리에서는 같은 그림을 그 화면의 칸 수로 옮겨 그림. 그림 파일이 없으면 아래 TIPS·BLADES 로 그린 임시 그림.
+//   - 여러 색으로 그린 풀 그림도 읽음(tools/island/turf_sheet_shaded.py 가 만든 것: json 에 tones). 그림의 색은 쓰지 않고 '밝기 단계'만 가져와,
+//     자리마다 풀 바탕색 × 단계별 배수로 칠함(어두운 단계는 차갑게 어둡게, 밝은 단계는 노랗게 밝게) → 우리 풀밭 색 계열 그대로 풀잎의 명암이 보임.
+//     심는 간격은 풀 한 장의 크기에 비례(작은 그림이면 촘촘하게).
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -40,7 +43,9 @@ export async function loadTurfArt(base = './island/') {
     const d = g.getImageData(0, 0, c.width, c.height).data, on = new Uint8Array(c.width * c.height);
     for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 127 ? 1 : 0;
     if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts || !meta.strays) throw new Error('그림 크기와 장 수가 맞지 않음');
-    return { ...meta, W: c.width, on };
+    let tone = null;                                     // 여러 색으로 그린 그림(json 에 tones 가 있음): 칸마다 밝기 단계 번호(회색 밝기 = 255 × (번호 + 1) / 단계 수)
+    if (meta.tones) { tone = new Uint8Array(on.length); for (let i = 0; i < on.length; i++) tone[i] = Math.max(0, Math.min(meta.tones.length - 1, Math.round(d[i * 4] * meta.tones.length / 255) - 1)); }
+    return { ...meta, W: c.width, on, tone };
   } catch (e) { console.warn('사용자 풀 그림을 못 읽어 임시 그림을 씀', e); return null; }
 }
 /** 풀 그림(풀 조각들 + 풀 가닥 묶음들)을 가로 w칸·세로 h칸으로 한 장에 가로로 늘어놓음. 흰색, 칠하지 않는 칸만 투명. art = 사용자 그림(없으면 임시 그림 여덟 가지를 그림) */
@@ -48,15 +53,23 @@ function turfTexture(w, h, art) {
   if (art) {
     const [sw, sh] = art.cell, K = art.tufts + art.strays, d = new Uint8Array(K * w * h * 4).fill(255);
     const S = sw === w && sh === h ? 1 : 4;               // 그린 크기 그대로면 칸마다 그대로, 다른 크기로 옮길 때는 칸마다 4×4 곳을 찍어 칠해진 비율을 봄
+    const cnt = art.tone ? new Uint16Array(art.tones.length) : null;   // 찍은 곳들의 밝기 단계를 세어 가장 많은 단계를 씀
     for (let k = 0; k < K; k++) {
       const need = (k < art.tufts ? 0.5 : 0.25) * S * S;  // 풀 조각은 절반 넘게 칠해진 칸만, 가는 풀 가닥은 1/4 만 칠해져도(줄였을 때 가닥이 사라지지 않게)
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         let hit = 0;
         for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
           const px = Math.min(sw - 1, Math.floor((x + (a + 0.5) / S) * sw / w)), py = Math.min(sh - 1, Math.floor((y + (b + 0.5) / S) * sh / h));
-          hit += art.on[(sh - 1 - py) * art.W + k * sw + px];                     // 받은 그림은 위 줄부터, 우리 그림은 아래 줄부터
+          const at = (sh - 1 - py) * art.W + k * sw + px;                         // 받은 그림은 위 줄부터, 우리 그림은 아래 줄부터
+          if (art.on[at]) { hit++; if (cnt) cnt[art.tone[at]]++; }
         }
-        if (hit < need) d[(y * K * w + k * w + x) * 4 + 3] = 0;
+        const o = (y * K * w + k * w + x) * 4;
+        if (hit < need) d[o + 3] = 0;
+        else if (cnt) {                                    // 밝기 단계가 있는 그림: 색 자리에 '풀 바탕색에 곱할 값'을 적어 둠(128 = 1배. island-look 의 turfMaterial 이 읽음)
+          let t = 0; for (let i = 1; i < cnt.length; i++) if (cnt[i] > cnt[t]) t = i;
+          for (let i = 0; i < 3; i++) d[o + i] = Math.max(0, Math.min(255, Math.round(art.tones[t][i] * 128)));
+        }
+        if (cnt) cnt.fill(0);
       }
     }
     const tex = new THREE.DataTexture(d, K * w, h); tex.needsUpdate = true;
@@ -139,7 +152,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(den) < 1e-9) continue;
     for (const stray of [false, true]) {
-      const cs = stray ? STRAY.cell : CELL, seed = stray ? 83 : 71;
+      const cs0 = stray ? STRAY.cell : CELL, cs = [cs0[0] * size[0] / SIZE[0], cs0[1] * size[1] / SIZE[1]], seed = stray ? 83 : 71;   // 심는 칸은 풀 한 장의 크기에 비례(작은 그림이면 촘촘하게)
       for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
         for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
           if (stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
@@ -173,7 +186,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
   g.setAttribute('aTurf', new THREE.Float32BufferAttribute(vt, 4));
   g.setAttribute('aTurfFoot', new THREE.Float32BufferAttribute(vf, 2));      // 조각이 선 자리의 땅(높이, 앞뒤): 그림자를 그 자리에서 받음
   g.setIndex(vi);
-  const tex = turfTexture(wpx, hpx, art), m = new THREE.Mesh(g, look.turfMaterial(tex));
+  const tex = turfTexture(wpx, hpx, art), m = new THREE.Mesh(g, look.turfMaterial(tex, !!(art && art.tone)));
   m.name = 'Turf'; m.receiveShadow = true;
   m.userData.cutMap = tex;             // 선 긋는 단계에서도 투명한 곳은 없는 것으로(sprite-look.js)
   m.userData.noLine = true;

@@ -353,6 +353,9 @@ if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && gIslCap < 0.5 ? 1.
 ToonMaterial material;
 islSurface(vIslData.xyz, 1.0, vIslData.w * uIslFreshMax);      // 물 가까운 정도(gIslWet)를 얻으려고 부름
 material.diffuseColor = islGrassCol(vIslData.xyz, gIslWet);
+#ifdef TURF_TONE
+material.diffuseColor *= diffuseColor.rgb * (255.0 / 128.0);   // 밝기 단계가 있는 풀 그림: 그림의 색 자리에 적힌 값(128 = 1배)을 바탕색에 곱함
+#endif
 gIslGround = 1.0; gIslGrass = 1.0;                              // 그늘 = 풀 바탕과 같은 규칙(색 × 그늘 빛)
 `);
       } else {
@@ -362,7 +365,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-13' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '');
+    m.customProgramCacheKey = () => 'island-look-13' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -370,8 +373,12 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
   const terrainMaterial = () => patch(new THREE.MeshToonMaterial({ color: '#ffffff' }), true);
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
-  /** 풀결(세운 풀 그림) 재질: map = 풀 그림 묶음(투명한 곳은 잘라 냄). 색은 조각마다 뿌리 자리의 풀 바탕색 */
-  const turfMaterial = (map) => patch(new THREE.MeshToonMaterial({ color: '#ffffff', map, alphaTest: 0.5, side: THREE.DoubleSide }), false, false, true);
+  /** 풀결(세운 풀 그림) 재질: map = 풀 그림 묶음(투명한 곳은 잘라 냄). 색은 조각마다 뿌리 자리의 풀 바탕색. toned = 그림에 밝기 단계가 있음(그림의 색 자리 = 바탕색에 곱할 값, 128 = 1배) */
+  const turfMaterial = (map, toned = false) => {
+    const m = new THREE.MeshToonMaterial({ color: '#ffffff', map, alphaTest: 0.5, side: THREE.DoubleSide });
+    if (toned) m.defines = { ...(m.defines || {}), TURF_TONE: '' };
+    return patch(m, false, false, true);
+  };
   /** 바다 재질: color = 깊은 물 색, map = 물가까지 거리 지도(그림), shore = island-slice.json 의 shore */
   const seaMaterial = (color, map, shore) => {
     map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.colorSpace = THREE.NoColorSpace;

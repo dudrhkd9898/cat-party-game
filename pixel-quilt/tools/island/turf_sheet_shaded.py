@@ -1,0 +1,81 @@
+# 냥봉섬 풀결: 여러 색(밝고 어두운 단계)으로 그린 풀 그림이 '한 장에 여러 개' 들어 있을 때 잘라서 시험 화면이 읽게 한다.
+# (한 가지 색으로 한 장씩 그린 그림은 turf_sheet.py 를 쓴다)
+# 실행(pixel-quilt 폴더에서):
+#   python3 tools/island/turf_sheet_shaded.py <그림.png> --tufts 4 [--grid 7] [--tones 4] [--ppm 213.3333] [--out public/island/turf-try]
+#   --tufts = 읽는 순서(위 줄 왼쪽부터)로 앞의 몇 개가 풀 조각인지. 나머지는 풀 가닥 묶음.
+#   --grid  = 그림의 한 칸이 그림 파일에서 몇 점인지(키워서 저장한 그림). 안 주면 색이 바뀌는 자리의 간격으로 찾음.
+#   --tones = 밝기 단계 수. 그림의 색을 밝기로 이만큼 나눔(어두운 것부터). 색 자체는 쓰지 않고 '몇 번째 단계인지'만 씀
+#             → 화면이 자리마다 풀 바탕색에 단계별 배수(json 의 tones)를 곱해 칠함. 색을 바꾸려면 json 의 tones 숫자만 고치면 됨.
+#   --ppm   = 그림 한 칸이 화면 한 칸이 되는 기준 화면의 1m 칸 수(360줄·거리 3m = 213.3333)
+# 만드는 것: <out>/turf-user.png (왼쪽부터 풀 조각들, 풀 가닥 묶음들. 한 장 = 가장 큰 그림의 크기, 아래 맞춤·가운데 맞춤. 회색 밝기 = 단계 번호)
+#            <out>/turf-user.json
+# 주의: 출처를 모르는 그림으로 만든 결과는 공개 저장소에 넣지 않는다(--out 을 git 이 무시하는 폴더로).
+import argparse, json, os, sys
+import numpy as np
+from PIL import Image
+
+ap = argparse.ArgumentParser()
+ap.add_argument('sheet'); ap.add_argument('--tufts', type=int, required=True)
+ap.add_argument('--grid', type=float, default=0); ap.add_argument('--tones', type=int, default=4)
+ap.add_argument('--ppm', type=float, default=640 / 3); ap.add_argument('--out', default='public/island/turf-try')
+a = ap.parse_args()
+
+im = np.asarray(Image.open(a.sheet).convert('RGBA')).astype(int); H, W = im.shape[:2]
+fg = im[..., 3] > 127 if (im[..., 3] < 128).any() else im[..., :3].min(axis=2) < 239      # 투명 배경이면 투명도로, 아니면 흰 바탕을 뺌
+edge_x = ((np.abs(np.diff(im[..., :3], axis=1)).sum(axis=2) > 40) | (np.diff(fg.astype(int), axis=1) != 0)).sum(axis=0)
+edge_y = ((np.abs(np.diff(im[..., :3], axis=0)).sum(axis=2) > 40) | (np.diff(fg.astype(int), axis=0) != 0)).sum(axis=1)
+P = a.grid
+if not P:                                              # 한 칸의 크기 찾기: 색이 바뀌는 자리가 가장 고르게 되풀이되는 간격
+    cand = [(abs((edge_x * np.exp(2j * np.pi * np.arange(len(edge_x)) / p)).sum()), p) for p in np.arange(2, 16.01, 0.25)]
+    P = max(cand)[1]
+if abs(P - round(P)) > 0.01: sys.exit(f'한 칸의 크기가 정수가 아님({P}). --grid 로 직접 알려 주세요')
+P = int(round(P))
+ox = int(np.argmax([edge_x[(np.arange(len(edge_x)) + 1) % P == k].sum() for k in range(P)]))
+oy = int(np.argmax([edge_y[(np.arange(len(edge_y)) + 1) % P == k].sum() for k in range(P)]))
+nx, ny = (W - ox) // P, (H - oy) // P
+small = np.zeros((ny, nx, 3)); on = np.zeros((ny, nx), bool)
+for j in range(ny):
+    for i in range(nx):
+        m = 1 if P >= 4 else 0                         # 칸 가장자리 한 줄은 빼고(번진 색) 가운데의 중간값
+        c = im[oy + j * P + m: oy + (j + 1) * P - m, ox + i * P + m: ox + (i + 1) * P - m].reshape(-1, 4)
+        f = fg[oy + j * P + m: oy + (j + 1) * P - m, ox + i * P + m: ox + (i + 1) * P - m].ravel()
+        if f.mean() > 0.5: small[j, i] = np.median(c[f][:, :3], axis=0); on[j, i] = True
+
+def runs(v):
+    r, s = [], None
+    for i, x in enumerate(list(v) + [False]):
+        if x and s is None: s = i
+        if not x and s is not None: r.append((s, i)); s = None
+    return r
+boxes = []
+for (y0, y1) in runs(on.any(axis=1)):
+    for (x0, x1) in runs(on[y0:y1].any(axis=0)):
+        yy = runs(on[y0:y1, x0:x1].any(axis=1)); boxes.append((x0, y0 + yy[0][0], x1, y0 + yy[-1][1]))
+if len(boxes) <= a.tufts: sys.exit(f'그림 {len(boxes)}개를 찾았는데 풀 조각이 {a.tufts}개라면 풀 가닥 묶음이 없음')
+
+# 밝기 단계: 칠한 칸의 밝기를 --tones 무리로 나눔(어두운 것부터 0, 1, …)
+lum = small @ np.array([0.299, 0.587, 0.114]); v = lum[on]
+cen = np.quantile(v, (np.arange(a.tones) + 0.5) / a.tones)
+for _ in range(80):
+    lab = np.argmin(np.abs(v[:, None] - cen[None]), axis=1)
+    cen = np.array([v[lab == i].mean() if (lab == i).any() else cen[i] for i in range(a.tones)])
+tone = np.full(on.shape, -1); tone[on] = np.argmin(np.abs(v[:, None] - np.sort(cen)[None]), axis=1)
+cen = np.sort(cen)
+
+cw, ch = max(b[2] - b[0] for b in boxes), max(b[3] - b[1] for b in boxes)
+sheet = np.zeros((ch, cw * len(boxes), 4), np.uint8)
+for k, (x0, y0, x1, y1) in enumerate(boxes):
+    w, h = x1 - x0, y1 - y0; dx = k * cw + (cw - w) // 2; dy = ch - h
+    t = tone[y0:y1, x0:x1]; g = np.where(t >= 0, np.round(255 * (t + 1) / a.tones), 0).astype(np.uint8)
+    sheet[dy:dy + h, dx:dx + w, :3] = g[..., None]; sheet[dy:dy + h, dx:dx + w, 3] = np.where(t >= 0, 255, 0)
+os.makedirs(a.out, exist_ok=True)
+Image.fromarray(sheet, 'RGBA').save(os.path.join(a.out, 'turf-user.png'))
+# 단계별 배수(풀 바탕색 × 이 값. 화면 색 기준): 가장 어두운 단계는 차갑게 어둡게, 둘째 = 바탕색 그대로, 밝은 단계는 노랗게 밝게
+base = {4: [[0.74, 0.80, 0.90], [1, 1, 1], [1.14, 1.08, 1.02], [1.30, 1.20, 1.02]]}
+mul = base.get(a.tones) or [[round(0.74 + (1.30 - 0.74) * i / (a.tones - 1), 3), round(0.80 + (1.20 - 0.80) * i / (a.tones - 1), 3), round(0.90 + (1.02 - 0.90) * i / (a.tones - 1), 3)] for i in range(a.tones)]
+meta = {'file': 'turf-user.png', 'cell': [int(cw), int(ch)], 'tufts': a.tufts, 'strays': len(boxes) - a.tufts, 'ppm': round(a.ppm, 4),
+        'size': [round(cw / a.ppm, 5), round(ch / a.ppm, 5)], 'tones': mul,
+        'note': '여러 색으로 그린 풀 그림을 잘라 만든 것. 그림의 회색 밝기 = 밝기 단계 번호(255 × (번호 + 1) / 단계 수), tones = 단계마다 풀 바탕색에 곱하는 값(어두운 것부터)'}
+json.dump(meta, open(os.path.join(a.out, 'turf-user.json'), 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+print('한 칸', P, '점 · 원래 그림', (nx, ny), '칸 · 그림', len(boxes), '개', [(b[2] - b[0], b[3] - b[1]) for b in boxes], '· 한 장', (int(cw), int(ch)), '칸 · 풀 크기(m)', meta['size'])
+print('밝기 단계', [round(float(c)) for c in cen], '칸 수', [int((tone == i).sum()) for i in range(a.tones)], '대표 색', ['#%02X%02X%02X' % tuple(np.median(small[tone == i], axis=0).astype(int)) for i in range(a.tones)])

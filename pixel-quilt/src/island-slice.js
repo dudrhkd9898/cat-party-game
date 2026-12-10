@@ -9,7 +9,7 @@
 //   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
 //   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
 //   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -120,7 +120,7 @@ try {
   if (!rimDetailOk) { document.querySelector('[data-rim="detail"]')?.remove(); if (state.rim === 'detail') state.rim = 'on'; }
 } catch (e) { console.warn('바위 테 지도를 못 읽음', e); document.querySelector('[data-rim]')?.closest('.set')?.remove(); }
 const shoreMap = await new THREE.TextureLoader().loadAsync(window.ISLAND_SHORE || './island/' + meta.shore.file);
-const turfArt = Q.get('art') === '0' ? null : await loadTurfArt('./island/');     // 사용자가 그린 풀 그림(없으면 임시 그림). ?art=0 = 임시 그림으로 보기
+const turfArt = Q.get('art') === '0' ? null : await loadTurfArt('./island/' + (Q.get('art') ? Q.get('art').replace(/[^\w-]/g, '') + '/' : ''));     // 사용자가 그린 풀 그림(없으면 임시 그림). ?art=0 = 임시 그림으로 보기, ?art=폴더 = public/island/폴더/ 의 그림으로 보기(시험용)
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shoreMap, meta.shore));
 sea.position.y = meta.shore.seaZ; sea.receiveShadow = true; sea.userData.noLine = true;
 scene.add(gltf.scene, sea);
@@ -298,6 +298,7 @@ window.__slice = {
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
+  isGrass(x, y, z) { return maskFn ? maskFn(x, y, z) : null; },      // 화면 좌표(x, 높이, 앞뒤) 자리가 풀을 심는 자리인지(확인용)
   get size() { return [bufW, bufH, nNow, Math.round(ppmNow * 10) / 10]; },
   ready: true,
 };
