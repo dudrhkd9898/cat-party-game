@@ -1,0 +1,266 @@
+// 냥봉섬 색 입히기 — "영상 방식" (2026-12-10)
+// 참고 영상(Fawndell)의 바위 색 분석과 3D 스프라이트 픽셀아트 기법(Never's End)의 툰 단계·틈 그늘·색조 이동을 섬 지형에 옮긴 것.
+//   1) 바탕색: Blender 미리보기에서 쓰던 표면 규칙(tools/island/surface_rule.py) 그대로 — 기울기 + 민물까지 거리 + 높이. 무늬 그림 없음
+//   2) 명암: 면이 해를 향한 정도를 4단계로 딱 끊음(하이라이트 / 빛 / 반그늘 / 그늘). 드리운 그림자는 항상 그늘 단계
+//   3) 색조 이동: "같은 색을 어둡게"가 아니라 밝은 쪽은 따뜻하게(노랑 쪽), 어두운 쪽은 차갑게(보라 쪽) 단계마다 색을 고름
+//   4) 틈: 세로 홈 바닥은 해가 비쳐도 항상 그늘, 가장 깊은 곳은 짙은 보라(점마다 미리 잰 '세로 틈 정도'를 씀)
+// 지형에는 외곽선을 긋지 않는다(sprite-look 의 userData.noLine). 틈의 1픽셀 선과 윗모서리 밝은 테는 sprite-look 의 손그림 선이 맡는다.
+// 색은 화면에서 보이는 색(sRGB)으로 계산한 뒤 마지막에 계산용 색으로 바꾼다 → 아래 색 값이 화면에 그대로 나온다.
+import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/** '#RRGGBB' → 화면 색 그대로의 세 숫자(색 공간 변환 없음) */
+export const hex3 = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+
+/** 고칠 수 있는 값(화면의 버튼·주소 옵션·window.__slice 로 바꿈) */
+// 바위·절벽의 '빛' 단계 색: Blender 미리보기에서 해를 받은 면이 보이던 색에 맞춤(표면 규칙의 바탕색은 빛을 받기 전 색이라 더 어둡다)
+const SEEN = { rock: '#DEAEA2', cliff: '#A27E8A' };
+export function createIslandLook(meta) {
+  const P = meta.P, C = meta.COL;
+  const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+  const U = {
+    uIslMode: { value: 0 },                                    // 0 = 영상 방식(단계마다 색조가 바뀜) · 1 = 밝기만(같은 색을 어둡게)
+    uIslSunMax: { value: 1 },                                  // 해의 세기(그림자 여부를 가리는 데만 씀)
+    uIslT: { value: new THREE.Vector3(0.86, 0.30, 0.02) },     // 면이 해를 향한 정도: 이 값 이상이면 하이라이트 / 빛 / 반그늘, 그 아래는 그늘
+    uIslGain: { value: new THREE.Vector4(1.05, 0.80, 0.62, 0.45) },   // 단계별 밝기: 하이라이트 / 반그늘 / 그늘 / 틈 (빛 단계 = 바탕색 그대로)
+    uIslK: { value: new THREE.Vector4(0.24, 0.20, 0.32, 0.45) },      // 단계별로 아래 색을 섞는 정도
+    uIslSat: { value: new THREE.Vector4(1.0, 1.15, 1.2, 1.1) },       // 섞은 뒤 채도 보정(그늘이 회색으로 죽지 않게)
+    uIslWarm: { value: hex3('#FFE9B0') },                      // 하이라이트에 섞는 따뜻한 색
+    uIslCool: { value: hex3('#7068B0') },                      // 반그늘에 섞는 차가운 색
+    uIslDeep: { value: hex3('#40387A') },                      // 그늘에 섞는 색
+    uIslInk: { value: hex3('#33214D') },                       // 틈에 섞는 짙은 보라
+    uIslCrev: { value: new THREE.Vector3(1, 0.30, 0.62) },     // 틈 그늘: (켬 1/끔 0, 이 값보다 깊으면 그늘, 이 값보다 깊으면 짙은 보라)
+    uIslAo: { value: new THREE.Vector2(0, 0.34) },             // 벽 밑·구석 그늘: (켬/끔, 기준). 기본 끔
+    uIslFreshMax: { value: meta.freshMax },
+    uIslP: { value: [P.STEEP, P.CLIFF, P.BANK, P.LUSH_DARK, P.LUSH, P.WOBBLE, P.SAND_Z, P.WET_Z, P.PEBBLE] },
+    uIslC: { value: [...[C.dry, C.pebble, C.lush, C.lush_dark, C.bank, C.sand, C.wet].map(v3), hex3(SEEN.rock), hex3(SEEN.cliff)] },
+    uIslDebug: { value: 0 },                                   // 1 = 단계만 회색으로, 2 = 세로 틈 정도, 3 = 바탕색만
+  };
+
+  const PARS = /* glsl */`
+varying vec3 vViewPosition;
+struct ToonMaterial { vec3 diffuseColor; };          // 여기서는 화면 색(sRGB) 그대로의 바탕색
+uniform float uIslMode, uIslSunMax, uIslFreshMax, uIslDebug;
+uniform vec3 uIslT, uIslWarm, uIslCool, uIslDeep, uIslInk, uIslCrev;
+uniform vec4 uIslGain, uIslK, uIslSat;
+uniform vec2 uIslAo;
+uniform float uIslP[9];
+uniform vec3 uIslC[9];
+float gIslCrev = 0.0, gIslAo = 0.0, gIslRock = 0.0, gIslGround = 0.0;
+
+vec3 islSat(vec3 c, float k) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return clamp(vec3(l) + (c - vec3(l)) * k, 0.0, 1.0); }
+/** 단계 색: lv 3 하이라이트 · 2 빛 · 1 반그늘 · 0 그늘 · -1 틈 */
+vec3 islRamp(vec3 b, float lv) {
+  if (uIslMode > 0.5) {
+    float k = lv > 2.5 ? uIslGain.x : lv > 1.5 ? 1.0 : lv > 0.5 ? uIslGain.y : lv > -0.5 ? uIslGain.z : uIslGain.w;
+    return min(b * k, vec3(1.0));
+  }
+  if (lv > 2.5) return islSat(min(mix(b, uIslWarm, uIslK.x) * uIslGain.x, vec3(1.0)), uIslSat.x);
+  if (lv > 1.5) return b;
+  if (lv > 0.5) return islSat(mix(b * uIslGain.y, uIslCool, uIslK.y), uIslSat.y);
+  if (lv > -0.5) return islSat(mix(b * uIslGain.z, uIslDeep, uIslK.z), uIslSat.z);
+  return islSat(mix(b * uIslGain.w, uIslInk, uIslK.w), uIslSat.w);
+}
+vec3 islToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 islToScreen(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+
+void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight) {
+  float s = max(directLight.color.r, max(directLight.color.g, directLight.color.b)) / uIslSunMax;   // 1 = 해가 닿음, 0 = 드리운 그림자
+  float nl = dot(geometryNormal, directLight.direction);
+  float lv = nl >= uIslT.x ? 3.0 : nl >= uIslT.y ? 2.0 : nl >= uIslT.z ? 1.0 : 0.0;
+  if (gIslGround > 0.5) lv = nl >= uIslT.z ? 2.0 : 0.0;          // 땅(풀·모래)은 빛/그늘 두 단계만: 넓은 면이 삼각형 조각으로 얼룩지지 않게
+  if (s < 0.5) lv = 0.0;                                         // 드리운 그림자는 항상 그늘 단계
+  if (uIslCrev.x > 0.5 && gIslRock > 0.5) {                      // 틈은 항상 그늘, 깊은 곳은 짙은 보라
+    if (gIslCrev > uIslCrev.z) lv = -1.0;
+    else if (gIslCrev > uIslCrev.y) lv = min(lv, 0.0);
+  }
+  if (uIslAo.x > 0.5 && gIslAo > uIslAo.y) lv = min(lv, 0.0);    // 벽 밑·구석
+  vec3 c = islRamp(material.diffuseColor, lv);
+  if (uIslDebug > 2.5) c = material.diffuseColor;
+  else if (uIslDebug > 1.5) c = vec3(gIslCrev);
+  else if (uIslDebug > 0.5) c = vec3((lv + 1.0) / 4.0);
+  reflectedLight.directDiffuse += islToLinear(c);
+}
+void RE_IndirectDiffuse_Toon(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight) {
+  // 둘레 빛은 따로 더하지 않는다: 그늘 색이 단계 색 안에 이미 들어 있음
+}
+#define RE_Direct RE_Direct_Toon
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Toon
+`;
+
+  // 표면 규칙(지형 전용): Blender 의 노이즈 무늬와 같은 종류(펄린 + 겹치기)를 화면 쪽에서 다시 계산
+  const NOISE = /* glsl */`
+varying vec3 vIslWp;
+uint islHash(ivec3 p) {
+  uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u ^ uint(p.z) * 0xcb1ab31fu;
+  h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12; h *= 0x297a2d39u; h ^= h >> 15;
+  return h;
+}
+float islGrad(uint h, vec3 p) {
+  h &= 15u;
+  float u = h < 8u ? p.x : p.y;
+  float v = h < 4u ? p.y : ((h == 12u || h == 14u) ? p.x : p.z);
+  return ((h & 1u) == 0u ? u : -u) + ((h & 2u) == 0u ? v : -v);
+}
+float islPerlin(vec3 p) {
+  vec3 pf = floor(p); ivec3 i = ivec3(pf); vec3 f = p - pf;
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = mix(mix(islGrad(islHash(i), f), islGrad(islHash(i + ivec3(1, 0, 0)), f - vec3(1, 0, 0)), u.x),
+                mix(islGrad(islHash(i + ivec3(0, 1, 0)), f - vec3(0, 1, 0)), islGrad(islHash(i + ivec3(1, 1, 0)), f - vec3(1, 1, 0)), u.x), u.y);
+  float b = mix(mix(islGrad(islHash(i + ivec3(0, 0, 1)), f - vec3(0, 0, 1)), islGrad(islHash(i + ivec3(1, 0, 1)), f - vec3(1, 0, 1)), u.x),
+                mix(islGrad(islHash(i + ivec3(0, 1, 1)), f - vec3(0, 1, 1)), islGrad(islHash(i + ivec3(1, 1, 1)), f - vec3(1, 1, 1)), u.x), u.y);
+  return mix(a, b, u.z);
+}
+float islFbm(vec3 p, int oct) {
+  float s = 0.0, a = 1.0, m = 0.0;
+  for (int i = 0; i < oct; i++) { s += islPerlin(p) * a; m += a; a *= 0.5; p *= 2.0; }
+  return 0.5 * s / m + 0.5;
+}
+`;
+  const TERRAIN_PARS = NOISE + /* glsl */`
+varying float vIslUp;
+varying vec4 vIslData;
+/** p = Blender 좌표(x 오른쪽, y 안쪽, z 위), nz = 면이 위를 향한 정도, fresh = 민물까지 거리(m) */
+vec3 islSurface(vec3 p, float nz, float fresh) {
+  // 겹치는 횟수는 Blender 보다 줄임: 작은 화면에서 경계가 자잘한 점으로 흩어지지 않고 큼직한 덩어리로 나뉘게.
+  // 덜 겹치면 흔들림 폭이 커지므로 Blender 와 같은 폭이 되게 줄여 줌(× 0.655, × 0.825)
+  float z = p.z + (islFbm(p * 0.9, 1) - 0.5) * 0.35 * 0.655;
+  float dw = fresh + (islFbm(p * 0.55, 2) - 0.5) * uIslP[5] * 0.825;
+  vec3 c = islFbm(p * 0.16, 2) > uIslP[8] ? uIslC[1] : uIslC[0];   // 마른 땅 / 자갈
+  if (dw < uIslP[4]) c = uIslC[2];                                 // 물 가까운 곳 = 풀
+  if (dw < uIslP[3]) c = uIslC[3];                                 // 물 바로 옆 = 짙은 풀
+  if (z < uIslP[6]) c = uIslC[5];                                  // 낮은 곳 = 모래
+  if (p.z < uIslP[7]) c = uIslC[6];                                // 물가 = 젖은 모래
+  if (fresh < uIslP[2]) c = uIslC[4];                              // 물길 둑
+  if (nz < uIslP[0]) c = uIslC[7];                                 // 가파른 면 = 바위
+  if (nz < uIslP[1]) c = uIslC[8];                                 // 절벽
+  return c;
+}
+`;
+
+  // 바다: 물가까지 거리 지도(export_slice.py 가 만든 흑백 그림)로 물거품 줄 → 얕은 물 → 중간 → 깊은 물 띠를 나눔. 경계는 살짝 일렁임
+  const SEA_PARS = NOISE + /* glsl */`
+uniform sampler2D uSeaMap;
+uniform vec4 uSeaBox;       // 지도가 덮는 곳: x0, y0, 1/가로, 1/세로 (Blender 좌표)
+uniform vec2 uSeaRange;     // 밝기 0 → 이 거리(m), 밝기 1 → 이 거리
+uniform vec3 uSeaC[3];      // 물거품, 얕은 물, 중간 (깊은 물 = 재질 색)
+uniform vec3 uSeaD;         // 띠 경계 거리(m): 물거품, 얕은 물, 중간
+uniform float uIslTime;
+vec3 islSea(vec3 deep, vec3 p) {
+  vec2 uv = (p.xy - uSeaBox.xy) * uSeaBox.zw;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return deep;
+  float d = mix(uSeaRange.x, uSeaRange.y, texture2D(uSeaMap, uv).r);
+  float w = islPerlin(vec3(p.xy * 0.9, uIslTime * 0.35)) ;             // 경계 일렁임(-1~1)
+  float breath = sin(uIslTime * 1.1 + p.x * 0.7 + p.y * 0.4) * 0.035;   // 물거품이 들락날락
+  if (d < uSeaD.x + w * 0.05 + breath) return uSeaC[0];
+  if (d < uSeaD.y + w * 0.28) return uSeaC[1];
+  if (d < uSeaD.z + w * 0.55) return uSeaC[2];
+  return deep;
+}
+`;
+  const SEA = { uSeaMap: { value: null }, uSeaBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaRange: { value: new THREE.Vector2(-0.5, 3.5) },
+    uSeaC: { value: [hex3('#FAFFFF'), hex3('#C2EEEE'), hex3('#A8E0EC')] }, uSeaD: { value: new THREE.Vector3(0.11, 0.62, 1.7) }, uIslTime: { value: 0 } };
+
+  function patch(m, terrain, sea = false) {
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain ? TERRAIN_PARS : sea ? SEA_PARS : ''));
+      if (sea) {
+        Object.assign(sh.uniforms, SEA);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIslWp;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
+ToonMaterial material;
+material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vIslWp.z, vIslWp.y));
+`);
+      } else if (terrain) {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
+ToonMaterial material;
+material.diffuseColor = islSurface(vec3(vIslWp.x, -vIslWp.z, vIslWp.y), vIslUp, vIslData.x * uIslFreshMax);
+gIslRock = vIslUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
+gIslCrev = vIslData.y; gIslAo = vIslData.z;
+`);
+      } else {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
+ToonMaterial material;
+material.diffuseColor = islToScreen(diffuseColor.rgb);
+`);
+      }
+    };
+    m.customProgramCacheKey = () => 'island-look-2' + (terrain ? '-terrain' : sea ? '-sea' : '');
+    m.userData.islandLook = true;
+    return m;
+  }
+  /** 지형 재질: 바탕색을 표면 규칙으로 정함. 점 속성 aIslData(민물 거리, 세로 틈)·aIslData2(둘레 가림, 선 표시)가 있어야 함 */
+  const terrainMaterial = () => patch(new THREE.MeshToonMaterial({ color: '#ffffff' }), true);
+  /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
+  const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
+  /** 바다 재질: color = 깊은 물 색, map = 물가까지 거리 지도(그림), shore = island-slice.json 의 shore */
+  const seaMaterial = (color, map, shore) => {
+    map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.colorSpace = THREE.NoColorSpace;
+    SEA.uSeaMap.value = map;
+    SEA.uSeaBox.value.set(shore.x0, shore.y0, 1 / (shore.x1 - shore.x0), 1 / (shore.y1 - shore.y0));
+    SEA.uSeaRange.value.set(shore.min, shore.max);
+    return patch(new THREE.MeshToonMaterial({ color }), false, true);
+  };
+  /** 물길·폭포 재질(빛을 받지 않음): 가파른 면 = 아래로 흐르는 흰 줄무늬, 고인 물 = 한 색 */
+  const fallMaterial = (color = '#B8E6F5', streak = '#F2FDFF') => new THREE.ShaderMaterial({
+    uniforms: { uIslTime: SEA.uIslTime, uC: { value: new THREE.Color(color) }, uS: { value: new THREE.Color(streak) } },
+    vertexShader: /* glsl */`
+      varying vec3 vWp; varying float vUp;
+      void main() { vWp = (modelMatrix * vec4(position, 1.0)).xyz; vUp = normalize(mat3(modelMatrix) * normal).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      uniform float uIslTime; uniform vec3 uC, uS; varying vec3 vWp; varying float vUp;
+      float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
+      void main() {
+        vec3 c = uC;
+        if (abs(vUp) < 0.6) {                                   // 떨어지는 물: 세로 줄마다 다른 박자로 흰 토막이 내려감
+          float col = floor(vWp.x * 9.0 + vWp.z * 9.0);
+          float t = fract(vWp.y * (0.55 + 0.3 * h1(col)) + uIslTime * (0.9 + 0.5 * h1(col + 7.0)) + h1(col + 3.0));
+          if (t < 0.42) c = uS;
+        }
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, seaMaterial, fallMaterial };
+}
+
+/** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */
+export function prepareTerrainGeometry(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  g.computeVertexNormals();
+  if (g.getAttribute('uv')) { g.setAttribute('aIslData', g.getAttribute('uv')); g.deleteAttribute('uv'); }
+  if (g.getAttribute('uv1')) { g.setAttribute('aIslData2', g.getAttribute('uv1')); g.deleteAttribute('uv1'); }
+  return g;
+}
+
+/** 지형을 바위 면(가파름)과 땅 면(풀·모래)으로 나눔: 손그림 선(틈 선·밝은 테)은 바위 면에만 긋기 위해. 점 자리는 그대로라 틈이 생기지 않는다.
+ *  steep = 표면 규칙의 STEEP(면이 위를 향한 정도가 이보다 작으면 바위)
+ *  crease = [바위, 땅] 이 각도(도)보다 덜 꺾인 이웃 면끼리는 명암을 매끄럽게 이어 계산한다(0 = 면마다 따로).
+ *    모양은 그대로이고 빛 계산에 쓰는 면 방향만 다듬는 것: 단계 경계가 삼각형 조각을 따라 얼룩지지 않고 큼직한 덩어리로 나뉜다.
+ *    표면 종류(바위/풀/모래)는 진짜 면 방향(aIslUp)으로 정하므로 바뀌지 않는다. */
+export function splitTerrain(geo, steep, crease = [26, 40]) {
+  const g = prepareTerrainGeometry(geo), n = g.getAttribute('normal'), tri = n.count / 3;
+  const pick = (rock) => {
+    const idx = [];
+    for (let t = 0; t < tri; t++) if ((n.getY(t * 3) < steep) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
+    const o = new THREE.BufferGeometry();
+    for (const name of Object.keys(g.attributes)) {
+      const a = g.getAttribute(name), arr = new Float32Array(idx.length * a.itemSize);
+      for (let i = 0; i < idx.length; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.array[idx[i] * a.itemSize + c];
+      o.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+    }
+    const fn = o.getAttribute('normal'), upArr = new Float32Array(fn.count);
+    for (let i = 0; i < fn.count; i++) upArr[i] = fn.getY(i);
+    o.setAttribute('aIslUp', new THREE.BufferAttribute(upArr, 1));
+    const ang = crease[rock ? 0 : 1];
+    if (ang > 0) toCreasedNormals(o, ang * Math.PI / 180);
+    o.computeBoundingSphere(); o.computeBoundingBox();
+    return o;
+  };
+  return { rock: pick(true), ground: pick(false) };
+}

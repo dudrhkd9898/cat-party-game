@@ -23,6 +23,7 @@
 | `wire_shot.py <파일> <앞이름> cx cy cz 폭 [보기] [돌림]` | 모서리 선(과 `LINES=…_lines.json`의 홈 선·어깨 선)을 겹쳐 찍는다. 보기 game·high·top·front·side |
 | `sheet.py <결과> "제목\|설명\|그림" …` | 그림 여러 장을 제목 띠와 함께 세로로 이어 붙인다(휴대폰용 1080 폭). `PIX=1`이면 56색·3배 |
 | `ledge_map.py` | 첫 선반 벽 지도 `art/island/first_ledge_map.jpg`(만든 곳·남은 곳) |
+| `export_slice.py [결과.blend]` | **게임 화면 방식 시험 화면**(`pixel-quilt/island-slice.html`)용 내보내기. 섬은 고치지 않고 `public/island/island-slice.glb`(섬·물길·임시 고양이) + `island-slice.json`(표면 규칙 값·해 방향) + `island-shore.png`(물가까지 거리 지도)를 만든다. 점마다 민물까지 거리, 세로 틈 정도(`CREV_R`·`CREV_N`), 둘레 가림(`AO_R`)을 함께 보냄. 벽을 더 만들면 다시 돌린다(7초쯤) |
 
 새 벽을 만드는 순서: `SEGS`에 구간을 더함(이웃이 있으면 `prev`/`next`) → `NO_RENDER=1 DEBUG=1 python3 groove_fold_v8.py`(뒤집힌 면 0, 끊긴 선 0인지) → `wall_same.py` → `RENDER_ONLY=1 python3 groove_fold_v8.py` → `ledge_map.py`.
 높은 절벽(2m 넘는 곳)은 만드는 방식을 사용자에게 먼저 묻는다.
