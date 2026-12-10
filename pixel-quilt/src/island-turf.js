@@ -8,6 +8,8 @@
 //     (억지로 앞뒤를 섞으려고 조각을 카메라 쪽으로 당겨 보았으나, 뒤에 선 풀이 고양이 몸을 가로질러 그려져서 뺌)
 //   - 다른 색 풀 몇 가닥(듬성듬성): 조금 떨어진 자리의 색을 띰 → 이웃 구역 가까이에서만 다른 색으로 보임.
 //   - 심을 자리(풀 면, 바위 테·이끼·모래·마른 땅 제외)는 화면의 표면 규칙 그대로: 지형을 위에서 내려다보고 찍은 지도를 읽어 옴.
+//   - 풀 그림 = 사용자가 그린 그림(2026-12-11: 풀 조각 3장 + 풀 가닥 묶음 3장, 한 장 80×40칸, 360줄·거리 3m 기준. public/island/turf-user.png·json ← tools/island/turf_sheet.py).
+//     그린 기준 화면에서는 그림 그대로(한 칸 = 화면 한 칸), 다른 거리에서는 같은 그림을 그 화면의 칸 수로 옮겨 그림. 그림 파일이 없으면 아래 TIPS·BLADES 로 그린 임시 그림.
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -28,8 +30,38 @@ const BLADES = [
 const CELL = [0.25, 0.12];             // 풀 조각을 심는 칸(화면에서 본 가로·세로 m)
 const STRAY = { cell: [0.3, 0.2], chance: 0.3, reach: 0.8, lift: 0.04 };   // 다른 색 풀 가닥: 심는 칸 · 칸마다 있을 확률 · 색을 따오는 거리(그 절반 ~ 전부, m) · 같은 자리의 풀 조각보다 앞에 오게 카메라 쪽으로 당기는 거리(m)
 
-/** 풀 그림 여덟 가지(풀 조각 넷 + 풀 가닥 넷)를 가로 w칸·세로 h칸으로 그려 한 장에 가로로 늘어놓음. 흰색, 칠하지 않는 칸만 투명 */
-function turfTexture(w, h) {
+/** 사용자가 그린 풀 그림 읽기(base 폴더의 turf-user.json·png). 돌려주는 것 = { cell:[가로, 세로], tufts, strays, size:[m, m], W, on } (on = 칠한 칸 1, 위 줄부터). 없거나 못 읽으면 null → 임시 그림을 씀 */
+export async function loadTurfArt(base = './island/') {
+  try {
+    const meta = await (await fetch(base + 'turf-user.json')).json();
+    const img = await new THREE.ImageLoader().loadAsync(base + meta.file);
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, on = new Uint8Array(c.width * c.height);
+    for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+    if (c.width !== meta.cell[0] * (meta.tufts + meta.strays) || c.height !== meta.cell[1] || !meta.tufts || !meta.strays) throw new Error('그림 크기와 장 수가 맞지 않음');
+    return { ...meta, W: c.width, on };
+  } catch (e) { console.warn('사용자 풀 그림을 못 읽어 임시 그림을 씀', e); return null; }
+}
+/** 풀 그림(풀 조각들 + 풀 가닥 묶음들)을 가로 w칸·세로 h칸으로 한 장에 가로로 늘어놓음. 흰색, 칠하지 않는 칸만 투명. art = 사용자 그림(없으면 임시 그림 여덟 가지를 그림) */
+function turfTexture(w, h, art) {
+  if (art) {
+    const [sw, sh] = art.cell, K = art.tufts + art.strays, d = new Uint8Array(K * w * h * 4).fill(255);
+    const S = sw === w && sh === h ? 1 : 4;               // 그린 크기 그대로면 칸마다 그대로, 다른 크기로 옮길 때는 칸마다 4×4 곳을 찍어 칠해진 비율을 봄
+    for (let k = 0; k < K; k++) {
+      const need = (k < art.tufts ? 0.5 : 0.25) * S * S;  // 풀 조각은 절반 넘게 칠해진 칸만, 가는 풀 가닥은 1/4 만 칠해져도(줄였을 때 가닥이 사라지지 않게)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let hit = 0;
+        for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+          const px = Math.min(sw - 1, Math.floor((x + (a + 0.5) / S) * sw / w)), py = Math.min(sh - 1, Math.floor((y + (b + 0.5) / S) * sh / h));
+          hit += art.on[(sh - 1 - py) * art.W + k * sw + px];                     // 받은 그림은 위 줄부터, 우리 그림은 아래 줄부터
+        }
+        if (hit < need) d[(y * K * w + k * w + x) * 4 + 3] = 0;
+      }
+    }
+    const tex = new THREE.DataTexture(d, K * w, h); tex.needsUpdate = true;
+    return tex;
+  }
   const d = new Uint8Array(8 * w * h * 4).fill(255), sx = w / 12;
   const on = new Uint8Array(8 * w * h), put = (k, x, y) => { if (x >= 0 && x < w && y >= 0 && y < h) on[y * 8 * w + k * w + x] = 1; };   // y = 0 이 아래 줄
   const body = Math.max(1, Math.round(h / 2)), sy = (h - body) / 3;
@@ -86,13 +118,14 @@ export function grassMask(renderer, look, group) {
 }
 
 /**
- * 풀결 만들기. isGrass = grassMask 가 준 함수, ground = 지금 보이는 지형의 땅 면, dir = 카메라가 보는 방향, ppm = 지금 화면이 1m 를 몇 칸으로 그리는지.
+ * 풀결 만들기. isGrass = grassMask 가 준 함수, ground = 지금 보이는 지형의 땅 면, dir = 카메라가 보는 방향, ppm = 지금 화면이 1m 를 몇 칸으로 그리는지, art = loadTurfArt 가 준 사용자 그림(없으면 임시 그림).
  * 돌려주는 것 = 풀 조각을 모두 합친 물체 하나(풀 면이 없으면 null). 지형·바위 테·화면 칸 수가 바뀌면 다시 불러야 함.
  * shortcut: 카메라 방향이 고정이라고 보고 조각을 그 방향에 맞춰 세워 둠. 카메라를 돌리게 되면 조각이 화면을 따라 돌게 바꿀 것
  */
-export function buildTurf(look, isGrass, ground, dir, ppm) {
+export function buildTurf(look, isGrass, ground, dir, ppm, art = null) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
-  const wpx = Math.max(4, Math.round(SIZE[0] * ppm)), hpx = Math.max(2, Math.round(SIZE[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것
+  const size = art ? art.size : SIZE, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀의 크기(m)와 그림 장 수: 사용자 그림이 있으면 그 그림대로
+  const wpx = Math.max(4, Math.round(size[0] * ppm)), hpx = Math.max(2, Math.round(size[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것(그린 기준 화면에서는 그린 칸 수 그대로)
   const W = wpx / ppm, H = hpx / ppm / up.y;               // 세운 그림이 화면에서 딱 그 칸 수로 보이게(비스듬히 내려다보므로 키를 그만큼 늘림)
   const geo = ground.geometry, pos = geo.attributes.position, dat = geo.attributes.aIslData, idx = geo.index;
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), P = new THREE.Vector3();
@@ -122,8 +155,8 @@ export function buildTurf(look, isGrass, ground, dir, ppm) {
           P.addScaledVector(right, Math.round((qx - W / 2) * ppm) / ppm + W / 2 - qx);
           P.y += (Math.floor(qy * ppm) / ppm - qy) / up.y;      // 아래로만 맞춤(땅에서 뜨지 않게)
           if (stray) P.addScaledVector(dir, -STRAY.lift);
-          const k = (stray ? 4 : 0) + Math.floor(rnd(i, j, seed + 6) * 4), flip = rnd(i, j, seed + 7) < 0.5, b = vp.length / 3;
-          const u0 = (k + (flip ? 1 : 0)) / 8, u1 = (k + (flip ? 0 : 1)) / 8, y0 = P.y;
+          const k = (stray ? nT : 0) + Math.min((stray ? nS : nT) - 1, Math.floor(rnd(i, j, seed + 6) * (stray ? nS : nT))), flip = rnd(i, j, seed + 7) < 0.5, b = vp.length / 3;
+          const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
           vp.push(P.x - W / 2, y0, P.z, P.x + W / 2, y0, P.z, P.x + W / 2, y0 + H, P.z, P.x - W / 2, y0 + H, P.z);
           vu.push(u0, 0, u1, 0, u1, 1, u0, 1);
           for (let v = 0; v < 4; v++) { vn.push(0, 1, 0); vt.push(...tint); vf.push(fy, fz); }
@@ -140,10 +173,10 @@ export function buildTurf(look, isGrass, ground, dir, ppm) {
   g.setAttribute('aTurf', new THREE.Float32BufferAttribute(vt, 4));
   g.setAttribute('aTurfFoot', new THREE.Float32BufferAttribute(vf, 2));      // 조각이 선 자리의 땅(높이, 앞뒤): 그림자를 그 자리에서 받음
   g.setIndex(vi);
-  const tex = turfTexture(wpx, hpx), m = new THREE.Mesh(g, look.turfMaterial(tex));
+  const tex = turfTexture(wpx, hpx, art), m = new THREE.Mesh(g, look.turfMaterial(tex));
   m.name = 'Turf'; m.receiveShadow = true;
   m.userData.cutMap = tex;             // 선 긋는 단계에서도 투명한 곳은 없는 것으로(sprite-look.js)
   m.userData.noLine = true;
-  m.userData.count = vi.length / 6; m.userData.px = [wpx, hpx];
+  m.userData.count = vi.length / 6; m.userData.px = [wpx, hpx]; m.userData.art = art ? [nT, nS] : null;
   return m;
 }
