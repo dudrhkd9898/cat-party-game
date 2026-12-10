@@ -1,7 +1,7 @@
 # 냥봉섬 풀결: 여러 색(밝고 어두운 단계)으로 그린 풀 그림이 '한 장에 여러 개' 들어 있을 때 잘라서 시험 화면이 읽게 한다.
 # (한 가지 색으로 한 장씩 그린 그림은 turf_sheet.py 를 쓴다)
 # 실행(pixel-quilt 폴더에서):
-#   python3 tools/island/turf_sheet_shaded.py <그림.png> --tufts 4 [--grid 7] [--tones 4] [--contrast 0.555] [--ppm 213.3333] [--out public/island] [--name turf-user] [--skip 0] [--only-tufts] [--gap 1] [--bright 1] [--keep 이름]
+#   python3 tools/island/turf_sheet_shaded.py <그림.png> --tufts 4 [--grid 7] [--tones 4] [--contrast 0.555] [--ppm 213.3333] [--out public/island] [--name turf-user] [--skip 0] [--only-tufts] [--gap 1] [--bright 1] [--chroma 0] [--keep 이름]
 #   --tufts = 읽는 순서(위 줄 왼쪽부터)로 앞의 몇 개가 풀 조각인지. 나머지는 풀 가닥 묶음.
 #   --grid  = 그림의 한 칸이 그림 파일에서 몇 점인지(키워서 저장한 그림). 안 주면 색이 바뀌는 자리의 간격으로 찾음. 5.25 처럼 정수가 아니어도 됨(256칸 그림을 1344점으로 키운 것).
 #   --tones = 밝기 단계 수. 그림의 색을 밝기로 이만큼 나눔(어두운 것부터). 색 자체는 쓰지 않고 '몇 번째 단계인지'만 씀
@@ -12,6 +12,7 @@
 #   --skip  = 읽는 순서로 앞의 몇 개를 건너뜀(아래 줄의 그림만 쓸 때: --skip 4 --tufts 4 --only-tufts)
 #   --only-tufts = (건너뛴 다음) 앞의 --tufts 개만 쓰고 나머지 그림은 버림(풀 가닥이 필요 없을 때. 화면은 풀 가닥 자리에도 풀 조각 그림을 씀)
 #   --bright = 전체 밝기 배수(1 = 그림의 평균 밝기가 바탕색 그대로. 포인트 포기를 둘레 풀보다 짙게 0.8·밝게 1.15 처럼. 밝아지면 노랗게·어두워지면 차갑게 같이 움직임)
+#   --chroma = 이 값보다 색이 옅은 점(가장 큰 색 값 − 가장 작은 색 값)은 버림. 바탕이 불투명하고 회색 워터마크가 찍힌 그림에 40 쯤
 #   --gap   = 심는 간격 배수(1 = 풀 조각의 평균 크기대로, 작을수록 촘촘: 0.7 이면 풀이 두 배쯤)
 #   --keep  = 받은 그림을 ../art/island/turf_user/<이름>.png 로 보관(직접 만든 그림·제미나이로 만든 그림처럼 저장소에 넣어도 되는 것만)
 #   --ppm   = 그림 한 칸이 화면 한 칸이 되는 기준 화면의 1m 칸 수(360줄·거리 3m = 213.3333)
@@ -28,11 +29,15 @@ ap.add_argument('--grid', type=float, default=0); ap.add_argument('--tones', typ
 ap.add_argument('--ppm', type=float, default=640 / 3); ap.add_argument('--out', default='public/island')
 ap.add_argument('--contrast', type=float, default=0.555); ap.add_argument('--keep', default='')
 ap.add_argument('--name', default='turf-user'); ap.add_argument('--only-tufts', action='store_true')
-ap.add_argument('--skip', type=int, default=0); ap.add_argument('--gap', type=float, default=1.0); ap.add_argument('--bright', type=float, default=1.0)
+ap.add_argument('--skip', type=int, default=0); ap.add_argument('--gap', type=float, default=1.0); ap.add_argument('--bright', type=float, default=1.0); ap.add_argument('--chroma', type=float, default=0)
 a = ap.parse_args()
 
 im = np.asarray(Image.open(a.sheet).convert('RGBA')).astype(int); H, W = im.shape[:2]
-fg = im[..., 3] > 127 if (im[..., 3] < 128).any() else im[..., :3].min(axis=2) < 239      # 투명 배경이면 투명도로, 아니면 흰 바탕을 뺌
+if (im[..., 3] < 128).any(): fg = im[..., 3] > 127      # 투명 배경이면 투명도로
+else:                                                   # 아니면 네 귀퉁이의 색(바탕: 흰색·검정 등)과 다른 점
+    bg = np.median(np.concatenate([im[sy, sx, :3].reshape(-1, 3) for sy in (slice(0, 4), slice(-4, None)) for sx in (slice(0, 4), slice(-4, None))]), axis=0)
+    fg = np.abs(im[..., :3] - bg).max(axis=2) > 16
+if a.chroma: fg &= (im[..., :3].max(axis=2) - im[..., :3].min(axis=2)) > a.chroma      # 색이 옅은 점은 그림이 아닌 것으로(회색 워터마크·바탕의 얼룩)
 edge_x = ((np.abs(np.diff(im[..., :3], axis=1)).sum(axis=2) > 40) | (np.diff(fg.astype(int), axis=1) != 0)).sum(axis=0)
 edge_y = ((np.abs(np.diff(im[..., :3], axis=0)).sum(axis=2) > 40) | (np.diff(fg.astype(int), axis=0) != 0)).sum(axis=1)
 P = a.grid

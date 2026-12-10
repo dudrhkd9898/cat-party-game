@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
-import { buildTurf, grassMask, loadTurfArt, CLUMP } from './island-turf.js';
+import { buildTurf, grassMask, loadTurfArt, CLUMP, clumpClear } from './island-turf.js';
 
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
@@ -199,7 +199,7 @@ function plantTurf() {
   turfNow = tKey;
   const vis = turf ? turf.visible : true;
   if (turf) { scene.remove(turf); turf.geometry.dispose(); turf.material.map.dispose(); turf.material.dispose(); }
-  turf = buildTurf(look, maskFn, g.children[1], DIR, ppmNow, turfArt, null, clumpOn ? CLUMP : null);      // 포기가 켜져 있으면 포기 바로 앞은 비워 심음
+  turf = buildTurf(look, maskFn, g.children[1], DIR, ppmNow, turfArt, null, clumpOn ? clumpClear(turfArt, clumpArt) : null);      // 포기가 켜져 있으면 포기 바로 앞은 비워 심음
   if (turf) { scene.add(turf); sprite.prepare(turf); turf.userData.toonMat = turf.userData.feltMat = turf.material; turf.visible = vis; }
   const vis2 = clump ? clump.visible : true;
   if (clump) { scene.remove(clump); clump.geometry.dispose(); clump.material.map.dispose(); clump.material.dispose(); clump = null; }

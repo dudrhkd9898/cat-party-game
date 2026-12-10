@@ -35,7 +35,9 @@ const BLADES = [
   [[5.5, 0.25, 3.5, 4.5], [5.5, 0.25, 6.5, 3.5], [5.5, 0.25, 8.5, 2.5]],
 ];
 const CELL = [0.25, 0.12];             // 풀 조각을 심는 칸(화면에서 본 가로·세로 m)
-export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, half: 0.12, front: 0.11 };   // 포인트 포기: 심는 칸(화면에서 본 가로·세로 m) · 칸마다 있을 확률(거리 3m 화면 3 × 1.7m 에 네댓 포기쯤) · 포기 바로 앞(화면에서 좌우 half, 아래로 front m)에는 깔리는 풀을 심지 않음(포기가 풀에 묻히지 않게)
+export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, halfK: 0.48, frontK: 0.7 };   // 포인트 포기: 심는 칸(화면에서 본 가로·세로 m) · 칸마다 있을 확률(거리 3m 화면 3 × 1.7m 에 네댓 포기쯤) · 포기 바로 앞에는 깔리는 풀을 심지 않음(포기가 풀에 묻히지 않게): 좌우 = 포기 그림 폭 × halfK, 아래로 = 깔리는 풀 그림 높이 × frontK
+/** 깔리는 풀이 포기 앞을 얼마나 비울지(buildTurf 의 clear 에 줌). 그림 크기에 맞춤: 둥근 잎 그림(포기 53칸·풀 33칸)에서 좌우 0.12m·아래로 0.11m 였던 값 */
+export function clumpClear(cover, clump) { return { ...CLUMP, half: clump.size[0] * CLUMP.halfK, front: (cover ? cover.size[1] : SIZE[1]) * CLUMP.frontK }; }
 const FRONT = { step: 0.02, reach: 0.2 };   // 이끼 자리의 맨 앞줄 찾기: 카메라 쪽으로 이 간격(m)씩 가 보고, 이 거리 안에서 심을 자리가 끝나면 그 끝에 한 포기 더
 const STRAY = { cell: [0.3, 0.2], chance: 0.3, reach: 0.8, lift: 0.04 };   // 다른 색 풀 가닥: 심는 칸 · 칸마다 있을 확률 · 색을 따오는 거리(그 절반 ~ 전부, m) · 같은 자리의 풀 조각보다 앞에 오게 카메라 쪽으로 당기는 거리(m)
 
