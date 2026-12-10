@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
+import { buildTurf } from './island-turf.js';
 
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
@@ -31,11 +32,12 @@ const state = {
   shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
   rim: Q.get('rim') || 'detail',      // 윗면 가장자리의 바위 테: on = 덩어리 윗면을 바위색으로·풀과 만나는 선을 둥글게, detail = 거기에 이끼 구역·윗면과 앞면의 이음 음영·홈 그늘까지, off
   grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
-  turf: Q.get('turf') || 'on',        // 풀결: 풀 면 전체를 덮는 넓적한 풀 조각(beatender 방식). 조각마다 제 자리의 풀 바탕색 → 구역 경계가 풀 모양
+  turf: Q.get('turf') || 'on',        // 풀결: 풀 면 전체를 덮는 세운 풀 그림(beatender 방식, src/island-turf.js). 조각마다 제 자리의 풀 바탕색 → 구역 경계가 풀 모양
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
+let turf = null, turfNow = '';                              // 풀결(세운 풀 그림을 모두 합친 물체)과, 그것을 만들 때의 지형·바위 테
 let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
 const ppm = () => ppmNow;
 const view = document.getElementById('view');
@@ -215,11 +217,20 @@ function apply() {
   look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
   look.setRockTone(state.tone);
   look.setGrassTone(state.grass);
-  look.uniforms.uTurf.value.x = state.turf === 'on' ? 1 : 0;
   sprite.setPaint({ on: state.line !== 'none' });
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round';
   terrain.visible = !round; if (terrain2) terrain2.visible = round;
+  // 풀결: 보이는 지형이나 바위 테(풀이 아닌 자리)가 바뀌면 다시 심음. 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
+  const turfKey = `${round}|${look.uniforms.uRimOn.value}`;
+  if (state.turf === 'on' && turfKey !== turfNow) {
+    turfNow = turfKey;
+    if (turf) { scene.remove(turf); turf.geometry.dispose(); turf.material.dispose(); }
+    const g = round ? terrain2 : terrain;
+    turf = buildTurf(renderer, look, g, g.children[1], DIR);
+    if (turf) { scene.add(turf); sprite.prepare(turf); turf.userData.toonMat = turf.userData.feltMat = turf.material; }
+  }
+  if (turf) turf.visible = state.turf === 'on' && state.grass === 'video';
   tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
@@ -271,7 +282,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, sun,
+  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get turf() { return turf; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },

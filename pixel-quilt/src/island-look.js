@@ -49,23 +49,6 @@ export const GRASS_TONES = {
   video: { zone: ['#8F8A3D', '#7B8536', '#64732E', '#52632B'], cast: [0.62, 0.66, 0.84] },
   before: null,
 };
-/** 풀결 그림 여덟 가지(12×6칸씩 가로로, a = 칠하는 칸): 앞의 넷 = 넓적한 풀 조각(위는 풀잎 끝, 밑은 둥글게), 뒤의 넷 = 풀 몇 가닥. 그림을 바꾸려면 이 글자만 고치면 됨 */
-const TURF = [
-  ['..a.....a..a', '..a.a...aa.a', '.aaaaa.aaaaa', 'aaaaaaaaaaaa', '.aaaaaaaaaa.', '...aaaaaa...'],
-  ['.a....a.....', '.a..a.a...a.', 'aaa.aaaa.aaa', 'aaaaaaaaaaaa', '.aaaaaaaaaa.', '..aaaaaaa...'],
-  ['....a.....a.', 'a...aa..a.a.', 'aa.aaaa.aaaa', 'aaaaaaaaaaaa', '.aaaaaaaaaaa', '...aaaaaaa..'],
-  ['.....a..a...', '..a..a.aa..a', '.aaa.aaaaa.a', 'aaaaaaaaaaaa', 'aaaaaaaaaaa.', '..aaaaaa....'],
-  ['............', '.....a......', '...a.a.a....', '...a.aa.....', '....aaa.....', '.....a......'],
-  ['............', '....a..a....', '....a.a.....', '.....aa.a...', '.....aaa....', '......a.....'],
-  ['............', '............', '.....a.a....', '.....a.a....', '......a.....', '......a.....'],
-  ['............', '...a........', '...a..a.....', '....a.a.a...', '....aaaa....', '.....aa.....'],
-];
-function turfMap() {
-  const d = new Uint8Array(96 * 6);
-  TURF.forEach((rows, k) => rows.forEach((row, r) => [...row].forEach((ch, x) => { d[(5 - r) * 96 + k * 12 + x] = ch === 'a' ? 255 : 0; })));   // 아래 줄이 0번
-  const t = new THREE.DataTexture(d, 96, 6, THREE.RedFormat); t.needsUpdate = true;
-  return t;
-}
 export function createIslandLook(meta) {
   const P = meta.P, C = meta.COL;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -96,15 +79,13 @@ export function createIslandLook(meta) {
     // 풀 바탕: 켬/끔 · 색 네 가지 · (무늬 크기 1/m, 짙은 구역 문턱, 초록 구역 문턱, 물에 가까울수록 짙은 쪽으로 옮기는 정도) · 그늘에서 곱하는 색
     uIslGrassOn: { value: 0 }, uIslGrass: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0.45, 0.68, 0.27)) },
     uIslGZone: { value: new THREE.Vector4(0.8, 0.40, 0.53, 0.10) }, uIslGCast: { value: new THREE.Vector4(1, 1, 1, 0) },
-    // 풀결(풀 면 전체를 덮는 풀 조각): (켬/끔, 그림 한 칸 m, 다른 색 풀 가닥이 칸마다 있을 확률, 그 색을 따오는 거리 m) · (조각을 놓는 칸 가로·세로 m, 풀 가닥을 놓는 칸 가로·세로 m)
-    uTurf: { value: new THREE.Vector4(0, 1 / 29, 0.3, 0.8) }, uTurfD: { value: new THREE.Vector4(0.25, 0.12, 0.3, 0.2) }, uTurfMap: { value: turfMap() },
     uIslCrev: { value: new THREE.Vector3(1, 0.30, 0.62) },     // 틈 그늘: (켬 1/끔 0, 이 값보다 깊으면 그늘, 이 값보다 깊으면 짙은 보라)
     uIslStoneCrev: { value: 0.5 },                             // 다시 빚은 돌의 면에서 틈 그늘이 시작되는 값(0 = 다른 벽과 같음, 클수록 홈 가까이만)
     uIslAo: { value: new THREE.Vector2(0, 0.34) },             // 벽 밑·구석 그늘: (켬/끔, 기준). 기본 끔
     uIslFreshMax: { value: meta.freshMax },
     uIslP: { value: [P.STEEP, P.CLIFF, P.BANK, P.LUSH_DARK, P.LUSH, P.WOBBLE, P.SAND_Z, P.WET_Z, P.PEBBLE] },
     uIslC: { value: [...[C.dry, C.pebble, C.lush, C.lush_dark, C.bank, C.sand, C.wet].map(v3), hex3(SEEN.rock), hex3(SEEN.cliff)] },
-    uIslDebug: { value: 0 },                                   // 1 = 단계만 회색으로, 2 = 세로 틈 정도, 3 = 바탕색만
+    uIslDebug: { value: 0 },                                   // 1 = 단계만 회색으로, 2 = 세로 틈 정도, 3 = 바탕색만, 4 = 풀결을 심을 자리 지도
   };
 
   const PARS = /* glsl */`
@@ -204,8 +185,6 @@ uniform sampler2D uRimMap, uRimMap2;
 uniform float uRimOn, uRimPx, uRimDetail, uIslGrassOn;
 uniform vec4 uRimBox, uRimP, uRimMoss, uRimJoin, uRimGroove, uIslGZone;      // 지도가 덮는 곳(x0, y0, 1/가로, 1/세로) · (거리 범위 m, 높이 z0, z1, 높이 허용 폭)
 uniform vec3 uIslGrass[4];
-uniform sampler2D uTurfMap;
-uniform vec4 uTurf, uTurfD;
 uniform vec2 uIslSunXY;
 float gRimCap = 1.0, gRimBand = 1.0, gRimZ = 0.0, gRimT = 0.0, gRimSeed = 0.0, gIslKind = 0.0, gIslMoss = 0.0, gIslWet = 0.0;
 vec2 gRimDir = vec2(1.0, 0.0);
@@ -240,38 +219,6 @@ vec3 islGrassCol(vec3 p, float wet) {
   if (gIslMoss > 0.5) z = max(z, 1.0) + 1.0;                  // 바위 위 이끼: 둘레 풀보다 늘 짙게(짙은 초록 둘 중 하나)
   z = min(z, 3.0);
   return z < 0.5 ? uIslGrass[0] : z < 1.5 ? uIslGrass[1] : z < 2.5 ? uIslGrass[2] : uIslGrass[3];
-}
-/** 풀결 조각 하나(그림 12×6칸, 뿌리 = 아래에서 셋째 줄 가운데)가 q 를 덮는지. root = 그 조각이 뿌리 내린 자리, h = 그 조각의 무작위 값 */
-bool islTurfHit(vec2 q, ivec2 c, vec2 cs, int seed, int first, out vec2 root, out uint h) {
-  h = islHash(ivec3(c, seed));
-  root = (vec2(c) + vec2(float((h >> 10) & 255u), float((h >> 18) & 255u)) / 255.0) * cs;
-  ivec2 tx = ivec2(floor((q - root) / uTurf.y)) + ivec2(6, 2);
-  if (tx.x < 0 || tx.x > 11 || tx.y < 0 || tx.y > 5) return false;
-  if ((h & (1u << 26)) != 0u) tx.x = 11 - tx.x;
-  return texelFetch(uTurfMap, ivec2((first + int((h >> 27) & 3u)) * 12 + tx.x, tx.y), 0).r > 0.5;
-}
-/** 풀결(2026-12-10 사용자, beatender 방식): 풀 면 전체를 넓적한 풀 조각으로 덮고, 조각마다 제 뿌리 자리의 풀 바탕색을 띰 → 구역 경계가 풀 모양이 됨.
- *  q = 화면에 맞춘 땅 좌표(m: 오른쪽, 화면 위쪽). 돌려주는 값 = 이 칸의 색을 따올 자리(q 좌표. 덮는 조각이 없으면 q 그대로).
- *  shortcut: 세운 그림이 아니라 땅에 찍는 칠이라 뒤의 바위를 가리지 못하고, 카메라 각도가 바뀌면 무늬가 미끄러짐. 풀이 바위 앞에 서야 하거나 카메라를 돌리게 되면 그림 카드로 바꿀 것 */
-vec2 islTurf(vec2 q) {
-  vec2 hs = vec2(6.0, 4.0) * uTurf.y, root; uint h;
-  // 다른 색 풀 몇 가닥(듬성듬성, 늘 맨 앞): 조금 떨어진 자리의 색을 따옴 → 이웃 구역 가까이에서만 다른 색으로 보임
-  ivec2 c0 = ivec2(floor((q - hs) / uTurfD.zw)) - 1;
-  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {        // 칸 수 = 그림 크기 / 놓는 칸 + 2 (놓는 칸을 줄이면 여기도 늘릴 것)
-    if (!islTurfHit(q, c0 + ivec2(i, j), uTurfD.zw, 83, 4, root, h) || float(h & 1023u) / 1023.0 >= uTurf.z) continue;
-    uint h2 = islHash(ivec3(c0 + ivec2(i, j), 97));
-    float a = float(h2 & 1023u) * 0.00614, r = uTurf.w * (0.5 + 0.5 * float((h2 >> 10) & 255u) / 255.0);
-    return root + r * vec2(cos(a), 0.5 * sin(a));                   // 화면 위쪽은 땅에서 두 배 거리이므로 절반만
-  }
-  // 넓적한 풀 조각: 이 칸을 덮는 조각들 가운데 무작위 값이 가장 큰 것이 앞(겹친 곳의 앞뒤 = 무작위)
-  c0 = ivec2(floor((q - hs) / uTurfD.xy)) - 1;
-  float best = -1.0; vec2 at = q;
-  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
-    if (!islTurfHit(q, c0 + ivec2(i, j), uTurfD.xy, 71, 0, root, h)) continue;
-    float pr = float(h & 1023u);
-    if (pr > best) { best = pr; at = root; }
-  }
-  return at;
 }
 /** p = Blender 좌표(x 오른쪽, y 안쪽, z 위), nz = 면이 위를 향한 정도, fresh = 민물까지 거리(m). gIslKind 에 표면 종류를 남김(2·3 = 풀) */
 vec3 islSurface(vec3 p, float nz, float fresh) {
@@ -320,10 +267,10 @@ vec3 islSea(vec3 deep, vec3 p) {
   const SEA = { uSeaMap: { value: null }, uSeaBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaRange: { value: new THREE.Vector2(-0.5, 3.5) },
     uSeaC: { value: [hex3('#FAFFFF'), hex3('#C2EEEE'), hex3('#A8E0EC')] }, uSeaD: { value: new THREE.Vector3(0.11, 0.62, 1.7) }, uIslTime: { value: 0 } };
 
-  function patch(m, terrain, sea = false) {
+  function patch(m, terrain, sea = false, turf = false) {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain ? TERRAIN_PARS : sea ? SEA_PARS : ''));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : ''));
       if (sea) {
         Object.assign(sh.uniforms, SEA);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIslWp;')
@@ -393,12 +340,20 @@ if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗�
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
-if (uTurf.x > 0.5 && gIslGrass > 0.5 && gIslCap < 0.5) {       // 풀결: 풀 면에만(바위 테·이끼 위는 빼고). 이 칸을 덮은 풀 조각의 뿌리 자리에서 풀 바탕색을 따옴
-  vec2 tq = (viewMatrix * vec4(vIslWp, 0.0)).xy, td = islTurf(tq) - tq;
-  vec3 tr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), tb = vec3(viewMatrix[0][1], 0.0, viewMatrix[2][1]);   // 화면 오른쪽 · 화면 위쪽을 땅에 눕힌 방향
-  vec3 tw = vIslWp + tr * td.x + tb * (td.y / dot(tb, tb));
-  material.diffuseColor = islGrassCol(vec3(tw.x, -tw.z, tw.y), gIslWet);
-}
+// 풀결(세운 풀 그림)을 심을 자리 지도(island-turf.js 가 위에서 내려다보고 찍어 감): 빨강 = 풀 면(바위 테·이끼 위는 빼고), 초록 = 높이
+if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && gIslCap < 0.5 ? 1.0 : 0.0, clamp(vIslWp.y / 16.0 + 0.25, 0.0, 1.0), 0.0, 1.0); return; }
+`);
+      } else if (turf) {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec4 aTurf;\nattribute vec2 aTurfFoot;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = 1.0;\nvIslData = aTurf;')
+          // 그림자는 조각이 선 자리의 땅에 드리운 것을 받음(세운 그림의 높이·앞뒤로 당긴 만큼 어긋나면 그림자가 조각조각 흩어짐)
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.yz = aTurfFoot;\n#endif');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
+ToonMaterial material;
+islSurface(vIslData.xyz, 1.0, vIslData.w * uIslFreshMax);      // 물 가까운 정도(gIslWet)를 얻으려고 부름
+material.diffuseColor = islGrassCol(vIslData.xyz, gIslWet);
+gIslGround = 1.0; gIslGrass = 1.0;                              // 그늘 = 풀 바탕과 같은 규칙(색 × 그늘 빛)
 `);
       } else {
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
@@ -407,7 +362,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-11' + (terrain ? '-terrain' : sea ? '-sea' : '');
+    m.customProgramCacheKey = () => 'island-look-13' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -415,6 +370,8 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
   const terrainMaterial = () => patch(new THREE.MeshToonMaterial({ color: '#ffffff' }), true);
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
+  /** 풀결(세운 풀 그림) 재질: map = 풀 그림 묶음(투명한 곳은 잘라 냄). 색은 조각마다 뿌리 자리의 풀 바탕색 */
+  const turfMaterial = (map) => patch(new THREE.MeshToonMaterial({ color: '#ffffff', map, alphaTest: 0.5, side: THREE.DoubleSide }), false, false, true);
   /** 바다 재질: color = 깊은 물 색, map = 물가까지 거리 지도(그림), shore = island-slice.json 의 shore */
   const seaMaterial = (color, map, shore) => {
     map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.colorSpace = THREE.NoColorSpace;
@@ -471,7 +428,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (t) { t.zone.forEach((h, i) => U.uIslGrass.value[i].copy(hex3(h))); U.uIslGCast.value.set(...t.cast, 1); }
     else U.uIslGCast.value.set(1, 1, 1, 0);
   };
-  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
+  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, turfMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
 }
 
 /** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */
