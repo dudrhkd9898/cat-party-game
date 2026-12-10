@@ -6,7 +6,7 @@
 //   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
 //   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
 //   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
-// 주소 옵션: ?shape=round|now(벽 모양) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=on|off(윗면 바위 테) &tone=video|before(바위 색조) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -16,6 +16,7 @@ const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
 const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
+const DEF_LINES = 162;                                      // 기본 굵기: TV 세로 줄 수로 이쯤(2026-12-10 사용자: 162줄이 좋다)
 const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수로 치면 이쯤(기기 화면에 맞춰 정수 배가 되는 값으로 바뀜)
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
 const num = (k, d) => (Q.get(k) === null || Number.isNaN(Number(Q.get(k))) ? d : Number(Q.get(k)));
@@ -27,7 +28,9 @@ const state = {
   dist: num('dist', 10),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업, 10 = 덩어리 모양을 볼 때(지금 기본)
   n: num('n', 0),                     // 굵기: 그림 한 칸의 화면 점 수(0 = TV 세로 360줄에 가장 가까운 값)
   tag: Q.get('tag') || 'on',
-  shape: Q.get('shape') || 'round',   // 벽 모양: round = 덩어리 몇 개를 둥글게 빚은 시험, now = 9차 그대로
+  shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
+  rim: Q.get('rim') || 'on',          // 윗면 가장자리의 바위 테(덩어리 윗면을 바위색으로, 풀과 만나는 선을 둥글게)
+  tone: Q.get('tone') || 'video',     // 바위 색조: video = 참고 영상에서 잰 색조, before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
@@ -98,6 +101,12 @@ for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['St
   o.castShadow = !!color; o.receiveShadow = !!color; o.userData.noLine = true;
 }
 // 바다: 물가까지 거리 지도로 물거품 줄·얕은 물 띠를 나눔
+// 윗면 가장자리의 바위 테 지도(tools/island/rim_map.py). 없으면 버튼을 치우고 테 없이 그림
+let rimOk = false;
+try {
+  const rimMeta = await (await fetch(window.ISLAND_RIM_META || './island/island-rim.json')).json();
+  look.setRim(await new THREE.TextureLoader().loadAsync(window.ISLAND_RIM || './island/' + rimMeta.file), rimMeta); rimOk = true;
+} catch (e) { console.warn('바위 테 지도를 못 읽음', e); document.querySelector('[data-rim]')?.closest('.set')?.remove(); }
 const shoreMap = await new THREE.TextureLoader().loadAsync(window.ISLAND_SHORE || './island/' + meta.shore.file);
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shoreMap, meta.shore));
 sea.position.y = meta.shore.seaZ; sea.receiveShadow = true; sea.userData.noLine = true;
@@ -148,8 +157,9 @@ function layout() {
     const seen = new Set();
     fat.innerHTML = LINES.map(nFor).filter((n) => !seen.has(n) && seen.add(n)).map((n) => `<button data-n="${n}">${Math.round(longDev * 9 / 16 / n)}줄</button>`).join('');
   }
-  nNow = Q.get('px') !== null ? Math.max(1, Math.round(num('px', 1) * dpr)) : (state.n || nFor(360));
+  nNow = Q.get('px') !== null ? Math.max(1, Math.round(num('px', 1) * dpr)) : (state.n || nFor(DEF_LINES));
   ppmNow = num('ppm', 0) || longDev / state.dist / nNow;
+  look.uniforms.uRimPx.value = 1 / ppmNow;                    // 그림 한 칸이 땅에서 몇 m 인지(바위 테의 틈이 끊기지 않게)
   k = nNow / dpr;                                             // 그림 한 칸의 CSS 크기
   bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow);
   renderer.setSize(bufW, bufH, false);
@@ -169,8 +179,9 @@ function pan(dx, dy) {
 }
 
 // ---------- 이름표 ----------
-const TAGS = [['직접 만드신 벽', -4.3, 2.5, 2.5], ['폭포', 0.0, 3.2, 3.6], ['그대로', 2.75, 3.0, 2.6], ['둥글게 4개', 4.9, 2.8, 2.8], ['그대로', 7.0, 2.4, 2.6], ['스크립트로 만든 벽(왼쪽)', -10.6, 4.6, 2.6]];   // 둥글게 4개 = round_test_v1.py 가 다시 빚은 덩어리(양옆 '그대로'와 비교)
+const TAGS = [['직접 만드신 벽', -4.3, 2.5, 2.5], ['폭포', 0.0, 3.2, 3.6], ['둥글게 · 그대로 · 둥글게 · 둥글게 · 그대로', 5.2, 3.0, 2.62], ['스크립트로 만든 벽(왼쪽)', -10.6, 4.6, 2.6]];   // 가운데 이름표 = round_test_v2.py 가 섞어 놓은 다섯 덩어리(왼쪽부터)
 const tagBox = document.getElementById('tags');
+const MIX_TAG = 2;
 const tagEls = TAGS.map(([t]) => { const s = document.createElement('span'); s.textContent = t; tagBox.appendChild(s); return s; });
 function placeTags() {
   tagBox.style.display = state.tag === 'on' ? '' : 'none';
@@ -189,14 +200,17 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
+const KEYS = ['shape', 'rim', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
+  look.uniforms.uRimOn.value = rimOk && state.rim === 'on' ? 1 : 0;
+  look.setRockTone(state.tone);
   sprite.setPaint({ on: state.line !== 'none' });
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round';
   terrain.visible = !round; if (terrain2) terrain2.visible = round;
+  tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
   for (const b of document.querySelectorAll('.bar button')) {
