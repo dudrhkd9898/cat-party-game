@@ -22,7 +22,7 @@
       .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(29, 34, 48, 0.9); border-top: 2px solid #fff; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; z-index: 3; max-height: 46vh; overflow-y: auto; }
       .bar .set { display: flex; align-items: center; gap: 6px; }
       .bar.off { display: none; }
-      .bar label { color: #c9c6bb; white-space: nowrap; }
+      .bar label, #info { color: #c9c6bb; white-space: nowrap; }
       .bar .grp { display: flex; flex-wrap: wrap; }
       .bar button { margin: 0 -2px -2px 0; }
       .bar button[aria-pressed="true"], #top button[aria-pressed="true"] { background: #b8433a; }
@@ -35,15 +35,16 @@
     <div id="view"></div>
     <div id="tags"></div>
     <div id="top"><b>냥봉섬 · 벽 시험 화면</b><span class="sp"></span><button id="menu" aria-pressed="true">설정</button></div>
-    <div id="hint">화면을 끌면 옆으로 움직여요</div>
+    <div id="hint">끌면 움직여요 · 가로로 눕히면 TV 구도</div>
     <div class="bar" id="bar">
       <div class="set"><label>색 입히기</label><div class="grp"><button data-mode="video" aria-pressed="true">영상 방식</button><button data-mode="plain">밝기만</button></div></div>
       <div class="set"><label>틈 그늘</label><div class="grp"><button data-crev="on" aria-pressed="true">켬</button><button data-crev="off">끔</button></div></div>
       <div class="set"><label>선</label><div class="grp"><button data-line="paint" aria-pressed="true">틈 선 + 밝은 테</button><button data-line="none">없음</button><button data-line="all">윤곽선도</button></div></div>
-      <div class="set"><label>확대</label><div class="grp"><button data-zoom="wide" aria-pressed="true">넓게</button><button data-zoom="close">가까이</button><button data-zoom="near">아주 가까이</button></div></div>
-      <div class="set"><label>픽셀 크기</label><div class="grp"><button data-px="1">작게</button><button data-px="2">보통</button><button data-px="3">크게</button></div></div>
+      <div class="set"><label>거리(TV 가로)</label><div class="grp"><button data-dist="28">28m</button><button data-dist="20" aria-pressed="true">20m</button><button data-dist="14">14m</button><button data-dist="10">10m</button><button data-dist="7">7m</button></div></div>
+      <div class="set"><label>픽셀 굵기</label><div class="grp" id="fat"></div></div>
       <div class="set"><label>이름표</label><div class="grp"><button data-tag="on">켬</button><button data-tag="off" aria-pressed="true">끔</button></div></div>
       <div class="set"><label>고양이</label><div class="grp"><button data-cat="on" aria-pressed="true">켬</button><button data-cat="off">끔</button></div></div>
+      <div class="set" id="info"></div>
     </div>
     <div id="loading">섬을 불러오는 중…</div>
     <script>

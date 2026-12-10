@@ -2,8 +2,11 @@
 // 전체를 만들기 전에 한 구간을 게임 화면 방식(픽셀 스프라이트)으로 끝까지 뽑아 보는 화면.
 //   지형: tools/island/export_slice.py 가 art/island/groove_fold_v8.blend 에서 내보낸 public/island/island-slice.glb (섬 모양은 그대로)
 //   색: src/island-look.js (영상 방식) · 선·픽셀 맞춤: src/sprite-look.js
-// 화면 크기와 상관없이 1m = 같은 칸 수(넓게 32칸, 가까이 64칸, 아주 가까이 128칸)로 그린다 → TV(640×360)에서 보이는 것과 같은 촘촘함. 화면이 작으면 보이는 범위만 좁아진다.
-// 주소 옵션: ?x=&y=&z=(볼 곳, Blender 좌표) &zoom=wide|close|near &ppm=(1m 칸 수 직접) &px=1|2|3 &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3
+// 거리(구도)와 픽셀 굵기를 따로 고른다(2026-12-10 사용자: 우리가 보는 거리에 맞는 픽셀 크기를 찾고 싶다).
+//   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
+//   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
+//   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
+// 주소 옵션: ?x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -12,7 +15,7 @@ import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
-const PPM = { wide: 32, close: 64, near: 128 };            // 1m 를 몇 칸(픽셀)으로 그릴지. 넓게 = 해변 클로즈업(TV 가로 20m)과 같음. 고양이(0.4m) 키 = 13 / 26 / 51칸
+const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수로 치면 이쯤(기기 화면에 맞춰 정수 배가 되는 값으로 바뀜)
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
 const num = (k, d) => (Q.get(k) === null || Number.isNaN(Number(Q.get(k))) ? d : Number(Q.get(k)));
 
@@ -20,13 +23,14 @@ const state = {
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
-  zoom: Q.get('zoom') || 'wide',
-  px: num('px', 0),                   // 한 칸을 화면 몇 점으로 키울지(0 = 화면 높이에 약 360칸이 들어가게 자동)
+  dist: num('dist', 20),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업
+  n: num('n', 0),                     // 굵기: 그림 한 칸의 화면 점 수(0 = TV 세로 360줄에 가장 가까운 값)
   tag: Q.get('tag') || 'off',
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
-const ppm = () => num('ppm', 0) || PPM[state.zoom];        // ?ppm=106.7 처럼 직접 줄 수도 있음(Blender 미리보기와 같은 구도로 찍을 때)
+let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
+const ppm = () => ppmNow;
 const view = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -118,15 +122,26 @@ sprite.setInner({ mode: 1 });
 // ---------- 보는 곳 ----------
 const target = B(num('x', -4), num('y', 2.3), num('z', 1.4));
 const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
-let k = 1, bufW = 1, bufH = 1, dirty = true;
+let k = 1, nNow = 1, longDev = 1, bufW = 1, bufH = 1, dirty = true;
+const fat = document.getElementById('fat'), info = document.getElementById('info');
 function layout() {
-  const W = view.clientWidth, H = view.clientHeight;
-  k = state.px || Math.max(1, Math.round(H / 360));
-  bufW = Math.max(2, Math.ceil(W / k)); bufH = Math.max(2, Math.ceil(H / k));
+  const dpr = window.devicePixelRatio || 1;
+  const devW = Math.max(2, Math.round(view.clientWidth * dpr)), devH = Math.max(2, Math.round(view.clientHeight * dpr));
+  const nFor = (lines) => Math.max(1, Math.round(Math.max(devW, devH) * 9 / 16 / lines));
+  if (Math.max(devW, devH) !== longDev) {                    // 굵기 버튼은 기기 화면에 맞춰 다시 만듦
+    longDev = Math.max(devW, devH);
+    const seen = new Set();
+    fat.innerHTML = LINES.map(nFor).filter((n) => !seen.has(n) && seen.add(n)).map((n) => `<button data-n="${n}">${Math.round(longDev * 9 / 16 / n)}줄</button>`).join('');
+  }
+  nNow = Q.get('px') !== null ? Math.max(1, Math.round(num('px', 1) * dpr)) : (state.n || nFor(360));
+  ppmNow = num('ppm', 0) || longDev / state.dist / nNow;
+  k = nNow / dpr;                                             // 그림 한 칸의 CSS 크기
+  bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow);
   renderer.setSize(bufW, bufH, false);
   const c = renderer.domElement; c.style.width = bufW * k + 'px'; c.style.height = bufH * k + 'px';
   sprite.resize();
-  sprite.setOrthoHeight(bufH / ppm());
+  sprite.setOrthoHeight(bufH / ppmNow);
+  info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(0.4 * ppmNow)}칸 · TV라면 세로 약 ${Math.round(longDev * 9 / 16 / nNow)}줄`;
   dirty = true;
 }
 const U0 = target.clone();
@@ -159,7 +174,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['mode', 'crev', 'line', 'zoom', 'px', 'tag', 'cat'];
+const KEYS = ['mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
@@ -168,13 +183,13 @@ function apply() {
   cats.visible = state.cat === 'on';
   layout();
   for (const b of document.querySelectorAll('.bar button')) {
-    for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(key === 'px' ? Number(b.dataset.px) === k : b.dataset[key] === state[key]));
+    for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(key === 'n' ? Number(b.dataset.n) === nNow : NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
 bar.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  for (const key of KEYS) if (b.dataset[key] !== undefined) state[key] = key === 'px' ? Number(b.dataset.px) : b.dataset[key];
+  for (const key of KEYS) if (b.dataset[key] !== undefined) state[key] = NUMS.includes(key) ? Number(b.dataset[key]) : b.dataset[key];
   apply();
 });
 menu.addEventListener('click', () => { const on = bar.classList.toggle('off'); menu.setAttribute('aria-pressed', String(!on)); });
@@ -214,6 +229,6 @@ window.__slice = {
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
-  get size() { return [bufW, bufH, k]; },
+  get size() { return [bufW, bufH, nNow, Math.round(ppmNow * 10) / 10]; },
   ready: true,
 };
