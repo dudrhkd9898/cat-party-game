@@ -8,6 +8,11 @@
 //      규칙 1~4 는 그대로, 단계마다 섞는 색만 바위 전용. 바위의 드리운 그림자는 '그늘 단계 한 색'이 아니라 '햇빛 색 × 그늘 빛'(영상의 어두운 곳)
 //   6) 윗면 가장자리의 바위 테(2026-12-10): 위에서 내려다본 지도(tools/island/rim_map.py)를 읽어, 벽 위쪽의 땅 면에 덩어리마다 윗면(바위색)과 덩어리 사이 틈을 칠함
 //      → 풀과 바위가 만나는 선이 삼각형 조각이 아니라 둥글고 고른 선이 되고, 덩어리마다 밝은 윗면이 보인다(영상의 돌 띠처럼)
+//   7) 바위 테 세밀하게(2026-12-10 사용자: 이끼가 넘어온 구역 · 아래쪽과 이어지는 곳의 음영 나누기 · 홈 그늘): 둘째 지도(덩어리 안 가로 자리·벽 방향·덩어리마다 다른 값)를 읽어
+//      ① 덩어리 윗면 뒤쪽에서 풀이 들쭉날쭉 넘어온 이끼 구역 ② 윗면 색이 앞면 위쪽으로 넘어오고 그 아래 한 단계 밝은 띠(해 쪽이 깊게 → 비스듬한 계단 경계)
+//      ③ 홈과 맞닿은 윗면 가장자리 가운데 해 반대쪽: 그늘·반그늘 띠(앞으로 갈수록 넓게)
+//   8) 풀 바탕(2026-12-10 사용자: 풀 부분도 바탕 채색, 그 위에 픽셀로 그린 풀을 얹을 것): 풀 면을 영상의 풀밭 색 네 가지로 큼직한 구역으로 나눠 칠함(GRASS_TONES).
+//      풀의 그늘은 '햇빛 색 × 그늘 빛'(바위와 같은 방식)
 // 지형에는 외곽선을 긋지 않는다(sprite-look 의 userData.noLine). 틈의 1픽셀 선과 윗모서리 밝은 테는 sprite-look 의 손그림 선이 맡는다.
 // 색은 화면에서 보이는 색(sRGB)으로 계산한 뒤 마지막에 계산용 색으로 바꾼다 → 아래 색 값이 화면에 그대로 나온다.
 import * as THREE from 'three';
@@ -36,6 +41,14 @@ export const ROCK_TONES = {
   bright: { rock: '#CBB3BD', cliff: '#9A8485', warm: '#FFF0EA', cool: '#6A6270', deep: '#4E4A66', ink: '#2E2A3E', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.0, 1.05, 1.0] },
   before: { rock: '#DEAEA2', cliff: '#A27E8A', warm: '#FFE9B0', cool: '#7068B0', deep: '#40387A', ink: '#33214D', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.15, 1.2, 1.1] },
 };
+/** 풀 바탕(나중에 픽셀로 그린 풀포기·꽃을 얹을 자리). zone = 밝은 곳부터 네 가지(따뜻한 올리브 · 올리브 초록 · 짙은 초록 · 가장 짙은 초록)
+ *  video  = 참고 영상(Fawndell) 밝은 곳의 풀밭에서 잰 색: 가장 넓은 색 #8F8A3D(겨자빛 올리브) · #7B8536 · 짙은 얼룩 #64732E. 물 바로 옆과 바위 위 이끼는 한 단계씩 짙게.
+ *           cast = 그늘에서 곱하는 색(영상의 풀: 밝은 곳 #6F793D → 어두운 곳 #465033)
+ *  before = 처음 색(섬 기준 그림의 초록 두 가지: 풀 #73AD45 · 물 바로 옆 #3D803D). 구역을 나누지 않음 */
+export const GRASS_TONES = {
+  video: { zone: ['#8F8A3D', '#7B8536', '#64732E', '#52632B'], cast: [0.62, 0.66, 0.84] },
+  before: null,
+};
 export function createIslandLook(meta) {
   const P = meta.P, C = meta.COL;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -57,6 +70,15 @@ export function createIslandLook(meta) {
     // 윗면 가장자리의 바위 테(tools/island/rim_map.py 가 만든 지도): 덩어리 윗면 = 바위색, 덩어리 사이 = 틈. setRim 이 채움
     uRimMap: { value: null }, uRimOn: { value: 0 }, uRimBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uRimP: { value: new THREE.Vector4(0.25, 0, 4, 0.5) },
     uRimPx: { value: 0.03 },                                   // 그림 한 칸이 땅에서 몇 m 인지(틈이 한 칸보다 가늘어 끊기지 않게 넓히는 데 씀)
+    // 바위 테 세밀하게(둘째 지도 uRimMap2 가 있을 때): 켬/끔 · 이끼 · 윗면과 앞면이 이어지는 곳 · 홈 그늘
+    uRimMap2: { value: null }, uRimDetail: { value: 0 },
+    uRimMoss: { value: new THREE.Vector4(0.04, 0.30, 0.46, 0.64) },    // 이끼: (가장 얕은 폭 m, 가장 깊이 넘어오는 폭 m, 넘어오기 시작하는 무늬 값, 가장 깊어지는 무늬 값)
+    uRimJoin: { value: new THREE.Vector4(0.10, 0.32, 0.15, 0.05) },      // 이음: (윗면 색이 앞면으로 넘어오는 폭 m, 그 아래 밝은 띠 폭 m, 해 반대쪽 끝에서의 비율 둘)
+    uRimGroove: { value: new THREE.Vector4(0.035, 0.04, 0.11, 1.1) },  // 홈: (틈이 앞쪽에서 한쪽으로 더 벌어지는 폭 m, 그늘 띠의 뒤쪽 폭 m, 앞쪽 폭 m, 그늘 띠가 가장 가늘 때 = 그림 몇 칸)
+    uIslSunXY: { value: new THREE.Vector2(meta.toSun[0], meta.toSun[1]).normalize() },   // 해가 있는 쪽(위에서 본 방향, Blender 좌표)
+    // 풀 바탕: 켬/끔 · 색 네 가지 · (무늬 크기 1/m, 짙은 구역 문턱, 초록 구역 문턱, 물에 가까울수록 짙은 쪽으로 옮기는 정도) · 그늘에서 곱하는 색
+    uIslGrassOn: { value: 0 }, uIslGrass: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0.45, 0.68, 0.27)) },
+    uIslGZone: { value: new THREE.Vector4(0.8, 0.40, 0.53, 0.10) }, uIslGCast: { value: new THREE.Vector4(1, 1, 1, 0) },
     uIslCrev: { value: new THREE.Vector3(1, 0.30, 0.62) },     // 틈 그늘: (켬 1/끔 0, 이 값보다 깊으면 그늘, 이 값보다 깊으면 짙은 보라)
     uIslStoneCrev: { value: 0.5 },                             // 다시 빚은 돌의 면에서 틈 그늘이 시작되는 값(0 = 다른 벽과 같음, 클수록 홈 가까이만)
     uIslAo: { value: new THREE.Vector2(0, 0.34) },             // 벽 밑·구석 그늘: (켬/끔, 기준). 기본 끔
@@ -72,11 +94,12 @@ struct ToonMaterial { vec3 diffuseColor; };          // 여기서는 화면 색(
 uniform float uIslMode, uIslSunMax, uIslFreshMax, uIslDebug, uIslStoneCrev;
 uniform vec3 uIslT, uIslWarm, uIslCool, uIslDeep, uIslInk, uIslCrev;
 uniform vec3 uIslRWarm, uIslRCool, uIslRDeep, uIslRInk;
-uniform vec4 uIslGain, uIslK, uIslSat, uIslRK, uIslRSat, uIslRCast;
+uniform vec4 uIslGain, uIslK, uIslSat, uIslRK, uIslRSat, uIslRCast, uIslGCast;
 uniform vec2 uIslAo;
 uniform float uIslP[9];
 uniform vec3 uIslC[9];
 float gIslCrev = 0.0, gIslAo = 0.0, gIslRock = 0.0, gIslGround = 0.0, gIslCap = 0.0;
+float gIslCapLv = 2.0, gIslLvAdd = 0.0, gIslGrass = 0.0;       // 칠한 윗면의 단계(보통 2 = 빛, 홈 옆 그늘 띠는 1·0) · 벽 앞면 위쪽의 밝은 띠(+1) · 풀 바탕(그늘 = 곱하기)
 
 vec3 islSat(vec3 c, float k) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return clamp(vec3(l) + (c - vec3(l)) * k, 0.0, 1.0); }
 /** 단계 색: lv 3 하이라이트 · 2 빛 · 1 반그늘 · 0 그늘 · -1 틈 */
@@ -101,15 +124,18 @@ void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPo
   float nl = dot(geometryNormal, directLight.direction);
   float lv = nl >= uIslT.x ? 3.0 : nl >= uIslT.y ? 2.0 : nl >= uIslT.z ? 1.0 : 0.0;
   if (gIslGround > 0.5) lv = nl >= uIslT.z ? 2.0 : 0.0;          // 땅(풀·모래)은 빛/그늘 두 단계만: 넓은 면이 삼각형 조각으로 얼룩지지 않게
-  if (gIslCap > 0.5) lv = 2.0;                                   // 칠한 덩어리 윗면은 한 가지 밝기(윗면의 삼각형 조각이 얼룩으로 드러나지 않게)
+  if (gIslCap > 0.5) lv = gIslCapLv;                             // 칠한 덩어리 윗면은 면 방향과 상관없이 정해 둔 단계(윗면의 삼각형 조각이 얼룩으로 드러나지 않게)
+  else if (gIslRock > 0.5) lv = clamp(lv + gIslLvAdd, 0.0, 3.0); // 벽 앞면 위쪽의 밝은 띠
+  bool grassMul = gIslGrass > 0.5 && uIslGCast.w > 0.5;          // 풀 바탕: 그늘(드리운 그림자·해를 등진 면) = 햇빛 색 × 그늘 빛
   bool castMul = s < 0.5 && gIslRock > 0.5 && uIslRCast.w > 0.5;   // 바위의 드리운 그림자를 '햇빛 색 × 그늘 빛'으로(영상의 어두운 곳)
-  if (s < 0.5) lv = castMul ? min(lv, 2.0) : 0.0;                // 그 밖에는 드리운 그림자 = 항상 그늘 단계
+  if (grassMul) lv = (s < 0.5 || lv < 1.0) ? 0.0 : 2.0;
+  else if (s < 0.5) lv = castMul ? min(lv, 2.0) : 0.0;           // 그 밖에는 드리운 그림자 = 항상 그늘 단계
   if (uIslCrev.x > 0.5 && gIslRock > 0.5) {                      // 틈은 항상 그늘, 깊은 곳은 짙은 보라
     if (gIslCrev > uIslCrev.z) lv = -1.0;
     else if (gIslCrev > uIslCrev.y) lv = min(lv, 0.0);
   }
   if (uIslAo.x > 0.5 && gIslAo > uIslAo.y) lv = min(lv, 0.0);    // 벽 밑·구석
-  vec3 c = islRamp(material.diffuseColor, lv);
+  vec3 c = grassMul ? (lv < 1.0 ? material.diffuseColor * uIslGCast.rgb : material.diffuseColor) : islRamp(material.diffuseColor, lv);
   if (castMul) c *= uIslRCast.rgb;
   if (uIslDebug > 2.5) c = material.diffuseColor;
   else if (uIslDebug > 1.5) c = vec3(gIslCrev);
@@ -155,37 +181,65 @@ float islFbm(vec3 p, int oct) {
   const TERRAIN_PARS = NOISE + /* glsl */`
 varying float vIslUp;
 varying vec4 vIslData;
-uniform sampler2D uRimMap;
-uniform float uRimOn, uRimPx;
-uniform vec4 uRimBox, uRimP;      // 지도가 덮는 곳(x0, y0, 1/가로, 1/세로) · (거리 범위 m, 높이 z0, z1, 높이 허용 폭)
-/** 윗면 가장자리의 바위 테: 0 = 아님, 1 = 덩어리 윗면, 2 = 덩어리 사이 틈, 3 = 테 바로 바깥(24cm 안). p = Blender 좌표 */
-float islRim(vec3 p) {
+uniform sampler2D uRimMap, uRimMap2;
+uniform float uRimOn, uRimPx, uRimDetail, uIslGrassOn;
+uniform vec4 uRimBox, uRimP, uRimMoss, uRimJoin, uRimGroove, uIslGZone;      // 지도가 덮는 곳(x0, y0, 1/가로, 1/세로) · (거리 범위 m, 높이 z0, z1, 높이 허용 폭)
+uniform vec3 uIslGrass[4];
+uniform vec2 uIslSunXY;
+float gRimCap = 1.0, gRimBand = 1.0, gRimZ = 0.0, gRimT = 0.0, gRimSeed = 0.0, gIslKind = 0.0, gIslMoss = 0.0;
+vec2 gRimDir = vec2(1.0, 0.0);
+/** 바위 테 지도 읽기(p = Blender 좌표): 덩어리 윗면까지·테 전체까지 거리(m, 안쪽이 -), 그 자리 벽 윗모서리의 높이. 지도 밖이면 false */
+bool islRimRead(vec3 p) {
   vec2 uv = (p.xy - uRimBox.xy) * uRimBox.zw;
-  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 0.0;
+  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return false;
   vec3 m = texture2D(uRimMap, uv).rgb;
-  if (abs(p.z - mix(uRimP.y, uRimP.z, m.b)) > uRimP.w) return 0.0;      // 같은 자리 아래쪽의 해변 같은 다른 높이는 빼고
-  float dBand = (m.g - 0.5) * 2.0 * uRimP.x, dCap = (m.r - 0.5) * 2.0 * uRimP.x;
-  if (dBand >= 0.0) return m.g < 0.98 ? 3.0 : 0.0;
+  gRimCap = (m.r - 0.5) * 2.0 * uRimP.x; gRimBand = (m.g - 0.5) * 2.0 * uRimP.x; gRimZ = mix(uRimP.y, uRimP.z, m.b);
+  return true;
+}
+/** 둘째 지도: 덩어리 안 가로 자리(0 왼쪽 홈 ~ 1 오른쪽 홈, 밖에서 볼 때), 벽이 오른쪽으로 뻗은 방향, 덩어리마다 다른 값 */
+void islRimRead2(vec3 p) {
+  vec3 m = texture2D(uRimMap2, (p.xy - uRimBox.xy) * uRimBox.zw).rgb;
+  float a = (m.g - 0.5) * 6.2831853;
+  gRimT = m.r; gRimDir = vec2(cos(a), sin(a)); gRimSeed = m.b;
+}
+/** 윗면 가장자리의 바위 테: 0 = 아님, 1 = 덩어리 윗면, 2 = 덩어리 사이 틈, 3 = 테 바로 바깥(24cm 안). islRimRead 뒤에 부름 */
+float islRimKind() {
+  if (gRimBand >= 0.0) return gRimBand < 0.24 ? 3.0 : 0.0;
   // 틈은 그림 한 칸보다 가늘면 점선처럼 끊기므로 한 칸 남짓이 되게 윗면을 조금 줄인다. 뒤쪽 가장자리(테의 경계 가까이)는 줄이지 않는다
   float grow = max(0.0, 0.55 * uRimPx - 0.025);
-  bool cap = dCap < 0.0 && (dCap < -grow || dBand > -(grow + 0.02));
+  bool cap = gRimCap < 0.0 && (gRimCap < -grow || gRimBand > -(grow + 0.02));
   return cap ? 1.0 : 2.0;
 }
-/** p = Blender 좌표(x 오른쪽, y 안쪽, z 위), nz = 면이 위를 향한 정도, fresh = 민물까지 거리(m) */
+/** 풀 바탕색: 큼직한 구역 셋(밝은 올리브 / 초록 / 짙은 초록). wet = 물에 가까운 정도 0~1(가까울수록 짙은 구역이 늘어남). 바위 위 이끼(gIslMoss)는 둘레 풀보다 늘 짙게 */
+vec3 islGrassCol(vec3 p, float wet) {
+  float n = islFbm(p * uIslGZone.x + vec3(7.3, 2.1, 0.0), 2);
+  n += (islFbm(p * uIslGZone.x * 2.7 + vec3(1.7, 9.2, 4.4), 1) - 0.5) * 0.10;      // 경계가 너무 매끈하지 않게
+  n -= wet * uIslGZone.w;
+  float z = n < uIslGZone.y ? 2.0 : n < uIslGZone.z ? 1.0 : 0.0;
+  if (gIslMoss > 0.5) z = max(z, 1.0) + 1.0;                  // 바위 위 이끼: 둘레 풀보다 늘 짙게(짙은 초록 둘 중 하나)
+  z = min(z, 3.0);
+  return z < 0.5 ? uIslGrass[0] : z < 1.5 ? uIslGrass[1] : z < 2.5 ? uIslGrass[2] : uIslGrass[3];
+}
+/** p = Blender 좌표(x 오른쪽, y 안쪽, z 위), nz = 면이 위를 향한 정도, fresh = 민물까지 거리(m). gIslKind 에 표면 종류를 남김(2·3 = 풀) */
 vec3 islSurface(vec3 p, float nz, float fresh) {
   // 겹치는 횟수는 Blender 보다 줄임: 작은 화면에서 경계가 자잘한 점으로 흩어지지 않고 큼직한 덩어리로 나뉘게.
   // 덜 겹치면 흔들림 폭이 커지므로 Blender 와 같은 폭이 되게 줄여 줌(× 0.655, × 0.825)
   float z = p.z + (islFbm(p * 0.9, 1) - 0.5) * 0.35 * 0.655;
   float dw = fresh + (islFbm(p * 0.55, 2) - 0.5) * uIslP[5] * 0.825;
-  vec3 c = islFbm(p * 0.16, 2) > uIslP[8] ? uIslC[1] : uIslC[0];   // 마른 땅 / 자갈
-  if (dw < uIslP[4]) c = uIslC[2];                                 // 물 가까운 곳 = 풀
-  if (dw < uIslP[3]) c = uIslC[3];                                 // 물 바로 옆 = 짙은 풀
-  if (z < uIslP[6]) c = uIslC[5];                                  // 낮은 곳 = 모래
-  if (p.z < uIslP[7]) c = uIslC[6];                                // 물가 = 젖은 모래
-  if (fresh < uIslP[2]) c = uIslC[4];                              // 물길 둑
-  if (nz < uIslP[0]) c = uIslC[7];                                 // 가파른 면 = 바위
-  if (nz < uIslP[1]) c = uIslC[8];                                 // 절벽
-  return c;
+  float kind = islFbm(p * 0.16, 2) > uIslP[8] ? 1.0 : 0.0;         // 마른 땅 / 자갈
+  if (dw < uIslP[4]) kind = 2.0;                                   // 물 가까운 곳 = 풀
+  if (dw < uIslP[3]) kind = 3.0;                                   // 물 바로 옆 = 짙은 풀
+  if (z < uIslP[6]) kind = 5.0;                                    // 낮은 곳 = 모래
+  if (p.z < uIslP[7]) kind = 6.0;                                  // 물가 = 젖은 모래
+  if (fresh < uIslP[2]) kind = 4.0;                                // 물길 둑
+  if (nz < uIslP[0]) kind = 7.0;                                   // 가파른 면 = 바위
+  if (nz < uIslP[1]) kind = 8.0;                                   // 절벽
+  gIslKind = kind;
+  if (kind > 1.5 && kind < 3.5) {                                  // 풀: 바탕 구역을 나눠 칠함(끄면 처음 색 두 가지)
+    if (uIslGrassOn > 0.5) return islGrassCol(p, 1.0 - smoothstep(0.0, uIslP[3] * 2.2, dw));
+    return (kind > 2.5 || gIslMoss > 0.5) ? uIslC[3] : uIslC[2];
+  }
+  return uIslC[int(kind + 0.5)];
 }
 `;
 
@@ -234,13 +288,58 @@ bool islStone = vIslData.w > 1.5 && vIslData.w < 2.5;      // 다시 빚은 돌�
 bool islNotch = vIslData.w > 2.5;                           // 홈이 윗면을 파고든 자리의 면(표시 3)
 float islUp = islStone ? min(vIslUp, uIslP[0] - 0.01) : vIslUp;      // 다시 빚은 돌의 면은 누워 있어도 바위로 침 → 풀·모래 색이 아니라 밝은 바위 윗면
 vec3 islPos = vec3(vIslWp.x, -vIslWp.z, vIslWp.y);
-// 윗면 가장자리의 바위 테: 땅 면과, 홈이 윗면을 파고든 자리의 면에 칠한다(벽 앞면과 다시 빚은 돌의 면은 그대로)
-float rim = (uRimOn > 0.5 && (islNotch || (!islStone && vIslUp >= uIslP[0]))) ? islRim(islPos) : 0.0;
-if (rim > 0.5 && rim < 2.5) { islUp = uIslP[0] - 0.01; gIslCap = 1.0; }      // 덩어리 윗면·틈 = 바위
-else if (rim > 2.5 && islNotch) { islUp = 1.0; gIslCap = 1.0; }              // 테 뒤로 삐져나온 홈 자리 = 둘레 땅과 같은 색으로 덮음(풀밭에 어두운 쐐기가 남지 않게)
-material.diffuseColor = islSurface(islPos, islUp, vIslData.x * uIslFreshMax);
+float islFresh = vIslData.x * uIslFreshMax;
+gIslAo = vIslData.z;
+// 윗면 가장자리의 바위 테: 땅 면과, 홈이 윗면을 파고든 자리의 면에 칠한다(다시 빚은 돌의 면은 그대로)
+bool islTop = islNotch || (!islStone && vIslUp >= uIslP[0]);
+float rim = 0.0;
+if (uRimOn > 0.5 && islRimRead(islPos)) {
+  float below = gRimZ - islPos.z;                             // 그 자리 벽 윗모서리에서 얼마나 내려왔나(m)
+  if (islTop) { if (abs(below) <= uRimP.w) rim = islRimKind(); }      // 같은 자리 아래쪽의 해변 같은 다른 높이는 빼고
+  else if (uRimDetail > 0.5 && !islStone && gRimBand < 0.0 && below > -0.04 && below < 0.8) {
+    // 벽 앞면의 위쪽(윗면과 이어지는 곳): 윗면 색이 모서리를 넘어 조금 내려오고, 그 아래는 한 단계 밝은 띠.
+    // 덩어리의 해 쪽 끝으로 갈수록 깊게 → 경계가 비스듬한 계단이 됨(둥근 덩어리가 위·해 쪽에서 빛을 받은 모양)
+    islRimRead2(islPos);
+    float tl = dot(uIslSunXY, gRimDir) >= 0.0 ? gRimT : 1.0 - gRimT;        // 0 = 해 반대쪽 끝, 1 = 해 쪽 끝
+    float w1 = islFbm(vec3(islPos.xy * 2.3, 3.7), 2), w2 = islFbm(vec3(islPos.xy * 1.4, 8.1), 2);
+    float spill = uRimJoin.x * mix(uRimJoin.z, 1.0, tl) * (0.4 + 1.2 * w1);
+    float light = spill + uRimJoin.y * mix(uRimJoin.w, 1.0, tl) * (0.5 + 1.0 * w2);
+    if (below < spill) { islUp = uIslP[0] - 0.01; gIslCap = 1.0; }
+    else if (below < light) gIslLvAdd = 1.0;
+  }
+}
+if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗면·틈 = 바위
+  islUp = uIslP[0] - 0.01; gIslCap = 1.0;
+  if (rim < 1.5 && uRimDetail > 0.5) {
+    islRimRead2(islPos);
+    float back = -gRimBand, side = -gRimCap;                  // 테의 뒤쪽 선에서 들어온 거리 · 가장 가까운 윗면 가장자리까지
+    float tl = dot(uIslSunXY, gRimDir) >= 0.0 ? gRimT : 1.0 - gRimT;
+    // ① 이끼: 뒤쪽(풀 쪽)에서 들쭉날쭉 넘어옴. 덩어리마다 양이 다름. 뒤가 풀일 때만
+    islSurface(islPos, 1.0, islFresh);
+    if (gIslKind > 1.5 && gIslKind < 3.5) {
+      float m1 = islFbm(vec3(islPos.xy * 1.15, 5.0), 2), m2 = islFbm(vec3(islPos.xy * 4.5, 9.0), 1);
+      float amt = smoothstep(uRimMoss.z, uRimMoss.w, m1) * (0.3 + 1.0 * gRimSeed);
+      // 이끼가 있는 곳은 화면에서 한 칸 남짓은 되게(더 가늘면 점선처럼 끊김: 누운 면이라 한 칸 = 땅에서 약 1.6칸 거리), 없는 곳은 아예 없이
+      float mossD = amt > 0.03 ? max((uRimMoss.x + uRimMoss.y * amt) * (0.7 + 0.6 * m2), 1.6 * uRimPx) : 0.0;
+      if (back < mossD) gIslMoss = 1.0;
+    }
+    // ③ 홈: 틈이 앞으로 갈수록 벌어지고(V 모양의 짙은 곳), 해 반대쪽 가장자리는 그늘 → 반그늘 띠(앞으로 갈수록 넓게, 화면에서 한 칸은 되게)
+    if (back - side > 0.03) {
+      float fr = clamp(back / 0.4, 0.0, 1.0);
+      if (side < uRimGroove.x * fr) rim = 2.0;
+      else if (gIslMoss < 0.5 && tl < 0.5) {
+        float w = uRimGroove.x * fr + max(mix(uRimGroove.y, uRimGroove.z, fr), uRimGroove.w * uRimPx);
+        if (side < w) gIslCapLv = side < uRimGroove.x * fr + (w - uRimGroove.x * fr) * 0.4 ? 0.0 : 1.0;
+      }
+    }
+  }
+  if (rim > 1.5) gIslMoss = 0.0;                              // 벌어진 틈은 이끼로 덮지 않음
+  if (gIslMoss > 0.5) islUp = 1.0;                            // 이끼 = 풀 색(둘레 풀보다 짙게), 밝기는 윗면처럼 한 가지
+} else if (rim > 2.5 && islNotch) { islUp = 1.0; gIslCap = 1.0; }      // 테 뒤로 삐져나온 홈 자리 = 둘레 땅과 같은 색으로 덮음(풀밭에 어두운 쐐기가 남지 않게)
+material.diffuseColor = islSurface(islPos, islUp, islFresh);
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
-gIslCrev = (rim > 1.5 && rim < 2.5) ? 1.0 : rim > 0.5 ? 0.0 : vIslData.y; gIslAo = vIslData.z;
+gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
+gIslCrev = (rim > 1.5 && rim < 2.5) ? 1.0 : rim > 0.5 ? 0.0 : vIslData.y;
 if (islStone) gIslCrev = clamp((gIslCrev - uIslStoneCrev) / (1.0 - uIslStoneCrev), 0.0, 1.0);   // 다시 빚은 돌: 큰 면 하나가 홈 바닥까지 이어지므로, 홈에 가까운 쪽만 틈으로(옆면은 빛 방향대로 밝거나 어둡게)
 `);
       } else {
@@ -250,7 +349,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-8' + (terrain ? '-terrain' : sea ? '-sea' : '');
+    m.customProgramCacheKey = () => 'island-look-9' + (terrain ? '-terrain' : sea ? '-sea' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -295,15 +394,26 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     U.uIslRCast.value.set(...(t.cast || [1, 1, 1]), t.cast ? 1 : 0);
     if (t.pebble) U.uIslC.value[1].copy(hex3(t.pebble)); else U.uIslC.value[1].set(C.pebble[0], C.pebble[1], C.pebble[2]);
   };
-  /** 윗면 가장자리의 바위 테 지도 넣기: map = island-rim.png, rim = island-rim.json */
-  const setRim = (map, rim) => {
-    map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.colorSpace = THREE.NoColorSpace;
-    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
-    U.uRimMap.value = map;
+  /** 윗면 가장자리의 바위 테 지도 넣기: map = island-rim.png, rim = island-rim.json, map2 = island-rim2.png(세밀하게 칠할 때만. 없으면 세밀하게 칠하지 않음) */
+  const setRim = (map, rim, map2 = null) => {
+    for (const m of [map, map2]) {
+      if (!m) continue;
+      m.minFilter = m.magFilter = THREE.LinearFilter; m.generateMipmaps = false; m.colorSpace = THREE.NoColorSpace;
+      m.wrapS = m.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    U.uRimMap.value = map; U.uRimMap2.value = map2 || map;
     U.uRimBox.value.set(rim.x0, rim.y0, 1 / (rim.x1 - rim.x0), 1 / (rim.y1 - rim.y0));
     U.uRimP.value.set(rim.range, rim.z0, rim.z1, rim.ztol);
+    return !!map2;
   };
-  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, seaMaterial, fallMaterial, setRockTone, setRim };
+  /** 풀 바탕 고르기: 'video'(참고 영상의 풀밭 색으로 구역을 나눠 칠함) | 'before'(처음 색 두 가지) */
+  const setGrassTone = (name) => {
+    const t = GRASS_TONES[name];
+    U.uIslGrassOn.value = t ? 1 : 0;
+    if (t) { t.zone.forEach((h, i) => U.uIslGrass.value[i].copy(hex3(h))); U.uIslGCast.value.set(...t.cast, 1); }
+    else U.uIslGCast.value.set(1, 1, 1, 0);
+  };
+  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
 }
 
 /** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */

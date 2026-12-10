@@ -6,7 +6,7 @@
 //   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
 //   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
 //   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=on|off(윗면 바위 테) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -29,7 +29,8 @@ const state = {
   n: num('n', 0),                     // 굵기: 그림 한 칸의 화면 점 수(0 = TV 세로 360줄에 가장 가까운 값)
   tag: Q.get('tag') || 'on',
   shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
-  rim: Q.get('rim') || 'on',          // 윗면 가장자리의 바위 테(덩어리 윗면을 바위색으로, 풀과 만나는 선을 둥글게)
+  rim: Q.get('rim') || 'detail',      // 윗면 가장자리의 바위 테: on = 덩어리 윗면을 바위색으로·풀과 만나는 선을 둥글게, detail = 거기에 이끼 구역·윗면과 앞면의 이음 음영·홈 그늘까지, off
+  grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
@@ -102,10 +103,15 @@ for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['St
 }
 // 바다: 물가까지 거리 지도로 물거품 줄·얕은 물 띠를 나눔
 // 윗면 가장자리의 바위 테 지도(tools/island/rim_map.py). 없으면 버튼을 치우고 테 없이 그림
-let rimOk = false;
+let rimOk = false, rimDetailOk = false;
 try {
   const rimMeta = await (await fetch(window.ISLAND_RIM_META || './island/island-rim.json')).json();
-  look.setRim(await new THREE.TextureLoader().loadAsync(window.ISLAND_RIM || './island/' + rimMeta.file), rimMeta); rimOk = true;
+  const loader = new THREE.TextureLoader();
+  const map = await loader.loadAsync(window.ISLAND_RIM || './island/' + rimMeta.file);
+  let map2 = null;                                          // 둘째 지도(세밀하게 칠할 때 씀). 못 읽으면 '세밀하게' 버튼만 치움
+  try { if (rimMeta.file2) map2 = await loader.loadAsync(window.ISLAND_RIM2 || './island/' + rimMeta.file2); } catch (e) { console.warn('바위 테 둘째 지도를 못 읽음', e); }
+  rimDetailOk = look.setRim(map, rimMeta, map2); rimOk = true;
+  if (!rimDetailOk) { document.querySelector('[data-rim="detail"]')?.remove(); if (state.rim === 'detail') state.rim = 'on'; }
 } catch (e) { console.warn('바위 테 지도를 못 읽음', e); document.querySelector('[data-rim]')?.closest('.set')?.remove(); }
 const shoreMap = await new THREE.TextureLoader().loadAsync(window.ISLAND_SHORE || './island/' + meta.shore.file);
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shoreMap, meta.shore));
@@ -144,7 +150,7 @@ sprite.setPaint({ on: true, edge: num('edge', 34), lit: num('lit', 0.5), gain: n
 sprite.setInner({ mode: 1 });
 
 // ---------- 보는 곳 ----------
-const target = B(num('x', 4.85), num('y', 2.5), num('z', 1.5));
+const target = B(num('x', -4.3), num('y', 2.6), num('z', 1.6));     // 처음 보이는 곳: 직접 만드신 벽 앞(2026-12-10 바위 테를 넣은 곳). 섞은 덩어리는 오른쪽으로 끌면 나옴(x 4.85)
 const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
 let k = 1, nNow = 1, longDev = 1, bufW = 1, bufH = 1, dirty = true;
 const fat = document.getElementById('fat'), info = document.getElementById('info');
@@ -200,12 +206,14 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
+const KEYS = ['shape', 'rim', 'grass', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
-  look.uniforms.uRimOn.value = rimOk && state.rim === 'on' ? 1 : 0;
+  look.uniforms.uRimOn.value = rimOk && state.rim !== 'off' ? 1 : 0;
+  look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
   look.setRockTone(state.tone);
+  look.setGrassTone(state.grass);
   sprite.setPaint({ on: state.line !== 'none' });
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round';
@@ -245,6 +253,11 @@ addEventListener('resize', layout);
 setTimeout(() => hint.classList.add('off'), 6000);
 
 apply();
+// 처음 볼 때 설정 줄이 펴져 있으면(세로로 든 휴대폰) 그 높이의 절반만큼 장면을 위로 올려, 볼 곳이 설정 줄 위쪽 빈 화면의 가운데에 오게 함
+if (['x', 'y', 'z'].every((key) => Q.get(key) === null) && Q.get('ui') !== '0' && !bar.classList.contains('off')) {
+  sprite.placeCamera(target, DIR); sprite.camera.updateMatrixWorld();     // 카메라 방향이 정해진 뒤에 옮겨야 화면 위쪽으로 정확히 움직임
+  pan(0, -bar.offsetHeight / 2 / k / ppm());
+}
 // 물(물거품·폭포)은 1초에 6장으로 끊어서 움직임. ?still=1 이면 멈춤(사진용: ?t=초 로 시각 고정)
 const STILL = Q.get('still') === '1'; let step = -1;
 look.sea.uIslTime.value = num('t', 0);
