@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
-import { buildTurf } from './island-turf.js';
+import { buildTurf, grassMask } from './island-turf.js';
 
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
@@ -37,7 +37,7 @@ const state = {
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
-let turf = null, turfNow = '';                              // 풀결(세운 풀 그림을 모두 합친 물체)과, 그것을 만들 때의 지형·바위 테
+let turf = null, turfNow = '', maskFn = null, maskNow = '';   // 풀결(세운 풀 그림을 모두 합친 물체)과 그것을 만들 때의 조건 · 풀을 심을 자리 지도와 그것을 찍을 때의 지형·바위 테
 let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
 const ppm = () => ppmNow;
 const view = document.getElementById('view');
@@ -175,8 +175,22 @@ function layout() {
   const c = renderer.domElement; c.style.width = bufW * k + 'px'; c.style.height = bufH * k + 'px';
   sprite.resize();
   sprite.setOrthoHeight(bufH / ppmNow);
+  plantTurf();
   info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(0.4 * ppmNow)}칸 · TV라면 세로 약 ${Math.round(longDev * 9 / 16 / nNow)}줄`;
   dirty = true;
+}
+/** 풀결 심기: 보이는 지형·바위 테(풀이 아닌 자리)가 바뀌면 지도부터 다시 찍고, 화면 칸 수(거리·굵기·창 크기)가 바뀌면 그 칸에 맞춰 다시 심음 */
+function plantTurf() {
+  if (state.turf !== 'on') return;
+  const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
+  const mKey = `${round}|${look.uniforms.uRimOn.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}`;
+  if (tKey === turfNow) return;
+  if (mKey !== maskNow) { maskNow = mKey; maskFn = grassMask(renderer, look, g); }
+  turfNow = tKey;
+  const vis = turf ? turf.visible : true;
+  if (turf) { scene.remove(turf); turf.geometry.dispose(); turf.material.map.dispose(); turf.material.dispose(); }
+  turf = buildTurf(look, maskFn, g.children[1], DIR, ppmNow);
+  if (turf) { scene.add(turf); sprite.prepare(turf); turf.userData.toonMat = turf.userData.feltMat = turf.material; turf.visible = vis; }
 }
 const U0 = target.clone();
 function pan(dx, dy) {
@@ -221,19 +235,10 @@ function apply() {
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round';
   terrain.visible = !round; if (terrain2) terrain2.visible = round;
-  // 풀결: 보이는 지형이나 바위 테(풀이 아닌 자리)가 바뀌면 다시 심음. 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
-  const turfKey = `${round}|${look.uniforms.uRimOn.value}`;
-  if (state.turf === 'on' && turfKey !== turfNow) {
-    turfNow = turfKey;
-    if (turf) { scene.remove(turf); turf.geometry.dispose(); turf.material.dispose(); }
-    const g = round ? terrain2 : terrain;
-    turf = buildTurf(renderer, look, g, g.children[1], DIR);
-    if (turf) { scene.add(turf); sprite.prepare(turf); turf.userData.toonMat = turf.userData.feltMat = turf.material; }
-  }
-  if (turf) turf.visible = state.turf === 'on' && state.grass === 'video';
   tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
+  if (turf) turf.visible = state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(key === 'n' ? Number(b.dataset.n) === nNow : NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
