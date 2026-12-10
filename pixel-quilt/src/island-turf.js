@@ -7,7 +7,8 @@
 //   - 겹친 조각의 앞뒤 = 선 자리 그대로(카메라에 가까운 조각이 앞). 자리가 칸 안에서 무작위라 겹치는 모양도 제각각.
 //     (억지로 앞뒤를 섞으려고 조각을 카메라 쪽으로 당겨 보았으나, 뒤에 선 풀이 고양이 몸을 가로질러 그려져서 뺌)
 //   - 다른 색 풀 몇 가닥(듬성듬성): 조금 떨어진 자리의 색을 띰 → 이웃 구역 가까이에서만 다른 색으로 보임.
-//   - 심을 자리(풀 면, 바위 테·이끼·모래·마른 땅 제외)는 화면의 표면 규칙 그대로: 지형을 위에서 내려다보고 찍은 지도를 읽어 옴.
+//   - 심을 자리(풀 면, 바위 테의 돌 윗면·모래·마른 땅 제외)는 화면의 표면 규칙 그대로: 지형을 위에서 내려다보고 찍은 지도를 읽어 옴.
+//     돌 위로 넘어온 이끼 자리(풀색으로 칠한 곳)에도 똑같이 심음(2026-12-11 사용자: 돌을 침범한 풀을 칠한 부분도 동일하게 풀을 깔아줘). 그 자리의 조각은 칠한 색(둘레보다 짙은 초록)을 띰.
 //   - 풀 그림 = 사용자가 그린 그림(2026-12-11: 풀 조각 3장 + 풀 가닥 묶음 3장, 한 장 80×40칸, 360줄·거리 3m 기준. public/island/turf-user.png·json ← tools/island/turf_sheet.py).
 //     그린 기준 화면에서는 그림 그대로(한 칸 = 화면 한 칸), 다른 거리에서는 같은 그림을 그 화면의 칸 수로 옮겨 그림. 그림 파일이 없으면 아래 TIPS·BLADES 로 그린 임시 그림.
 //   - 여러 색으로 그린 풀 그림도 읽음(tools/island/turf_sheet_shaded.py 가 만든 것: json 에 tones). 그림의 색은 쓰지 않고 '밝기 단계'만 가져와,
@@ -35,6 +36,7 @@ const BLADES = [
 ];
 const CELL = [0.25, 0.12];             // 풀 조각을 심는 칸(화면에서 본 가로·세로 m)
 export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, half: 0.12, front: 0.11 };   // 포인트 포기: 심는 칸(화면에서 본 가로·세로 m) · 칸마다 있을 확률(거리 3m 화면 3 × 1.7m 에 네댓 포기쯤) · 포기 바로 앞(화면에서 좌우 half, 아래로 front m)에는 깔리는 풀을 심지 않음(포기가 풀에 묻히지 않게)
+const FRONT = { step: 0.02, reach: 0.2 };   // 이끼 자리의 맨 앞줄 찾기: 카메라 쪽으로 이 간격(m)씩 가 보고, 이 거리 안에서 심을 자리가 끝나면 그 끝에 한 포기 더
 const STRAY = { cell: [0.3, 0.2], chance: 0.3, reach: 0.8, lift: 0.04 };   // 다른 색 풀 가닥: 심는 칸 · 칸마다 있을 확률 · 색을 따오는 거리(그 절반 ~ 전부, m) · 같은 자리의 풀 조각보다 앞에 오게 카메라 쪽으로 당기는 거리(m)
 
 /** 사용자가 그린 풀 그림 읽기(base 폴더의 <name>.json·png. 기본 turf-user = 바닥에 깔리는 풀, turf-clump = 포인트 포기). 돌려주는 것 = { cell:[가로, 세로], tufts, strays, size:[m, m], W, on } (on = 칠한 칸 1, 위 줄부터). 없거나 못 읽으면 null → 임시 그림을 씀 */
@@ -124,7 +126,7 @@ function nearClump(c, qx, qy) {
   }
   return false;
 }
-/** 풀을 심을 자리 지도: 지형을 위에서 내려다보고 찍음(island-look 의 표면 규칙 그대로). 돌려주는 함수 (x, y, z) → 그 자리가 풀 면인지 */
+/** 풀을 심을 자리 지도: 지형을 위에서 내려다보고 찍음(island-look 의 표면 규칙 그대로). 돌려주는 함수 (x, y, z) → 0 = 심지 않는 자리, 1 = 풀 면, 2 = 돌 위로 넘어온 이끼 자리 */
 export function grassMask(renderer, look, group) {
   const box = new THREE.Box3().setFromObject(group), U = look.uniforms;
   const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z, pxm = Math.min(25, 2048 / Math.max(sx, sz));
@@ -139,9 +141,10 @@ export function grassMask(renderer, look, group) {
   renderer.setRenderTarget(keep[2]); U.uIslDebug.value = keep[0]; U.uIslGrassOn.value = keep[1]; rt.dispose();
   return (x, y, z) => {
     const px = Math.floor((x - box.min.x) / sx * w), py = Math.floor((box.max.z - z) / sz * h);
-    if (px < 0 || py < 0 || px >= w || py >= h) return false;
+    if (px < 0 || py < 0 || px >= w || py >= h) return 0;
     const k = (py * w + px) * 4;
-    return buf[k] > 127 && Math.abs((buf[k + 1] / 255 - 0.25) * 16 - y) < 0.3;      // 같은 자리 위쪽의 다른 면(지붕처럼 덮인 곳)은 빼고
+    if (!(buf[k] > 127 && Math.abs((buf[k + 1] / 255 - 0.25) * 16 - y) < 0.3)) return 0;      // 같은 자리 위쪽의 다른 면(지붕처럼 덮인 곳)은 빼고
+    return buf[k + 2] > 127 ? 2 : 1;
   };
 }
 
@@ -154,6 +157,7 @@ export function grassMask(renderer, look, group) {
  */
 export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
+  const toCam = new THREE.Vector3(-dir.x, 0, -dir.z).normalize();      // 땅 위에서 카메라 쪽(화면에서는 아래쪽)
   const size = art ? art.size : SIZE, plant = (art && art.plant) || size, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀 한 장의 크기(m)·심는 간격의 기준(풀 조각의 평균 크기. 없으면 한 장의 크기)·그림 장 수: 사용자 그림이 있으면 그 그림대로
   const wpx = Math.max(4, Math.round(size[0] * ppm)), hpx = Math.max(2, Math.round(size[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것(그린 기준 화면에서는 그린 칸 수 그대로)
   const W = wpx / ppm, H = hpx / ppm / up.y;               // 세운 그림이 화면에서 딱 그 칸 수로 보이게(비스듬히 내려다보므로 키를 그만큼 늘림)
@@ -178,21 +182,33 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
           const w0 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / den, w1 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / den, w2 = 1 - w0 - w1;
           if (w0 < 0 || w1 < 0 || w2 < 0) continue;
           P.set(0, 0, 0).addScaledVector(A, w0).addScaledVector(B, w1).addScaledVector(C, w2);
-          if (!isGrass(P.x, P.y, P.z)) continue;
-          // 색을 따올 자리(Blender 좌표: x 오른쪽, y 안쪽, z 위)와 민물까지 거리. 다른 색 풀 가닥은 조금 떨어진 자리의 색
-          const a = rnd(i, j, seed + 4) * Math.PI * 2, r = stray ? STRAY.reach * (0.5 + 0.5 * rnd(i, j, seed + 5)) : 0;
-          const tint = [P.x + r * Math.cos(a), -P.z + r * Math.sin(a), P.y, dat.getX(ia) * w0 + dat.getX(ib) * w1 + dat.getX(ic) * w2], fy = P.y, fz = P.z;
-          // 그림의 왼쪽 아래 모서리를 화면 칸의 모서리에 맞춤(화면 칸은 화면에서 본 좌표의 1/ppm 눈금: sprite-look 의 카메라 맞춤과 같은 눈금) → 그림 한 칸 = 화면 한 칸
-          P.addScaledVector(right, Math.round((qx - W / 2) * ppm) / ppm + W / 2 - qx);
-          P.y += (Math.floor(qy * ppm) / ppm - qy) / up.y;      // 아래로만 맞춤(땅에서 뜨지 않게)
-          if (stray) P.addScaledVector(dir, -STRAY.lift);
-          const kn = stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
-          const k = (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6) * kn)), flip = rnd(i, j, seed + 7) < 0.5, b = vp.length / 3;
-          const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
-          vp.push(P.x - W / 2, y0, P.z, P.x + W / 2, y0, P.z, P.x + W / 2, y0 + H, P.z, P.x - W / 2, y0 + H, P.z);
-          vu.push(u0, 0, u1, 0, u1, 1, u0, 1);
-          for (let v = 0; v < 4; v++) { vn.push(0, 1, 0); vt.push(...tint); vf.push(fy, fz); }
-          vi.push(b, b + 1, b + 2, b, b + 2, b + 3);
+          const spot = isGrass(P.x, P.y, P.z);
+          if (!spot) continue;
+          const fresh = dat.getX(ia) * w0 + dat.getX(ib) * w1 + dat.getX(ic) * w2, rx = P.x, ry = P.y, rz = P.z;      // 뿌리 자리
+          // 이끼 자리의 맨 앞줄: 카메라 쪽으로 심을 자리가 곧 끝나면 그 끝에도 한 포기 더(풀은 뿌리에서 위로만 서므로, 안 그러면 칠한 띠가 풀 앞에 남음)
+          let front = 0;
+          if (spot === 2 && !stray && !sparse) {
+            while (front < FRONT.reach && isGrass(rx + toCam.x * (front + FRONT.step), ry, rz + toCam.z * (front + FRONT.step))) front += FRONT.step;
+            if (front < FRONT.step * 1.5 || front >= FRONT.reach) front = 0;
+          }
+          for (const s of front ? [0, front] : [0]) {
+            const salt = s ? 20 : 0, sx = qx + s * toCam.dot(right), sy = qy + s * toCam.dot(up);      // 이 조각의 뿌리 자리(화면에서 본 좌표)
+            P.set(rx + toCam.x * s, ry, rz + toCam.z * s);
+            // 색을 따올 자리(Blender 좌표: x 오른쪽, y 안쪽, z 위)와 민물까지 거리. 다른 색 풀 가닥은 조금 떨어진 자리의 색
+            const a = rnd(i, j, seed + 4) * Math.PI * 2, r = stray ? STRAY.reach * (0.5 + 0.5 * rnd(i, j, seed + 5)) : 0;
+            const tint = [P.x + r * Math.cos(a), -P.z + r * Math.sin(a), P.y, fresh + (spot === 2 ? 2 : 0)], fy = P.y, fz = P.z;      // 이끼 자리에 선 조각은 넷째 값에 2 를 더해 알림(island-look 의 turfMaterial 이 읽음)
+            // 그림의 왼쪽 아래 모서리를 화면 칸의 모서리에 맞춤(화면 칸은 화면에서 본 좌표의 1/ppm 눈금: sprite-look 의 카메라 맞춤과 같은 눈금) → 그림 한 칸 = 화면 한 칸
+            P.addScaledVector(right, Math.round((sx - W / 2) * ppm) / ppm + W / 2 - sx);
+            P.y += (Math.floor(sy * ppm) / ppm - sy) / up.y;      // 아래로만 맞춤(땅에서 뜨지 않게)
+            if (stray) P.addScaledVector(dir, -STRAY.lift);
+            const kn = stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
+            const k = (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6 + salt) * kn)), flip = rnd(i, j, seed + 7 + salt) < 0.5, b = vp.length / 3;
+            const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
+            vp.push(P.x - W / 2, y0, P.z, P.x + W / 2, y0, P.z, P.x + W / 2, y0 + H, P.z, P.x - W / 2, y0 + H, P.z);
+            vu.push(u0, 0, u1, 0, u1, 1, u0, 1);
+            for (let v = 0; v < 4; v++) { vn.push(0, 1, 0); vt.push(...tint); vf.push(fy, fz); }
+            vi.push(b, b + 1, b + 2, b, b + 2, b + 3);
+          }
         }
       }
     }

@@ -193,7 +193,7 @@ function plantTurf() {
   if (state.turf !== 'on') return;
   const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
   const clumpOn = !!clumpArt && state.clump === 'on';
-  const mKey = `${round}|${look.uniforms.uRimOn.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}`;
+  const mKey = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}`;
   if (tKey === turfNow) return;
   if (mKey !== maskNow) { maskNow = mKey; maskFn = grassMask(renderer, look, g); }
   turfNow = tKey;

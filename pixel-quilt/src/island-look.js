@@ -340,8 +340,8 @@ if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗�
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
-// 풀결(세운 풀 그림)을 심을 자리 지도(island-turf.js 가 위에서 내려다보고 찍어 감): 빨강 = 풀 면(바위 테·이끼 위는 빼고), 초록 = 높이
-if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && gIslCap < 0.5 ? 1.0 : 0.0, clamp(vIslWp.y / 16.0 + 0.25, 0.0, 1.0), 0.0, 1.0); return; }
+// 풀결(세운 풀 그림)을 심을 자리 지도(island-turf.js 가 위에서 내려다보고 찍어 감): 빨강 = 풀 면(바위 테의 돌 윗면은 빼고, 돌 위로 넘어온 이끼 자리는 넣음), 초록 = 높이, 파랑 = 이끼 자리
+if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && (gIslCap < 0.5 || gIslMoss > 0.5) ? 1.0 : 0.0, clamp(vIslWp.y / 16.0 + 0.25, 0.0, 1.0), gIslMoss > 0.5 ? 1.0 : 0.0, 1.0); return; }
 `);
       } else if (turf) {
         sh.vertexShader = sh.vertexShader
@@ -351,7 +351,9 @@ if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && gIslCap < 0.5 ? 1.
           .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.yz = aTurfFoot;\n#endif');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
-islSurface(vIslData.xyz, 1.0, vIslData.w * uIslFreshMax);      // 물 가까운 정도(gIslWet)를 얻으려고 부름
+float islTw = vIslData.w;
+if (islTw > 1.5) { gIslMoss = 1.0; islTw -= 2.0; }             // 돌 위로 넘어온 이끼 자리에 선 조각(island-turf 가 2 를 더해 둠): 그 자리에 칠한 색(둘레 풀보다 짙은 초록)을 띰
+islSurface(vIslData.xyz, 1.0, islTw * uIslFreshMax);          // 물 가까운 정도(gIslWet)를 얻으려고 부름
 material.diffuseColor = islGrassCol(vIslData.xyz, gIslWet);
 #ifdef TURF_TONE
 material.diffuseColor *= diffuseColor.rgb * (255.0 / 128.0);   // 밝기 단계가 있는 풀 그림: 그림의 색 자리에 적힌 값(128 = 1배)을 바탕색에 곱함
@@ -365,7 +367,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-13' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '');
+    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '');
     m.userData.islandLook = true;
     return m;
   }
