@@ -1,11 +1,11 @@
 # 냥봉섬 벽 재기 (2026-12-09): 벽 한 구간을 '원본'과 '결과' 두 파일에서 같은 자로 재서 숫자와 그림으로 낸다.
 #  - 사용자가 직접 만든 벽(user_groove_example2.blend, 구간 user)을 원본(beach_v1.blend)과 비교해 홈·덩어리의 크기를 알아내고,
-#  - 스크립트가 만든 벽(groove_fold_v7.blend, 구간 east·left)이 그 값과 비슷한지 확인하는 데 쓴다.
+#  - 스크립트가 만든 벽(groove_fold_v8.blend, 구간 east·left·ga1·ga2·na·da)이 그 값과 비슷한지 확인하는 데 쓴다.
 #  재는 법: 벽 선(높이 1.5m 등고선)을 따라 s, 벽에 수직으로 u(바깥 +).
 #   벽 면 지도 = (s, 높이)마다 바깥에서 수평으로 쏜 선이 벽에 닿는 자리 u. 결과 − 원본 = 나옴(+)/들어감(−)
 #   윗면 지도 = (s, u)마다 위에서 내려다본 높이
 #   면 크기 = 벽 띠의 면 수(1m²당), 면 넓이, 이웃한 면 사이가 꺾인 각(사용자 벽: 1m²에 22개, 꺾인 각 가운데값 21°)
-# 실행: python3 wall_measure.py <구간 user|east|left> <결과.blend> [원본.blend]
+# 실행: python3 wall_measure.py <구간 user|east|left|ga1|ga2|na|da> <결과.blend> [원본.blend]   (구간은 groove_fold_v8.py의 SEGS)
 #       → 숫자를 찍고 art/island/measure_<구간>_<결과 이름>.png(벽 면 지도·윗면 지도)를 만든다
 import bpy, bmesh, math, os, sys
 import numpy as np
@@ -13,7 +13,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 ART = os.path.join(HERE, '..', '..', '..', 'art', 'island')
-import groove_fold_v7 as GF
+import groove_fold_v8 as GF
 
 SEGS = {c['name']: c for c in GF.SEGS}
 SEGS['user'] = dict(name='user', X0=-7.6, X1=-0.9, Y0=0.4, Y1=5.2, S0=0.0, S1=99.0, seed=0)
