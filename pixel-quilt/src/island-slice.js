@@ -6,7 +6,7 @@
 //   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
 //   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
 //   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &tuft=on|off(잎 뭉치) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -31,6 +31,7 @@ const state = {
   shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
   rim: Q.get('rim') || 'detail',      // 윗면 가장자리의 바위 테: on = 덩어리 윗면을 바위색으로·풀과 만나는 선을 둥글게, detail = 거기에 이끼 구역·윗면과 앞면의 이음 음영·홈 그늘까지, off
   grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
+  tuft: Q.get('tuft') || 'on',        // 잎 뭉치: 풀 바탕 위에 찍는 두 색 풀 덩이(Fawndell 방식)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
@@ -206,7 +207,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'grass', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
+const KEYS = ['shape', 'rim', 'grass', 'tuft', 'tone', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
@@ -214,6 +215,7 @@ function apply() {
   look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
   look.setRockTone(state.tone);
   look.setGrassTone(state.grass);
+  look.uniforms.uTuft.value.x = state.tuft === 'on' ? 1 : 0;
   sprite.setPaint({ on: state.line !== 'none' });
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round';
