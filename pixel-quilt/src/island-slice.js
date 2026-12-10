@@ -29,7 +29,7 @@ const state = {
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
-  dist: num('dist', 10),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업, 10 = 덩어리 모양을 볼 때(지금 기본)
+  dist: num('dist', 3),               // 거리(구도): TV 가로에 보이는 m. 기준 3m(2026-12-10 사용자: 거리 기준을 3m로 해보자 → 360줄에서 1m = 213.3칸). 그 전 기준은 10m, 20 = 해변 클로즈업
   lines: num('lines', DEF_LINES),     // 굵기: TV 세로 줄 수(기준 360)
   tag: Q.get('tag') || 'on',
   shape: Q.get('shape') || 'round',   // 벽 모양: round = 둥근 덩어리와 평평한 덩어리를 섞은 시험, now = 9차 그대로(모두 평평)
@@ -126,6 +126,7 @@ scene.add(gltf.scene, sea);
 
 // ---------- 크기 비교용 임시 고양이(키 0.4m, 해변 클로즈업에서 쓰던 덩어리 모양) ----------
 const CAT_H = 0.4;
+let catSeen = CAT_H;                    // 화면에서 본 고양이 키(m): 카메라가 30° 내려다보므로 선 키와 조금 다름. 첫 고양이의 모양을 화면 위쪽 방향으로 재서 넣음
 const CATS = [['#E39446', -5.0, 1.3, 0.5], ['#7F90AD', -3.4, 3.4, -0.4], ['#3A3942', 4.4, 2.0, 2.6], ['#E58FA8', 5.6, 3.1, -0.9]];   // 색, x, y(Blender), 돌린 각: 벽 앞·벽 위에 둘씩
 const cats = new THREE.Group(); scene.add(cats);
 {
@@ -141,6 +142,11 @@ const cats = new THREE.Group(); scene.add(cats);
       const c = new THREE.Mesh(g, look.plainMaterial(color));
       c.position.copy(hit.point); c.scale.setScalar(sc); c.rotation.y = rot; c.castShadow = c.receiveShadow = true;
       cats.add(c);
+      if (cats.children.length === 1) {
+        c.updateMatrixWorld(); const upv = new THREE.Vector3(0, Math.sqrt(3) / 2, -0.5), v = new THREE.Vector3(), P = g.attributes.position; let lo = 1e9, hi = -1e9;
+        for (let i = 0; i < P.count; i++) { const u = v.fromBufferAttribute(P, i).applyMatrix4(c.matrixWorld).dot(upv); lo = Math.min(lo, u); hi = Math.max(hi, u); }
+        catSeen = hi - lo;
+      }
     }
   }
 }
@@ -156,7 +162,7 @@ sprite.setPaint({ on: true, edge: num('edge', 34), lit: num('lit', 0.5), gain: n
 sprite.setInner({ mode: 1 });
 
 // ---------- 보는 곳 ----------
-const target = B(num('x', -4.3), num('y', 2.6), num('z', 1.6));     // 처음 보이는 곳: 직접 만드신 벽 앞(2026-12-10 바위 테를 넣은 곳). 섞은 덩어리는 오른쪽으로 끌면 나옴(x 4.85)
+const target = B(num('x', -3.5), num('y', 3.4), num('z', 2.0));    // 처음 보이는 곳: 직접 만드신 벽 위 풀밭의 고양이와 벽 윗모서리(거리 3m 에 맞춤. 10m 기준일 때는 -4.3, 2.6, 1.6). 섞은 덩어리는 오른쪽으로 끌면 나옴(x 4.85)
 const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
 let k = 1, nNow = 1, longDev = 1, bufW = 1, bufH = 1, dirty = true;
 const fat = document.getElementById('fat'), info = document.getElementById('info');
@@ -175,7 +181,7 @@ function layout() {
   sprite.resize();
   sprite.setOrthoHeight(bufH / ppmNow);
   plantTurf();
-  info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(0.4 * ppmNow)}칸 · ${photo || num('ppm', 0) ? '사진용' : `TV ${state.lines}줄`} · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m`;
+  info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(catSeen * ppmNow)}칸 · ${photo || num('ppm', 0) ? '사진용' : `TV ${state.lines}줄`} · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m`;
   dirty = true;
 }
 /** 풀결 심기: 보이는 지형·바위 테(풀이 아닌 자리)가 바뀌면 지도부터 다시 찍고, 화면 칸 수(거리·굵기·창 크기)가 바뀌면 그 칸에 맞춰 다시 심음 */
