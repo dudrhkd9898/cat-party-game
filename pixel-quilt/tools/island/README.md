@@ -23,7 +23,8 @@
 | `wire_shot.py <파일> <앞이름> cx cy cz 폭 [보기] [돌림]` | 모서리 선(과 `LINES=…_lines.json`의 홈 선·어깨 선)을 겹쳐 찍는다. 보기 game·high·top·front·side |
 | `sheet.py <결과> "제목\|설명\|그림" …` | 그림 여러 장을 제목 띠와 함께 세로로 이어 붙인다(휴대폰용 1080 폭). `PIX=1`이면 56색·3배 |
 | `ledge_map.py` | 첫 선반 벽 지도 `art/island/first_ledge_map.jpg`(만든 곳·남은 곳) |
-| `export_slice.py [결과.blend]` | **게임 화면 방식 시험 화면**(`pixel-quilt/island-slice.html`)용 내보내기. 섬은 고치지 않고 `public/island/island-slice.glb`(섬·물길·임시 고양이) + `island-slice.json`(표면 규칙 값·해 방향) + `island-shore.png`(물가까지 거리 지도)를 만든다. 점마다 민물까지 거리, 세로 틈 정도(`CREV_R`·`CREV_N`), 둘레 가림(`AO_R`)을 함께 보냄. 벽을 더 만들면 다시 돌린다(7초쯤) |
+| `export_slice.py [결과.blend]` | **게임 화면 방식 시험 화면**(`pixel-quilt/island-slice.html`)용 내보내기. 섬은 고치지 않고 `public/island/island-slice.glb`(섬·물길·임시 고양이) + `island-slice.json`(표면 규칙 값·해 방향) + `island-shore.png`(물가까지 거리 지도)를 만든다. 점마다 민물까지 거리, 세로 틈 정도(`CREV_R`·`CREV_N`), 둘레 가림(`AO_R`)을 함께 보냄. 벽을 더 만들면 다시 돌린다(7초쯤). `NAME=island-slice-round python3 export_slice.py art/island/round_test_v1.blend`처럼 이름을 주면 모양만 다른 비교용 지형(glb 하나)만 만든다. 면 층 `stone`이 있는 면(다시 빚은 돌)은 둘째 UV의 v를 2로 보내고, 틈 정도는 홈 선 위의 점만 남긴다 |
+| `round_test_v1.py` | **덩어리 둥글게 빚기 시험 1차**(2026-12-10, 사용자 확인 대기). `groove_fold_v8.blend`는 그대로 두고 `art/island/round_test_v1.blend`를 만든다. east 구간의 홈 번호 쌍 `STONES`(기본 `1-2,2-3,3-4,4-5`) 사이의 벽 면을 걷어 내고, 같은 테두리 안에 앞판(여섯 각, `BULGE` m 앞으로, 크기 `PLATE`·`PLATE_Z`) + 비탈 면으로 다시 채운다. 테두리 점은 옮기지 않는다. 끝에 덩어리마다 숫자(걷어 낸 면 → 새 면, 뒤를 보는 새 면, 누운 새 면)와 열린 모서리 수가 나온다. 돌린 뒤 `wall_same.py groove_fold_v8.blend round_test_v1.blend` |
 
 새 벽을 만드는 순서: `SEGS`에 구간을 더함(이웃이 있으면 `prev`/`next`) → `NO_RENDER=1 DEBUG=1 python3 groove_fold_v8.py`(뒤집힌 면 0, 끊긴 선 0인지) → `wall_same.py` → `RENDER_ONLY=1 python3 groove_fold_v8.py` → `ledge_map.py`.
 높은 절벽(2m 넘는 곳)은 만드는 방식을 사용자에게 먼저 묻는다.

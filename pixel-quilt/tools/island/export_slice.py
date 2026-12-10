@@ -1,13 +1,14 @@
 # 냥봉섬: 시험 화면(pixel-quilt/island-slice.html)에 쓸 지형을 게임용 모델(glb)로 내보낸다.
 # 섬 모양은 그대로 두고(파일을 고치지 않음), 점마다 색 입히기에 쓸 값만 계산해서 함께 보낸다.
 # 실행: python3 export_slice.py [결과.blend]      (기본 art/island/groove_fold_v8.blend)
+#   NAME=island-slice-round python3 export_slice.py art/island/round_test_v1.blend  → 모양만 다른 비교용 지형(glb 만 만듦)
 #   → pixel-quilt/public/island/island-slice.glb   물체: Island(섬), Waterfall(물길), FaceHoles·Stone(산 얼굴), CatProp(크기 비교용 임시 고양이)
 #   → pixel-quilt/public/island/island-slice.json  표면 색 규칙 값(surface_rule.py 의 P·COL 그대로), 해 방향, 구간 자리
 #   → pixel-quilt/public/island/island-shore.png   물가까지 거리 지도(바다의 얕은 물 띠·물거품용)
 # 점마다 보내는 값(면 방향은 보내지 않음: 화면 쪽에서 면마다 다시 계산)
 #   첫째 UV: u = 민물(폭포·물길)까지 거리 / FRESH_MAX   → 풀이 자라는 곳을 정하는 규칙에 씀
 #            v = 세로 틈 정도 0~1(CREV)                   → 홈 바닥은 해가 비쳐도 항상 그늘로 칠함
-#   둘째 UV: u = 둘레 가림 0~1(AO: 벽 밑·구석)            v = 홈 선 1 / 어깨 선 0.5 / 그 밖 0
+#   둘째 UV: u = 둘레 가림 0~1(AO: 벽 밑·구석)            v = 홈 선 1 / 어깨 선 0.5 / 그 밖 0 / 둥글게 다시 빚은 돌의 면 2(round_test_v1.py 가 면에 표시)
 import bpy, bmesh, math, os, sys, json
 import numpy as np
 from mathutils import Vector
@@ -80,11 +81,20 @@ for v in me.vertices:
 
 # ---------- UV 자리에 싣기(내보낼 때 v가 뒤집히므로 미리 1 - 값) ----------
 uv1 = bm.loops.layers.uv.new('data'); uv2 = bm.loops.layers.uv.new('data2')
+st = bm.faces.layers.int.get('stone')
+stone_groove = []
 for f in bm.faces:
+    stf = st is not None and f[st]
     for l in f.loops:
-        i = l.vert.index
-        l[uv1].uv = (min(1.0, l.vert[fresh_l] / FRESH_MAX), 1.0 - crev[i])
-        l[uv2].uv = (ao[i], 1.0 - flag[i])
+        i = l.vert.index; c = crev[i]
+        # 다시 빚은 돌의 면: 홈 선 위의 점만 틈으로 친다. 윗테·발치 테의 점은 돌이 앞으로 불룩해지면서 '바로 앞이 막힌 것'으로 잘못 재어져
+        #   돌 윗부분에 두꺼운 그늘 띠가 생겼다(재는 자리가 불룩한 면 안쪽으로 들어감). 앞판의 점은 원래 0에 가깝다.
+        if stf:
+            if flag[i] > 0.99: stone_groove.append(c)
+            else: c = 0.0
+        l[uv1].uv = (min(1.0, l.vert[fresh_l] / FRESH_MAX), 1.0 - c)
+        l[uv2].uv = (ao[i], 1.0 - (2.0 if st is not None and f[st] else flag[i]))      # 다시 빚은 돌 면은 2(면 전체가 같은 값) → 누운 면도 바위색
+if stone_groove: print('다시 빚은 돌: 홈 선 위 점의 틈 정도 최소 %.2f · 가운데 %.2f · 최대 %.2f (%d개)' % (min(stone_groove), float(np.median(stone_groove)), max(stone_groove), len(stone_groove)))
 dl = bm.verts.layers.deform.active
 if dl is not None: bm.verts.layers.deform.remove(dl)      # 점 묶음(홈 선·어깨 선)은 위에서 값으로 옮겼으니 뺌
 out_me = bpy.data.meshes.new('IslandSlice'); bm.to_mesh(out_me); bm.free()
@@ -105,10 +115,14 @@ for o in bpy.data.objects: o.select_set(False)
 isl.name = 'Island_src'; exp.name = 'Island'
 for o in [exp] + [bpy.data.objects[n] for n in names]:
     o.hide_set(False); o.hide_viewport = False; o.select_set(True)
-glb = os.path.join(OUT, 'island-slice.glb')
+NAME = os.environ.get('NAME', 'island-slice')
+glb = os.path.join(OUT, NAME + '.glb')
 bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_yup=True, export_apply=False,
                           export_normals=False, export_texcoords=True, export_materials='NONE', export_animations=False,
                           export_cameras=False, export_lights=False, export_extras=False)
+
+if NAME != 'island-slice':                                  # 비교용 지형: 물가 지도·규칙 값은 기본 것과 같이 씀
+    print('내보냄', glb, os.path.getsize(glb) // 1024, 'KB'); sys.exit(0)
 
 # ---------- 물가까지 거리 지도(바다의 얕은 물 띠·물거품용) ----------
 # 위에서 내려다본 격자(SHORE_CELL/2 간격)로 땅 높이를 재서 바다 높이보다 높은 곳 = 땅. 칸마다 물가까지 거리(바다 쪽 +, 땅 쪽 -)를

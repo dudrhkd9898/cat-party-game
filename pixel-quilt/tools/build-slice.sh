@@ -7,6 +7,6 @@ npx vite build --config vite.slice.config.mjs
 OUT=../island-slice
 mv $OUT/island-slice.html $OUT/index.html
 mkdir -p $OUT/island $OUT/fonts
-cp public/island/island-slice.glb public/island/island-slice.json public/island/island-shore.png $OUT/island/
+cp public/island/island-slice.glb public/island/island-slice-round.glb public/island/island-slice.json public/island/island-shore.png $OUT/island/
 cp public/fonts/Galmuri11.woff2 public/fonts/Galmuri11-Bold.woff2 public/fonts/OFL-Galmuri.md $OUT/fonts/
 du -sh $OUT

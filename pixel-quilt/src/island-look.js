@@ -30,6 +30,7 @@ export function createIslandLook(meta) {
     uIslDeep: { value: hex3('#40387A') },                      // 그늘에 섞는 색
     uIslInk: { value: hex3('#33214D') },                       // 틈에 섞는 짙은 보라
     uIslCrev: { value: new THREE.Vector3(1, 0.30, 0.62) },     // 틈 그늘: (켬 1/끔 0, 이 값보다 깊으면 그늘, 이 값보다 깊으면 짙은 보라)
+    uIslStoneCrev: { value: 0.5 },                             // 다시 빚은 돌의 면에서 틈 그늘이 시작되는 값(0 = 다른 벽과 같음, 클수록 홈 가까이만)
     uIslAo: { value: new THREE.Vector2(0, 0.34) },             // 벽 밑·구석 그늘: (켬/끔, 기준). 기본 끔
     uIslFreshMax: { value: meta.freshMax },
     uIslP: { value: [P.STEEP, P.CLIFF, P.BANK, P.LUSH_DARK, P.LUSH, P.WOBBLE, P.SAND_Z, P.WET_Z, P.PEBBLE] },
@@ -40,7 +41,7 @@ export function createIslandLook(meta) {
   const PARS = /* glsl */`
 varying vec3 vViewPosition;
 struct ToonMaterial { vec3 diffuseColor; };          // 여기서는 화면 색(sRGB) 그대로의 바탕색
-uniform float uIslMode, uIslSunMax, uIslFreshMax, uIslDebug;
+uniform float uIslMode, uIslSunMax, uIslFreshMax, uIslDebug, uIslStoneCrev;
 uniform vec3 uIslT, uIslWarm, uIslCool, uIslDeep, uIslInk, uIslCrev;
 uniform vec4 uIslGain, uIslK, uIslSat;
 uniform vec2 uIslAo;
@@ -179,9 +180,11 @@ material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vI
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
-material.diffuseColor = islSurface(vec3(vIslWp.x, -vIslWp.z, vIslWp.y), vIslUp, vIslData.x * uIslFreshMax);
-gIslRock = vIslUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
+float islUp = vIslData.w > 1.5 ? min(vIslUp, uIslP[0] - 0.01) : vIslUp;      // 다시 빚은 돌의 면(표시 2)은 누워 있어도 바위로 침 → 풀·모래 색이 아니라 밝은 바위 윗면
+material.diffuseColor = islSurface(vec3(vIslWp.x, -vIslWp.z, vIslWp.y), islUp, vIslData.x * uIslFreshMax);
+gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslCrev = vIslData.y; gIslAo = vIslData.z;
+if (vIslData.w > 1.5) gIslCrev = clamp((gIslCrev - uIslStoneCrev) / (1.0 - uIslStoneCrev), 0.0, 1.0);   // 다시 빚은 돌: 큰 면 하나가 홈 바닥까지 이어지므로, 홈에 가까운 쪽만 틈으로(옆면은 빛 방향대로 밝거나 어둡게)
 `);
       } else {
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
@@ -190,7 +193,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-2' + (terrain ? '-terrain' : sea ? '-sea' : '');
+    m.customProgramCacheKey = () => 'island-look-4' + (terrain ? '-terrain' : sea ? '-sea' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -247,7 +250,8 @@ export function splitTerrain(geo, steep, crease = [26, 40]) {
   const g = prepareTerrainGeometry(geo), n = g.getAttribute('normal'), tri = n.count / 3;
   const pick = (rock) => {
     const idx = [];
-    for (let t = 0; t < tri; t++) if ((n.getY(t * 3) < steep) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
+    const d2 = g.getAttribute('aIslData2');                    // 둘째 값의 y 가 2 = 다시 빚은 돌의 면(누워 있어도 바위 면으로)
+    for (let t = 0; t < tri; t++) if ((n.getY(t * 3) < steep || (!!d2 && d2.getY(t * 3) > 1.5)) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
     const o = new THREE.BufferGeometry();
     for (const name of Object.keys(g.attributes)) {
       const a = g.getAttribute(name), arr = new Float32Array(idx.length * a.itemSize);

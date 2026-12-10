@@ -6,7 +6,7 @@
 //   거리 = TV 가로에 몇 m 가 보이는지(휴대폰은 긴 쪽을 TV 가로로 침: 세로로 들면 같은 크기의 그림을 좁은 창으로 봄)
 //   굵기 = 그림 한 칸이 화면 점(기기 픽셀) 몇 개인지. 거리가 같으면 굵기를 바꿔도 보이는 범위는 그대로이고 칸만 굵어진다.
 //   → 1m 칸 수 = 화면 긴 쪽 점 수 / 거리 / 굵기,  TV(16:9)로 치면 세로 줄 수 = 긴 쪽 점 수 × 9/16 / 굵기
-// 주소 옵션: ?x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3
+// 주소 옵션: ?shape=round|now(벽 모양) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &n=(그림 한 칸의 화면 점 수) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -15,6 +15,7 @@ import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island
 const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
+const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
 const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수로 치면 이쯤(기기 화면에 맞춰 정수 배가 되는 값으로 바뀜)
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
 const num = (k, d) => (Q.get(k) === null || Number.isNaN(Number(Q.get(k))) ? d : Number(Q.get(k)));
@@ -23,9 +24,10 @@ const state = {
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
-  dist: num('dist', 20),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업
+  dist: num('dist', 10),              // 거리(구도): TV 가로에 보이는 m. 20 = 해변 클로즈업, 10 = 덩어리 모양을 볼 때(지금 기본)
   n: num('n', 0),                     // 굵기: 그림 한 칸의 화면 점 수(0 = TV 세로 360줄에 가장 가까운 값)
-  tag: Q.get('tag') || 'off',
+  tag: Q.get('tag') || 'on',
+  shape: Q.get('shape') || 'round',   // 벽 모양: round = 덩어리 몇 개를 둥글게 빚은 시험, now = 9차 그대로
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 
@@ -42,6 +44,7 @@ const scene = new THREE.Scene();
 const meta = await (await fetch(META)).json();
 const look = createIslandLook(meta);
 look.uniforms.uIslDebug.value = num('debug', 0);
+look.uniforms.uIslStoneCrev.value = num('stonecrev', 0.5);   // 다시 빚은 돌에서 틈 그늘이 시작되는 값(시험용 주소 옵션)
 const toSun = B(...meta.toSun).normalize();                // 해가 있는 쪽(Blender 미리보기와 같은 방향: 앞 오른쪽 위)
 const DIR = B(0, Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3)).normalize();   // 게임 각도: 30° 내려다봄
 
@@ -75,6 +78,18 @@ rock.userData.paint = 'rock';           // 손그림 선은 바위 면에만(오
 for (const o of [rock, ground]) { o.castShadow = o.receiveShadow = true; terrain.add(o); }
 src.parent.remove(src); src.geometry.dispose();
 gltf.scene.add(terrain);
+// 비교용 지형(덩어리 몇 개를 둥글게): 같은 재질, 같은 물체 번호. 버튼으로 둘 중 하나만 보임
+let terrain2 = null;
+const terrainMeshes = [rock, ground];
+try {
+  const g2 = await loadGLB(GLB_ROUND), s2 = g2.scene.getObjectByName('Island');
+  const p2 = splitTerrain(s2.geometry, meta.P.STEEP, [num('crease', 26), num('creaseg', 40)]);
+  terrain2 = new THREE.Group(); terrain2.name = 'TerrainRound'; terrain2.userData.spriteId = 500; terrain2.userData.noLine = true;
+  const r2 = new THREE.Mesh(p2.rock, terrainMat), gr2 = new THREE.Mesh(p2.ground, terrainMat);
+  r2.userData.paint = 'rock';
+  for (const o of [r2, gr2]) { o.castShadow = o.receiveShadow = true; terrain2.add(o); terrainMeshes.push(o); }
+  gltf.scene.add(terrain2);
+} catch (e) { terrain2 = null; console.warn('둥글게 빚은 지형을 못 읽음', e); document.querySelector('[data-shape]')?.closest('.set')?.remove(); }   // 못 읽으면 '벽 모양' 버튼을 치움(지금 모양만 보임)
 for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['Stone', '#A8949C']]) {
   const o = gltf.scene.getObjectByName(name);
   if (!o) continue;
@@ -120,7 +135,7 @@ sprite.setPaint({ on: true, edge: num('edge', 34), lit: num('lit', 0.5), gain: n
 sprite.setInner({ mode: 1 });
 
 // ---------- 보는 곳 ----------
-const target = B(num('x', -4), num('y', 2.3), num('z', 1.4));
+const target = B(num('x', 4.85), num('y', 2.5), num('z', 1.5));
 const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
 let k = 1, nNow = 1, longDev = 1, bufW = 1, bufH = 1, dirty = true;
 const fat = document.getElementById('fat'), info = document.getElementById('info');
@@ -154,7 +169,7 @@ function pan(dx, dy) {
 }
 
 // ---------- 이름표 ----------
-const TAGS = [['직접 만드신 벽', -4.3, 2.5, 2.5], ['폭포', 0.0, 3.2, 3.6], ['스크립트로 만든 벽', 4.9, 2.8, 2.7], ['스크립트로 만든 벽(왼쪽)', -10.6, 4.6, 2.6]];
+const TAGS = [['직접 만드신 벽', -4.3, 2.5, 2.5], ['폭포', 0.0, 3.2, 3.6], ['그대로', 2.75, 3.0, 2.6], ['둥글게 4개', 4.9, 2.8, 2.8], ['그대로', 7.0, 2.4, 2.6], ['스크립트로 만든 벽(왼쪽)', -10.6, 4.6, 2.6]];   // 둥글게 4개 = round_test_v1.py 가 다시 빚은 덩어리(양옆 '그대로'와 비교)
 const tagBox = document.getElementById('tags');
 const tagEls = TAGS.map(([t]) => { const s = document.createElement('span'); s.textContent = t; tagBox.appendChild(s); return s; });
 function placeTags() {
@@ -174,12 +189,14 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
+const KEYS = ['shape', 'mode', 'crev', 'line', 'dist', 'n', 'tag', 'cat'], NUMS = ['dist', 'n'];
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
   sprite.setPaint({ on: state.line !== 'none' });
-  rock.userData.noLineKind = ground.userData.noLineKind = state.line !== 'all';
+  for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
+  const round = !!terrain2 && state.shape === 'round';
+  terrain.visible = !round; if (terrain2) terrain2.visible = round;
   cats.visible = state.cat === 'on';
   layout();
   for (const b of document.querySelectorAll('.bar button')) {
@@ -225,7 +242,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, sun,
+  state, look, sprite, target, terrain, terrainRound: terrain2, sun,
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
