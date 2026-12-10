@@ -4,7 +4,8 @@
 //   2) 명암: 면이 해를 향한 정도를 4단계로 딱 끊음(하이라이트 / 빛 / 반그늘 / 그늘). 드리운 그림자는 항상 그늘 단계
 //   3) 색조 이동: "같은 색을 어둡게"가 아니라 밝은 쪽은 따뜻하게(노랑 쪽), 어두운 쪽은 차갑게(보라 쪽) 단계마다 색을 고름
 //   4) 틈: 세로 홈 바닥은 해가 비쳐도 항상 그늘, 가장 깊은 곳은 짙은 보라(점마다 미리 잰 '세로 틈 정도'를 씀)
-//   5) 바위 색조(2026-12-10): 바위만 따로 고르는 색 한 벌(ROCK_TONES) — 지금은 참고 영상의 돌에서 잰 회갈색. 규칙 1~4 는 그대로, 단계마다 섞는 색만 바위 전용
+//   5) 바위 색조(2026-12-10): 바위만 따로 고르는 색 한 벌(ROCK_TONES) — 참고 영상의 돌 색: 해를 받는 면은 크림·황토색, 드리운 그림자 안은 회보라.
+//      규칙 1~4 는 그대로, 단계마다 섞는 색만 바위 전용. 바위의 드리운 그림자는 '그늘 단계 한 색'이 아니라 '햇빛 색 × 그늘 빛'(영상의 어두운 곳)
 //   6) 윗면 가장자리의 바위 테(2026-12-10): 위에서 내려다본 지도(tools/island/rim_map.py)를 읽어, 벽 위쪽의 땅 면에 덩어리마다 윗면(바위색)과 덩어리 사이 틈을 칠함
 //      → 풀과 바위가 만나는 선이 삼각형 조각이 아니라 둥글고 고른 선이 되고, 덩어리마다 밝은 윗면이 보인다(영상의 돌 띠처럼)
 // 지형에는 외곽선을 긋지 않는다(sprite-look 의 userData.noLine). 틈의 1픽셀 선과 윗모서리 밝은 테는 sprite-look 의 손그림 선이 맡는다.
@@ -18,15 +19,22 @@ export const hex3 = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, 
 /** 고칠 수 있는 값(화면의 버튼·주소 옵션·window.__slice 로 바꿈) */
 // 바위·절벽의 '빛' 단계 색: Blender 미리보기에서 해를 받은 면이 보이던 색에 맞춤(표면 규칙의 바탕색은 빛을 받기 전 색이라 더 어둡다)
 const SEEN = { rock: '#DEAEA2', cliff: '#A27E8A' };
-/** 바위 색조 두 벌(채색 규칙 = 명암 단계·밝기 비율·틈 그늘은 같고, 단계마다 고르는 색조와 채도만 다름)
+/** 바위 색조(채색 규칙 = 명암 단계·밝기 비율·틈 그늘은 같고, 단계마다 고르는 색만 다름)
+ *  video  = 참고 영상(Fawndell)의 돌 색(2026-12-10 사용자가 보내 준 장면 '영상 속 어두운 곳과 밝은 곳'에서 잼).
+ *           영상의 돌은 한 가지 돌인데 햇빛을 받는 곳과 그늘진 곳의 색이 다르다:
+ *             밝은 곳(햇빛)  윗면 #E8CB96 · 앞면 #BFA574(밝은 쪽)~#9A8A60(가장 넓은 색) · 등진 면 #82775F(회색빛) · 깊은 틈 #463D44(보랏빛)
+ *             어두운 곳(그늘) 윗면 #8C7F85 · 앞면 #726666 · 비낀 면 #5A5252 · 깊은 곳 #434040  = 밝은 곳 색 × (0.60, 0.62, 0.87)
+ *           → 해를 받는 면은 밝은 곳 색(단계마다), 드리운 그림자 안은 같은 색에 그늘 빛 cast 를 곱해 어두운 곳 색이 되게 한다
+ *             화면에 나오는 색: 윗면 #E8CB96(하이라이트 #F6D8A1) · 앞면 #B09969(하이라이트 #CAB07D) · 비낀 면 #8F8059 · 등진 면 #7C725A · 틈 #423A41,
+ *             드리운 그림자 안: 윗면 #8B7E83 · 앞면 #6A5F5B
+ *  bright = 영상의 어두운 곳 돌 색조만 가져와 밝게 한 것(2026-12-10 첫 시도: 그늘진 돌을 재서 햇빛 밝기로 올림 → 분홍빛 연한 색. 사용자: 영상이랑 다르다). 비교용
  *  before = 처음 색(섬 기준 그림에서 온 붉은빛 바위: 밝은 쪽 살구색, 그늘 진한 보라)
- *  video  = 참고 영상(Fawndell)의 돌에서 잰 색조(2026-12-10 사용자: 붉은 벽 느낌 → 영상처럼). 영상의 돌은 채도 9~14%의 회갈색:
- *           윗면 #9A8890(색조 333°) · 앞면 #76666A(345°) · 그늘 #5E5357(340°) · 깊은 그늘 #4C4852~#33303A(260°, 채도 12~17%).
- *           우리 장면은 영상보다 밝으므로 단계마다 눈에 보이는 밝기(휘도)는 처음 색과 같게 두고 색조·채도만 옮김
- *           (채도가 낮아지면 같은 값이라도 더 희게 보이므로 값이 아니라 휘도를 맞춤: 윗면 187, 앞면 138 / 255) */
+ *  rock·cliff = 누운 바위 면(윗면·비탈)·절벽 면(앞면)의 '빛' 단계 색, warm·cool·deep·ink = 하이라이트·반그늘·그늘·틈 단계에 섞는 색, k = 섞는 정도, sat = 채도 보정,
+ *  cast = 드리운 그림자 안에서 곱하는 색(없으면 예전처럼 그림자 = 그늘 단계), pebble = 자갈 바닥 색(없으면 섬 기준 색: 돌 부스러기라 바위와 같은 계열로) */
 export const ROCK_TONES = {
+  video: { rock: '#E8CB96', cliff: '#B09969', warm: '#F3D7A4', cool: '#98976D', deep: '#9B9A90', ink: '#322D57', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.0, 1.0, 1.0], cast: [0.60, 0.62, 0.87], pebble: '#BFAE90' },
+  bright: { rock: '#CBB3BD', cliff: '#9A8485', warm: '#FFF0EA', cool: '#6A6270', deep: '#4E4A66', ink: '#2E2A3E', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.0, 1.05, 1.0] },
   before: { rock: '#DEAEA2', cliff: '#A27E8A', warm: '#FFE9B0', cool: '#7068B0', deep: '#40387A', ink: '#33214D', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.15, 1.2, 1.1] },
-  video: { rock: '#CBB3BD', cliff: '#9A8485', warm: '#FFF0EA', cool: '#6A6270', deep: '#4E4A66', ink: '#2E2A3E', k: [0.24, 0.20, 0.32, 0.45], sat: [1.0, 1.0, 1.05, 1.0] },
 };
 export function createIslandLook(meta) {
   const P = meta.P, C = meta.COL;
@@ -45,6 +53,7 @@ export function createIslandLook(meta) {
     // 바위 전용(풀·모래는 위의 색 그대로): 단계마다 섞는 색·정도·채도. setRockTone 이 바꿈
     uIslRWarm: { value: hex3('#FFE9B0') }, uIslRCool: { value: hex3('#7068B0') }, uIslRDeep: { value: hex3('#40387A') }, uIslRInk: { value: hex3('#33214D') },
     uIslRK: { value: new THREE.Vector4(0.24, 0.20, 0.32, 0.45) }, uIslRSat: { value: new THREE.Vector4(1.0, 1.15, 1.2, 1.1) },
+    uIslRCast: { value: new THREE.Vector4(1, 1, 1, 0) },        // 바위의 드리운 그림자: (곱하는 색, 켬 1/끔 0). 켜면 그림자 안에서도 면 방향대로 단계를 고른 뒤 이 색을 곱함
     // 윗면 가장자리의 바위 테(tools/island/rim_map.py 가 만든 지도): 덩어리 윗면 = 바위색, 덩어리 사이 = 틈. setRim 이 채움
     uRimMap: { value: null }, uRimOn: { value: 0 }, uRimBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uRimP: { value: new THREE.Vector4(0.25, 0, 4, 0.5) },
     uRimPx: { value: 0.03 },                                   // 그림 한 칸이 땅에서 몇 m 인지(틈이 한 칸보다 가늘어 끊기지 않게 넓히는 데 씀)
@@ -63,7 +72,7 @@ struct ToonMaterial { vec3 diffuseColor; };          // 여기서는 화면 색(
 uniform float uIslMode, uIslSunMax, uIslFreshMax, uIslDebug, uIslStoneCrev;
 uniform vec3 uIslT, uIslWarm, uIslCool, uIslDeep, uIslInk, uIslCrev;
 uniform vec3 uIslRWarm, uIslRCool, uIslRDeep, uIslRInk;
-uniform vec4 uIslGain, uIslK, uIslSat, uIslRK, uIslRSat;
+uniform vec4 uIslGain, uIslK, uIslSat, uIslRK, uIslRSat, uIslRCast;
 uniform vec2 uIslAo;
 uniform float uIslP[9];
 uniform vec3 uIslC[9];
@@ -93,13 +102,15 @@ void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPo
   float lv = nl >= uIslT.x ? 3.0 : nl >= uIslT.y ? 2.0 : nl >= uIslT.z ? 1.0 : 0.0;
   if (gIslGround > 0.5) lv = nl >= uIslT.z ? 2.0 : 0.0;          // 땅(풀·모래)은 빛/그늘 두 단계만: 넓은 면이 삼각형 조각으로 얼룩지지 않게
   if (gIslCap > 0.5) lv = 2.0;                                   // 칠한 덩어리 윗면은 한 가지 밝기(윗면의 삼각형 조각이 얼룩으로 드러나지 않게)
-  if (s < 0.5) lv = 0.0;                                         // 드리운 그림자는 항상 그늘 단계
+  bool castMul = s < 0.5 && gIslRock > 0.5 && uIslRCast.w > 0.5;   // 바위의 드리운 그림자를 '햇빛 색 × 그늘 빛'으로(영상의 어두운 곳)
+  if (s < 0.5) lv = castMul ? min(lv, 2.0) : 0.0;                // 그 밖에는 드리운 그림자 = 항상 그늘 단계
   if (uIslCrev.x > 0.5 && gIslRock > 0.5) {                      // 틈은 항상 그늘, 깊은 곳은 짙은 보라
     if (gIslCrev > uIslCrev.z) lv = -1.0;
     else if (gIslCrev > uIslCrev.y) lv = min(lv, 0.0);
   }
   if (uIslAo.x > 0.5 && gIslAo > uIslAo.y) lv = min(lv, 0.0);    // 벽 밑·구석
   vec3 c = islRamp(material.diffuseColor, lv);
+  if (castMul) c *= uIslRCast.rgb;
   if (uIslDebug > 2.5) c = material.diffuseColor;
   else if (uIslDebug > 1.5) c = vec3(gIslCrev);
   else if (uIslDebug > 0.5) c = vec3((lv + 1.0) / 4.0);
@@ -239,7 +250,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-7' + (terrain ? '-terrain' : sea ? '-sea' : '');
+    m.customProgramCacheKey = () => 'island-look-8' + (terrain ? '-terrain' : sea ? '-sea' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -275,12 +286,14 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
         #include <colorspace_fragment>
       }`,
   });
-  /** 바위 색조 고르기: 'video'(참고 영상에서 잰 색조) | 'before'(처음 색). 채색 규칙은 그대로, 색조·채도만 바뀜 */
+  /** 바위 색조 고르기: 'video'(참고 영상: 밝은 곳·어두운 곳) | 'bright'(회보라, 첫 시도) | 'before'(처음 색). 채색 규칙은 그대로 */
   const setRockTone = (name) => {
     const t = ROCK_TONES[name] || ROCK_TONES.video;
     U.uIslC.value[7].copy(hex3(t.rock)); U.uIslC.value[8].copy(hex3(t.cliff));
     U.uIslRWarm.value.copy(hex3(t.warm)); U.uIslRCool.value.copy(hex3(t.cool)); U.uIslRDeep.value.copy(hex3(t.deep)); U.uIslRInk.value.copy(hex3(t.ink));
     U.uIslRK.value.set(...t.k); U.uIslRSat.value.set(...t.sat);
+    U.uIslRCast.value.set(...(t.cast || [1, 1, 1]), t.cast ? 1 : 0);
+    if (t.pebble) U.uIslC.value[1].copy(hex3(t.pebble)); else U.uIslC.value[1].set(C.pebble[0], C.pebble[1], C.pebble[2]);
   };
   /** 윗면 가장자리의 바위 테 지도 넣기: map = island-rim.png, rim = island-rim.json */
   const setRim = (map, rim) => {
