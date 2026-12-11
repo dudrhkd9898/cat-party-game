@@ -17,6 +17,9 @@
 //   - 포인트 포기(2026-12-11 사용자: 바닥에 깔리는 풀은 가는 잎 그림으로 → 둥근 잎 그림은 듬성듬성 포인트로): 둘째 그림(turf-clump.png·json)의 풀 조각을
 //     큰 칸(CLUMP)마다 드문드문 하나씩 심은 물체를 따로 만듦(buildTurf 의 sparse). 색·그림자·화면 칸 맞춤은 깔리는 풀과 같음.
 //     포기가 깔린 풀에 묻히지 않게, 깔리는 풀은 포기 바로 앞 한 줄을 비움(buildTurf 의 clear). 포기를 카메라 쪽으로 당기는 방법은 쓰지 않음(뒤에 선 포기가 고양이 몸을 가로지름).
+//   - 눕혀 칠하기(2026-12-11 사용자: 바탕풀은 눕혀서 칠해줘, 단 바탕 모서리부분 튀어나오는 건 유지, 칠하는 밀도를 낮춰줘 → buildTurf 의 lie):
+//     같은 그림을 땅 면에 눕혀 '땅에 칠한 그림'으로. 화면에서는 세운 그림과 같은 자리·같은 모양(그림 한 칸 = 화면 한 칸 그대로)이고 깊이만 땅이라,
+//     세운 풀·포기·고양이에 늘 가려짐. 눕히면 그림이 풀밭 밖(뒤의 바위·벽, 낭떠러지)으로 나가는 가장자리 조각만 전처럼 세워 둠(풀밭 가장자리에서 튀어나와 보이게).
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -39,6 +42,8 @@ export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, halfK: 0.48, frontK: 0.7 
 /** 깔리는 풀이 포기 앞을 얼마나 비울지(buildTurf 의 clear 에 줌). 그림 크기에 맞춤: 둥근 잎 그림(포기 53칸·풀 33칸)에서 좌우 0.12m·아래로 0.11m 였던 값 */
 export function clumpClear(cover, clump) { return { ...CLUMP, half: clump.size[0] * CLUMP.halfK, front: (cover ? cover.size[1] : SIZE[1]) * CLUMP.frontK }; }
 const FRONT = { step: 0.02, reach: 0.2 };   // 이끼 자리의 맨 앞줄 찾기: 카메라 쪽으로 이 간격(m)씩 가 보고, 이 거리 안에서 심을 자리가 끝나면 그 끝에 한 포기 더
+const LIE = { lift: 0.03, tol: 0.12 };      // 눕힌 풀: 땅에서 카메라 쪽으로 띄우는 거리(m. 땅의 작은 굴곡에 그림이 묻히지 않게. 보는 방향으로 띄우므로 화면 자리는 그대로) · 가장자리 찾기에서 같은 땅으로 보는 높이 차(m)
+const EMPTY = new THREE.DataTexture(new Uint8Array(4), 1, 1); EMPTY.needsUpdate = true;   // 다 투명한 그림: 눕힌 풀은 선 긋는 단계에서 없는 것으로(땅에 칠한 것이라 선·번호는 땅 그대로)
 const STRAY = { cell: [0.3, 0.2], chance: 0.3, reach: 0.8, lift: 0.04 };   // 다른 색 풀 가닥: 심는 칸 · 칸마다 있을 확률 · 색을 따오는 거리(그 절반 ~ 전부, m) · 같은 자리의 풀 조각보다 앞에 오게 카메라 쪽으로 당기는 거리(m)
 
 /** 사용자가 그린 풀 그림 읽기(base 폴더의 <name>.json·png. 기본 turf-user = 바닥에 깔리는 풀, turf-clump = 포인트 포기). 돌려주는 것 = { cell:[가로, 세로], tufts, strays, size:[m, m], W, on } (on = 칠한 칸 1, 위 줄부터). 없거나 못 읽으면 null → 임시 그림을 씀 */
@@ -151,6 +156,7 @@ export function grassMask(renderer, look, group) {
     return buf[k + 2] > 127 ? 2 : 1;
   };
   fn.zone = (x, y, z) => { const k = at(x, z); return k < 0 ? -1 : Math.min(3, Math.floor(buf[k + 3] / 64)); };   // 풀 바탕 구역 번호(0 = 밝은 올리브 · 1 = 초록 · 2 = 짙은 초록 · 3 = 가장 짙은 초록)
+  fn.y = (x, z) => { const k = at(x, z); return k < 0 ? NaN : (buf[k + 1] / 255 - 0.25) * 16; };   // 그 자리를 위에서 내려다본 땅의 높이(약 6cm 눈금)
   return fn;
 }
 
@@ -159,17 +165,23 @@ export function grassMask(renderer, look, group) {
  * sparse = { cell:[가로, 세로], chance } 를 주면 그 큰 칸마다 그 확률로 풀 조각 하나씩만 드문드문 심음(포인트 포기. 풀 가닥은 안 심음).
  * clear = 같은 값(CLUMP)을 주면 그 포기들의 바로 앞 자리에는 심지 않음(깔리는 풀을 만들 때. 포기 자리는 칸 번호만으로 정해지므로 포기를 먼저 만들 필요 없음).
  * zones = 심을 풀 바탕 구역 번호들(예: [0, 1]. 뿌리 자리의 구역으로 고름, 없으면 모든 구역). seed0 = 자리 고르는 주사위에 더할 값(같은 자리에 여러 물체를 심을 때 서로 다른 자리에 서게).
+ * lie = 눕혀 칠하기(2026-12-11 사용자: 바탕풀은 눕혀서 칠해줘, 단 바탕 모서리부분 튀어나오는 건 유지, 칠하는 밀도를 낮춰줘):
+ *   { gap } = 조각을 땅에 눕혀 칠함. 화면에서는 세운 그림과 같은 자리·같은 모양이고 깊이만 땅이라, 세운 풀·고양이·돌에 늘 가려짐(땅에 칠한 그림).
+ *             심는 간격 × gap(밀도 = 1 / gap²). 눕히면 그림이 풀 면 밖(뒤의 벽·바위 테·낭떠러지·모래)으로 나가는 조각은 뺌.
+ *             지형을 이 물체보다 먼저 그려야 함(지형의 renderOrder 를 -1 보다 작게. 이 물체는 깊이를 쓰지 않고 -1 에 그림).
+ *   'edge'  = 그 반대로, 눕히면 풀 면 밖으로 나가는 조각만 지금처럼 세워 둠(풀 면 가장자리에서 튀어나와 보이는 풀. 간격·자리는 눕히기 전과 같음).
  * 돌려주는 것 = 풀 조각을 모두 합친 물체 하나(풀 면이 없으면 null). 지형·바위 테·화면 칸 수가 바뀌면 다시 불러야 함.
  * shortcut: 카메라 방향이 고정이라고 보고 조각을 그 방향에 맞춰 세워 둠. 카메라를 돌리게 되면 조각이 화면을 따라 돌게 바꿀 것
  */
-export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null, zones = null, seed0 = 0) {
+export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null, zones = null, seed0 = 0, lie = null) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
   const toCam = new THREE.Vector3(-dir.x, 0, -dir.z).normalize();      // 땅 위에서 카메라 쪽(화면에서는 아래쪽)
   const size = art ? art.size : SIZE, plant = (art && art.plant) || size, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀 한 장의 크기(m)·심는 간격의 기준(풀 조각의 평균 크기. 없으면 한 장의 크기)·그림 장 수: 사용자 그림이 있으면 그 그림대로
   const wpx = Math.max(4, Math.round(size[0] * ppm)), hpx = Math.max(2, Math.round(size[1] * ppm));   // 그림의 칸 수 = 풀의 크기를 지금 화면 칸으로 잰 것(그린 기준 화면에서는 그린 칸 수 그대로)
   const W = wpx / ppm, H = hpx / ppm / up.y;               // 세운 그림이 화면에서 딱 그 칸 수로 보이게(비스듬히 내려다보므로 키를 그만큼 늘림)
   const geo = ground.geometry, pos = geo.attributes.position, dat = geo.attributes.aIslData, idx = geo.index;
-  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), P = new THREE.Vector3();
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), P = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
+  const gap = lie && lie.gap ? lie.gap : 1;
   const vp = [], vn = [], vu = [], vt = [], vf = [], vi = [];
   ground.updateMatrixWorld();
   for (let t = 0, n = idx ? idx.count : pos.count; t < n; t += 3) {
@@ -179,8 +191,11 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
     const ax = A.dot(right), ay = A.dot(up), bx = B.dot(right), by = B.dot(up), cx = C.dot(right), cy = C.dot(up);
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(den) < 1e-9) continue;
+    // 이 삼각형 면의 방향(눕힐 때 그림을 얹을 면). 보는 방향과 거의 나란하면(뒤로 많이 기운 면) 수평면에 얹음
+    N.subVectors(B, A).cross(E.subVectors(C, A)).normalize(); if (N.y < 0) N.negate();
+    let dn = dir.dot(N); if (dn > -0.25) { N.set(0, 1, 0); dn = dir.y; }
     for (const stray of sparse ? [false] : [false, true]) {
-      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = (sparse ? 101 : stray ? 83 : 71) + seed0;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
+      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0] * gap, cs0[1] * plant[1] / SIZE[1] * gap], seed = (sparse ? 101 : stray ? 83 : 71) + seed0;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게). 눕힌 풀은 gap 배
       for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
         for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
           if (sparse ? rnd(i, j, seed + 3) >= sparse.chance : stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
@@ -202,6 +217,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
           for (const s of front ? [0, front] : [0]) {
             const salt = s ? 20 : 0, sx = qx + s * toCam.dot(right), sy = qy + s * toCam.dot(up);      // 이 조각의 뿌리 자리(화면에서 본 좌표)
             P.set(rx + toCam.x * s, ry, rz + toCam.z * s);
+            const r0 = [P.x, P.y, P.z];      // 뿌리(땅 위. 눕힐 때 그림을 얹을 면이 지나는 점)
             // 색을 따올 자리(Blender 좌표: x 오른쪽, y 안쪽, z 위)와 민물까지 거리. 다른 색 풀 가닥은 조금 떨어진 자리의 색
             const a = rnd(i, j, seed + 4) * Math.PI * 2, r = stray ? STRAY.reach * (0.5 + 0.5 * rnd(i, j, seed + 5)) : 0;
             const tint = [P.x + r * Math.cos(a), -P.z + r * Math.sin(a), P.y, fresh + (spot === 2 ? 2 : 0)], fy = P.y, fz = P.z;      // 이끼 자리에 선 조각은 넷째 값에 2 를 더해 알림(island-look 의 turfMaterial 이 읽음)
@@ -212,7 +228,17 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
             const kn = stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
             const k = (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6 + salt) * kn)), flip = rnd(i, j, seed + 7 + salt) < 0.5, b = vp.length / 3;
             const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
-            vp.push(P.x - W / 2, y0, P.z, P.x + W / 2, y0, P.z, P.x + W / 2, y0 + H, P.z, P.x - W / 2, y0 + H, P.z);
+            let quad = [[P.x - W / 2, y0, P.z], [P.x + W / 2, y0, P.z], [P.x + W / 2, y0 + H, P.z], [P.x - W / 2, y0 + H, P.z]];   // 세운 그림의 네 모서리(왼쪽 아래부터)
+            if (lie) {
+              // 눕히기: 네 모서리를 보는 방향으로 밀어 뿌리 자리의 땅 면에 얹음(직교 카메라라 화면 자리는 그대로, 깊이만 땅)
+              const laid = quad.map(([x, y, z]) => { const t = ((r0[0] - x) * N.x + (r0[1] - y) * N.y + (r0[2] - z) * N.z) / dn; return [x + dir.x * t, y + dir.y * t, z + dir.z * t]; });
+              // 가장자리: 눕힌 그림의 윗변·옆변이 풀 면 밖(심지 않는 자리, 또는 높이가 다른 땅 = 뒤의 벽·낭떠러지)에 닿는지
+              const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+              const edge = [laid[3], laid[2], mid(laid[2], laid[3]), mid(laid[0], laid[3]), mid(laid[1], laid[2])].some(([x, y, z]) => !isGrass(x, y, z) || !(Math.abs(isGrass.y(x, z) - y) < LIE.tol));
+              if (edge !== (lie === 'edge')) continue;
+              if (lie !== 'edge') quad = laid.map(([x, y, z]) => [x - dir.x * LIE.lift, y - dir.y * LIE.lift, z - dir.z * LIE.lift]);
+            }
+            vp.push(...quad.flat());
             vu.push(u0, 0, u1, 0, u1, 1, u0, 1);
             for (let v = 0; v < 4; v++) { vn.push(0, 1, 0); vt.push(...tint); vf.push(fy, fz); }
             vi.push(b, b + 1, b + 2, b, b + 2, b + 3);
@@ -233,6 +259,9 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
   m.name = sparse ? 'TurfClump' : 'Turf'; m.receiveShadow = true;
   m.userData.cutMap = tex;             // 선 긋는 단계에서도 투명한 곳은 없는 것으로(sprite-look.js)
   m.userData.noLine = true;
+  if (lie && lie !== 'edge') {         // 눕힌 풀 = 땅에 칠한 그림: 깊이를 쓰지 않고 지형 바로 다음에 그림(뒤에 그리는 세운 풀·고양이·돌이 늘 위에 옴). 선 긋는 단계에서는 다 없는 것으로(땅 그대로)
+    m.material.depthWrite = false; m.renderOrder = -1; m.userData.cutMap = EMPTY;
+  }
   m.userData.count = vi.length / 6; m.userData.px = [wpx, hpx]; m.userData.art = art ? [nT, nS] : null;
   return m;
 }
