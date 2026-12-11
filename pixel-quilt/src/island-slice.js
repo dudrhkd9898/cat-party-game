@@ -9,7 +9,7 @@
 //   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
 //   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
 //   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=on|off(포인트 포기) &lay=zone|dark|light(풀 배치: 구역별/진한 색 판만/옅은 판만) &base=lie|sparse|stand(바탕풀: 눕혀 칠함 밀도 1/4·1/9 / 세움) &bgap=(base=lie 의 간격 배수, 기본 2) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=on|off(포인트 포기) &lay=zone|dark|light(풀 배치: 구역별/진한 색 판만/옅은 판만) &base=lie|sparse|baseonly|stand(풀 눕히기: 모두 눕힘 / 더 듬성 / 바탕풀만 눕힘 / 모두 세움) &bgap=&cgap=(모두 눕힘의 간격 배수: 바탕풀 기본 2·옅은 판과 진한 판 기본 3) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -24,7 +24,7 @@ const DEF_LINES = 360;                                      // 기본 굵기 = �
 const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
 const num = (k, d) => (Q.get(k) === null || Number.isNaN(Number(Q.get(k))) ? d : Number(Q.get(k)));
-const BASE_GAP = { lie: num('bgap', 2), sparse: 3 };      // 눕힌 바탕풀의 심는 간격 = 세웠을 때의 이 배(밀도 = 1/이 값²): lie = 4분의 1 · sparse = 9분의 1
+const LIE_GAP = { lie: [num('bgap', 2), num('cgap', 3)], sparse: [3, 3], baseonly: [num('bgap', 2), 0] };   // 눕힌 풀의 심는 간격 = 세웠을 때의 이 배(밀도 = 1/이 값²: 2 = 4분의 1 · 3 = 9분의 1): [바탕풀, 옅은 판·진한 판(0 = 세움)]
 
 const state = {
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
@@ -38,7 +38,7 @@ const state = {
   grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
   turf: Q.get('turf') || 'on',        // 풀결: 풀 면 전체를 덮는 세운 풀 그림(beatender 방식, src/island-turf.js). 조각마다 제 자리의 풀 바탕색 → 구역 경계가 풀 모양
   clump: Q.get('clump') || 'on',      // 포인트 포기: 깔린 풀 위에 듬성듬성 서는 큰 포기(turf-clump). 2026-12-11 사용자: 군데군데 포인트가 되도록 다른 풀을 세워서 넣어줘 → 다시 켬(그 전 구역별 배치에서는 끔)
-  base: Q.get('base') || 'lie',       // 바탕풀(구역별 배치): lie = 눕혀 칠함, 밀도 4분의 1(2026-12-11 사용자: 바탕풀은 눕혀서 칠해줘, 단 모서리에서 튀어나오는 건 유지, 밀도를 낮춰줘) · sparse = 눕혀 칠함, 9분의 1 · stand = 세움(그 전)
+  base: Q.get('base') || 'lie',       // 풀 눕히기(구역별 배치): lie = 모든 풀을 눕혀 칠함, 바탕풀 4분의 1·옅은 판·진한 판 9분의 1(2026-12-11 사용자: 초록 구역 옅은 판도 줄이고 세운 풀은 벽 밑동·바위 테 둘레·포인트에만 → 한번 시도해보자) · sparse = 모두 9분의 1 · baseonly = 바탕풀만 눕힘(그 전) · stand = 모두 세움(처음)
   lay: Q.get('lay') || 'zone',        // 풀 배치(2026-12-11 사용자): zone = 구역별(가장 짙은 초록 구역 = 진한 색 판, 그 다음 초록 구역 = 바탕풀 + 옅은 판, 나머지 = 바탕풀) · dark = 진한 색 판만 · light = 옅은 판만(그 전의 비교)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
@@ -204,8 +204,8 @@ function plantTurf() {
   const lay = state.lay === 'light' && ART.off.turf ? 'light' : state.lay === 'zone' && baseArt && ART.on.turf && ART.off.turf ? 'zone' : 'dark';
   const set = lay === 'light' ? ART.off : ART.on; clumpArt = set.clump;
   const clumpOn = !!clumpArt && state.clump === 'on';
-  const lie = lay === 'zone' && BASE_GAP[state.base] ? BASE_GAP[state.base] : 0;      // 눕힌 바탕풀의 간격 배수(0 = 세움)
-  const mKey = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}|${lay}|${lie}`;
+  const [bg, cg] = (lay === 'zone' && LIE_GAP[state.base]) || [0, 0];      // 눕힌 풀의 간격 배수: 바탕풀, 옅은 판·진한 판(0 = 세움)
+  const mKey = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}|${lay}|${bg}|${cg}`;
   if (tKey === turfNow) return;
   if (mKey !== maskNow) { maskNow = mKey; maskFn = grassMask(renderer, look, g); }
   turfNow = tKey;
@@ -213,11 +213,12 @@ function plantTurf() {
   for (const t of turfs) { scene.remove(t); t.geometry.dispose(); t.material.map.dispose(); t.material.dispose(); }
   turfs = [];
   // 무엇을 어느 구역에 심을지: [그림, 구역 번호들(0 = 밝은 올리브 · 1 = 초록 · 2 = 짙은 초록 · 3 = 바위 위 이끼, 없으면 모든 구역), 이름, 주사위 더하기, 눕히기(island-turf.js 의 buildTurf 의 lie)]
-  const base = lie
-    ? [[baseArt, [0, 1], 'TurfBaseEdge', 0, 'edge'], [baseArt, [0, 1], 'TurfBase', 900, { gap: lie }]]   // 바탕풀: 풀 면 가장자리에서 튀어나오는 것만 그대로 세우고, 나머지는 듬성듬성 눕혀 칠함
-    : [[baseArt, [0, 1], 'TurfBase', 0, null]];
+  // 눕힐 때: 풀 면 가장자리에서 튀어나오는 조각(벽 밑동 등)과 바위 테 위 이끼 자리만 전처럼 세우고, 나머지는 듬성듬성 눕혀 칠함
+  const layer = (art, zones, name, seed, gap) => gap
+    ? [[art, zones, name + 'Edge', seed, 'edge'], [art, zones, name, seed + 900, { gap }]]
+    : [[art, zones, name, seed, null]];
   const plan = lay === 'zone'
-    ? [...base, [ART.off.turf, [1], 'TurfLight', 300, null], [ART.on.turf, [2, 3], 'TurfDark', 600, null]]   // 가장 푸른 곳(짙은 초록·이끼) = 진한 색 판, 그 다음 푸른 곳(초록) = 바탕풀 + 옅은 판, 나머지 = 바탕풀
+    ? [...layer(baseArt, [0, 1], 'TurfBase', 0, bg), ...layer(ART.off.turf, [1], 'TurfLight', 300, cg), ...layer(ART.on.turf, [2, 3], 'TurfDark', 600, cg)]   // 가장 푸른 곳(짙은 초록·이끼) = 진한 색 판, 그 다음 푸른 곳(초록) = 바탕풀 + 옅은 판, 나머지 = 바탕풀
     : [[set.turf, null, 'Turf', 0, null]];
   for (const [art, zones, name, seed, how] of plan) {
     const stands = !how || how === 'edge';      // 세운 풀만 포기 바로 앞을 비워 심음(눕힌 풀은 포기에 늘 가려지므로 비울 필요 없음)

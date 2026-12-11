@@ -20,6 +20,7 @@
 //   - 눕혀 칠하기(2026-12-11 사용자: 바탕풀은 눕혀서 칠해줘, 단 바탕 모서리부분 튀어나오는 건 유지, 칠하는 밀도를 낮춰줘 → buildTurf 의 lie):
 //     같은 그림을 땅 면에 눕혀 '땅에 칠한 그림'으로. 화면에서는 세운 그림과 같은 자리·같은 모양(그림 한 칸 = 화면 한 칸 그대로)이고 깊이만 땅이라,
 //     세운 풀·포기·고양이에 늘 가려짐. 눕히면 그림이 풀밭 밖(뒤의 바위·벽, 낭떠러지)으로 나가는 가장자리 조각만 전처럼 세워 둠(풀밭 가장자리에서 튀어나와 보이게).
+//     같은 날 옅은 판·진한 판도 같은 방식으로 눕힘(사용자: 세운 풀은 벽 밑동·바위 테 둘레·포인트에만 → 한번 시도해보자). 바위 테 위 이끼 자리의 조각은 늘 세움.
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -170,6 +171,7 @@ export function grassMask(renderer, look, group) {
  *             심는 간격 × gap(밀도 = 1 / gap²). 눕히면 그림이 풀 면 밖(뒤의 벽·바위 테·낭떠러지·모래)으로 나가는 조각은 뺌.
  *             지형을 이 물체보다 먼저 그려야 함(지형의 renderOrder 를 -1 보다 작게. 이 물체는 깊이를 쓰지 않고 -1 에 그림).
  *   'edge'  = 그 반대로, 눕히면 풀 면 밖으로 나가는 조각만 지금처럼 세워 둠(풀 면 가장자리에서 튀어나와 보이는 풀. 간격·자리는 눕히기 전과 같음).
+ *   돌 위로 넘어온 이끼 자리의 조각은 바위 테 둘레라 늘 세움(2026-12-11 사용자: 세운 풀은 벽 밑동·바위 테 둘레·포인트에만 → 한번 시도해보자).
  * 돌려주는 것 = 풀 조각을 모두 합친 물체 하나(풀 면이 없으면 null). 지형·바위 테·화면 칸 수가 바뀌면 다시 불러야 함.
  * shortcut: 카메라 방향이 고정이라고 보고 조각을 그 방향에 맞춰 세워 둠. 카메라를 돌리게 되면 조각이 화면을 따라 돌게 바꿀 것
  */
@@ -234,7 +236,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
               const laid = quad.map(([x, y, z]) => { const t = ((r0[0] - x) * N.x + (r0[1] - y) * N.y + (r0[2] - z) * N.z) / dn; return [x + dir.x * t, y + dir.y * t, z + dir.z * t]; });
               // 가장자리: 눕힌 그림의 윗변·옆변이 풀 면 밖(심지 않는 자리, 또는 높이가 다른 땅 = 뒤의 벽·낭떠러지)에 닿는지
               const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-              const edge = [laid[3], laid[2], mid(laid[2], laid[3]), mid(laid[0], laid[3]), mid(laid[1], laid[2])].some(([x, y, z]) => !isGrass(x, y, z) || !(Math.abs(isGrass.y(x, z) - y) < LIE.tol));
+              const edge = spot === 2 || [laid[3], laid[2], mid(laid[2], laid[3]), mid(laid[0], laid[3]), mid(laid[1], laid[2])].some(([x, y, z]) => !isGrass(x, y, z) || !(Math.abs(isGrass.y(x, z) - y) < LIE.tol));   // 이끼 자리(바위 테 위)도 세움
               if (edge !== (lie === 'edge')) continue;
               if (lie !== 'edge') quad = laid.map(([x, y, z]) => [x - dir.x * LIE.lift, y - dir.y * LIE.lift, z - dir.z * LIE.lift]);
             }
