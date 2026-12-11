@@ -12,6 +12,9 @@
 #   --name  = 만드는 파일의 이름(기본 turf-user = 바닥에 깔리는 풀. 포인트 포기는 turf-clump)
 #   --skip  = 읽는 순서로 앞의 몇 개를 건너뜀(아래 줄의 그림만 쓸 때: --skip 4 --tufts 4 --only-tufts)
 #   --only-tufts = (건너뛴 다음) 앞의 --tufts 개만 쓰고 나머지 그림은 버림(풀 가닥이 필요 없을 때. 화면은 풀 가닥 자리에도 풀 조각 그림을 씀)
+#   --ramp  = 밝기 단계마다 쓸 밝기 배수를 직접 정함(어두운 것부터, 쉼표로. 예: 0.7,0.84,0.97,1.1,1.3). 그림의 색은 '몇 번째로 밝은지'만 쓰고
+#             밝기 차이는 이 값으로(색을 대강 구별만 해서 칠한 그림에). 그림 전체 평균이 1(바탕색 그대로)이 되게 맞춘 뒤 --bright 를 곱함. 안 주면 --contrast 로 정함
+#   --min   = 이보다 칸 수가 적은 떨어진 점 무리는 버림(실수로 찍힌 점)
 #   --bright = 전체 밝기 배수(1 = 그림의 평균 밝기가 바탕색 그대로. 포인트 포기를 둘레 풀보다 짙게 0.8·밝게 1.15 처럼. 밝아지면 노랗게·어두워지면 차갑게 같이 움직임)
 #   --chroma = 이 값보다 색이 옅은 점(가장 큰 색 값 − 가장 작은 색 값)은 버림. 바탕이 불투명하고 회색 워터마크가 찍힌 그림에 40 쯤
 #   --gap   = 심는 간격 배수(1 = 풀 조각의 평균 크기대로, 작을수록 촘촘: 0.7 이면 풀이 두 배쯤)
@@ -30,6 +33,7 @@ ap.add_argument('--grid', type=float, default=0); ap.add_argument('--tones', typ
 ap.add_argument('--ppm', type=float, default=640 / 3); ap.add_argument('--out', default='public/island')
 ap.add_argument('--contrast', type=float, default=0.555); ap.add_argument('--keep', default='')
 ap.add_argument('--name', default='turf-user'); ap.add_argument('--only-tufts', action='store_true')
+ap.add_argument('--ramp', default=''); ap.add_argument('--min', type=int, default=0)
 ap.add_argument('--skip', type=int, default=0); ap.add_argument('--gap', type=float, default=1.0); ap.add_argument('--bright', type=float, default=1.0); ap.add_argument('--chroma', type=float, default=0)
 a = ap.parse_args()
 
@@ -59,6 +63,12 @@ for j in range(ny):
         (ya, yb), (xa, xb) = cut(oy, j), cut(ox, i)
         c = im[ya:yb, xa:xb].reshape(-1, 4); f = fg[ya:yb, xa:xb].ravel()
         if f.mean() > 0.5: small[j, i] = np.median(c[f][:, :3], axis=0); on[j, i] = True
+
+if a.min:                                              # 떨어진 작은 점 무리 버리기(8방향으로 이어진 칸끼리 한 무리)
+    from scipy import ndimage
+    lab, n = ndimage.label(on, structure=np.ones((3, 3)))
+    for i in range(1, n + 1):
+        if (lab == i).sum() < a.min: on[lab == i] = False; print('떨어진 점', int((lab == i).sum()), '칸을 버림')
 
 def runs(v):
     r, s = [], None
@@ -101,7 +111,12 @@ os.makedirs(a.out, exist_ok=True)
 Image.fromarray(sheet, 'RGBA').save(os.path.join(a.out, a.name + '.png'))
 # 단계별 배수(풀 바탕색 × 이 값. 화면 색 기준): 그림 전체의 평균 밝기가 바탕색 그대로가 되게 → 풀밭 색 구역이 그대로 읽힘
 n_t = np.array([(tone == i).sum() for i in range(a.tones)], float); mean = float((cen * n_t).sum() / n_t.sum())
-mul = [[round(float(b ** 1.15), 3), round(float(b), 3), round(float(b ** 0.35), 3)] for b in (cen / mean) ** a.contrast * a.bright]
+if a.ramp:                                             # 밝기 배수를 직접: 그림 전체 평균 = 1 이 되게 맞춤
+    r = np.array([float(x) for x in a.ramp.split(',')])
+    if len(r) != a.tones: sys.exit(f'--ramp 값이 {len(r)}개인데 밝기 단계는 {a.tones}개')
+    bs = r / ((r * n_t).sum() / n_t.sum()) * a.bright
+else: bs = (cen / mean) ** a.contrast * a.bright
+mul = [[round(float(b ** 1.15), 3), round(float(b), 3), round(float(b ** 0.35), 3)] for b in bs]
 tw, th = boxes[:a.tufts], None
 plant = [float(np.mean([b[2] - b[0] for b in tw])), float(np.mean([b[3] - b[1] for b in tw]))]      # 풀 조각의 평균 크기(칸): 심는 간격을 정할 때 씀(가장 큰 그림에 맞춘 한 장의 크기는 빈 곳이 많음)
 meta = {'file': a.name + '.png', 'cell': [int(cw), int(ch)], 'tufts': a.tufts, 'strays': len(boxes) - a.tufts, 'ppm': round(a.ppm, 4),
