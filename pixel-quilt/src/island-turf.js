@@ -141,23 +141,28 @@ export function grassMask(renderer, look, group) {
   renderer.setRenderTarget(rt); renderer.clear(); renderer.render(group, cam);
   renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
   renderer.setRenderTarget(keep[2]); U.uIslDebug.value = keep[0]; U.uIslGrassOn.value = keep[1]; rt.dispose();
-  return (x, y, z) => {
+  const at = (x, z) => {
     const px = Math.floor((x - box.min.x) / sx * w), py = Math.floor((box.max.z - z) / sz * h);
-    if (px < 0 || py < 0 || px >= w || py >= h) return 0;
-    const k = (py * w + px) * 4;
-    if (!(buf[k] > 127 && Math.abs((buf[k + 1] / 255 - 0.25) * 16 - y) < 0.3)) return 0;      // 같은 자리 위쪽의 다른 면(지붕처럼 덮인 곳)은 빼고
+    return px < 0 || py < 0 || px >= w || py >= h ? -1 : (py * w + px) * 4;
+  };
+  const fn = (x, y, z) => {
+    const k = at(x, z);
+    if (k < 0 || !(buf[k] > 127 && Math.abs((buf[k + 1] / 255 - 0.25) * 16 - y) < 0.3)) return 0;      // 같은 자리 위쪽의 다른 면(지붕처럼 덮인 곳)은 빼고
     return buf[k + 2] > 127 ? 2 : 1;
   };
+  fn.zone = (x, y, z) => { const k = at(x, z); return k < 0 ? -1 : Math.min(3, Math.floor(buf[k + 3] / 64)); };   // 풀 바탕 구역 번호(0 = 밝은 올리브 · 1 = 초록 · 2 = 짙은 초록 · 3 = 가장 짙은 초록)
+  return fn;
 }
 
 /**
  * 풀결 만들기. isGrass = grassMask 가 준 함수, ground = 지금 보이는 지형의 땅 면, dir = 카메라가 보는 방향, ppm = 지금 화면이 1m 를 몇 칸으로 그리는지, art = loadTurfArt 가 준 사용자 그림(없으면 임시 그림).
  * sparse = { cell:[가로, 세로], chance } 를 주면 그 큰 칸마다 그 확률로 풀 조각 하나씩만 드문드문 심음(포인트 포기. 풀 가닥은 안 심음).
  * clear = 같은 값(CLUMP)을 주면 그 포기들의 바로 앞 자리에는 심지 않음(깔리는 풀을 만들 때. 포기 자리는 칸 번호만으로 정해지므로 포기를 먼저 만들 필요 없음).
+ * zones = 심을 풀 바탕 구역 번호들(예: [0, 1]. 뿌리 자리의 구역으로 고름, 없으면 모든 구역). seed0 = 자리 고르는 주사위에 더할 값(같은 자리에 여러 물체를 심을 때 서로 다른 자리에 서게).
  * 돌려주는 것 = 풀 조각을 모두 합친 물체 하나(풀 면이 없으면 null). 지형·바위 테·화면 칸 수가 바뀌면 다시 불러야 함.
  * shortcut: 카메라 방향이 고정이라고 보고 조각을 그 방향에 맞춰 세워 둠. 카메라를 돌리게 되면 조각이 화면을 따라 돌게 바꿀 것
  */
-export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null) {
+export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = null, clear = null, zones = null, seed0 = 0) {
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, dir);
   const toCam = new THREE.Vector3(-dir.x, 0, -dir.z).normalize();      // 땅 위에서 카메라 쪽(화면에서는 아래쪽)
   const size = art ? art.size : SIZE, plant = (art && art.plant) || size, nT = art ? art.tufts : 4, nS = art ? art.strays : 4, K = nT + nS;   // 풀 한 장의 크기(m)·심는 간격의 기준(풀 조각의 평균 크기. 없으면 한 장의 크기)·그림 장 수: 사용자 그림이 있으면 그 그림대로
@@ -175,7 +180,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(den) < 1e-9) continue;
     for (const stray of sparse ? [false] : [false, true]) {
-      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = sparse ? 101 : stray ? 83 : 71;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
+      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0], cs0[1] * plant[1] / SIZE[1]], seed = (sparse ? 101 : stray ? 83 : 71) + seed0;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게)
       for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
         for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
           if (sparse ? rnd(i, j, seed + 3) >= sparse.chance : stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
@@ -186,6 +191,7 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
           P.set(0, 0, 0).addScaledVector(A, w0).addScaledVector(B, w1).addScaledVector(C, w2);
           const spot = isGrass(P.x, P.y, P.z);
           if (!spot) continue;
+          if (zones && !zones.includes(isGrass.zone(P.x, P.y, P.z))) continue;      // 이 물체가 심는 구역이 아님
           const fresh = dat.getX(ia) * w0 + dat.getX(ib) * w1 + dat.getX(ic) * w2, rx = P.x, ry = P.y, rz = P.z;      // 뿌리 자리
           // 이끼 자리의 맨 앞줄: 카메라 쪽으로 심을 자리가 곧 끝나면 그 끝에도 한 포기 더(풀은 뿌리에서 위로만 서므로, 안 그러면 칠한 띠가 풀 앞에 남음)
           let front = 0;
