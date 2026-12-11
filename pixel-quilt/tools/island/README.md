@@ -31,3 +31,5 @@
 
 새 벽을 만드는 순서: `SEGS`에 구간을 더함(이웃이 있으면 `prev`/`next`) → `NO_RENDER=1 DEBUG=1 python3 groove_fold_v8.py`(뒤집힌 면 0, 끊긴 선 0인지) → `wall_same.py` → `RENDER_ONLY=1 python3 groove_fold_v8.py` → `ledge_map.py`.
 높은 절벽(2m 넘는 곳)은 만드는 방식을 사용자에게 먼저 묻는다.
+
+**나머지 암벽·풀밭은 `docs/스킬-냥봉섬-벽과-풀밭.md`(스킬 `nyangbong-walls-grass`의 원본, 2026-12-11)의 순서대로 만든다. 만들어 본 종류(높이 0.8~1.9m 낮은 선반 벽과 그 풀밭)만 만들고, 처음 보는 종류의 벽·땅을 만나면 멈추고 사용자에게 알린다.**
