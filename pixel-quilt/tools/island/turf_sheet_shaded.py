@@ -5,6 +5,7 @@
 #   --tufts = 읽는 순서(위 줄 왼쪽부터)로 앞의 몇 개가 풀 조각인지. 나머지는 풀 가닥 묶음.
 #   --grid  = 그림의 한 칸이 그림 파일에서 몇 점인지(키워서 저장한 그림). 안 주면 색이 바뀌는 자리의 간격으로 찾음. 5.25 처럼 정수가 아니어도 됨(256칸 그림을 1344점으로 키운 것).
 #   --tones = 밝기 단계 수. 그림의 색을 밝기로 이만큼 나눔(어두운 것부터). 색 자체는 쓰지 않고 '몇 번째 단계인지'만 씀
+#             그림의 색이 이보다 적으면(칸을 맞춘 그림처럼 몇 가지 색으로만 칠한 것) 색 하나 = 단계 하나
 #             → 화면이 자리마다 풀 바탕색에 단계별 배수(json 의 tones)를 곱해 칠함. 색을 바꾸려면 json 의 tones 숫자만 고치면 됨.
 #   --contrast = 그림의 밝기 차이를 얼마나 살릴지(1 = 그림 그대로, 0 = 한 색). 배수는 '그림 전체의 평균 밝기 = 바탕색 그대로'가 되게 정함
 #             (밝기 배수 b = (단계 밝기 ÷ 평균 밝기)^contrast, 색은 빨강 b^1.15·초록 b·파랑 b^0.35: 어두운 단계는 차갑게, 밝은 단계는 노랗게)
@@ -78,7 +79,12 @@ elif len(boxes) <= a.tufts: sys.exit(f'그림 {len(boxes)}개를 찾았는데 �
 
 # 밝기 단계: 칠한 칸의 밝기를 --tones 무리로 나눔(어두운 것부터 0, 1, …)
 lum = small @ np.array([0.299, 0.587, 0.114]); v = lum[on]
-cen = np.quantile(v, (np.arange(a.tones) + 0.5) / a.tones)
+uniq = np.unique(np.round(v, 1))
+if len(uniq) <= a.tones:                               # 몇 가지 색으로만 칠한 그림(turf_regrid.py 로 칸을 맞춘 그림 등): 색 하나 = 단계 하나
+    if len(uniq) < a.tones: print('색이', len(uniq), '가지뿐이라 밝기 단계도', len(uniq), '개로')
+    a.tones = len(uniq); cen = uniq.astype(float)
+else:
+    cen = np.quantile(v, (np.arange(a.tones) + 0.5) / a.tones)
 for _ in range(80):
     lab = np.argmin(np.abs(v[:, None] - cen[None]), axis=1)
     cen = np.array([v[lab == i].mean() if (lab == i).any() else cen[i] for i in range(a.tones)])
