@@ -22,7 +22,11 @@
 //     세운 풀·포기·고양이에 늘 가려짐. 눕히면 그림이 풀밭 밖(뒤의 바위·벽, 낭떠러지)으로 나가는 가장자리 조각만 전처럼 세워 둠(풀밭 가장자리에서 튀어나와 보이게).
 //     같은 날 옅은 판·진한 판도 같은 방식으로 눕힘(사용자: 세운 풀은 벽 밑동·바위 테 둘레·포인트에만 → 한번 시도해보자). 바위 테 위 이끼 자리의 조각은 늘 세움.
 //     그 뒤 구역별 밀도로 다시 세움(사용자: 바탕풀 9분의 1, 가장 푸른 구역 5분의 1, 벽 밑동·바위 테 둘레 6분의 1, 초록 구역 9분의 1, 가장 노란 구역 12분의 1 → island-slice.js 의 GRADE1).
-//     2차: 초록 구역 절반·가장 노란 구역 1/3·가장 푸른 구역과 벽 밑동·바위 테 둘레 2배·눕힌 풀 절반(→ GRADE).
+//     2차: 초록 구역 절반·가장 노란 구역 1/3·가장 푸른 구역과 벽 밑동·바위 테 둘레 2배·눕힌 풀 절반(→ GRADE2).
+//     3차: 누운 풀은 2갈래 풀만, 초록 구역 1.5배, 가장 푸른 구역 0.8배(→ GRADE).
+//   - 포인트 풀 두 가지(2026-12-11 사용자: 포인트 풀 첫번째 이미지는 군데군데 뭉쳐서 세워 작은 군락을 이루도록, 두번째 군데군데 하나씩 세워 포인트를 줄 것):
+//     COLONY = 가는 잎 그림(turf-colony)을 큰 칸마다 한 무리씩(가운데 큰 포기 + 가끔 옆에 큰 포기 하나 더 + 앞쪽에 작은 싹 두세 개),
+//     POINT = 둥근 잎 그림(turf-point)을 큰 칸마다 하나씩(무리와 겹치는 자리는 뺌). 둘 다 buildTurf 의 sparse 로 심음. 전의 포인트 포기(CLUMP)는 비교용으로 남김.
 import * as THREE from 'three';
 
 const SIZE = [24 / 64, 12 / 64];       // 풀 조각의 크기(m): 가로 · 화면에서 본 세로. 기준 화면(거리 10m·360줄 → 1m = 64칸)에서 24×12칸 (2026-12-10 사용자: 기준을 360줄로. 그 전에는 162줄 화면에서 12×6칸 = 12/29 × 6/29 m)
@@ -42,8 +46,21 @@ const BLADES = [
 ];
 const CELL = [0.25, 0.12];             // 풀 조각을 심는 칸(화면에서 본 가로·세로 m)
 export const CLUMP = { cell: [0.9, 0.45], chance: 0.6, halfK: 0.48, frontK: 0.7 };   // 포인트 포기: 심는 칸(화면에서 본 가로·세로 m) · 칸마다 있을 확률(거리 3m 화면 3 × 1.7m 에 네댓 포기쯤) · 포기 바로 앞에는 깔리는 풀을 심지 않음(포기가 풀에 묻히지 않게): 좌우 = 포기 그림 폭 × halfK, 아래로 = 깔리는 풀 그림 높이 × frontK
-/** 깔리는 풀이 포기 앞을 얼마나 비울지(buildTurf 의 clear 에 줌). 그림 크기에 맞춤: 둥근 잎 그림(포기 53칸·풀 33칸)에서 좌우 0.12m·아래로 0.11m 였던 값 */
-export function clumpClear(cover, clump) { return { ...CLUMP, half: clump.size[0] * CLUMP.halfK, front: (cover ? cover.size[1] : SIZE[1]) * CLUMP.frontK }; }
+/** 깔리는 풀이 포기 앞을 얼마나 비울지(buildTurf 의 clear 에 줌). 그림 크기에 맞춤: 둥근 잎 그림(포기 53칸·풀 33칸)에서 좌우 0.12m·아래로 0.11m 였던 값.
+ *  spot = 포인트 풀의 심는 법(기본 CLUMP, 아니면 COLONY·POINT). 여러 가지를 비우려면 목록으로 줌 */
+export function clumpClear(cover, clump, spot = CLUMP) { return { ...spot, half: clump.size[0] * spot.halfK, front: (cover ? cover.size[1] : SIZE[1]) * spot.frontK }; }
+// 포인트 풀(2026-12-11): 큰 칸(cell, 화면에서 본 가로·세로 m)마다 chance 의 확률로. seed0 = 자리 주사위(서로 다른 자리에 서게) · halfK·frontK = CLUMP 와 같음
+//   members = 한 무리의 풀들: k = 고를 그림 번호(앞 4장 = 큰 포기, 뒤 4장 = 작은 싹) · dx·dy = 무리 가운데에서 떨어진 자리(화면 m. dy 가 + 면 뒤쪽 = 화면 위) · p = 있을 확률 · mirror = 왼쪽·오른쪽 무작위
+//   reach = members 가 가운데에서 벗어나는 가장 먼 거리(가로, 세로 m)
+export const COLONY = { cell: [1.3, 0.65], chance: 0.55, seed0: 300, halfK: 0.48, frontK: 0.7, reach: [0.1, 0.07], members: [
+  { k: [0, 4], dx: [-0.02, 0.02], dy: [0.01, 0.03] },                          // 가운데 큰 포기(조금 뒤)
+  { k: [0, 4], dx: [0.04, 0.08], dy: [0.0, 0.03], p: 0.4, mirror: true },      // 옆에 큰 포기 하나 더(가끔)
+  { k: [4, 8], dx: [-0.1, -0.04], dy: [-0.04, -0.01], p: 0.9 },                // 왼쪽 앞 싹
+  { k: [4, 8], dx: [0.04, 0.1], dy: [-0.04, -0.01], p: 0.9 },                  // 오른쪽 앞 싹
+  { k: [4, 8], dx: [-0.03, 0.03], dy: [-0.07, -0.04], p: 0.5 },                // 가운데 앞 싹
+] };
+export const POINT = { cell: [0.9, 0.45], chance: 0.5, seed0: 500, halfK: 0.48, frontK: 0.7 };
+const APART = { half: 0.22, front: 0.12, back: 0.12 };      // 하나씩 서는 포인트 풀은 무리에서 이만큼(화면 m) 떨어진 자리에만
 const FRONT = { step: 0.02, reach: 0.2 };   // 이끼 자리의 맨 앞줄 찾기: 카메라 쪽으로 이 간격(m)씩 가 보고, 이 거리 안에서 심을 자리가 끝나면 그 끝에 한 포기 더
 const LIE = { lift: 0.03, tol: 0.12 };      // 눕힌 풀: 땅에서 카메라 쪽으로 띄우는 거리(m. 땅의 작은 굴곡에 그림이 묻히지 않게. 보는 방향으로 띄우므로 화면 자리는 그대로) · 가장자리 찾기에서 같은 땅으로 보는 높이 차(m)
 const EMPTY = new THREE.DataTexture(new Uint8Array(4), 1, 1); EMPTY.needsUpdate = true;   // 다 투명한 그림: 눕힌 풀은 선 긋는 단계에서 없는 것으로(땅에 칠한 것이라 선·번호는 땅 그대로)
@@ -125,17 +142,41 @@ function rnd(i, j, s) {
   h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
   return (h >>> 0) / 4294967296;
 }
-/** 화면에서 본 자리 (qx, qy)가 포인트 포기의 바로 앞인지(포기 자리 = 큰 칸마다 정해진 무작위 자리. buildTurf 의 sparse 가 심는 자리와 같은 식) */
-function nearClump(c, qx, qy) {
-  for (let j = Math.floor(qy / c.cell[1]), j1 = Math.floor((qy + c.front) / c.cell[1]); j <= j1; j++) {
-    for (let i = Math.floor((qx - c.half) / c.cell[0]), i1 = Math.floor((qx + c.half) / c.cell[0]); i <= i1; i++) {
-      if (rnd(i, j, 104) >= c.chance) continue;
-      const dx = (i + rnd(i, j, 101)) * c.cell[0] - qx, dy = (j + rnd(i, j, 102)) * c.cell[1] - qy;      // 포기가 이 자리보다 위(뒤)에 dy 만큼
-      if (Math.abs(dx) < c.half && dy > -0.02 && dy < c.front) return true;
+/** 큰 칸 (i, j)에 서는 포인트 풀의 자리들(화면에서 본 좌표 qx, qy · 무리 안의 번호 m). 없으면 빈 목록.
+ *  sp.members 가 없으면 칸마다 하나(m = -1. 전의 포인트 포기와 같은 주사위). buildTurf 의 sparse 와 nearClump 가 같이 씀 */
+function pointSites(sp, i, j) {
+  const s = 101 + (sp.seed0 || 0);
+  if (rnd(i, j, s + 3) >= sp.chance) return [];
+  const x0 = (i + rnd(i, j, s)) * sp.cell[0], y0 = (j + rnd(i, j, s + 1)) * sp.cell[1];
+  if (!sp.members) return [{ qx: x0, qy: y0, m: -1 }];
+  const out = [], at = (v, t) => v[0] + (v[1] - v[0]) * t;
+  sp.members.forEach((mb, m) => {
+    const r = s + 10 + m * 8;
+    if (rnd(i, j, r) >= (mb.p ?? 1)) return;
+    const side = mb.mirror && rnd(i, j, r + 1) < 0.5 ? -1 : 1;
+    out.push({ qx: x0 + side * at(mb.dx, rnd(i, j, r + 2)), qy: y0 + at(mb.dy, rnd(i, j, r + 3)), m });
+  });
+  return out;
+}
+/** 화면에서 본 자리 (qx, qy)가 포인트 풀의 바로 앞인지(포인트 풀 자리 = pointSites. 목록으로 주면 그중 하나라도).
+ *  c = clumpClear 가 준 값: 포인트 풀이 이 자리보다 위(뒤)로 -back ~ front, 좌우로 half 안에 있으면 */
+function nearClump(cs, qx, qy) {
+  for (const c of Array.isArray(cs) ? cs : [cs]) {
+    const [rx, ry] = c.reach || [0, 0], back = c.back ?? 0.02;
+    const j0 = c.members ? Math.floor((qy - back - ry) / c.cell[1]) : Math.floor(qy / c.cell[1]);      // 하나씩 서는 것은 전과 같은 범위(전의 포인트 포기가 그대로 나오게)
+    for (let j = j0, j1 = Math.floor((qy + c.front + ry) / c.cell[1]); j <= j1; j++) {
+      for (let i = Math.floor((qx - c.half - rx) / c.cell[0]), i1 = Math.floor((qx + c.half + rx) / c.cell[0]); i <= i1; i++) {
+        for (const p of pointSites(c, i, j)) {
+          const dx = p.qx - qx, dy = p.qy - qy;
+          if (Math.abs(dx) < c.half && dy > -back && dy < c.front) return true;
+        }
+      }
     }
   }
   return false;
 }
+/** 하나씩 서는 포인트 풀(POINT)이 무리(COLONY)를 피하게 할 때 buildTurf 의 clear 에 줄 값 */
+export const apartFrom = (spot) => ({ ...spot, ...APART });
 /** 풀을 심을 자리 지도: 지형을 위에서 내려다보고 찍음(island-look 의 표면 규칙 그대로). 돌려주는 함수 (x, y, z) → 0 = 심지 않는 자리, 1 = 풀 면, 2 = 돌 위로 넘어온 이끼 자리 */
 export function grassMask(renderer, look, group) {
   const box = new THREE.Box3().setFromObject(group), U = look.uniforms;
@@ -166,7 +207,9 @@ export function grassMask(renderer, look, group) {
 /**
  * 풀결 만들기. isGrass = grassMask 가 준 함수, ground = 지금 보이는 지형의 땅 면, dir = 카메라가 보는 방향, ppm = 지금 화면이 1m 를 몇 칸으로 그리는지, art = loadTurfArt 가 준 사용자 그림(없으면 임시 그림).
  * sparse = { cell:[가로, 세로], chance } 를 주면 그 큰 칸마다 그 확률로 풀 조각 하나씩만 드문드문 심음(포인트 포기. 풀 가닥은 안 심음).
- * clear = 같은 값(CLUMP)을 주면 그 포기들의 바로 앞 자리에는 심지 않음(깔리는 풀을 만들 때. 포기 자리는 칸 번호만으로 정해지므로 포기를 먼저 만들 필요 없음).
+ *          members 가 있으면(COLONY) 칸마다 한 무리씩(pointSites).
+ * clear = 같은 값(clumpClear 가 준 것. 여러 가지면 목록)을 주면 그 포기들의 바로 앞 자리에는 심지 않음(깔리는 풀을 만들 때. 포기 자리는 칸 번호만으로 정해지므로 포기를 먼저 만들 필요 없음).
+ *         sparse 와 같이 주면 그 자리를 피해서 심음(하나씩 서는 포인트 풀이 무리를 피할 때: apartFrom).
  * zones = 심을 풀 바탕 구역 번호들(예: [0, 1]. 뿌리 자리의 구역으로 고름, 없으면 모든 구역). seed0 = 자리 고르는 주사위에 더할 값(같은 자리에 여러 물체를 심을 때 서로 다른 자리에 서게).
  * pick = 어떤 조각을 어떻게 심을지 { gap = 1, only = null, flat = false } (2026-12-11):
  *   gap  = 심는 간격 배수(밀도 = 1 / gap²).
@@ -199,18 +242,18 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
     N.subVectors(B, A).cross(E.subVectors(C, A)).normalize(); if (N.y < 0) N.negate();
     let dn = dir.dot(N); if (dn > -0.25) { N.set(0, 1, 0); dn = dir.y; }
     for (const stray of sparse ? [false] : [false, true]) {
-      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0] * gap, cs0[1] * plant[1] / SIZE[1] * gap], seed = (sparse ? 101 : stray ? 83 : 71) + seed0;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게). 눕힌 풀은 gap 배
-      for (let j = Math.floor(Math.min(ay, by, cy) / cs[1]), j1 = Math.floor(Math.max(ay, by, cy) / cs[1]); j <= j1; j++) {
-        for (let i = Math.floor(Math.min(ax, bx, cx) / cs[0]), i1 = Math.floor(Math.max(ax, bx, cx) / cs[0]); i <= i1; i++) {
-          if (sparse ? rnd(i, j, seed + 3) >= sparse.chance : stray && rnd(i, j, seed + 3) >= STRAY.chance) continue;
-          const qx = (i + rnd(i, j, seed)) * cs[0], qy = (j + rnd(i, j, seed + 1)) * cs[1];
-          if (clear && nearClump(clear, qx, qy)) continue;
+      const cs0 = stray ? STRAY.cell : CELL, cs = sparse ? sparse.cell : [cs0[0] * plant[0] / SIZE[0] * gap, cs0[1] * plant[1] / SIZE[1] * gap], seed = (sparse ? 101 + (sparse.seed0 || 0) : stray ? 83 : 71) + seed0;   // 심는 칸은 풀 조각의 크기에 비례(작은 그림이면 촘촘하게). 눕힌 풀은 gap 배
+      const [ex, ey] = (sparse && sparse.reach) || [0, 0];      // 무리의 풀은 칸의 자리에서 이만큼 벗어남: 그만큼 넓게 칸을 봄
+      for (let j = Math.floor((Math.min(ay, by, cy) - ey) / cs[1]), j1 = Math.floor((Math.max(ay, by, cy) + ey) / cs[1]); j <= j1; j++) {
+        // 칸마다 심을 자리: 포인트 풀은 pointSites(하나 또는 한 무리), 깔리는 풀은 하나(다른 색 풀 가닥은 그 확률로)
+        for (let i = Math.floor((Math.min(ax, bx, cx) - ex) / cs[0]), i1 = Math.floor((Math.max(ax, bx, cx) + ex) / cs[0]); i <= i1; i++) for (const { qx, qy, m: mi } of sparse ? pointSites(sparse, i, j) : stray && rnd(i, j, seed + 3) >= STRAY.chance ? [] : [{ qx: (i + rnd(i, j, seed)) * cs[0], qy: (j + rnd(i, j, seed + 1)) * cs[1], m: -1 }]) {
           const w0 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / den, w1 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / den, w2 = 1 - w0 - w1;
           if (w0 < 0 || w1 < 0 || w2 < 0) continue;
           P.set(0, 0, 0).addScaledVector(A, w0).addScaledVector(B, w1).addScaledVector(C, w2);
           const spot = isGrass(P.x, P.y, P.z);
           if (!spot) continue;
           if (zones && !zones.includes(isGrass.zone(P.x, P.y, P.z))) continue;      // 이 물체가 심는 구역이 아님
+          if (clear && nearClump(clear, qx, qy)) continue;      // 포인트 풀 바로 앞(값싼 거르기를 다 지난 자리만 봄: 결과는 같고 빠름)
           const fresh = dat.getX(ia) * w0 + dat.getX(ib) * w1 + dat.getX(ic) * w2, rx = P.x, ry = P.y, rz = P.z;      // 뿌리 자리
           // 이끼 자리의 맨 앞줄: 카메라 쪽으로 심을 자리가 곧 끝나면 그 끝에도 한 포기 더(풀은 뿌리에서 위로만 서므로, 안 그러면 칠한 띠가 풀 앞에 남음)
           let front = 0;
@@ -229,8 +272,10 @@ export function buildTurf(look, isGrass, ground, dir, ppm, art = null, sparse = 
             P.addScaledVector(right, Math.round((sx - W / 2) * ppm) / ppm + W / 2 - sx);
             P.y += (Math.floor(sy * ppm) / ppm - sy) / up.y;      // 아래로만 맞춤(땅에서 뜨지 않게)
             if (stray) P.addScaledVector(dir, -STRAY.lift);
-            const kn = stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
-            const k = (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6 + salt) * kn)), flip = rnd(i, j, seed + 7 + salt) < 0.5, b = vp.length / 3;
+            const mb = mi >= 0 ? sparse.members[mi] : null, ms = seed + 10 + mi * 8;      // 무리 안의 풀: 그 자리에 정한 그림 번호 범위(큰 포기·작은 싹)에서 고름
+            const kn = mb ? mb.k[1] - mb.k[0] : stray && nS ? nS : nT;            // 풀 가닥 그림이 없는 그림이면(작은 포기만 깐 풀) 다른 색 풀 가닥 자리에도 풀 조각 그림을 씀
+            const k = mb ? Math.min(nT - 1, mb.k[0] + Math.min(kn - 1, Math.floor(rnd(i, j, ms + 4) * kn))) : (stray && nS ? nT : 0) + Math.min(kn - 1, Math.floor(rnd(i, j, seed + 6 + salt) * kn));
+            const flip = rnd(i, j, mb ? ms + 5 : seed + 7 + salt) < 0.5, b = vp.length / 3;
             const u0 = (k + (flip ? 1 : 0)) / K, u1 = (k + (flip ? 0 : 1)) / K, y0 = P.y;
             let quad = [[P.x - W / 2, y0, P.z], [P.x + W / 2, y0, P.z], [P.x + W / 2, y0 + H, P.z], [P.x - W / 2, y0 + H, P.z]];   // 세운 그림의 네 모서리(왼쪽 아래부터)
             if (only || flat) {

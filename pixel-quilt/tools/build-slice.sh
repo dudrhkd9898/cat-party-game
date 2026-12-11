@@ -7,7 +7,7 @@ npx vite build --config vite.slice.config.mjs
 OUT=../island-slice
 mv $OUT/island-slice.html $OUT/index.html
 mkdir -p $OUT/island $OUT/fonts
-cp public/island/island-slice.glb public/island/island-slice-round.glb public/island/island-slice.json public/island/island-shore.png public/island/island-rim.json public/island/island-rim.png public/island/island-rim2.png public/island/turf-user.json public/island/turf-user.png public/island/turf-clump.json public/island/turf-clump.png public/island/turf-base.json public/island/turf-base.png $OUT/island/
+cp public/island/island-slice.glb public/island/island-slice-round.glb public/island/island-slice.json public/island/island-shore.png public/island/island-rim.json public/island/island-rim.png public/island/island-rim2.png public/island/turf-user.json public/island/turf-user.png public/island/turf-clump.json public/island/turf-clump.png public/island/turf-base.json public/island/turf-base.png public/island/turf-colony.json public/island/turf-colony.png public/island/turf-point.json public/island/turf-point.png $OUT/island/
 mkdir -p $OUT/island/turf-light
 cp public/island/turf-light/turf-user.json public/island/turf-light/turf-user.png public/island/turf-light/turf-clump.json public/island/turf-light/turf-clump.png $OUT/island/turf-light/
 cp public/fonts/Galmuri11.woff2 public/fonts/Galmuri11-Bold.woff2 public/fonts/OFL-Galmuri.md $OUT/fonts/
