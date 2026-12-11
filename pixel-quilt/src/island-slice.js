@@ -9,7 +9,7 @@
 //   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
 //   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
 //   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=on|off(포인트 포기) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=on|off(포인트 포기) &dark=on|off(풀 그림: 진한 색이 들어간 판/뺀 판) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { createSpriteLook } from './sprite-look.js';
@@ -37,6 +37,7 @@ const state = {
   grass: Q.get('grass') || 'video',   // 풀 바탕: video = 참고 영상의 풀밭 색으로 구역을 나눠 칠함(나중에 픽셀 풀을 얹을 자리), before = 처음 색
   turf: Q.get('turf') || 'on',        // 풀결: 풀 면 전체를 덮는 세운 풀 그림(beatender 방식, src/island-turf.js). 조각마다 제 자리의 풀 바탕색 → 구역 경계가 풀 모양
   clump: Q.get('clump') || 'on',      // 포인트 포기: 깔린 풀 위에 듬성듬성 서는 둥근 잎 포기(둘째 풀 그림 turf-clump)
+  dark: Q.get('dark') || 'on',        // 풀 그림의 진한 색: on = 진한 색이 들어간 판(public/island/), off = 진한 색을 뺀 판(public/island/turf-light/). 2026-12-11 사용자: 둘을 따로 만들어 비교
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
@@ -121,8 +122,12 @@ try {
   if (!rimDetailOk) { document.querySelector('[data-rim="detail"]')?.remove(); if (state.rim === 'detail') state.rim = 'on'; }
 } catch (e) { console.warn('바위 테 지도를 못 읽음', e); document.querySelector('[data-rim]')?.closest('.set')?.remove(); }
 const shoreMap = await new THREE.TextureLoader().loadAsync(window.ISLAND_SHORE || './island/' + meta.shore.file);
-const turfArt = Q.get('art') === '0' ? null : await loadTurfArt('./island/' + (Q.get('art') ? Q.get('art').replace(/[^\w-]/g, '') + '/' : ''));     // 사용자가 그린 풀 그림(없으면 임시 그림). ?art=0 = 임시 그림으로 보기, ?art=폴더 = public/island/폴더/ 의 그림으로 보기(시험용)
-const clumpArt = await loadTurfArt('./island/', 'turf-clump');     // 포인트 포기 그림(없으면 포기 없이 · 버튼도 뺌)
+// 풀 그림 두 판: 진한 색이 들어간 판(기본)·뺀 판. 판마다 깔리는 풀(turf-user)과 포인트 포기(turf-clump). ?art=0 = 깔리는 풀을 임시 그림으로, ?art=폴더 = public/island/폴더/ 의 그림으로(시험용)
+const artDir = Q.get('art') && Q.get('art') !== '0' ? './island/' + Q.get('art').replace(/[^\w-]/g, '') + '/' : null;
+const loadArtSet = async (base) => ({ turf: Q.get('art') === '0' ? null : await loadTurfArt(artDir || base), clump: await loadTurfArt(base, 'turf-clump') });
+const ART = { on: await loadArtSet('./island/'), off: await loadArtSet('./island/turf-light/') };
+if (!ART.off.turf) { document.querySelector('[data-dark]')?.closest('.set')?.remove(); state.dark = 'on'; }     // 뺀 판을 못 읽으면 버튼을 치움
+let turfArt = ART.on.turf, clumpArt = ART.on.clump;     // 지금 심는 판(plantTurf 가 state.dark 로 고름). 포기 그림이 없으면 포기 없이 · 버튼도 뺌
 if (!clumpArt) document.querySelector('[data-clump]')?.closest('.set')?.remove();
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shoreMap, meta.shore));
 sea.position.y = meta.shore.seaZ; sea.receiveShadow = true; sea.userData.noLine = true;
@@ -192,8 +197,9 @@ function layout() {
 function plantTurf() {
   if (state.turf !== 'on') return;
   const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
+  const set = ART[state.dark] && ART[state.dark].turf ? ART[state.dark] : ART.on; turfArt = set.turf; clumpArt = set.clump;     // 풀 그림 판(진한 색 있음/없음)
   const clumpOn = !!clumpArt && state.clump === 'on';
-  const mKey = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}`;
+  const mKey = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`, tKey = `${mKey}|${ppmNow.toFixed(4)}|${clumpOn}|${state.dark}`;
   if (tKey === turfNow) return;
   if (mKey !== maskNow) { maskNow = mKey; maskFn = grassMask(renderer, look, g); }
   turfNow = tKey;
@@ -237,7 +243,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'grass', 'turf', 'clump', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['shape', 'rim', 'grass', 'turf', 'clump', 'dark', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
