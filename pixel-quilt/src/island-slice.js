@@ -9,7 +9,7 @@
 //   그림 한 칸은 화면 점(기기 픽셀)의 정수 배로만 키우므로(칸이 고르게 보이게), TV 가 아닌 화면에서는 보이는 범위가 TV 보다 조금 좁거나 넓다
 //   (예: 긴 쪽 2280점 휴대폰, 360줄 → 한 칸 = 4점, 긴 쪽에 570칸 = 8.9m). 1080p TV 에서는 360줄이 정확히 3배.
 //   (처음에는 거꾸로 '보이는 범위를 기기에 맞추고 1m 칸 수가 기기마다 조금씩 달라지게' 했음: 휴대폰에서 360줄이 321줄·1m 57칸으로 나와 그림 규격과 어긋남)
-// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=new|old|off(포인트 풀: 가는 잎 군락 + 둥근 잎 하나씩 / 전의 포인트 포기(on 도 같음) / 끔) &lay=zone|dark|light(풀 배치: 구역별/진한 색 판만/옅은 판만) &base=grade|grade2|grade1|lie|baseonly|stand(풀 세우기: 구역별 3차 / 2차 / 1차 / 모두 눕힘 / 바탕풀만 눕힘 / 모두 세움) &gbase=&gdark=&gedge=&glight=&gyellow=(구역별 3차의 밀도 'N분의 1' 의 N) &bgap=&cgap=(모두 눕힘의 간격 배수) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
+// 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &ma=on|off(마 벽의 홈: 매끈한 방식 · 섞기일 때만) &rocks=on|off(바위 덧붙이기) &spot=ma(바위·홈 시험 자리로) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=new|old|off(포인트 풀: 가는 잎 군락 + 둥근 잎 하나씩 / 전의 포인트 포기(on 도 같음) / 끔) &lay=zone|dark|light(풀 배치: 구역별/진한 색 판만/옅은 판만) &base=grade|grade2|grade1|lie|baseonly|stand(풀 세우기: 구역별 3차 / 2차 / 1차 / 모두 눕힘 / 바탕풀만 눕힘 / 모두 세움) &gbase=&gdark=&gedge=&glight=&gyellow=(구역별 3차의 밀도 'N분의 1' 의 N) &bgap=&cgap=(모두 눕힘의 간격 배수) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -17,7 +17,7 @@ import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
 import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, apartFrom } from './island-turf.js';
 import { buildTufts } from './island-tufts.js';
-import { loadRockDress, buildRockDress } from './island-rocks.js';
+import { loadRockDress, buildRockDress, ROCK_AO } from './island-rocks.js';
 
 const Q = new URLSearchParams(location.search);
 // 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
@@ -26,6 +26,7 @@ const Q = new URLSearchParams(location.search);
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
 const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
+const GLB_MA = window.ISLAND_GLB_MA || './island/island-slice-ma.glb';   // 시험(2026-12-12): 섞은 지형 + 모퉁이 높은 절벽 '마'의 벽에도 홈·덩어리(tools/island/groove_fold_v8.py 의 구간 ma → round_test_v3.blend). 매끈한 방식에서만 씀
 const DEF_LINES = 360;                                      // 기본 굵기 = 기준 화면: TV 세로 360줄(2026-12-10 사용자: 기준을 360으로. Never's End 와 같은 화면 높이. 그 전에는 162줄)
 const LINES = [480, 360, 288, 240, 200, 160, 135];         // 고를 수 있는 굵기: TV 세로 줄 수
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);        // Blender 좌표(x 오른쪽, y 안쪽, z 위) → 화면 좌표
@@ -43,6 +44,7 @@ const GRADE1 = { base: 9, dark: 5, edge: 6, light: 9, yellow: 12 };
 const state = {
   look: Q.get('look') === 'pixel' ? 'pixel' : 'smooth',      // 그리는 방식: smooth = 매끈한 방식(2026-12-12 사용자: 매끈하게 하자 → 기본) · pixel = 픽셀 방식(그 전 기준. 그림은 그대로 둠)
   rocks: Q.get('rocks') || 'on',                               // 벽에 바위 덧붙이기 시험(매끈한 방식에서만. 2026-12-12: 첫 선반의 모퉁이 높은 절벽 '마' 한 곳)
+  ma: Q.get('ma') || 'on',                                     // 마 벽의 홈(매끈한 방식 · 벽 모양이 '섞기'일 때): on = 홈·덩어리를 넣은 지형, off = 넣기 전
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
@@ -134,6 +136,18 @@ try {
   gltf.scene.add(terrain2);
   terrain2S = smoothTerrain(s2.geometry, 'TerrainRoundSmooth'); gltf.scene.add(terrain2S);
 } catch (e) { terrain2 = null; terrain2S = null; console.warn('둥글게 빚은 지형을 못 읽음', e); document.querySelector('[data-shape]')?.closest('.set')?.remove(); }   // 못 읽으면 '벽 모양' 버튼을 치움(지금 모양만 보임)
+// 시험용 지형: 섞은 지형에 '마' 벽의 홈·덩어리를 더한 것(매끈한 방식만. 픽셀(전)은 전 모습 그대로 둠). 못 읽으면 그 버튼을 치움
+let terrainMaS = null;
+try {
+  if (!terrain2S) throw new Error('섞은 지형이 없음');
+  const g3 = await loadGLB(GLB_MA);
+  terrainMaS = smoothTerrain(g3.scene.getObjectByName('Island').geometry, 'TerrainMaSmooth'); gltf.scene.add(terrainMaS);
+} catch (e) { terrainMaS = null; console.warn("'마' 벽에 홈을 넣은 지형을 못 읽음", e); document.querySelector('[data-ma]')?.closest('.set')?.remove(); }
+/** 지금 보이는 매끈한 방식의 지형: 벽 모양이 '섞기'이고 마 벽의 홈이 켜져 있으면 홈을 넣은 지형 */
+function smoothNow() {
+  const round = !!terrain2S && state.shape === 'round';
+  return round && terrainMaS && state.ma === 'on' ? terrainMaS : round ? terrain2S : terrainS;
+}
 for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['Stone', '#A8949C']]) {
   const o = gltf.scene.getObjectByName(name);
   if (!o) continue;
@@ -219,6 +233,16 @@ const cam = () => !SM() ? sprite.camera : state.persp === 'on' ? camP : camO;
 const dress = await loadRockDress('./island/');              // 덧붙일 바위 묶음과 자리(없으면 그 버튼을 치움)
 if (!dress) for (const k of ['rocks', 'spot']) document.querySelector(`[data-${k}]`)?.closest('.set')?.remove();
 let rockMesh = null;
+const rockOf = new Map();                                    // 지형마다 놓은 바위(자리는 같고, 땅·벽과 맞닿는 곳의 그늘이 지형마다 다름)
+/** 지금 보이는 지형에 맞춘 바위를 고름(처음 볼 때 한 번 만들어 둠) */
+function rocksFor(g) {
+  if (!dress) return null;
+  if (!rockOf.has(g)) { const m = buildRockDress(look, dress, g.children); if (m) scene.add(m); rockOf.set(g, m); }
+  for (const o of rockOf.values()) if (o) o.visible = false;
+  const m = rockOf.get(g);
+  if (m) look.setRockHeight(m.userData.height.tex, m.userData.height.box, ROCK_AO);
+  return m;
+}
 let orthoH = 10, tufts = null, tuftNow = '', lookNow = 'pixel', msaa = null;   // 매끈한 방식: 화면 세로에 보이는 m · 3D 풀포기와 그것을 심을 때의 조건 · 지금 그리는 방식 · 가장자리를 다듬어 그릴 곳
 function placeCam() {
   const c = cam();
@@ -267,7 +291,7 @@ function layout() {
     camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
     look.uniforms.uRimPx.value = 1 / (ppmNow * nNow * sc);
     plantTufts();
-    if (dress && !rockMesh) { rockMesh = buildRockDress(look, dress, terrainS.children); if (rockMesh) scene.add(rockMesh); }      // 처음 매끈한 방식으로 볼 때 한 번 놓음(시험 자리의 지형은 두 벽 모양에서 같음)
+    rockMesh = rocksFor(smoothNow());
     if (rockMesh) rockMesh.visible = state.rocks === 'on';
     info.textContent = `매끈한 방식 · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m · 풀포기 ${tufts ? tufts.userData.count : 0}개`;
     dirty = true; return;
@@ -283,8 +307,8 @@ function layout() {
 }
 /** 매끈한 방식의 풀: 3D 풀포기(src/island-tufts.js). 보이는 지형·바위 테가 바뀔 때만 다시 심음(화면 칸과 상관없음) */
 function plantTufts() {
-  const round = !!terrain2S && state.shape === 'round', g = round ? terrain2S : terrainS;
-  const key = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`;
+  const g = smoothNow();
+  const key = `${g.name}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`;
   if (key === tuftNow) return;
   tuftNow = key;
   const mask = grassMask(renderer, look, g);      // 심을 자리 지도: 풀결(픽셀 방식)과 같은 방법으로, 매끈한 방식의 지형에서 찍음
@@ -390,7 +414,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'persp', 'rocks', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -404,7 +428,8 @@ function apply() {
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
   const round = !!terrain2 && state.shape === 'round', sm = SM();
   terrain.visible = !sm && !round; if (terrain2) terrain2.visible = !sm && round;
-  terrainS.visible = sm && !round; if (terrain2S) terrain2S.visible = sm && round;
+  const gS = smoothNow();
+  for (const g of [terrainS, terrain2S, terrainMaS]) if (g) g.visible = sm && g === gS;
   tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
@@ -412,6 +437,8 @@ function apply() {
   for (const p of points) p.visible = !SM() && state.turf === 'on' && state.grass === 'video' && state.clump !== 'off';      // 포인트 풀은 풀결이 켜져 있을 때만
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on';
+  const maRow = document.querySelector('[data-ma]')?.closest('.set');      // 마 벽의 홈: 매끈한 방식 · 벽 모양 '섞기'에서만 듣는 버튼
+  if (maRow) maRow.style.display = sm && round ? '' : 'none';
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
@@ -472,7 +499,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },

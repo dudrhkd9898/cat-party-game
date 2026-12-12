@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>냥봉섬 · 벽 한 구간 시험 화면</title>
-    <meta name="claude:search" content="섬의 암벽 한 구간을 게임 화면처럼 그려 보는 시험 화면. 기본은 매끈한 3D 방식(부드러운 빛과 그림자, 각진 바위, 3D 풀포기)이고, 그리는 방식 버튼으로 전에 쓰던 픽셀 스프라이트 방식과 그 자리에서 번갈아 볼 수 있다. 화면을 끌어 옆으로 움직이고, 아래 버튼으로 카메라, 벽 모양, 윗면 바위 테, 풀 바탕, 바위 색, 거리를 바꿔 가며 비교한다. 보는 곳 버튼으로 모퉁이 절벽에 가면 큰 바위와 잔돌을 덧붙인 모습을 켜고 끄며 볼 수 있다. 크림빛 바위 절벽과 올리브빛 풀밭, 노란 모래 해변, 폭포와 물거품이 이는 바다가 보이는 로우폴리 풍경이다." />
+    <meta name="claude:search" content="섬의 암벽 한 구간을 게임 화면처럼 그려 보는 시험 화면. 기본은 매끈한 3D 방식(부드러운 빛과 그림자, 각진 바위, 3D 풀포기)이고, 그리는 방식 버튼으로 전에 쓰던 픽셀 스프라이트 방식과 그 자리에서 번갈아 볼 수 있다. 화면을 끌어 옆으로 움직이고, 아래 버튼으로 카메라, 벽 모양, 윗면 바위 테, 풀 바탕, 바위 색, 거리를 바꿔 가며 비교한다. 보는 곳 버튼으로 모퉁이 절벽에 가면 벽에 넣은 홈과 덧붙인 바위를 켜고 끄며 볼 수 있다. 크림빛 바위 절벽과 올리브빛 풀밭, 노란 모래 해변, 폭포와 물거품이 이는 바다가 보이는 로우폴리 풍경이다." />
     <link rel="icon" href="data:," />
     <style>
       @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; }
@@ -40,6 +40,7 @@
     <div class="bar" id="bar">
       <div class="set"><label>그리는 방식</label><div class="grp"><button data-look="smooth" aria-pressed="true">매끈</button><button data-look="pixel">픽셀(전)</button></div></div>
       <div class="set" data-only="smooth" style="display: none"><label>바위 덧붙이기</label><div class="grp"><button data-rocks="on" aria-pressed="true">켬</button><button data-rocks="off">끔</button></div></div>
+      <div class="set" data-only="smooth" style="display: none"><label>마 벽의 홈</label><div class="grp"><button data-ma="on" aria-pressed="true">켬</button><button data-ma="off">끔</button></div></div>
       <div class="set"><label>보는 곳</label><div class="grp"><button data-spot="ma">바위 시험 자리</button><button data-spot="home">처음 벽</button></div></div>
       <div class="set" data-only="smooth" style="display: none"><label>카메라</label><div class="grp"><button data-persp="off" aria-pressed="true">평행</button><button data-persp="on">원근</button></div></div>
       <div class="set"><label>벽 모양</label><div class="grp"><button data-shape="round" aria-pressed="true">섞기(시험)</button><button data-shape="now">모두 평평</button></div></div>

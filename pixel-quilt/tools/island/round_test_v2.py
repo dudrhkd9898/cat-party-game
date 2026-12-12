@@ -4,6 +4,7 @@
 #   앞판(비스듬한 변을 가진 여섯 각 판, 원래 앞면보다 조금 앞으로) + 판에서 테두리로 내려가는 비탈 면들로 다시 채운다.
 # 9차 결과(groove_fold_v8.blend)는 그대로 두고 새 파일에 만든다. 테두리 점은 하나도 옮기지 않으므로 이웃 덩어리·윗면·바닥·직접 만드신 벽은 그대로다.
 # 실행: python3 round_test_v2.py      → art/island/round_test_v2.blend (+ 확인 숫자)
+#   SRC·LINES·OUT 읽을 벽 파일·홈 선 기록·결과 파일(벽을 더 만든 뒤 다시 섞을 때: SRC=groove_fold_v9.blend LINES=groove_fold_v9_lines.json OUT=round_test_v3.blend)
 #   STONES="1-2,2-3,3-4,4-5" 살펴볼 덩어리(east 구간의 홈 번호 쌍, 1차와 같은 순서) · FLAT="2-3" 그 가운데 그대로 둘 덩어리
 #     (그대로 두는 덩어리도 주사위는 똑같이 굴려서, 둥글게 하는 덩어리는 1차에서 사용자가 좋다고 한 모양과 똑같이 나온다)
 #   SEED · BULGE(앞으로 내미는 정도 m) · PLATE·PLATE_Z(앞판 크기 비율)
@@ -19,7 +20,9 @@ from mathutils.geometry import delaunay_2d_cdt
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import surface_rule, groove_lines
 ART = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'art', 'island'))
-SRC = os.path.join(ART, 'groove_fold_v8.blend'); LINES = os.path.join(ART, 'groove_fold_v8_lines.json'); OUT = os.path.join(ART, 'round_test_v2.blend')
+def _art(key, default):                                   # 파일 이름은 환경 변수로 바꿀 수 있다(art/island 안의 이름 또는 전체 경로)
+    v = os.environ.get(key) or default; return v if os.path.isabs(v) else os.path.join(ART, v)
+SRC = _art('SRC', 'groove_fold_v8.blend'); LINES = _art('LINES', 'groove_fold_v8_lines.json'); OUT = _art('OUT', 'round_test_v2.blend')
 SEG = os.environ.get('SEG', 'east')
 STONES = [tuple(int(x) for x in s.split('-')) for s in os.environ.get('STONES', '1-2,2-3,3-4,4-5').split(',')]
 FLAT = set(tuple(int(x) for x in s.split('-')) for s in os.environ.get('FLAT', '2-3').split(',') if s)      # 그대로 둘 덩어리

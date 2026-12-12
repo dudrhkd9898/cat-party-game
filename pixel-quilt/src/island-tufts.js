@@ -10,16 +10,25 @@ export const TUFT = { per: [8, 16, 28, 28], big: 0.08, blades: [4, 6], h: [0.06,
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+/** 삼각형마다 제 자리로 난수의 씨앗을 정한다: 메시 안에서 면이 놓인 순서와 상관없이, 같은 자리의 같은 삼각형에는 늘 같은 풀포기가 난다
+ *  (지형을 다시 내보내면 면의 순서가 달라지는데, 그때 손대지 않은 곳의 풀까지 자리를 옮기지 않게. 2026-12-12) */
+function triSeed(a, b, c, seed) {
+  const q = (v) => Math.round(v * 1000);
+  return (Math.imul(q(a.x + b.x + c.x), 73856093) ^ Math.imul(q(a.y + b.y + c.y), 19349663) ^ Math.imul(q(a.z + b.z + c.z), 83492791) ^ Math.imul(seed, 2654435761)) >>> 0;
+}
+
 /** isGrass = grassMask 가 준 함수, ground = 땅 면 메시. 돌려주는 것 = 풀포기를 모두 합친 물체 하나(풀 면이 없으면 null) */
 export function buildTufts(look, isGrass, ground, opt = {}) {
-  const T = { ...TUFT, ...opt }, R = rng(opt.seed || 7), dmax = Math.max(...T.per);
+  const T = { ...TUFT, ...opt }, seed = opt.seed || 7, dmax = Math.max(...T.per);
   const geo = ground.geometry, pos = geo.attributes.position, dat = geo.attributes.aIslData;
-  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), P = new THREE.Vector3(), E1 = new THREE.Vector3(), E2 = new THREE.Vector3();
-  const vp = [], vn = [], vu = [], vt = [], vi = [];
+  const V = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], P = new THREE.Vector3(), E1 = new THREE.Vector3(), E2 = new THREE.Vector3();
+  const vp = [], vn = [], vu = [], vt = [], vi = [], ord = [0, 1, 2];
   let count = 0;
   ground.updateMatrixWorld();
   for (let t = 0; t < pos.count; t += 3) {
-    A.fromBufferAttribute(pos, t).applyMatrix4(ground.matrixWorld); B.fromBufferAttribute(pos, t + 1).applyMatrix4(ground.matrixWorld); C.fromBufferAttribute(pos, t + 2).applyMatrix4(ground.matrixWorld);
+    for (let c = 0; c < 3; c++) V[c].fromBufferAttribute(pos, t + c).applyMatrix4(ground.matrixWorld);
+    ord.sort((i, j) => V[i].x - V[j].x || V[i].z - V[j].z || V[i].y - V[j].y);      // 세 점을 늘 같은 차례로(면 안에서 점이 적힌 차례와 상관없게)
+    const A = V[ord[0]], B = V[ord[1]], C = V[ord[2]], tA = t + ord[0], tB = t + ord[1], tC = t + ord[2], R = rng(triSeed(A, B, C, seed));
     const area = E1.subVectors(B, A).cross(E2.subVectors(C, A)).length() / 2;
     for (let n = Math.floor(area * dmax + R()); n > 0; n--) {
       let u = R(), v = R(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
@@ -29,7 +38,7 @@ export function buildTufts(look, isGrass, ground, opt = {}) {
       if (!spot) continue;
       const zone = Math.max(0, isGrass.zone(P.x, P.y, P.z));
       if (pickD >= T.per[zone] / dmax) continue;
-      const fresh = dat.getX(t) * w + dat.getX(t + 1) * u + dat.getX(t + 2) * v;
+      const fresh = dat.getX(tA) * w + dat.getX(tB) * u + dat.getX(tC) * v;
       const tint = [P.x, -P.z, P.y, fresh + (spot === 2 ? 2 : 0)];      // 색을 따올 자리(Blender 좌표)와 민물까지 거리. 이끼 자리는 2 를 더해 알림(픽셀 방식의 풀결과 같은 약속)
       const big = bigR < T.big, hr = big ? T.hBig : T.h, H = hr[0] + (hr[1] - hr[0]) * hR, nb = T.blades[0] + Math.floor(nR * (T.blades[1] - T.blades[0] + 1)), wd = T.w * (big ? 1.5 : 1);
       for (let b = 0; b < nb; b++) {

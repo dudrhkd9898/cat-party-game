@@ -72,7 +72,8 @@ export function buildRockDress(look, { plan, kit }, terrain) {
   for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(H[i] < -1e8 ? -50 : H[i]);
   const tex = new THREE.DataTexture(half, nx, nz, THREE.RedFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
-  look.setRockHeight(tex, [x0 - st / 2, z0 - st / 2, 1 / (nx * st), 1 / (nz * st)], ROCK_AO);
+  const hbox = [x0 - st / 2, z0 - st / 2, 1 / (nx * st), 1 / (nz * st)];
+  look.setRockHeight(tex, hbox, ROCK_AO);
   const n = parts.reduce((s, p) => s + p.W.length, 0), pos = new Float32Array(n), tone = new Float32Array(n / 3), cavs = new Float32Array(n / 3);
   let off = 0;
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3();
@@ -99,5 +100,6 @@ export function buildRockDress(look, { plan, kit }, terrain) {
   const m = new THREE.Mesh(g, look.rockMaterial());
   m.name = 'RockDress'; m.castShadow = m.receiveShadow = true; m.userData.noLine = true;
   m.userData.count = parts.length; m.userData.tris = n / 9; m.userData.heightMap = [nx, nz];
+  m.userData.height = { tex, box: hbox };          // 지형을 바꿔 볼 때 화면이 다시 넘김(높이 지도는 재질이 함께 쓰는 값 하나라서)
   return m;
 }

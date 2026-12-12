@@ -3,6 +3,8 @@
 #  새 구간은 이미 만든 벽과 같은 종류인 곳만:
 #   ga1 = 가의 낮은 벽(0.85m) · ga2 = 가의 높은 벽(1.8m, left로 이어짐) · na = 나(폭포 오른쪽 ~ east) · da = 다의 앞부분(east ~ 안쪽 모퉁이 ~ 1.35m 벽)
 #   만들지 않은 곳: 가의 안쪽 모퉁이(2.2~3m 절벽), 다의 뒷부분(2.6m·5.6m 절벽) — 높은 절벽은 만드는 방식을 사용자에게 먼저 묻는다.
+#   2026-12-12 높은 절벽 시험(사용자: 네 — 낮은 벽에 쓴 방식을 높이에 맞게 키워서): 구간 ma(가의 낮은 벽 위 테라스에서 그 위 선반으로 오르는 벽 2.05m)를 더함.
+#     구간마다 벽 선의 높이(level)·다루는 높이 범위(zband)·크기 배율(scale)을 줄 수 있게 함. 주지 않은 구간은 전과 한 점도 다르지 않다. 결과는 OUT=groove_fold_v9 로(8차 파일은 덮어쓰지 않음)
 #  순서: 1) 모든 구간의 홈·덩어리(이미 만든 east·left가 맨 앞, 8차와 같은 값) → 2) 구간마다 면 합치기
 #        (합친 뒤의 성긴 면 위에 새 홈을 내면 모양을 잡을 점이 모자라므로 합치기는 맨 나중)
 #  이미 만든 벽을 지키는 법(새 구간에만 적용):
@@ -71,6 +73,11 @@ SEGS = [
     dict(name='ga2', X0=-21.5, X1=-11.0, Y0=5.0, Y1=12.8, S0=8.75, S1=13.6, seed=22, fade='auto', next='left'),            # 가: 높은 벽(1.8m) → left
     dict(name='na', X0=0.2, X1=4.6, Y0=0.5, Y1=5.0, S0=0.1, S1=3.47, seed=23, fade='auto', next='east', zf_min=0.95),     # 나: 폭포 오른쪽 → east. 벽 밑이 해변으로 내려가는 곳이 있음
     dict(name='da', X0=6.6, X1=14.4, Y0=1.9, Y1=8.6, S0=0.94, S1=6.0, seed=24, fade='auto', prev='east', zt_max=2.5),     # 다: east → 안쪽 모퉁이 → 1.35m 벽(뒤의 높은 절벽은 뺌)
+    # --- 높은 절벽 시험(2026-12-12 사용자: 네 — 낮은 벽에 쓴 방식을 높이에 맞게 키워서). 구간마다 벽 선의 높이(level)·다루는 높이 범위(zband)·크기 배율(scale)을 줄 수 있다 ---
+    #   ma = 마: 가의 낮은 벽 위 테라스(높이 1.95)에서 그 위 선반(4.0)으로 오르는 벽 2.05m. 벽 선 = 높이 3.0 등고선, 배율 = 그 자리 벽 높이 ÷ 1.5m(1 ~ 1.6 → 여기서는 1.4쯤)
+    #        오른쪽 끝에서 테라스가 끊기고 해변(1.0)까지 떨어지는 모퉁이(3m)는 발치를 테라스 높이에서 끊는다(zf_min: 나와 같은 처리. 그 아래 1m와 모퉁이의 양옆 벽은 그대로)
+    #        벽 선은 모퉁이의 동쪽 벽 앞에서 끝낸다(X1). 그 너머 = 가의 높은 벽(ga2)이 시작되는 곳과 옆 선반 위의 낮은 벽(1.15m)은 건드리지 않는다
+    dict(name='ma', X0=-20.6, X1=-15.25, Y0=9.0, Y1=13.6, S0=0.6, S1=9.0, seed=38, fade='auto', level=3.0, zband=(1.3, 1.6), zf_min=1.85, scale=('auto', 1.5, 1.6)),
 ]
 ONLY = os.environ.get('SEG')
 LEVEL = 1.5
@@ -120,13 +127,14 @@ def clamp(x, a=0.0, b=1.0): return min(max(x, a), b)
 def smoothstep(x): x = clamp(x); return x * x * (3 - 2 * x)
 
 class Seg:
-    """벽 한 구간: 벽 선(높이 LEVEL의 등고선)을 따라 s, 벽에 수직으로 u(바깥 +)"""
+    """벽 한 구간: 벽 선(높이 level의 등고선. 기본 LEVEL)을 따라 s, 벽에 수직으로 u(바깥 +)"""
     def __init__(self, cfg, ground):
         self.cfg = cfg; self.name = cfg['name']; self.orig_normal = None      # orig_normal(자리) = 손대기 전 지형의 면 방향(실행할 때 넣는다)
+        self.level = cfg.get('level', LEVEL); self.zband = cfg.get('zband', (1.1, 2.2))      # 벽 선의 높이, 그 아래·위로 이 구간이 다루는 높이 범위
         X0, X1, Y0, Y1 = cfg['X0'], cfg['X1'], cfg['Y0'], cfg['Y1']
         xs = np.arange(X0 - 0.5, X1 + 0.5, 0.05); ys = np.arange(Y0, Y1, 0.05)
         Z = np.array([[ground(x, y) for x in xs] for y in ys])
-        line = max(contour_generator(xs, ys, Z).lines(LEVEL), key=len)
+        line = max(contour_generator(xs, ys, Z).lines(self.level), key=len)
         line = line[(line[:, 0] > X0) & (line[:, 0] < X1)]
         if line[0, 0] > line[-1, 0]: line = line[::-1]
         k = 15; pad = np.pad(line, ((k // 2, k // 2), (0, 0)), mode='edge')
@@ -160,6 +168,11 @@ class Seg:
             k = 7; pad = np.pad(a, k // 2, mode='edge'); med = np.array([np.median(pad[i:i + k]) for i in range(len(a))])
             k = 5; pad = np.pad(med, k // 2, mode='edge'); return np.convolve(pad, np.ones(k) / k, mode='valid')
         self.UF, self.ZF, self.UT, self.ZT, self.U36 = [sm(rows[:, i]) for i in range(5)]
+        # 크기 배율(높은 벽): 없으면 1(지금까지 만든 벽). 숫자 = 구간 전체에 그 값, ('auto', 기준 높이, 최대) = 자리마다 벽 높이 ÷ 기준 높이(1 ~ 최대)
+        sc = cfg.get('scale')
+        if sc is None: self.kof = lambda s: 1.0
+        elif isinstance(sc, (int, float)): self.kof = lambda s, k=float(sc): k
+        else: self.kof = lambda s, href=float(sc[1]), kmax=float(sc[2]): clamp((self.zt(s) - self.zf(s)) / href, 1.0, kmax)
     def idx(self, s): return min(max(int(np.searchsorted(self.cum, s)) - 1, 0), len(self.line) - 2)
     def at(self, s):
         s = clamp(s, 0, self.LEN - 1e-4); i = self.idx(s); t = (s - self.cum[i]) / max(self.seg[i], 1e-9)
@@ -170,7 +183,7 @@ class Seg:
         s = self.ls.project(Point(co.x, co.y)); i = self.idx(s); t = (s - self.cum[i]) / max(self.seg[i], 1e-9)
         p = self.line[i] * (1 - t) + self.line[i + 1] * t; n = self.N[i]
         return s, float((co.x - p[0]) * n[0] + (co.y - p[1]) * n[1])
-    def inbox(self, co): return self.bb[0] < co.x < self.bb[1] and self.bb[2] < co.y < self.bb[3] and LEVEL - 1.1 < co.z < LEVEL + 2.2
+    def inbox(self, co): return self.bb[0] < co.x < self.bb[1] and self.bb[2] < co.y < self.bb[3] and self.level - self.zband[0] < co.z < self.level + self.zband[1]
     def zf(self, s): return float(np.interp(s, self.S, self.ZF))
     def zt(self, s): return float(np.interp(s, self.S, self.ZT))
     def uf(self, s): return float(np.interp(s, self.S, self.UF))
@@ -224,19 +237,19 @@ def carve(bm, seg, near_user):
     # ---- 홈 자리와 크기 ----
     ss = np.arange(S0 + 0.3, S1 - 0.3, 0.1); cv = np.array([seg.concave(s) for s in ss])
     must = [float(ss[i]) for i in range(1, len(ss) - 1) if cv[i] > 0.2 and cv[i] >= cv[i - 1] and cv[i] > cv[i + 1]]
-    cell = cfg.get('cell', CELL)
+    cell = cfg.get('cell', CELL); K = seg.kof                # K(s) = 그 자리의 크기 배율(높은 벽은 홈 간격·깊이·폭과 덩어리가 나오는 양을 함께 키운다. 지금까지 만든 벽은 1)
     if s_prev:                                               # 이웃의 마지막 홈에서 한 칸 떨어진 곳부터(움푹한 곳이 그 안에 있으면 거기)
-        first = S0 + rnd.uniform(*cell); m = [x for x in must if S0 + cell[0] < x < first + 0.3]
+        first = S0 + rnd.uniform(*cell) * K(S0); m = [x for x in must if S0 + cell[0] * K(S0) < x < first + 0.3]
         cuts = [m[0] if m else first]
-    else: cuts = [S0 + rnd.uniform(0.35, 0.6)]
-    limit = (S1 - cell[0]) if s_next else (S1 - 0.45)        # 이웃의 첫 홈보다 적어도 한 칸 앞에서 끝난다
+    else: cuts = [S0 + rnd.uniform(0.35, 0.6) * K(S0)]
+    limit = (S1 - cell[0] * K(S1)) if s_next else (S1 - 0.45 * K(S1))        # 이웃의 첫 홈보다 적어도 한 칸 앞에서 끝난다
     while True:
-        nxt = cuts[-1] + rnd.uniform(*cell)
-        m = [x for x in must if cuts[-1] + cell[0] < x < nxt + 0.3]
+        kc = K(cuts[-1]); nxt = cuts[-1] + rnd.uniform(*cell) * kc
+        m = [x for x in must if cuts[-1] + cell[0] * kc < x < nxt + 0.3]
         if m: nxt = m[0]
         if nxt > limit: break
         cuts.append(nxt)
-    if s_next and S1 - cuts[-1] > cell[1]: cuts.append((cuts[-1] + S1) / 2)        # 이웃까지 너무 멀면 가운데에 하나 더
+    if s_next and S1 - cuts[-1] > cell[1] * K(S1): cuts.append((cuts[-1] + S1) / 2)        # 이웃까지 너무 멀면 가운데에 하나 더
     def sides(major):                                        # 양쪽 어깨까지의 거리. 한쪽만 가파를 수 있다(둘 다 가파르면 가는 틈이 됨)
         if not major: return rnd.uniform(*W_MINOR), rnd.uniform(*W_MINOR)
         def one(allow_steep):
@@ -247,11 +260,11 @@ def carve(bm, seg, near_user):
     G = []
     for c in cuts:
         p3, t3, n3 = seg.at3(c)
-        if near_user(p3 + UP * LEVEL): continue
+        if near_user(p3 + UP * seg.level): continue
         major = rnd.random() < P_MAJOR
-        wl, wr = sides(major)
-        G.append(dict(c=c, major=major, D=rnd.uniform(*(D_MAJOR if major else D_MINOR)), wl=wl, wr=wr,
-                      dip=rnd.uniform(*(DIP_MAJOR if major else DIP_MINOR))))
+        wl, wr = sides(major); k = K(c)
+        G.append(dict(c=c, major=major, D=rnd.uniform(*(D_MAJOR if major else D_MINOR)) * k, wl=wl * k, wr=wr * k,
+                      dip=rnd.uniform(*(DIP_MAJOR if major else DIP_MINOR)) * k, k=k))
     nG = len(G)
 
     # ---- 덩어리(홈과 홈 사이, 양 끝 포함). 선을 긋기 전에 정한다: 어깨 폭이 덩어리가 나온 양에 달려 있다 ----
@@ -261,31 +274,32 @@ def carve(bm, seg, near_user):
         base = rnd.uniform(*STEP_BIG) if big else (rnd.uniform(0.0, 0.02) if r > 1 - P_FLAT else rnd.uniform(*STEP))
         sl = rnd.uniform(-SLANT, SLANT) * (1.6 if big else 1.0)
         belly = (not big) and rnd.random() < P_BELLY
-        BL.append(dict(a=min(base * (1 + sl), 0.3), b=min(base * (1 - sl), 0.3), bump=rnd.uniform(*BUMP), belly=belly, tau=rnd.uniform(*TAU), lift=LIFT * max(base - 0.12, 0), big=big,
-                       crisp=0.0 if belly else rnd.uniform(*CRISP), peak=rnd.uniform(*PEAK)))
+        kb = ((G[j - 1]['k'] if j > 0 else G[0]['k']) + (G[j]['k'] if j < nG else G[-1]['k'])) / 2 if nG else K((S0 + S1) / 2)      # 덩어리의 배율 = 양쪽 홈의 평균
+        BL.append(dict(a=min(base * (1 + sl), 0.3) * kb, b=min(base * (1 - sl), 0.3) * kb, bump=rnd.uniform(*BUMP) * kb, belly=belly, tau=rnd.uniform(*TAU), lift=LIFT * max(base - 0.12, 0) * kb, big=big,
+                       crisp=0.0 if belly else rnd.uniform(*CRISP), peak=rnd.uniform(*PEAK) * kb, k=kb))
         prev_big = big
 
     # ---- 어깨 폭 맞추기: 홈 옆면이 너무 가파르면 가는 틈처럼 보인다 ----
-    def need(rel): return rel / (SLOPE[0] + (SLOPE[1] - SLOPE[0]) * smoothstep((rel - 0.3) / 0.2))
+    def need(rel, k=1.0): return rel / (SLOPE[0] + (SLOPE[1] - SLOPE[0]) * smoothstep((rel / k - 0.3) / 0.2))
     def angle(i):
         g = G[i]; return math.degrees(math.atan2(g['wl'], BL[i]['b'] + g['D']) + math.atan2(g['wr'], BL[i + 1]['a'] + g['D']))
     for i, g in enumerate(G):
-        g['wl'] = max(g['wl'], need(BL[i]['b'] + g['D'])); g['wr'] = max(g['wr'], need(BL[i + 1]['a'] + g['D']))
+        g['wl'] = max(g['wl'], need(BL[i]['b'] + g['D'], g['k'])); g['wr'] = max(g['wr'], need(BL[i + 1]['a'] + g['D'], g['k']))
         for _ in range(40):                                  # 입구가 좁거나 벌어진 각이 모자라면 양쪽을 함께 넓힌다
-            if g['wl'] + g['wr'] >= MOUTH_MIN and angle(i) >= ANG_MIN: break
+            if g['wl'] + g['wr'] >= MOUTH_MIN * g['k'] and angle(i) >= ANG_MIN: break
             g['wl'] *= 1.04; g['wr'] *= 1.04
     for a, b in zip(G[:-1], G[1:]):                          # 덩어리 면이 너무 좁아지지 않게 어깨를 줄인다
-        room = (b['c'] - a['c']) - MIN_FACE
-        if a['wr'] + b['wl'] > room: k = max(room, 0.12) / (a['wr'] + b['wl']); a['wr'] *= k; b['wl'] *= k
-    if s_prev and G: G[0]['wl'] = min(G[0]['wl'], max(G[0]['c'] - s_prev['sh'] - MIN_FACE, 0.12))          # 이웃의 어깨 선과도 덩어리 면 폭을 남긴다
-    if s_next and G: G[-1]['wr'] = min(G[-1]['wr'], max(s_next['sh'] - G[-1]['c'] - MIN_FACE, 0.12))
+        kk = (a['k'] + b['k']) / 2; room = (b['c'] - a['c']) - MIN_FACE * kk
+        if a['wr'] + b['wl'] > room: k = max(room, 0.12 * kk) / (a['wr'] + b['wl']); a['wr'] *= k; b['wl'] *= k
+    if s_prev and G: G[0]['wl'] = min(G[0]['wl'], max(G[0]['c'] - s_prev['sh'] - MIN_FACE * G[0]['k'], 0.12 * G[0]['k']))          # 이웃의 어깨 선과도 덩어리 면 폭을 남긴다
+    if s_next and G: G[-1]['wr'] = min(G[-1]['wr'], max(s_next['sh'] - G[-1]['c'] - MIN_FACE * G[-1]['k'], 0.12 * G[-1]['k']))
     for i, g in enumerate(G):                                # 자리가 모자라 어깨를 줄였으면 덩어리가 덜 나오게 해서 기울기를 지킨다
         for key, bl, end in (('wl', BL[i], 'b'), ('wr', BL[i + 1], 'a')):
             lim = g[key] * SLOPE[0]
             if bl[end] + g['D'] > lim: bl[end] = max(lim - g['D'], 0.0)
         for _ in range(30):
             if angle(i) >= ANG_MIN - 4: break
-            BL[i]['b'] *= 0.85; BL[i + 1]['a'] *= 0.85; g['D'] = max(g['D'] * 0.97, D_MINOR[0])
+            BL[i]['b'] *= 0.85; BL[i + 1]['a'] *= 0.85; g['D'] = max(g['D'] * 0.97, D_MINOR[0] * g['k'])
 
     # ---- 선 긋기 ----
     stat = dict(exist=0, knife=0, snapped=0, merged=0)
@@ -348,7 +362,7 @@ def carve(bm, seg, near_user):
         return keep
     LN = []                                                  # 선: dict(kind, gi, verts)
     for gi, g in enumerate(G):
-        p3, t3, n3 = seg.at3(g['c']); P0 = p3 + UP * LEVEL
+        p3, t3, n3 = seg.at3(g['c']); P0 = p3 + UP * seg.level
         col = find_column(g['c'], USE_EXIST)
         if col:
             for v in col: role[v] = ('C', gi)
@@ -405,11 +419,12 @@ def carve(bm, seg, near_user):
         for ln in LN:
             vs = sorted((v for v in ln['verts']), key=lambda v: -v.co.z)
             print('   선 %s%d:' % (ln['kind'], ln['gi'] + 1), ' '.join('(%sh%.2f u%+.2f s%.2f%s)' % ('' if v in bv else '!', info_of(v)['h'], info_of(v)['u'], info_of(v)['s'], ' T' if v in TB else ' G' if v in GB else '') for v in vs))
-    fade_lo = fade_hi = END_FADE                             # 양 끝 덩어리가 원래 지형으로 돌아가는 거리
+    EF_lo = END_FADE * (G[0]['k'] if G else 1.0); EF_hi = END_FADE * (G[-1]['k'] if G else 1.0)      # 양 끝 덩어리가 원래 지형으로 돌아가는 거리(배율만큼 길게)
+    fade_lo, fade_hi = EF_lo, EF_hi
     if cfg.get('fade') == 'auto' and G:                      # 새 구간: 벽 선의 끝이나 이웃의 어깨 선을 넘지 않게
         lo_line = G[0]['c'] - G[0]['wl']; hi_line = G[-1]['c'] + G[-1]['wr']
-        fade_lo = clamp(min(END_FADE, lo_line - 0.05), 0.2, END_FADE)
-        fade_hi = clamp(min(END_FADE, seg.LEN - 0.05 - hi_line), 0.2, END_FADE)
+        fade_lo = clamp(min(EF_lo, lo_line - 0.05), 0.2, EF_lo)
+        fade_hi = clamp(min(EF_hi, seg.LEN - 0.05 - hi_line), 0.2, EF_hi)
     ctx = dict(fd=1.0)                                       # 방금 계산한 점이 끝 덩어리에서 얼마나 남았나(1 = 다, 0 = 원래 지형)
     def F(a): return smoothstep((a - FOOT[0]) / (FOOT[1] - FOOT[0]))
     def block_val(j, t, a, h):
@@ -425,11 +440,11 @@ def carve(bm, seg, near_user):
         pos = [ln['s_at'](z) for ln in LN]; k = bisect.bisect_right(pos, s)
         if k == 0:
             # 이웃이 있으면: 이웃의 어깨 선에서 0, 거기서 END_FADE(또는 내 어깨 선)까지 가면 다 나옴 — 이웃의 끝 덩어리가 사라지는 것과 맞물려 한 면이 된다
-            if s_prev: nl = nline(s_prev, z); fd = clamp((s - nl) / min(max(pos[0] - nl, 0.05), END_FADE))
+            if s_prev: nl = nline(s_prev, z); fd = clamp((s - nl) / min(max(pos[0] - nl, 0.05), EF_lo))
             else: fd = clamp(1 - (pos[0] - s) / fade_lo)
             ctx['fd'] = fd; return block_val(0, 1.0, a, h) * fd, 0.0, None, 0, BL[0]['crisp'] * fd
         if k == len(pos):
-            if s_next: nl = nline(s_next, z); fd = clamp((nl - s) / min(max(nl - pos[-1], 0.05), END_FADE))
+            if s_next: nl = nline(s_next, z); fd = clamp((nl - s) / min(max(nl - pos[-1], 0.05), EF_hi))
             else: fd = clamp(1 - (s - pos[-1]) / fade_hi)
             ctx['fd'] = fd; return block_val(nG, 0.0, a, h) * fd, 0.0, None, nG, BL[nG]['crisp'] * fd
         la = LN[k - 1]; t = (s - pos[k - 1]) / max(pos[k] - pos[k - 1], 1e-6); i = la['gi']
@@ -453,14 +468,14 @@ def carve(bm, seg, near_user):
         if not (S0 - 0.9 < s < S1 + 0.9) or (new and not (0.02 < s < seg.LEN - 0.02)): continue
         if new and (foreign(v) or beyond(s, v.co.z)): continue      # 이웃 구간의 선과 그 너머는 그대로 둔다
         top = is_top(s, u, v.co.z)
-        if v in bv or (top and u > seg.ut(s) - max(R_IN, R_OUT) - 0.1): cand.append(v); pre[v] = (s, u, v.co.z, top)
+        if v in bv or (top and u > seg.ut(s) - max(R_IN, R_OUT) * K(s) - 0.1): cand.append(v); pre[v] = (s, u, v.co.z, top)
     newpos = {}; face_of = {}
     for v in cand:
         s, u, z, top = pre[v]; p3, t3, n3 = seg.at3(s); tag = role.get(v)
         if top:                                              # 윗면의 점: 가장자리에서 멀수록 덜 옮긴다
             d = max(seg.ut(s) - u - 0.03, 0.0); a, h = 9.0, 1.0
             p, dipw, gi, bj, cw = by_role(tag, a, h) if tag else plan(s, seg.zt(s), a, h)
-            w_in, w_out = clamp(1 - d / R_IN), clamp(1 - d / R_OUT); p *= (w_in if p < 0 else w_out)
+            ks = K(s); w_in, w_out = clamp(1 - d / (R_IN * ks)), clamp(1 - d / (R_OUT * ks)); p *= (w_in if p < 0 else w_out)
             dz = (-G[gi]['dip'] * dipw * w_in if gi is not None else 0.0) + (BL[bj]['lift'] * w_out if bj is not None else 0.0)
             if abs(p) > 1e-4 or abs(dz) > 1e-4: moved['윗면'] += 1
         else:
@@ -506,7 +521,7 @@ def carve(bm, seg, near_user):
         dists = EXT_MAJOR if g['major'] else EXT_MINOR
         for k, e in enumerate(dists):
             wz = 0.5 if (k == 0 and len(dists) > 1) else 0.0
-            co = Vector((vtop.co.x - n3.x * e, vtop.co.y - n3.y * e, zl - g['dip'] * wz))
+            e = e * g['k']; co = Vector((vtop.co.x - n3.x * e, vtop.co.y - n3.y * e, zl - g['dip'] * wz))
             extra.append((co, gi, last)); last = len(extra) - 1
     made = retri_top(bm, seg, patch, extra, stat)
     for (co, gi, _), nv in zip(extra, made):
@@ -562,7 +577,7 @@ def carve(bm, seg, near_user):
         nonlocal touched
         # ---- 7) 면 합치기: 거의 한 평면에 놓인 잔 삼각형을 합쳐 큰 면으로 ----
         if MERGE_ANG > 0 and G:
-            s_lo = G[0]['c'] - G[0]['wl'] - END_FADE; s_hi = G[-1]['c'] + G[-1]['wr'] + END_FADE
+            s_lo = G[0]['c'] - G[0]['wl'] - EF_lo; s_hi = G[-1]['c'] + G[-1]['wr'] + EF_hi
             if s_prev: s_lo = max(s_lo, s_prev['sh'] + 0.02)     # 이웃 구간의 어깨 선은 넘지 않는다(그쪽 선은 그쪽에서 지킨다)
             if s_next: s_hi = min(s_hi, s_next['sh'] - 0.02)
             mine = {v for v in newpos if v.is_valid} | {v for v in role if v.is_valid}
