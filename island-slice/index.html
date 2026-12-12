@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>냥봉섬 · 벽 한 구간 시험 화면</title>
-    <meta name="claude:search" content="섬의 암벽 한 구간을 게임 화면 방식(3D 장면을 낮은 해상도 픽셀 스프라이트처럼 그리기)으로 보여 주는 시험 화면. 화면을 끌어 옆으로 움직이고, 아래 버튼으로 벽 모양, 윗면 바위 테, 풀 바탕, 바위 색, 틈 그늘, 선, 거리, 픽셀 굵기를 바꿔 가며 비교한다. 크림빛 바위 절벽과 이끼 낀 돌 띠, 올리브빛 풀밭, 노란 모래 해변, 폭포와 물거품이 이는 바다가 보이는 픽셀아트 풍경이다." />
+    <meta name="claude:search" content="섬의 암벽 한 구간을 게임 화면 방식(3D 장면을 낮은 해상도 픽셀 스프라이트처럼 그리기)으로 보여 주는 시험 화면. 화면을 끌어 옆으로 움직이고, 아래 버튼으로 벽 모양, 윗면 바위 테, 풀 바탕, 바위 색, 틈 그늘, 선, 거리, 픽셀 굵기를 바꿔 가며 비교한다. 그리는 방식 버튼으로 같은 장면을 매끈한 3D 방식(부드러운 빛과 그림자, 3D 풀포기)과 번갈아 볼 수 있다. 크림빛 바위 절벽과 이끼 낀 돌 띠, 올리브빛 풀밭, 노란 모래 해변, 폭포와 물거품이 이는 바다가 보이는 픽셀아트 풍경이다." />
     <link rel="icon" href="data:," />
     <style>@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11-Bold.woff2)format("woff2");font-weight:700}@font-face{font-family:Galmuri11;src:url(./fonts/Galmuri11.woff2)format("woff2");font-weight:400}html,body{color:#fff;overscroll-behavior:none;background:#1d2230;height:100%;margin:0;font:13px/1.4 Galmuri11,system-ui,sans-serif;overflow:hidden}#view{touch-action:none;cursor:grab;position:fixed;inset:0;overflow:hidden}#view canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;position:absolute;top:0;left:0}#tags{pointer-events:none;position:fixed;inset:0;overflow:hidden}#tags span{white-space:nowrap;background:#1d2230db;border:2px solid #fff;padding:1px 6px;font-weight:700;position:absolute;transform:translate(-50%,-100%)}#tags span:after{content:"";background:#fff;width:2px;height:14px;margin-left:-1px;position:absolute;top:100%;left:50%}#top{left:8px;top:calc(8px + env(safe-area-inset-top));pointer-events:none;z-index:3;align-items:flex-start;gap:6px;display:flex;position:fixed;right:8px}#top b{background:#1d2230db;border:2px solid #fff;padding:3px 8px}#top .sp{flex:1}#top button,.bar button{font:inherit;color:#fff;cursor:pointer;pointer-events:auto;touch-action:manipulation;background:#3a3c48;border:2px solid #fff;padding:5px 9px}.bar{padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:3;background:#1d2230e6;border-top:2px solid #fff;flex-wrap:wrap;align-items:center;gap:6px 14px;max-height:46vh;display:flex;position:fixed;bottom:0;left:0;right:0;overflow-y:auto}.bar .set{align-items:center;gap:6px;display:flex}.bar.off{display:none}.bar label,#info{color:#c9c6bb;white-space:nowrap}#info{white-space:normal}.bar .grp{flex-wrap:wrap;display:flex}.bar button{margin:0 -2px -2px 0}.bar button[aria-pressed=true],#top button[aria-pressed=true]{background:#b8433a}#hint{left:50%;top:calc(44px + env(safe-area-inset-top));white-space:nowrap;z-index:3;pointer-events:none;background:#1d2230db;border:2px solid #fff;padding:3px 10px;transition:opacity .6s;position:fixed;transform:translate(-50%)}#hint.off{opacity:0}#loading{color:#c9c6bb;z-index:4;text-align:center;background:#1d2230;place-items:center;padding:20px;display:grid;position:fixed;inset:0}</style>
-    <script type="module" crossorigin src="./assets/index-EbTbR9c9.js"></script>
+    <script type="module" crossorigin src="./assets/index-CjUG7lXt.js"></script>
   </head>
   <body>
     <div id="view"></div>
@@ -15,19 +15,21 @@
     <div id="top"><b>냥봉섬 · 벽 시험 화면</b><span class="sp"></span><button id="menu" aria-pressed="true">설정</button></div>
     <div id="hint">끌면 움직여요 · 가로로 눕히면 TV 구도</div>
     <div class="bar" id="bar">
+      <div class="set"><label>그리는 방식</label><div class="grp"><button data-look="pixel" aria-pressed="true">픽셀</button><button data-look="smooth">매끈(비교용)</button></div></div>
+      <div class="set" data-only="smooth" style="display: none"><label>카메라</label><div class="grp"><button data-persp="off" aria-pressed="true">평행</button><button data-persp="on">원근</button></div></div>
       <div class="set"><label>벽 모양</label><div class="grp"><button data-shape="round" aria-pressed="true">섞기(시험)</button><button data-shape="now">모두 평평</button></div></div>
       <div class="set"><label>윗면 바위 테</label><div class="grp"><button data-rim="detail" aria-pressed="true">세밀하게</button><button data-rim="on">기본</button><button data-rim="off">끔</button></div></div>
       <div class="set"><label>풀 바탕</label><div class="grp"><button data-grass="video" aria-pressed="true">영상</button><button data-grass="before">처음</button></div></div>
       <div class="set"><label>풀결</label><div class="grp"><button data-turf="on" aria-pressed="true">켬</button><button data-turf="off">끔</button></div></div>
-      <div class="set"><label>풀 세우기</label><div class="grp"><button data-base="grade" aria-pressed="true">구역별</button><button data-base="grade2">구역별(전)</button><button data-base="lie">모두 눕힘</button><button data-base="stand">모두 세움</button></div></div>
-      <div class="set"><label>포인트 풀</label><div class="grp"><button data-clump="new" aria-pressed="true">새 그림</button><button data-clump="old">전</button><button data-clump="off">끔</button></div></div>
-      <div class="set"><label>풀 배치</label><div class="grp"><button data-lay="zone" aria-pressed="true">구역별</button><button data-lay="dark">진한 판만</button><button data-lay="light">옅은 판만</button></div></div>
+      <div class="set" data-only="pixel"><label>풀 세우기</label><div class="grp"><button data-base="grade" aria-pressed="true">구역별</button><button data-base="grade2">구역별(전)</button><button data-base="lie">모두 눕힘</button><button data-base="stand">모두 세움</button></div></div>
+      <div class="set" data-only="pixel"><label>포인트 풀</label><div class="grp"><button data-clump="new" aria-pressed="true">새 그림</button><button data-clump="old">전</button><button data-clump="off">끔</button></div></div>
+      <div class="set" data-only="pixel"><label>풀 배치</label><div class="grp"><button data-lay="zone" aria-pressed="true">구역별</button><button data-lay="dark">진한 판만</button><button data-lay="light">옅은 판만</button></div></div>
       <div class="set"><label>바위 색</label><div class="grp"><button data-tone="video" aria-pressed="true">영상</button><button data-tone="bright">회보라</button><button data-tone="before">처음</button></div></div>
-      <div class="set"><label>색 입히기</label><div class="grp"><button data-mode="video" aria-pressed="true">영상 방식</button><button data-mode="plain">밝기만</button></div></div>
-      <div class="set"><label>틈 그늘</label><div class="grp"><button data-crev="on" aria-pressed="true">켬</button><button data-crev="off">끔</button></div></div>
-      <div class="set"><label>선</label><div class="grp"><button data-line="paint" aria-pressed="true">틈 선 + 밝은 테</button><button data-line="none">없음</button><button data-line="all">윤곽선도</button></div></div>
+      <div class="set" data-only="pixel"><label>색 입히기</label><div class="grp"><button data-mode="video" aria-pressed="true">영상 방식</button><button data-mode="plain">밝기만</button></div></div>
+      <div class="set" data-only="pixel"><label>틈 그늘</label><div class="grp"><button data-crev="on" aria-pressed="true">켬</button><button data-crev="off">끔</button></div></div>
+      <div class="set" data-only="pixel"><label>선</label><div class="grp"><button data-line="paint" aria-pressed="true">틈 선 + 밝은 테</button><button data-line="none">없음</button><button data-line="all">윤곽선도</button></div></div>
       <div class="set"><label>거리(TV 가로)</label><div class="grp"><button data-dist="28">28m</button><button data-dist="20">20m</button><button data-dist="14">14m</button><button data-dist="10">10m</button><button data-dist="7">7m</button><button data-dist="3" aria-pressed="true">3m</button></div></div>
-      <div class="set"><label>픽셀 굵기</label><div class="grp" id="fat"></div></div>
+      <div class="set" data-only="pixel"><label>픽셀 굵기</label><div class="grp" id="fat"></div></div>
       <div class="set"><label>이름표</label><div class="grp"><button data-tag="on" aria-pressed="true">켬</button><button data-tag="off">끔</button></div></div>
       <div class="set"><label>고양이</label><div class="grp"><button data-cat="on" aria-pressed="true">켬</button><button data-cat="off">끔</button></div></div>
       <div class="set" id="info"></div>

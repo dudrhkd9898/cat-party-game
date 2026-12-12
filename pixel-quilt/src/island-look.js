@@ -49,8 +49,10 @@ export const GRASS_TONES = {
   video: { zone: ['#8F8A3D', '#7B8536', '#64732E', '#52632B'], cast: [0.62, 0.66, 0.84] },
   before: null,
 };
-export function createIslandLook(meta) {
+export function createIslandLook(meta, opt = {}) {
   const P = meta.P, C = meta.COL;
+  let SMOOTH = !!opt.smooth;                                    // 매끈한 방식(2026-12-12 비교용): 단계로 끊지 않는 부드러운 빛. 재질에 ISL_SMOOTH 를 붙여 따로 짬 → 픽셀 방식의 셰이더는 그대로. setSmooth 로 바꿈
+  const mats = new Set();                                       // 이 색 입히기로 만든 재질들(방식을 바꿀 때 다시 짜게 함)
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   const U = {
     uIslMode: { value: 0 },                                    // 0 = 영상 방식(단계마다 색조가 바뀜) · 1 = 밝기만(같은 색을 어둡게)
@@ -86,6 +88,9 @@ export function createIslandLook(meta) {
     uIslP: { value: [P.STEEP, P.CLIFF, P.BANK, P.LUSH_DARK, P.LUSH, P.WOBBLE, P.SAND_Z, P.WET_Z, P.PEBBLE] },
     uIslC: { value: [...[C.dry, C.pebble, C.lush, C.lush_dark, C.bank, C.sand, C.wet].map(v3), hex3(SEEN.rock), hex3(SEEN.cliff)] },
     uIslDebug: { value: 0 },                                   // 1 = 단계만 회색으로, 2 = 세로 틈 정도, 3 = 바탕색만, 4 = 풀결을 심을 자리 지도
+    // 매끈한 방식(ISL_SMOOTH)에서만 읽는 값: 햇빛 색 · 하늘에서 오는 둘레 빛 · 땅에서 되비치는 둘레 빛 · (빛을 감싸는 정도, 틈 그늘 세기, 구석 그늘 세기, 풀포기 끝을 밝히는 정도)
+    uSmSun: { value: new THREE.Vector3(0.88, 0.82, 0.70) }, uSmSky: { value: new THREE.Vector3(0.44, 0.51, 0.66) }, uSmGnd: { value: new THREE.Vector3(0.36, 0.31, 0.30) },
+    uSmP: { value: new THREE.Vector4(0.12, 0.55, 0.35, 0.30) },
   };
 
   const PARS = /* glsl */`
@@ -100,6 +105,10 @@ uniform float uIslP[9];
 uniform vec3 uIslC[9];
 float gIslCrev = 0.0, gIslAo = 0.0, gIslRock = 0.0, gIslGround = 0.0, gIslCap = 0.0;
 float gIslCapLv = 2.0, gIslLvAdd = 0.0, gIslGrass = 0.0;       // 칠한 윗면의 단계(보통 2 = 빛, 홈 옆 그늘 띠는 1·0) · 벽 앞면 위쪽의 밝은 띠(+1) · 풀 바탕(그늘 = 곱하기)
+#if defined(ISL_SMOOTH) || defined(ISL_TUFT)
+uniform vec3 uSmSun, uSmSky, uSmGnd;
+uniform vec4 uSmP;
+#endif
 
 vec3 islSat(vec3 c, float k) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return clamp(vec3(l) + (c - vec3(l)) * k, 0.0, 1.0); }
 /** 단계 색: lv 3 하이라이트 · 2 빛 · 1 반그늘 · 0 그늘 · -1 틈 */
@@ -120,6 +129,18 @@ vec3 islToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2
 vec3 islToScreen(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight) {
+#ifdef ISL_SMOOTH
+  // 매끈한 방식: 같은 바탕색에 부드러운 햇빛 + 부드러운 그림자 + 하늘·땅에서 오는 둘레 빛. 틈과 구석은 서서히 어둡게
+  float smS = clamp(max(directLight.color.r, max(directLight.color.g, directLight.color.b)) / uIslSunMax, 0.0, 1.0);
+  float smD = clamp(dot(geometryNormal, directLight.direction) * (1.0 - uSmP.x) + uSmP.x, 0.0, 1.0);
+  float smUp = inverseTransformDirection(geometryNormal, viewMatrix).y * 0.5 + 0.5;
+  float smAo = (1.0 - uSmP.y * smoothstep(0.12, 0.75, gIslCrev)) * (1.0 - uSmP.z * smoothstep(0.15, 0.60, gIslAo));
+  vec3 smC = islToLinear(material.diffuseColor) * (mix(uSmGnd, uSmSky, smUp) * smAo + uSmSun * (smD * smS * mix(1.0, smAo, 0.6)));
+  smC /= max(1.0, max(smC.r, max(smC.g, smC.b)));            // 가장 밝은 면이 하얗게 날아가지 않게(색조는 그대로)
+  if (uIslDebug > 2.5) smC = islToLinear(material.diffuseColor);
+  reflectedLight.directDiffuse += smC;
+  return;
+#endif
   float s = max(directLight.color.r, max(directLight.color.g, directLight.color.b)) / uIslSunMax;   // 1 = 해가 닿음, 0 = 드리운 그림자
   float nl = dot(geometryNormal, directLight.direction);
   float lv = nl >= uIslT.x ? 3.0 : nl >= uIslT.y ? 2.0 : nl >= uIslT.z ? 1.0 : 0.0;
@@ -262,6 +283,14 @@ vec3 islSea(vec3 deep, vec3 p) {
   float d = mix(uSeaRange.x, uSeaRange.y, texture2D(uSeaMap, uv).r);
   float w = islPerlin(vec3(p.xy * 0.9, uIslTime * 0.35)) ;             // 경계 일렁임(-1~1)
   float breath = sin(uIslTime * 1.1 + p.x * 0.7 + p.y * 0.4) * 0.035;   // 물거품이 들락날락
+#ifdef ISL_SMOOTH
+  {                                                                    // 매끈한 방식: 띠를 끊지 않고 서서히(물거품 줄만 또렷하게)
+    float e1 = uSeaD.x + w * 0.05 + breath, e2 = uSeaD.y + w * 0.28, e3 = uSeaD.z + w * 0.55;
+    vec3 c = mix(uSeaC[1], uSeaC[2], smoothstep(e1, e2, d));
+    c = mix(c, deep, smoothstep(e2 * 0.7, e3 * 1.3, d));
+    return mix(uSeaC[0], c, smoothstep(e1 - 0.015, e1 + 0.03, d));
+  }
+#endif
   if (d < uSeaD.x + w * 0.05 + breath) return uSeaC[0];
   if (d < uSeaD.y + w * 0.28) return uSeaC[1];
   if (d < uSeaD.z + w * 0.55) return uSeaC[2];
@@ -272,9 +301,12 @@ vec3 islSea(vec3 deep, vec3 p) {
     uSeaC: { value: [hex3('#FAFFFF'), hex3('#C2EEEE'), hex3('#A8E0EC')] }, uSeaD: { value: new THREE.Vector3(0.11, 0.62, 1.7) }, uIslTime: { value: 0 } };
 
   function patch(m, terrain, sea = false, turf = false) {
+    if (SMOOTH) m.defines = { ...(m.defines || {}), ISL_SMOOTH: '' };
+    mats.add(m); m.addEventListener('dispose', () => mats.delete(m));
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : ''));
+      if (m.defines && 'ISL_TUFT' in m.defines) sh.fragmentShader = sh.fragmentShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;');
       if (sea) {
         Object.assign(sh.uniforms, SEA);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIslWp;')
@@ -344,6 +376,10 @@ if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗�
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
+#ifdef ISL_SMOOTH
+gIslCrev = (rim > 1.5 && rim < 2.5) ? 1.0 : rim > 0.5 ? 0.0 : vIslData.y;      // 세로 틈 정도(점마다 미리 잰 값) · 윗면 덩어리 사이 틈 = 가장 깊게
+if (islStone) gIslCrev = clamp((gIslCrev - uIslStoneCrev) / (1.0 - uIslStoneCrev), 0.0, 1.0);
+#endif
 // 풀결(세운 풀 그림)을 심을 자리 지도(island-turf.js 가 위에서 내려다보고 찍어 감): 빨강 = 풀 면(바위 테의 돌 윗면은 빼고, 돌 위로 넘어온 이끼 자리는 넣음), 초록 = 높이, 파랑 = 이끼 자리, 투명도 자리 = 풀 바탕 구역 번호((번호 + 0.5) / 4)
 if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && (gIslCap < 0.5 || gIslMoss > 0.5) ? 1.0 : 0.0, clamp(vIslWp.y / 16.0 + 0.25, 0.0, 1.0), gIslMoss > 0.5 ? 1.0 : 0.0, gIslGrass > 0.5 ? (islGrassZone(islPos, gIslWet) + 0.5) / 4.0 : 1.0); return; }
 `);
@@ -352,7 +388,8 @@ if (uIslDebug > 3.5) { gl_FragColor = vec4(gIslGrass > 0.5 && (gIslCap < 0.5 || 
           .replace('#include <common>', '#include <common>\nattribute vec4 aTurf;\nattribute vec2 aTurfFoot;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = 1.0;\nvIslData = aTurf;')
           // 그림자는 조각이 선 자리의 땅에 드리운 것을 받음(세운 그림의 높이·앞뒤로 당긴 만큼 어긋나면 그림자가 조각조각 흩어짐)
-          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.yz = aTurfFoot;\n#endif');
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\n#ifdef ISL_TUFT\nworldPosition.xyz = vec3(aTurf.x, aTurf.z + 0.02, -aTurf.y);\n#else\nworldPosition.yz = aTurfFoot;\n#endif\n#endif');
+        if (m.defines && 'ISL_TUFT' in m.defines) sh.vertexShader = sh.vertexShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;').replace('vIslData = aTurf;', 'vIslData = aTurf;\nvTuftH = uv.y;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
 float islTw = vIslData.w;
@@ -361,6 +398,9 @@ islSurface(vIslData.xyz, 1.0, islTw * uIslFreshMax);          // 물 가까운 �
 material.diffuseColor = islGrassCol(vIslData.xyz, gIslWet);
 #ifdef TURF_TONE
 material.diffuseColor *= diffuseColor.rgb * (255.0 / 128.0);   // 밝기 단계가 있는 풀 그림: 그림의 색 자리에 적힌 값(128 = 1배)을 바탕색에 곱함
+#endif
+#ifdef ISL_TUFT
+material.diffuseColor = min(material.diffuseColor * mix(0.86, 1.0 + uSmP.w, vTuftH) + vec3(0.05, 0.045, 0.0) * vTuftH, vec3(1.0));   // 3D 풀포기: 밑동은 땅보다 조금 어둡게, 끝은 밝고 노랗게
 #endif
 gIslGround = 1.0; gIslGrass = 1.0;                              // 그늘 = 풀 바탕과 같은 규칙(색 × 그늘 빛)
 `);
@@ -371,7 +411,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '');
+    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '') + (SMOOTH ? '-smooth' : '') + (m.defines && 'ISL_TUFT' in m.defines ? '-tuft' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -385,6 +425,8 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (toned) m.defines = { ...(m.defines || {}), TURF_TONE: '' };
     return patch(m, false, false, true);
   };
+  /** 3D 풀포기 재질(매끈한 방식, src/island-tufts.js): 색 = 뿌리 자리의 풀 바탕색(aTurf), 높이(uv.y)에 따라 밑동은 어둡게·끝은 밝게. 그림 없음 */
+  const tuftMaterial = () => { const m = new THREE.MeshToonMaterial({ color: '#ffffff' }); m.defines = { ISL_TUFT: '' }; return patch(m, false, false, true); };
   /** 바다 재질: color = 깊은 물 색, map = 물가까지 거리 지도(그림), shore = island-slice.json 의 shore */
   const seaMaterial = (color, map, shore) => {
     map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.colorSpace = THREE.NoColorSpace;
@@ -394,7 +436,8 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     return patch(new THREE.MeshToonMaterial({ color }), false, true);
   };
   /** 물길·폭포 재질(빛을 받지 않음): 가파른 면 = 아래로 흐르는 흰 줄무늬, 고인 물 = 한 색 */
-  const fallMaterial = (color = '#B8E6F5', streak = '#F2FDFF') => new THREE.ShaderMaterial({
+  const fallMaterial = (color = '#B8E6F5', streak = '#F2FDFF') => track(new THREE.ShaderMaterial({
+    defines: SMOOTH ? { ISL_SMOOTH: '' } : {},
     uniforms: { uIslTime: SEA.uIslTime, uC: { value: new THREE.Color(color) }, uS: { value: new THREE.Color(streak) } },
     vertexShader: /* glsl */`
       varying vec3 vWp; varying float vUp;
@@ -407,12 +450,23 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
         if (abs(vUp) < 0.6) {                                   // 떨어지는 물: 세로 줄마다 다른 박자로 흰 토막이 내려감
           float col = floor(vWp.x * 9.0 + vWp.z * 9.0);
           float t = fract(vWp.y * (0.55 + 0.3 * h1(col)) + uIslTime * (0.9 + 0.5 * h1(col + 7.0)) + h1(col + 3.0));
+          #ifdef ISL_SMOOTH
+          float f = fract(vWp.x * 9.0 + vWp.z * 9.0);           // 매끈한 방식: 흰 토막의 가장자리를 부드럽게
+          c = mix(uC, uS, smoothstep(0.0, 0.05, t) * smoothstep(0.42, 0.34, t) * smoothstep(0.0, 0.22, f) * smoothstep(1.0, 0.78, f));
+          #else
           if (t < 0.42) c = uS;
+          #endif
         }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
-  });
+  }));
+  function track(m) { mats.add(m); m.addEventListener('dispose', () => mats.delete(m)); return m; }
+  /** 그리는 방식 바꾸기: true = 매끈한 방식(부드러운 빛), false = 픽셀 방식(단계 빛). 이 색 입히기로 만든 재질을 모두 다시 짬 */
+  const setSmooth = (on) => {
+    SMOOTH = !!on;
+    for (const m of mats) { m.defines = { ...(m.defines || {}) }; if (SMOOTH) m.defines.ISL_SMOOTH = ''; else delete m.defines.ISL_SMOOTH; m.needsUpdate = true; }
+  };
   /** 바위 색조 고르기: 'video'(참고 영상: 밝은 곳·어두운 곳) | 'bright'(회보라, 첫 시도) | 'before'(처음 색). 채색 규칙은 그대로 */
   const setRockTone = (name) => {
     const t = ROCK_TONES[name] || ROCK_TONES.video;
@@ -441,7 +495,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (t) { t.zone.forEach((h, i) => U.uIslGrass.value[i].copy(hex3(h))); U.uIslGCast.value.set(...t.cast, 1); }
     else U.uIslGCast.value.set(1, 1, 1, 0);
   };
-  return { uniforms: U, sea: SEA, terrainMaterial, plainMaterial, turfMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
+  return { uniforms: U, sea: SEA, get smooth() { return SMOOTH; }, setSmooth, terrainMaterial, plainMaterial, turfMaterial, tuftMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
 }
 
 /** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */

@@ -12,11 +12,16 @@
 // 주소 옵션: ?shape=round|now(벽 모양: 섞기/모두 평평) &rim=detail|on|off(윗면 바위 테: 세밀하게/기본/끔) &grass=video|before(풀 바탕) &turf=on|off(풀결) &clump=new|old|off(포인트 풀: 가는 잎 군락 + 둥근 잎 하나씩 / 전의 포인트 포기(on 도 같음) / 끔) &lay=zone|dark|light(풀 배치: 구역별/진한 색 판만/옅은 판만) &base=grade|grade2|grade1|lie|baseonly|stand(풀 세우기: 구역별 3차 / 2차 / 1차 / 모두 눕힘 / 바탕풀만 눕힘 / 모두 세움) &gbase=&gdark=&gedge=&glight=&gyellow=(구역별 3차의 밀도 'N분의 1' 의 N) &bgap=&cgap=(모두 눕힘의 간격 배수) &tone=video|bright|before(바위 색) &x=&y=&z=(볼 곳, Blender 좌표) &dist=(TV 가로 m) &lines=(TV 세로 줄 수) &art=0(풀을 임시 그림으로)·&art=폴더(public/island/폴더/ 의 풀 그림으로: 시험용) &ppm=(1m 칸 수 직접)·&px=(한 칸의 CSS 크기: 사진 찍을 때. 이때는 긴 쪽에 거리 m 가 다 보이게 그림) &mode=video|plain &crev=on|off &line=paint|none|all &tag=on|off &ui=0 &debug=1|2|3 &stonecrev=(다시 빚은 돌의 틈 그늘 시작 값)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
 import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, apartFrom } from './island-turf.js';
+import { buildTufts } from './island-tufts.js';
 
 const Q = new URLSearchParams(location.search);
+// 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
+//   같은 3D·같은 바탕색에 단계로 끊지 않는 부드러운 빛과 그림자, 선·픽셀 맞춤 없이 화면 점마다 그림(가장자리는 4배로 그려 다듬음), 풀은 그림 대신 3D 풀포기(src/island-tufts.js).
+//   구도(보이는 범위)는 픽셀 방식과 같고, 버튼으로 그 자리에서 바로 바뀜. 픽셀 방식(기본)의 그림은 한 점도 안 바뀜. '카메라: 원근'(?persp=시야각) = 매끈한 방식에서 원근 카메라
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
 const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
@@ -35,6 +40,8 @@ const GRADE2 = { base: 18, dark: 2.5, edge: 3, light: 18, yellow: 36 };
 const GRADE1 = { base: 9, dark: 5, edge: 6, light: 9, yellow: 12 };
 
 const state = {
+  look: Q.get('look') === 'smooth' ? 'smooth' : 'pixel',     // 그리는 방식: pixel = 픽셀 방식(지금 기준) · smooth = 매끈한 방식(비교용)
+  persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
@@ -51,6 +58,7 @@ const state = {
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
+const SM = () => state.look === 'smooth';
 
 let turfs = [], points = [], turfNow = '', maskFn = null, maskNow = '';   // 풀결(세운 풀 그림을 합친 물체들: 구역별이면 바탕풀·옅은 판·진한 판 셋)·포인트 풀(군락·하나씩, 또는 전의 포인트 포기)과 그것을 만들 때의 조건 · 풀을 심을 자리 지도와 그것을 찍을 때의 지형·바위 테
 let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
@@ -156,11 +164,13 @@ const CAT_H = 0.4;
 let catSeen = CAT_H;                    // 화면에서 본 고양이 키(m): 카메라가 30° 내려다보므로 선 키와 조금 다름. 첫 고양이의 모양을 화면 위쪽 방향으로 재서 넣음
 const CATS = [['#E39446', -5.0, 1.3, 0.5], ['#7F90AD', -3.4, 3.4, -0.4], ['#3A3942', 4.4, 2.0, 2.6], ['#E58FA8', 5.6, 3.1, -0.9]];   // 색, x, y(Blender), 돌린 각: 벽 앞·벽 위에 둘씩
 const cats = new THREE.Group(); scene.add(cats);
+let catGeo = null;
 {
   const prop = gltf.scene.getObjectByName('CatProp');
   if (prop) {
     prop.parent.remove(prop);
     const g = prepareTerrainGeometry(prop.geometry); g.computeBoundingBox();
+    catGeo = g;
     const sc = CAT_H / (g.boundingBox.max.y - g.boundingBox.min.y), ray = new THREE.Raycaster();
     for (const [color, x, y, rot] of CATS) {
       ray.set(new THREE.Vector3(x, 60, -y), new THREE.Vector3(0, -1, 0));
@@ -189,6 +199,34 @@ sprite.setPaint({ on: true, edge: num('edge', 34), lit: num('lit', 0.5), gain: n
 sprite.setInner({ mode: 1 });
 
 // ---------- 보는 곳 ----------
+// 매끈한 방식은 픽셀 맞춤 없이 제 카메라로 그림(픽셀 방식의 카메라는 sprite-look 것 그대로)
+const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400), camP = new THREE.PerspectiveCamera(num('persp', 28) || 28, 1, 0.5, 600);
+const cam = () => !SM() ? sprite.camera : state.persp === 'on' ? camP : camO;
+let orthoH = 10, tufts = null, tuftNow = '', lookNow = 'pixel', msaa = null;   // 매끈한 방식: 화면 세로에 보이는 m · 3D 풀포기와 그것을 심을 때의 조건 · 지금 그리는 방식 · 가장자리를 다듬어 그릴 곳
+function placeCam() {
+  const c = cam();
+  c.position.copy(target).addScaledVector(DIR, -(c.isPerspectiveCamera ? orthoH / 2 / Math.tan(c.fov * Math.PI / 360) : 120)); c.lookAt(target); c.updateMatrixWorld();
+}
+// 매끈한 방식은 4배로 그려 가장자리를 다듬은 뒤 화면으로 옮김(그리는 틀은 픽셀 방식과 같은 것을 씀: 처음부터 다듬는 틀로 만들면 픽셀 방식의 그림이 달라짐)
+const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv);\n#include <colorspace_fragment>\n}' }));
+blit.frustumCulled = false; const blitScene = new THREE.Scene(), blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); blitScene.add(blit);
+/** 그리는 방식을 바꿈: 빛 계산(재질) · 그림자 · 땅과 고양이의 면 잇기 · 설정 줄 */
+function switchLook() {
+  const sm = SM(); lookNow = state.look;
+  look.setSmooth(sm);
+  sun.shadow.mapSize.setScalar(sm ? 4096 : 2048); sun.shadow.radius = sm ? 2.5 : 1;      // 매끈한 방식: 그림자 가장자리를 부드럽게
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  // 땅(풀·모래)과 고양이: 매끈한 방식에서는 면 사이를 매끄럽게 이어 빛을 계산(삼각형 조각이 얼룩으로 드러나지 않게, 고양이는 둥글게). 모양은 그대로, 면 방향 값만 바꿔 끼움
+  for (const [geo, ang] of [...[terrain, terrain2].filter(Boolean).map((t) => [t.children[1].geometry, 80 * Math.PI / 180]), ...(catGeo ? [[catGeo, 3.2]] : [])]) {
+    if (!geo.userData.nP) { geo.userData.nP = geo.getAttribute('normal'); const t = geo.clone(); toCreasedNormals(t, ang); geo.userData.nS = t.getAttribute('normal'); }
+    geo.setAttribute('normal', sm ? geo.userData.nS : geo.userData.nP);
+  }
+  for (const r of document.querySelectorAll('[data-only]')) r.style.display = (r.dataset.only === 'smooth') === sm ? '' : 'none';
+  const tl = document.querySelector('[data-turf]')?.closest('.set')?.querySelector('label'); if (tl) tl.textContent = sm ? '풀포기' : '풀결';
+  renderer.domElement.style.imageRendering = sm ? 'auto' : '';
+}
 const target = B(num('x', -3.5), num('y', 3.4), num('z', 2.0));    // 처음 보이는 곳: 직접 만드신 벽 위 풀밭의 고양이와 벽 윗모서리(거리 3m 에 맞춤. 10m 기준일 때는 -4.3, 2.6, 1.6). 섞은 덩어리는 오른쪽으로 끌면 나옴(x 4.85)
 const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
 let k = 1, nNow = 1, longDev = 1, bufW = 1, bufH = 1, dirty = true;
@@ -202,6 +240,19 @@ function layout() {
   ppmNow = num('ppm', 0) || (photo ? longDev / state.dist / nNow : state.lines * 16 / 9 / state.dist);                  // 1m 칸 수: 기기와 상관없이 줄 수와 거리로만 정함
   look.uniforms.uRimPx.value = 1 / ppmNow;                    // 그림 한 칸이 땅에서 몇 m 인지(바위 테의 틈이 끊기지 않게)
   k = nNow / dpr;                                             // 그림 한 칸의 CSS 크기
+  if (SM()) {                                                 // 매끈한 방식: 보이는 범위는 위에서 정한 그대로, 화면 점마다 그림
+    bufW = devW; bufH = devH; orthoH = devH / nNow / ppmNow;
+    const sc = Math.min(1, 2 / dpr);                          // 화면 점이 아주 촘촘한 휴대폰에서는 CSS 점의 2배까지만 그림(더 그려도 눈에 잘 안 띄고 느려지기만 함)
+    const w = Math.round(devW * sc), h = Math.round(devH * sc), asp = devW / devH, c = renderer.domElement;
+    renderer.setSize(w, h, false); c.style.width = view.clientWidth + 'px'; c.style.height = view.clientHeight + 'px';
+    if (!msaa || msaa.width !== w || msaa.height !== h) { msaa?.dispose(); msaa = new THREE.WebGLRenderTarget(w, h, { samples: 4 }); msaa.texture.colorSpace = THREE.SRGBColorSpace; blit.material.uniforms.t.value = msaa.texture; }
+    camP.aspect = asp; camP.updateProjectionMatrix();
+    camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
+    look.uniforms.uRimPx.value = 1 / (ppmNow * nNow * sc);
+    plantTufts();
+    info.textContent = `매끈한 방식(비교용) · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m · 풀포기 ${tufts ? tufts.userData.count : 0}개`;
+    dirty = true; return;
+  }
   bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow);
   renderer.setSize(bufW, bufH, false);
   const c = renderer.domElement; c.style.width = bufW * k + 'px'; c.style.height = bufH * k + 'px';
@@ -210,6 +261,17 @@ function layout() {
   plantTurf();
   info.textContent = `1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(catSeen * ppmNow)}칸 · ${photo || num('ppm', 0) ? '사진용' : `TV ${state.lines}줄`} · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m`;
   dirty = true;
+}
+/** 매끈한 방식의 풀: 3D 풀포기(src/island-tufts.js). 보이는 지형·바위 테가 바뀔 때만 다시 심음(화면 칸과 상관없음) */
+function plantTufts() {
+  const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
+  const key = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`;
+  if (key !== maskNow) { maskNow = key; maskFn = grassMask(renderer, look, g); }      // 심을 자리 지도는 풀결(픽셀 방식)과 같은 것
+  if (key === tuftNow) return;
+  tuftNow = key;
+  if (tufts) { scene.remove(tufts); tufts.geometry.dispose(); tufts.material.dispose(); }
+  tufts = buildTufts(look, maskFn, g.children[1]);
+  if (tufts) scene.add(tufts);
 }
 /** 풀결 심기: 보이는 지형·바위 테(풀이 아닌 자리)가 바뀌면 지도부터 다시 찍고, 화면 칸 수(거리·굵기·창 크기)가 바뀌면 그 칸에 맞춰 다시 심음 */
 function plantTurf() {
@@ -267,7 +329,7 @@ function plantTurf() {
 }
 const U0 = target.clone();
 function pan(dx, dy) {
-  sprite.camera.matrixWorld.extractBasis(right, up, fwd);
+  cam().matrixWorld.extractBasis(right, up, fwd);
   target.addScaledVector(right, dx).addScaledVector(up, dy);
   const x = THREE.MathUtils.clamp(target.dot(right), -22, 22), u = THREE.MathUtils.clamp(target.dot(up), U0.dot(up) - 8, U0.dot(up) + 14);
   target.addScaledVector(right, x - target.dot(right)).addScaledVector(up, u - target.dot(up));
@@ -282,11 +344,24 @@ const tagEls = TAGS.map(([t]) => { const s = document.createElement('span'); s.t
 function placeTags() {
   tagBox.style.display = state.tag === 'on' ? '' : 'none';
   if (state.tag !== 'on') return;
-  TAGS.forEach(([, x, y, z], i) => { const [sx, sy] = sprite.toScreen(B(x, y, z)); tagEls[i].style.left = sx * k + 'px'; tagEls[i].style.top = sy * k + 'px'; });
+  TAGS.forEach(([, x, y, z], i) => {
+    let sx, sy;
+    if (SM()) { const v = B(x, y, z).project(cam()); sx = (v.x * 0.5 + 0.5) * view.clientWidth; sy = (-v.y * 0.5 + 0.5) * view.clientHeight; }
+    else { const q = sprite.toScreen(B(x, y, z)); sx = q[0] * k; sy = q[1] * k; }
+    tagEls[i].style.left = sx + 'px'; tagEls[i].style.top = sy + 'px';
+  });
 }
 
 function draw() {
   dirty = false;
+  if (SM()) {                                               // 매끈한 방식: 선·픽셀 맞춤 단계 없이, 가장자리만 다듬어 화면에
+    placeCam();
+    fitShadow(target, orthoH * bufW / bufH, orthoH);
+    renderer.setRenderTarget(msaa); renderer.clear(); renderer.render(scene, cam());
+    renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
+    placeTags();
+    return;
+  }
   sprite.placeCamera(target, DIR);
   sprite.camera.position.addScaledVector(DIR, -100);      // 직교 카메라라 뒤로 물러나도 그림은 같음(큰 화면에서 앞쪽이 잘리지 않게)
   sprite.camera.updateMatrixWorld();
@@ -296,9 +371,10 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'persp', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
+  if (lookNow !== state.look) switchLook();
   look.uniforms.uIslMode.value = state.mode === 'plain' ? 1 : 0;
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
   look.uniforms.uRimOn.value = rimOk && state.rim !== 'off' ? 1 : 0;
@@ -312,8 +388,9 @@ function apply() {
   tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
-  for (const t of turfs) t.visible = state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
-  for (const p of points) p.visible = state.turf === 'on' && state.grass === 'video' && state.clump !== 'off';      // 포인트 풀은 풀결이 켜져 있을 때만
+  for (const t of turfs) t.visible = !SM() && state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
+  for (const p of points) p.visible = !SM() && state.turf === 'on' && state.grass === 'video' && state.clump !== 'off';      // 포인트 풀은 풀결이 켜져 있을 때만
+  if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
@@ -348,21 +425,21 @@ setTimeout(() => hint.classList.add('off'), 6000);
 apply();
 // 처음 볼 때 설정 줄이 펴져 있으면(세로로 든 휴대폰) 그 높이의 절반만큼 장면을 위로 올려, 볼 곳이 설정 줄 위쪽 빈 화면의 가운데에 오게 함
 if (['x', 'y', 'z'].every((key) => Q.get(key) === null) && Q.get('ui') !== '0' && !bar.classList.contains('off')) {
-  sprite.placeCamera(target, DIR); sprite.camera.updateMatrixWorld();     // 카메라 방향이 정해진 뒤에 옮겨야 화면 위쪽으로 정확히 움직임
+  if (SM()) placeCam(); else { sprite.placeCamera(target, DIR); sprite.camera.updateMatrixWorld(); }     // 카메라 방향이 정해진 뒤에 옮겨야 화면 위쪽으로 정확히 움직임
   pan(0, -bar.offsetHeight / 2 / k / ppm());
 }
-// 물(물거품·폭포)은 1초에 6장으로 끊어서 움직임. ?still=1 이면 멈춤(사진용: ?t=초 로 시각 고정)
+// 물(물거품·폭포)은 1초에 6장으로 끊어서 움직임(매끈한 방식은 20장). ?still=1 이면 멈춤(사진용: ?t=초 로 시각 고정)
 const STILL = Q.get('still') === '1'; let step = -1;
 look.sea.uIslTime.value = num('t', 0);
 (function loop(now) {
-  if (!STILL) { const s6 = Math.floor((now || 0) / 1000 * 6); if (s6 !== step) { step = s6; look.sea.uIslTime.value = s6 / 6; dirty = true; } }
+  if (!STILL) { const fps = SM() ? 20 : 6, s6 = Math.floor((now || 0) / 1000 * fps); if (s6 !== step) { step = s6; look.sea.uIslTime.value = s6 / fps; dirty = true; } }
   if (dirty) draw();
   requestAnimationFrame(loop);
 })();
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
