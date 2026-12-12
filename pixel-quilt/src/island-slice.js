@@ -48,6 +48,7 @@ const state = {
   look: Q.get('look') === 'pixel' ? 'pixel' : 'smooth',      // 그리는 방식: smooth = 매끈한 방식(2026-12-12 사용자: 매끈하게 하자 → 기본) · pixel = 픽셀 방식(그 전 기준. 그림은 그대로 둠)
   rocks: Q.get('rocks') || 'on',                               // 벽에 바위 덧붙이기 시험(매끈한 방식에서만. 2026-12-12: 첫 선반의 모퉁이 높은 절벽 '마' 한 곳)
   ground: Q.get('ground') || 'groove',                         // 지형(매끈한 방식): groove = 홈·덩어리를 넣은 지형(지금까지) · tex = 원래 지형 + 텍스처(2026-12-13 시험)
+  blend: Q.get('blend') || 'on',                               // 경계(원래 지형 + 텍스처): on = 섞기(경계선을 흔들고 알갱이를 따라 번지게), off = 또렷하게(전)
   ma: Q.get('ma') || 'on',                                     // 마 벽의 홈(매끈한 방식 · 벽 모양이 '섞기'일 때): on = 홈·덩어리를 넣은 지형, off = 넣기 전
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
@@ -120,8 +121,8 @@ gltf.scene.add(terrain, terrainS);
 /** 매끈한 방식의 지형(2026-12-12 사용자: 꺾이는 부분에 색이 어색하게 들어감 → 추천대로 1·2번): 모양은 픽셀 방식과 같은 점 그대로.
  *  ① 바위인지 땅인지를 면 하나하나의 기울기가 아니라 이어진 덩어리로 미리 정함(island-look.js 의 splitTerrain(…, clean): 꺾이는 곳에서 삼각형마다 색이 뒤섞이지 않게)
  *  ② 바위는 면마다 한 가지 밝기(면 사이를 잇지 않음: 큰 삼각형에 얼룩이 번지지 않게), 땅(풀·모래)은 면 사이를 매끄럽게 이어 계산 */
-function smoothTerrain(geo, name, mat = terrainMat) {
-  const p = splitTerrain(geo, meta.P.STEEP, [num('screase', 0), num('screaseg', 80)], Q.get('clean') === '0' ? null : {});
+function smoothTerrain(geo, name, mat = terrainMat, extra = null) {
+  const p = splitTerrain(geo, meta.P.STEEP, [num('screase', 0), num('screaseg', 80)], Q.get('clean') === '0' && !extra ? null : { ...extra });
   const grp = new THREE.Group(); grp.name = name; grp.userData.spriteId = 500; grp.userData.noLine = true; grp.userData.stats = p.stats;
   const r = new THREE.Mesh(p.rock, mat), gr = new THREE.Mesh(p.ground, mat);
   for (const o of [r, gr]) { o.castShadow = o.receiveShadow = true; o.renderOrder = -2; grp.add(o); }
@@ -156,7 +157,7 @@ try {
   const [c, n] = await Promise.all([Promise.all(names.map((k) => ld(k + '_c.jpg'))), Promise.all(names.map((k) => ld(k + '_n.jpg')))]);
   look.setTerrainTex({ c, n }, TEX_M);
   const g4 = await loadGLB(GLB_ORIG);
-  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial()); gltf.scene.add(terrainTexS);
+  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial(), { edge: true }); gltf.scene.add(terrainTexS);      // edge = 점마다 바위/땅 경계까지의 거리(경계 섞기용)
 } catch (e) { terrainTexS = null; console.warn('원래 지형 + 텍스처를 못 읽음', e); document.querySelector('[data-ground]')?.closest('.set')?.remove(); }
 const TX = () => !!terrainTexS && state.ground === 'tex';
 /** 지금 보이는 매끈한 방식의 지형: 원래 지형 + 텍스처를 고르면 그것, 아니면 벽 모양이 '섞기'이고 마 벽의 홈이 켜져 있으면 홈을 넣은 지형 */
@@ -431,7 +432,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'ground', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'ground', 'blend', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -439,6 +440,7 @@ function apply() {
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
   look.uniforms.uRimOn.value = rimOk && state.rim !== 'off' && !(SM() && TX()) ? 1 : 0;      // 원래 지형에는 홈이 없으므로 윗면 바위 테도 없음
   look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
+  if (look.uniforms.uTxMix) look.uniforms.uTxMix.value = state.blend === 'on' ? 1 : 0;
   look.setRockTone(state.tone);
   look.setGrassTone(state.grass);
   sprite.setPaint({ on: state.line !== 'none' });
@@ -455,6 +457,7 @@ function apply() {
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on' && !TX();
   for (const k of ['rocks', 'shape', 'rim']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r && (k !== 'rocks' || sm)) r.style.display = sm && TX() ? 'none' : ''; }      // 원래 지형에서는 듣지 않는 버튼을 숨김
+  const blRow = document.querySelector('[data-blend]')?.closest('.set'); if (blRow) blRow.style.display = sm && TX() ? '' : 'none';      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
   const maRow = document.querySelector('[data-ma]')?.closest('.set');      // 마 벽의 홈: 매끈한 방식 · 벽 모양 '섞기'에서만 듣는 버튼
   if (maRow) maRow.style.display = sm && round && !TX() ? '' : 'none';
   for (const b of document.querySelectorAll('.bar button')) {
@@ -517,7 +520,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, renderer, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },

@@ -217,6 +217,7 @@ varying float vIslTone;
 float gIslTone = 1.0;
 #endif
 vec2 gRimDir = vec2(1.0, 0.0);
+float gIslJz = 0.0, gIslJd = 0.0, gIslJn = 0.0;      // 경계 섞기(ISL_TEX): 알갱이 값으로 높이·민물 거리·풀 구역 무늬를 조금 밀어 경계가 알갱이를 따라가게. 평소에는 0
 /** 바위 테 지도 읽기(p = Blender 좌표): 덩어리 윗면까지·테 전체까지 거리(m, 안쪽이 -), 그 자리 벽 윗모서리의 높이. 지도 밖이면 false */
 bool islRimRead(vec3 p) {
   vec2 uv = (p.xy - uRimBox.xy) * uRimBox.zw;
@@ -244,6 +245,7 @@ float islGrassZone(vec3 p, float wet) {
   float n = islFbm(p * uIslGZone.x + vec3(7.3, 2.1, 0.0), 2);
   n += (islFbm(p * uIslGZone.x * 2.7 + vec3(1.7, 9.2, 4.4), 1) - 0.5) * 0.10;      // 경계가 너무 매끈하지 않게
   n -= wet * uIslGZone.w;
+  n += gIslJn;
   float z = n < uIslGZone.y ? 2.0 : n < uIslGZone.z ? 1.0 : 0.0;
   if (gIslMoss > 0.5) z = max(z, 1.0) + 1.0;                  // 바위 위 이끼: 둘레 풀보다 늘 짙게(짙은 초록 둘 중 하나)
   return min(z, 3.0);
@@ -257,11 +259,18 @@ vec3 islGrassCol(vec3 p, float wet) {
 uniform sampler2D uTxC[4], uTxN[4];
 uniform vec4 uTxS;           // 텍스처 한 장이 덮는 m 의 역수(바위, 풀, 흙, 모래)
 uniform vec2 uTxK;           // (결의 세기: 그림 밝기 무늬를 곱하는 정도, 울퉁불퉁한 결 세기)
+uniform vec4 uTxB;           // 경계 섞기: (경계선을 흔드는 폭 m, 알갱이를 따라 번지는 폭 m, 흔드는 무늬의 잦기 1/m, 가장자리 부드러움 m)
+uniform vec3 uTxJ;           // 땅 종류끼리의 경계를 알갱이로 미는 양: (높이 m, 민물 거리 m, 풀 구역 무늬)
+uniform float uTxMix;        // 1 = 경계 섞기 켬
+varying float vIslEdge;      // 바위/땅 경계까지의 거리(m): 바위 쪽 +, 땅 쪽 -
+vec3 gTxDx = vec3(0.0), gTxDy = vec3(0.0);      // 화면 한 점이 땅에서 얼마를 덮는지(그림을 읽을 때 씀)
 /** 세 방향에서 비춰 입히기(옆·위·앞 평면에 그림을 깔고 면 방향 무게로 섞음): 절벽에서도 그림이 늘어나지 않게 */
-vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) { return texture2D(t, p.zy * s).rgb * bw.x + texture2D(t, p.xz * s).rgb * bw.y + texture2D(t, p.xy * s).rgb * bw.z; }
+vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) {
+  return textureGrad(t, p.zy * s, gTxDx.zy * s, gTxDy.zy * s).rgb * bw.x + textureGrad(t, p.xz * s, gTxDx.xz * s, gTxDy.xz * s).rgb * bw.y + textureGrad(t, p.xy * s, gTxDx.xy * s, gTxDy.xy * s).rgb * bw.z;
+}
 /** 울퉁불퉁한 결을 세 방향에서(평면마다 그림의 결을 면 방향에 얹어 섞음) → 세계 좌표 면 방향 */
 vec3 islTriN(sampler2D t, vec3 p, vec3 bw, vec3 n, float s, float k) {
-  vec3 a = texture2D(t, p.zy * s).xyz * 2.0 - 1.0, b = texture2D(t, p.xz * s).xyz * 2.0 - 1.0, c = texture2D(t, p.xy * s).xyz * 2.0 - 1.0;
+  vec3 a = textureGrad(t, p.zy * s, gTxDx.zy * s, gTxDy.zy * s).xyz * 2.0 - 1.0, b = textureGrad(t, p.xz * s, gTxDx.xz * s, gTxDy.xz * s).xyz * 2.0 - 1.0, c = textureGrad(t, p.xy * s, gTxDx.xy * s, gTxDy.xy * s).xyz * 2.0 - 1.0;
   a.xy *= k; b.xy *= k; c.xy *= k;
   a = vec3(a.xy + n.zy, abs(a.z) * n.x); b = vec3(b.xy + n.xz, abs(b.z) * n.y); c = vec3(c.xy + n.xy, abs(c.z) * n.z);
   return normalize(a.zyx * bw.x + b.xzy * bw.y + c.xyz * bw.z);
@@ -271,13 +280,13 @@ vec3 islTriN(sampler2D t, vec3 p, vec3 bw, vec3 n, float s, float k) {
 vec3 islSurface(vec3 p, float nz, float fresh) {
   // 겹치는 횟수는 Blender 보다 줄임: 작은 화면에서 경계가 자잘한 점으로 흩어지지 않고 큼직한 덩어리로 나뉘게.
   // 덜 겹치면 흔들림 폭이 커지므로 Blender 와 같은 폭이 되게 줄여 줌(× 0.655, × 0.825)
-  float z = p.z + (islFbm(p * 0.9, 1) - 0.5) * 0.35 * 0.655;
-  float dw = fresh + (islFbm(p * 0.55, 2) - 0.5) * uIslP[5] * 0.825;
+  float z = p.z + (islFbm(p * 0.9, 1) - 0.5) * 0.35 * 0.655 + gIslJz;
+  float dw = fresh + (islFbm(p * 0.55, 2) - 0.5) * uIslP[5] * 0.825 + gIslJd;
   float kind = islFbm(p * 0.16, 2) > uIslP[8] ? 1.0 : 0.0;         // 마른 땅 / 자갈
   if (dw < uIslP[4]) kind = 2.0;                                   // 물 가까운 곳 = 풀
   if (dw < uIslP[3]) kind = 3.0;                                   // 물 바로 옆 = 짙은 풀
   if (z < uIslP[6]) kind = 5.0;                                    // 낮은 곳 = 모래
-  if (p.z < uIslP[7]) kind = 6.0;                                  // 물가 = 젖은 모래
+  if (p.z + gIslJz < uIslP[7]) kind = 6.0;                                  // 물가 = 젖은 모래
   if (fresh < uIslP[2]) kind = 4.0;                                // 물길 둑
   if (nz < uIslP[0]) kind = 7.0;                                   // 가파른 면 = 바위
   if (nz < uIslP[1]) kind = 8.0;                                   // 절벽
@@ -343,8 +352,8 @@ material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vI
 `);
       } else if (terrain) {
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif');
+          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif\n#ifdef ISL_TEX\nattribute float aIslEdge;\nvarying float vIslEdge;\n#endif')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif\n#ifdef ISL_TEX\nvIslEdge = aIslEdge;\n#endif');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
 bool islStone = vIslData.w > 1.5 && vIslData.w < 2.5;      // 다시 빚은 돌의 면(표시 2)
@@ -404,16 +413,35 @@ gIslTone = (gIslCap > 0.5 || islStone) ? 1.0 : vIslTone;      // 칠한 덩어�
 #endif
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
 #ifdef ISL_TEX
-if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(지금 팔레트)에 그림의 밝기 무늬를 곱하고, 면 방향에 울퉁불퉁한 결을 얹음
+if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(지금 팔레트)에 그림의 밝기 무늬를 곱하고, 면 방향에 울퉁불퉁한 결을 얹음. 풀포기를 심을 자리 지도(debug 4)를 찍을 때는 건너뜀 → 풀포기 자리는 그대로
+  gTxDx = dFdx(vIslWp) + vec3(1e-5, 2e-5, 3e-5); gTxDy = dFdy(vIslWp) + vec3(3e-5, 1e-5, 2e-5);      // 아주 작은 값을 더함: 한 평면에서 기울기가 딱 0 이면 그림 읽기가 깨지는 그래픽 장치가 있음(면이 통째로 하얗게 나옴)
   vec3 txN = normalize(inverseTransformDirection(normal, viewMatrix));
   vec3 txB = pow(abs(txN), vec3(4.0)); txB /= txB.x + txB.y + txB.z;
-  vec3 txC, txW;
-  if (gIslKind > 6.5) { txC = islTri(uTxC[0], vIslWp, txB, uTxS.x); txW = islTriN(uTxN[0], vIslWp, txB, txN, uTxS.x, uTxK.y); }
-  else if ((gIslKind > 1.5 && gIslKind < 3.5) || gIslMoss > 0.5) { txC = islTri(uTxC[1], vIslWp, txB, uTxS.y); txW = islTriN(uTxN[1], vIslWp, txB, txN, uTxS.y, uTxK.y); }
-  else if (gIslKind > 4.5) { txC = islTri(uTxC[3], vIslWp, txB, uTxS.w); txW = islTriN(uTxN[3], vIslWp, txB, txN, uTxS.w, uTxK.y); }
-  else { txC = islTri(uTxC[2], vIslWp, txB, uTxS.z); txW = islTriN(uTxN[2], vIslWp, txB, txN, uTxS.z, uTxK.y); }
-  material.diffuseColor = clamp(material.diffuseColor * mix(vec3(1.0), txC * (255.0 / 128.0), uTxK.x), 0.0, 1.0);
-  normal = normalize((viewMatrix * vec4(txW, 0.0)).xyz);
+  float txR = gIslKind > 6.5 ? 1.0 : 0.0, txKg = gIslKind;      // 바위인 정도(0 땅 ~ 1 바위) · 땅 쪽의 종류
+  vec3 txCr = material.diffuseColor, txCg = material.diffuseColor;
+  if (uTxMix > 0.5) {
+    // 경계 섞기(2026-12-13 사용자: 경계가 섞이게, 2 + 3 만): ③ 바위/땅 경계선을 큰 무늬로 흔들고 ② 그 가장자리는 알갱이가 튀어나온 곳부터 번지게.
+    // 면이 아니라 그리는 점마다 정함: 경계까지의 거리(vIslEdge) + 흔들기 + 알갱이 → 삼각형 모서리 모양이 사라짐
+    float txG = clamp((islTri(uTxC[1], vIslWp, txB, uTxS.y).g - 0.502) * 14.0, -1.0, 1.0);
+    float txW = (islFbm(islPos * uTxB.z + vec3(3.1, 7.7, 1.3), 2) - 0.5) * 2.0;
+    txR = smoothstep(-uTxB.w, uTxB.w, vIslEdge + txW * uTxB.x + txG * uTxB.y);
+    gIslJz = txG * uTxJ.x; gIslJd = txG * uTxJ.y; gIslJn = txG * uTxJ.z;      // 풀·흙·모래·풀 구역끼리의 경계도 알갱이를 따라
+    if (txR < 1.0) { txCg = islSurface(islPos, 1.0, islFresh); txKg = gIslKind; }
+    if (txR > 0.0) txCr = islSurface(islPos, uIslP[0] - 0.01, islFresh);
+    gIslJz = 0.0; gIslJd = 0.0; gIslJn = 0.0;
+  }
+  vec3 txC = vec3(0.0), txW3 = vec3(0.0);
+  if (txR > 0.0) { txC += txR * txCr * mix(vec3(1.0), islTri(uTxC[0], vIslWp, txB, uTxS.x) * (255.0 / 128.0), uTxK.x); txW3 += txR * islTriN(uTxN[0], vIslWp, txB, txN, uTxS.x, uTxK.y); }
+  if (txR < 1.0) {
+    vec3 c, w;
+    if (txKg > 1.5 && txKg < 3.5 || gIslMoss > 0.5) { c = islTri(uTxC[1], vIslWp, txB, uTxS.y); w = islTriN(uTxN[1], vIslWp, txB, txN, uTxS.y, uTxK.y); }
+    else if (txKg > 4.5 && txKg < 6.5) { c = islTri(uTxC[3], vIslWp, txB, uTxS.w); w = islTriN(uTxN[3], vIslWp, txB, txN, uTxS.w, uTxK.y); }
+    else { c = islTri(uTxC[2], vIslWp, txB, uTxS.z); w = islTriN(uTxN[2], vIslWp, txB, txN, uTxS.z, uTxK.y); }
+    txC += (1.0 - txR) * txCg * mix(vec3(1.0), c * (255.0 / 128.0), uTxK.x); txW3 += (1.0 - txR) * w;
+  }
+  material.diffuseColor = clamp(txC, 0.0, 1.0);
+  normal = normalize((viewMatrix * vec4(normalize(txW3), 0.0)).xyz);
+  if (uTxMix > 0.5) { islUp = txR > 0.5 ? min(islUp, uIslP[0] - 0.01) : max(islUp, uIslP[0]); gIslKind = txR > 0.5 ? 7.0 : txKg; }
 }
 #endif
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
@@ -491,6 +519,9 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     U.uTxC = { value: maps.c }; U.uTxN = { value: maps.n };
     U.uTxS = { value: new THREE.Vector4(...meters.map((m) => 1 / m)) };
     U.uTxK = U.uTxK || { value: new THREE.Vector2(1, 1) };
+    U.uTxB = U.uTxB || { value: new THREE.Vector4(0.12, 0.05, 2.2, 0.012) };
+    U.uTxJ = U.uTxJ || { value: new THREE.Vector3(0.03, 0.30, 0.035) };
+    U.uTxMix = U.uTxMix || { value: 1 };
   }
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
@@ -609,6 +640,24 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
       for (let v = 0; v < NV; v++) if (cnt[v]) tone[v] = 0.5 * tone[v] + 0.5 * sum[v] / cnt[v];
     }
   }
+  // 바위/땅 경계까지의 거리(점마다, m. 바위 쪽 +, 땅 쪽 -): 경계 섞기(ISL_TEX)에 씀. 경계에 놓인 점 = 0 에서 모서리를 따라 번져 나감(1.5m 까지)
+  let edge = null;
+  if (info && clean.edge) {
+    const { vid, NV } = info, pos = g.getAttribute('position'), P = new Float32Array(NV * 3), tr = new Uint8Array(NV), tg = new Uint8Array(NV), CAP = 1.5;
+    for (let i = 0; i < tri * 3; i++) { const v = vid[i]; P[v * 3] = pos.getX(i); P[v * 3 + 1] = pos.getY(i); P[v * 3 + 2] = pos.getZ(i); if (isRock[Math.floor(i / 3)]) tr[v] = 1; else tg[v] = 1; }
+    edge = new Float32Array(NV).fill(CAP);
+    for (let v = 0; v < NV; v++) if (tr[v] && tg[v]) edge[v] = 0;
+    const len = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+    for (let pass = 0, moved = true; moved && pass < 80; pass++) {
+      moved = false;
+      for (let t = 0; t < tri; t++) for (let j = 0; j < 3; j++) {
+        const a = vid[t * 3 + j], b = vid[t * 3 + (j + 1) % 3], l = len(a, b);
+        if (edge[a] + l < edge[b] - 1e-5) { edge[b] = edge[a] + l; moved = true; }
+        if (edge[b] + l < edge[a] - 1e-5) { edge[a] = edge[b] + l; moved = true; }
+      }
+    }
+    for (let v = 0; v < NV; v++) if (!tr[v]) edge[v] = -edge[v];
+  }
   const pick = (rock) => {
     const idx = [];
     for (let t = 0; t < tri; t++) if ((isRock[t] === 1) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
@@ -621,6 +670,7 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
     const fn = o.getAttribute('normal'), upArr = new Float32Array(fn.count);
     for (let i = 0; i < fn.count; i++) upArr[i] = clean ? upF[Math.floor(idx[i] / 3)] : fn.getY(i);      // 정리했으면 정리한 값(바위로 친 면은 문턱 바로 아래, 땅으로 친 면은 문턱 바로 위)
     o.setAttribute('aIslUp', new THREE.BufferAttribute(upArr, 1));
+    if (edge) { const ed = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) ed[i] = edge[info.vid[idx[i]]]; o.setAttribute('aIslEdge', new THREE.BufferAttribute(ed, 1)); }
     if (tone) { const tn = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) tn[i] = rock ? tone[info.vid[idx[i]]] : 1; o.setAttribute('aIslTone', new THREE.BufferAttribute(tn, 1)); }
     const ang = crease[rock ? 0 : 1];
     if (ang > 0) toCreasedNormals(o, ang * Math.PI / 180);
