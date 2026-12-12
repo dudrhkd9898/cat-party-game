@@ -91,6 +91,8 @@ export function createIslandLook(meta, opt = {}) {
     // 매끈한 방식(ISL_SMOOTH)에서만 읽는 값: 햇빛 색 · 하늘에서 오는 둘레 빛 · 땅에서 되비치는 둘레 빛 · (빛을 감싸는 정도, 틈 그늘 세기, 구석 그늘 세기, 풀포기 끝을 밝히는 정도)
     uSmSun: { value: new THREE.Vector3(0.88, 0.82, 0.70) }, uSmSky: { value: new THREE.Vector3(0.44, 0.51, 0.66) }, uSmGnd: { value: new THREE.Vector3(0.36, 0.31, 0.30) },
     uSmP: { value: new THREE.Vector4(0.12, 0.55, 0.35, 0.30) },
+    uRockProp: { value: new THREE.Vector4(0.15, 0.74, 1.0, 0.35) },  // 덧붙인 바위(rockMaterial): (윗면 색으로 넘어가기 시작·끝나는 '위를 향한 정도', 맞닿는 곳 그늘을 구석 그늘로 치는 정도, 틈 그늘로 치는 정도)
+    uRkH: { value: null }, uRkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uRkAo: { value: new THREE.Vector3(0.2, 0.3, 1.0) },   // 지형 윗면 높이 지도 · 지도가 덮는 곳(x0, z0, 1/가로, 1/세로: 화면 좌표) · (땅 그늘이 닿는 높이 m, 벽 그늘이 닿는 거리 m, 바위 틈 그늘의 세기). setRockHeight 가 채움
     uSmRock: { value: new THREE.Vector2(0.15, 0.74) },         // 매끈한 방식의 바위 바탕색: 그 둘레가 위를 향한 정도(aIslTone: 점마다, 이웃까지 고르게 편 값)가 이 범위에서 앞면 색 → 윗면 색으로 서서히
   };
 
@@ -314,7 +316,8 @@ vec3 islSea(vec3 deep, vec3 p) {
     mats.add(m); m.addEventListener('dispose', () => mats.delete(m));
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : ''));
+      const rockp = !!m.userData.islRockProp;      // 덧붙인 바위: 색 = 벽과 같은 돌(둥글린 면 방향으로 앞면 색 ~ 윗면 색), 맞닿는 곳 그늘은 지형 높이 지도(uRkH)에서 그리는 점마다 계산
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : rockp ? 'varying float vRkTone;\nvarying float vRkCav;\nvarying vec3 vRkWp;\nuniform vec4 uRockProp, uRkBox;\nuniform vec3 uRkAo;\nuniform sampler2D uRkH;\n' : ''));
       if (m.defines && 'ISL_TUFT' in m.defines) sh.fragmentShader = sh.fragmentShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;');
       if (sea) {
         Object.assign(sh.uniforms, SEA);
@@ -416,6 +419,31 @@ material.diffuseColor = min(material.diffuseColor * mix(0.86, 1.0 + uSmP.w, vTuf
 #endif
 gIslGround = 1.0; gIslGrass = 1.0;                              // 그늘 = 풀 바탕과 같은 규칙(색 × 그늘 빛)
 `);
+      } else if (rockp) {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float aRkTone;\nattribute float aRkCav;\nvarying float vRkTone;\nvarying float vRkCav;\nvarying vec3 vRkWp;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRkTone = aRkTone;\nvRkCav = aRkCav;\nvRkWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
+ToonMaterial material;
+material.diffuseColor = mix(uIslC[8], uIslC[7], smoothstep(uRockProp.x, uRockProp.y, vRkTone));
+// 맞닿는 곳 그늘: 이 자리 아래 땅까지의 높이가 낮을수록, 그리고 둘레의 지형이 이 자리보다 높으면(= 벽이 가까이 있음) 가까울수록 어둡게.
+// 벽 쪽은 여덟 방향으로 세 거리씩 재서 방향마다 가장 가까이 막힌 정도를 평균 → 띠가 지지 않고 서서히, 오목한 구석은 더 어둡게
+vec2 rkUv = (vRkWp.xz - uRkBox.xy) * uRkBox.zw;
+float rkG = 1.0 - smoothstep(0.0, uRkAo.x, vRkWp.y - texture2D(uRkH, rkUv).r), rkW = 0.0;
+for (int i = 0; i < 8; i++) {
+  float an = float(i) * 0.7853982 + 0.3; vec2 d = vec2(cos(an), sin(an)) * uRkBox.zw; float m = 0.0;
+  for (int k = 1; k <= 3; k++) {
+    float fr = float(k) / 3.0;
+    m = max(m, smoothstep(0.02, 0.16, texture2D(uRkH, rkUv + d * (uRkAo.y * fr)).r - vRkWp.y) * (1.0 - 0.75 * fr * fr));
+  }
+  rkW += m;
+}
+float rkA = max(rkG, min(rkW / 3.2, 1.0));
+// 바위의 틈·금: 바탕색부터 어둡게(빛을 받아도 밝아지지 않게)
+float rkC = smoothstep(0.22, 0.62, vRkCav) * uRkAo.z;
+material.diffuseColor = mix(material.diffuseColor, uIslC[8] * vec3(0.46, 0.42, 0.50), rkC);
+gIslRock = 1.0; gIslAo = rkA * uRockProp.z; gIslCrev = max(rkC, rkA * uRockProp.w);
+`);
       } else {
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
@@ -423,7 +451,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '') + (SMOOTH ? '-smooth' : '') + (m.defines && 'ISL_TUFT' in m.defines ? '-tuft' : '');
+    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '') + (SMOOTH ? '-smooth' : '') + (m.defines && 'ISL_TUFT' in m.defines ? '-tuft' : '') + (m.userData.islRockProp ? '-rockprop' : '');
     m.userData.islandLook = true;
     return m;
   }
@@ -437,6 +465,9 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (toned) m.defines = { ...(m.defines || {}), TURF_TONE: '' };
     return patch(m, false, false, true);
   };
+  /** 덧붙인 바위 재질(src/island-rocks.js): 점마다 aRkTone(둥글린 면 방향이 위를 향한 정도)·aRkCav(틈·금처럼 움푹한 정도 0~1)가 있어야 함. 맞닿는 곳 그늘은 setRockHeight 로 넣은 높이 지도에서 계산 */
+  const setRockHeight = (tex, box, ao) => { U.uRkH.value = tex; U.uRkBox.value.set(...box); U.uRkAo.value.set(ao.ground, ao.wall, ao.cav); };
+  const rockMaterial = () => { const m = new THREE.MeshToonMaterial({ color: '#ffffff' }); m.userData.islRockProp = true; return patch(m, false); };
   /** 3D 풀포기 재질(매끈한 방식, src/island-tufts.js): 색 = 뿌리 자리의 풀 바탕색(aTurf), 높이(uv.y)에 따라 밑동은 어둡게·끝은 밝게. 그림 없음 */
   const tuftMaterial = () => { const m = new THREE.MeshToonMaterial({ color: '#ffffff' }); m.defines = { ISL_TUFT: '' }; return patch(m, false, false, true); };
   /** 바다 재질: color = 깊은 물 색, map = 물가까지 거리 지도(그림), shore = island-slice.json 의 shore */
@@ -507,7 +538,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (t) { t.zone.forEach((h, i) => U.uIslGrass.value[i].copy(hex3(h))); U.uIslGCast.value.set(...t.cast, 1); }
     else U.uIslGCast.value.set(1, 1, 1, 0);
   };
-  return { uniforms: U, sea: SEA, get smooth() { return SMOOTH; }, setSmooth, terrainMaterial, plainMaterial, turfMaterial, tuftMaterial, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
+  return { uniforms: U, sea: SEA, get smooth() { return SMOOTH; }, setSmooth, terrainMaterial, plainMaterial, turfMaterial, tuftMaterial, rockMaterial, setRockHeight, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
 }
 
 /** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */

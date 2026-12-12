@@ -17,6 +17,7 @@ import { createSpriteLook } from './sprite-look.js';
 import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island-look.js';
 import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, apartFrom } from './island-turf.js';
 import { buildTufts } from './island-tufts.js';
+import { loadRockDress, buildRockDress } from './island-rocks.js';
 
 const Q = new URLSearchParams(location.search);
 // 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
@@ -41,6 +42,7 @@ const GRADE1 = { base: 9, dark: 5, edge: 6, light: 9, yellow: 12 };
 
 const state = {
   look: Q.get('look') === 'pixel' ? 'pixel' : 'smooth',      // 그리는 방식: smooth = 매끈한 방식(2026-12-12 사용자: 매끈하게 하자 → 기본) · pixel = 픽셀 방식(그 전 기준. 그림은 그대로 둠)
+  rocks: Q.get('rocks') || 'on',                               // 벽에 바위 덧붙이기 시험(매끈한 방식에서만. 2026-12-12: 첫 선반의 모퉁이 높은 절벽 '마' 한 곳)
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
@@ -214,6 +216,9 @@ sprite.setInner({ mode: 1 });
 // 매끈한 방식은 픽셀 맞춤 없이 제 카메라로 그림(픽셀 방식의 카메라는 sprite-look 것 그대로)
 const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400), camP = new THREE.PerspectiveCamera(num('persp', 28) || 28, 1, 0.5, 600);
 const cam = () => !SM() ? sprite.camera : state.persp === 'on' ? camP : camO;
+const dress = await loadRockDress('./island/');              // 덧붙일 바위 묶음과 자리(없으면 그 버튼을 치움)
+if (!dress) for (const k of ['rocks', 'spot']) document.querySelector(`[data-${k}]`)?.closest('.set')?.remove();
+let rockMesh = null;
 let orthoH = 10, tufts = null, tuftNow = '', lookNow = 'pixel', msaa = null;   // 매끈한 방식: 화면 세로에 보이는 m · 3D 풀포기와 그것을 심을 때의 조건 · 지금 그리는 방식 · 가장자리를 다듬어 그릴 곳
 function placeCam() {
   const c = cam();
@@ -262,6 +267,8 @@ function layout() {
     camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
     look.uniforms.uRimPx.value = 1 / (ppmNow * nNow * sc);
     plantTufts();
+    if (dress && !rockMesh) { rockMesh = buildRockDress(look, dress, terrainS.children); if (rockMesh) scene.add(rockMesh); }      // 처음 매끈한 방식으로 볼 때 한 번 놓음(시험 자리의 지형은 두 벽 모양에서 같음)
+    if (rockMesh) rockMesh.visible = state.rocks === 'on';
     info.textContent = `매끈한 방식 · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m · 풀포기 ${tufts ? tufts.userData.count : 0}개`;
     dirty = true; return;
   }
@@ -383,7 +390,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'persp', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'persp', 'rocks', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -404,13 +411,28 @@ function apply() {
   for (const t of turfs) t.visible = !SM() && state.turf === 'on' && state.grass === 'video';      // 풀 바탕이 '처음'이면 색 구역이 없으므로 숨김
   for (const p of points) p.visible = !SM() && state.turf === 'on' && state.grass === 'video' && state.clump !== 'off';      // 포인트 풀은 풀결이 켜져 있을 때만
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
+  if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on';
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
+// 보는 곳 바로 가기: [x, y, z(Blender), 거리 m, 세로로 든 화면일 때의 거리 m(없으면 같은 거리)]
+const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10] };
+function goSpot(name) {
+  const [x, y, z, d, dTall] = SPOTS[name];
+  target.copy(B(x, y, z)); state.dist = dTall && innerWidth < innerHeight ? dTall : d;      // 세로 화면은 가로가 좁으므로 한 단계 멀리서(바위를 놓은 구간이 한 화면에 들어오게)
+  apply();
+}
+/** 설정 줄이 펴져 있으면 그 높이의 절반만큼 장면을 위로 올려, 볼 곳이 설정 줄 위쪽 빈 화면의 가운데에 오게 함 */
+function liftAboveBar() {
+  if (Q.get('ui') === '0' || bar.classList.contains('off')) return;
+  if (SM()) placeCam(); else { sprite.placeCamera(target, DIR); sprite.camera.updateMatrixWorld(); }     // 카메라 방향이 정해진 뒤에 옮겨야 화면 위쪽으로 정확히 움직임
+  pan(0, -bar.offsetHeight / 2 / k / ppm());
+}
 bar.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.spot) { goSpot(b.dataset.spot); liftAboveBar(); return; }
   for (const key of KEYS) if (b.dataset[key] !== undefined) state[key] = NUMS.includes(key) ? Number(b.dataset[key]) : b.dataset[key];
   apply();
 });
@@ -436,11 +458,9 @@ addEventListener('resize', layout);
 setTimeout(() => hint.classList.add('off'), 6000);
 
 apply();
-// 처음 볼 때 설정 줄이 펴져 있으면(세로로 든 휴대폰) 그 높이의 절반만큼 장면을 위로 올려, 볼 곳이 설정 줄 위쪽 빈 화면의 가운데에 오게 함
-if (['x', 'y', 'z'].every((key) => Q.get(key) === null) && Q.get('ui') !== '0' && !bar.classList.contains('off')) {
-  if (SM()) placeCam(); else { sprite.placeCamera(target, DIR); sprite.camera.updateMatrixWorld(); }     // 카메라 방향이 정해진 뒤에 옮겨야 화면 위쪽으로 정확히 움직임
-  pan(0, -bar.offsetHeight / 2 / k / ppm());
-}
+// 처음 볼 곳: 주소에 ?spot=ma 가 있으면 그 자리. 설정 줄이 펴져 있으면(세로로 든 휴대폰) 그만큼 장면을 올림
+if (SPOTS[Q.get('spot')]) goSpot(Q.get('spot'));
+if (['x', 'y', 'z'].every((key) => Q.get(key) === null)) liftAboveBar();
 // 물(물거품·폭포)은 1초에 6장으로 끊어서 움직임(매끈한 방식은 20장). ?still=1 이면 멈춤(사진용: ?t=초 로 시각 고정)
 const STILL = Q.get('still') === '1'; let step = -1;
 look.sea.uIslTime.value = num('t', 0);
@@ -452,7 +472,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, sun, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
