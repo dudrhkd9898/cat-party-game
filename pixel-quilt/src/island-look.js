@@ -253,6 +253,20 @@ vec3 islGrassCol(vec3 p, float wet) {
   float z = islGrassZone(p, wet);
   return z < 0.5 ? uIslGrass[0] : z < 1.5 ? uIslGrass[1] : z < 2.5 ? uIslGrass[2] : uIslGrass[3];
 }
+#ifdef ISL_TEX
+uniform sampler2D uTxC[4], uTxN[4];
+uniform vec4 uTxS;           // 텍스처 한 장이 덮는 m 의 역수(바위, 풀, 흙, 모래)
+uniform vec2 uTxK;           // (결의 세기: 그림 밝기 무늬를 곱하는 정도, 울퉁불퉁한 결 세기)
+/** 세 방향에서 비춰 입히기(옆·위·앞 평면에 그림을 깔고 면 방향 무게로 섞음): 절벽에서도 그림이 늘어나지 않게 */
+vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) { return texture2D(t, p.zy * s).rgb * bw.x + texture2D(t, p.xz * s).rgb * bw.y + texture2D(t, p.xy * s).rgb * bw.z; }
+/** 울퉁불퉁한 결을 세 방향에서(평면마다 그림의 결을 면 방향에 얹어 섞음) → 세계 좌표 면 방향 */
+vec3 islTriN(sampler2D t, vec3 p, vec3 bw, vec3 n, float s, float k) {
+  vec3 a = texture2D(t, p.zy * s).xyz * 2.0 - 1.0, b = texture2D(t, p.xz * s).xyz * 2.0 - 1.0, c = texture2D(t, p.xy * s).xyz * 2.0 - 1.0;
+  a.xy *= k; b.xy *= k; c.xy *= k;
+  a = vec3(a.xy + n.zy, abs(a.z) * n.x); b = vec3(b.xy + n.xz, abs(b.z) * n.y); c = vec3(c.xy + n.xy, abs(c.z) * n.z);
+  return normalize(a.zyx * bw.x + b.xzy * bw.y + c.xyz * bw.z);
+}
+#endif
 /** p = Blender 좌표(x 오른쪽, y 안쪽, z 위), nz = 면이 위를 향한 정도, fresh = 민물까지 거리(m). gIslKind 에 표면 종류를 남김(2·3 = 풀) */
 vec3 islSurface(vec3 p, float nz, float fresh) {
   // 겹치는 횟수는 Blender 보다 줄임: 작은 화면에서 경계가 자잘한 점으로 흩어지지 않고 큼직한 덩어리로 나뉘게.
@@ -389,6 +403,19 @@ if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗�
 gIslTone = (gIslCap > 0.5 || islStone) ? 1.0 : vIslTone;      // 칠한 덩어리 윗면·다시 빚은 돌 = 윗면 색
 #endif
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
+#ifdef ISL_TEX
+if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(지금 팔레트)에 그림의 밝기 무늬를 곱하고, 면 방향에 울퉁불퉁한 결을 얹음
+  vec3 txN = normalize(inverseTransformDirection(normal, viewMatrix));
+  vec3 txB = pow(abs(txN), vec3(4.0)); txB /= txB.x + txB.y + txB.z;
+  vec3 txC, txW;
+  if (gIslKind > 6.5) { txC = islTri(uTxC[0], vIslWp, txB, uTxS.x); txW = islTriN(uTxN[0], vIslWp, txB, txN, uTxS.x, uTxK.y); }
+  else if ((gIslKind > 1.5 && gIslKind < 3.5) || gIslMoss > 0.5) { txC = islTri(uTxC[1], vIslWp, txB, uTxS.y); txW = islTriN(uTxN[1], vIslWp, txB, txN, uTxS.y, uTxK.y); }
+  else if (gIslKind > 4.5) { txC = islTri(uTxC[3], vIslWp, txB, uTxS.w); txW = islTriN(uTxN[3], vIslWp, txB, txN, uTxS.w, uTxK.y); }
+  else { txC = islTri(uTxC[2], vIslWp, txB, uTxS.z); txW = islTriN(uTxN[2], vIslWp, txB, txN, uTxS.z, uTxK.y); }
+  material.diffuseColor = clamp(material.diffuseColor * mix(vec3(1.0), txC * (255.0 / 128.0), uTxK.x), 0.0, 1.0);
+  normal = normalize((viewMatrix * vec4(txW, 0.0)).xyz);
+}
+#endif
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
 #ifdef ISL_SMOOTH
@@ -451,12 +478,20 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
 `);
       }
     };
-    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '') + (SMOOTH ? '-smooth' : '') + (m.defines && 'ISL_TUFT' in m.defines ? '-tuft' : '') + (m.userData.islRockProp ? '-rockprop' : '');
+    m.customProgramCacheKey = () => 'island-look-14' + (terrain ? '-terrain' : sea ? '-sea' : turf ? '-turf' : '') + (m.defines && m.defines.TURF_TONE ? '-tone' : '') + (SMOOTH ? '-smooth' : '') + (m.defines && 'ISL_TUFT' in m.defines ? '-tuft' : '') + (m.userData.islRockProp ? '-rockprop' : '') + (m.defines && 'ISL_TEX' in m.defines ? '-tex' : '');
     m.userData.islandLook = true;
     return m;
   }
   /** 지형 재질: 바탕색을 표면 규칙으로 정함. 점 속성 aIslData(민물 거리, 세로 틈)·aIslData2(둘레 가림, 선 표시)가 있어야 함 */
   const terrainMaterial = () => patch(new THREE.MeshToonMaterial({ color: '#ffffff' }), true);
+  /** 텍스처를 입힌 지형 재질(2026-12-13 시험): terrainMaterial 과 같고, 그 위에 바위·풀·흙·모래 그림을 세 방향에서 입힘. setTerrainTex 를 먼저 부를 것 */
+  const texMaterial = () => { const m = new THREE.MeshToonMaterial({ color: '#ffffff' }); m.defines = { ISL_TEX: '' }; return patch(m, true); };
+  /** 지형 텍스처 넣기: maps = { c:[바위, 풀, 흙, 모래], n:[같은 차례] }, meters = 그림 한 장이 덮는 m(같은 차례) */
+  function setTerrainTex(maps, meters) {
+    U.uTxC = { value: maps.c }; U.uTxN = { value: maps.n };
+    U.uTxS = { value: new THREE.Vector4(...meters.map((m) => 1 / m)) };
+    U.uTxK = U.uTxK || { value: new THREE.Vector2(1, 1) };
+  }
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
   /** 풀결(세운 풀 그림) 재질: map = 풀 그림 묶음(투명한 곳은 잘라 냄). 색은 조각마다 뿌리 자리의 풀 바탕색. toned = 그림에 밝기 단계가 있음(그림의 색 자리 = 바탕색에 곱할 값, 128 = 1배) */
@@ -538,7 +573,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     if (t) { t.zone.forEach((h, i) => U.uIslGrass.value[i].copy(hex3(h))); U.uIslGCast.value.set(...t.cast, 1); }
     else U.uIslGCast.value.set(1, 1, 1, 0);
   };
-  return { uniforms: U, sea: SEA, get smooth() { return SMOOTH; }, setSmooth, terrainMaterial, plainMaterial, turfMaterial, tuftMaterial, rockMaterial, setRockHeight, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
+  return { uniforms: U, sea: SEA, get smooth() { return SMOOTH; }, setSmooth, terrainMaterial, texMaterial, setTerrainTex, plainMaterial, turfMaterial, tuftMaterial, rockMaterial, setRockHeight, seaMaterial, fallMaterial, setRockTone, setRim, setGrassTone };
 }
 
 /** glb 에서 읽은 메시를 면마다 한 방향(각진 면)으로 풀고, 점 값을 재질이 읽는 이름으로 옮김 */
