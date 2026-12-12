@@ -91,6 +91,7 @@ export function createIslandLook(meta, opt = {}) {
     // 매끈한 방식(ISL_SMOOTH)에서만 읽는 값: 햇빛 색 · 하늘에서 오는 둘레 빛 · 땅에서 되비치는 둘레 빛 · (빛을 감싸는 정도, 틈 그늘 세기, 구석 그늘 세기, 풀포기 끝을 밝히는 정도)
     uSmSun: { value: new THREE.Vector3(0.88, 0.82, 0.70) }, uSmSky: { value: new THREE.Vector3(0.44, 0.51, 0.66) }, uSmGnd: { value: new THREE.Vector3(0.36, 0.31, 0.30) },
     uSmP: { value: new THREE.Vector4(0.12, 0.55, 0.35, 0.30) },
+    uSmRock: { value: new THREE.Vector2(0.15, 0.74) },         // 매끈한 방식의 바위 바탕색: 그 둘레가 위를 향한 정도(aIslTone: 점마다, 이웃까지 고르게 편 값)가 이 범위에서 앞면 색 → 윗면 색으로 서서히
   };
 
   const PARS = /* glsl */`
@@ -108,6 +109,7 @@ float gIslCapLv = 2.0, gIslLvAdd = 0.0, gIslGrass = 0.0;       // 칠한 윗면�
 #if defined(ISL_SMOOTH) || defined(ISL_TUFT)
 uniform vec3 uSmSun, uSmSky, uSmGnd;
 uniform vec4 uSmP;
+uniform vec2 uSmRock;
 #endif
 
 vec3 islSat(vec3 c, float k) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return clamp(vec3(l) + (c - vec3(l)) * k, 0.0, 1.0); }
@@ -208,6 +210,10 @@ uniform vec4 uRimBox, uRimP, uRimMoss, uRimJoin, uRimGroove, uIslGZone;      // 
 uniform vec3 uIslGrass[4];
 uniform vec2 uIslSunXY;
 float gRimCap = 1.0, gRimBand = 1.0, gRimZ = 0.0, gRimT = 0.0, gRimSeed = 0.0, gIslKind = 0.0, gIslMoss = 0.0, gIslWet = 0.0;
+#ifdef ISL_SMOOTH
+varying float vIslTone;
+float gIslTone = 1.0;
+#endif
 vec2 gRimDir = vec2(1.0, 0.0);
 /** 바위 테 지도 읽기(p = Blender 좌표): 덩어리 윗면까지·테 전체까지 거리(m, 안쪽이 -), 그 자리 벽 윗모서리의 높이. 지도 밖이면 false */
 bool islRimRead(vec3 p) {
@@ -260,6 +266,9 @@ vec3 islSurface(vec3 p, float nz, float fresh) {
   if (nz < uIslP[0]) kind = 7.0;                                   // 가파른 면 = 바위
   if (nz < uIslP[1]) kind = 8.0;                                   // 절벽
   gIslKind = kind;
+#ifdef ISL_SMOOTH
+  if (kind > 6.5) return mix(uIslC[8], uIslC[7], smoothstep(uSmRock.x, uSmRock.y, gIslTone));      // 매끈한 방식: 바위는 한 가지 돌(앞면 색 ~ 윗면 색을 서서히). 면마다 문턱으로 딱 가르면 꺾이는 곳마다 삼각형 조각이 드러남
+#endif
   if (kind > 1.5 && kind < 3.5) {                                  // 풀: 바탕 구역을 나눠 칠함(끄면 처음 색 두 가지)
     gIslWet = 1.0 - smoothstep(0.0, uIslP[3] * 2.2, dw);
     if (uIslGrassOn > 0.5) return islGrassCol(p, gIslWet);
@@ -317,8 +326,8 @@ material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vI
 `);
       } else if (terrain) {
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);');
+          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
 bool islStone = vIslData.w > 1.5 && vIslData.w < 2.5;      // 다시 빚은 돌의 면(표시 2)
@@ -373,6 +382,9 @@ if (rim > 0.5 && rim < 2.5) {                                 // 덩어리 윗�
   if (rim > 1.5) gIslMoss = 0.0;                              // 벌어진 틈은 이끼로 덮지 않음
   if (gIslMoss > 0.5) islUp = 1.0;                            // 이끼 = 풀 색(둘레 풀보다 짙게), 밝기는 윗면처럼 한 가지
 } else if (rim > 2.5 && islNotch) { islUp = 1.0; gIslCap = 1.0; }      // 테 뒤로 삐져나온 홈 자리 = 둘레 땅과 같은 색으로 덮음(풀밭에 어두운 쐐기가 남지 않게)
+#ifdef ISL_SMOOTH
+gIslTone = (gIslCap > 0.5 || islStone) ? 1.0 : vIslTone;      // 칠한 덩어리 윗면·다시 빚은 돌 = 윗면 색
+#endif
 material.diffuseColor = islSurface(islPos, islUp, islFresh);
 gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
@@ -512,12 +524,28 @@ export function prepareTerrainGeometry(geo) {
  *  crease = [바위, 땅] 이 각도(도)보다 덜 꺾인 이웃 면끼리는 명암을 매끄럽게 이어 계산한다(0 = 면마다 따로).
  *    모양은 그대로이고 빛 계산에 쓰는 면 방향만 다듬는 것: 단계 경계가 삼각형 조각을 따라 얼룩지지 않고 큼직한 덩어리로 나뉜다.
  *    표면 종류(바위/풀/모래)는 진짜 면 방향(aIslUp)으로 정하므로 바뀌지 않는다. */
-export function splitTerrain(geo, steep, crease = [26, 40]) {
+export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
   const g = prepareTerrainGeometry(geo), n = g.getAttribute('normal'), tri = n.count / 3;
+  const d2 = g.getAttribute('aIslData2');                    // 둘째 값의 y 가 2 = 다시 빚은 돌의 면(누워 있어도 바위 면으로)
+  const isRock = new Uint8Array(tri), upF = new Float32Array(tri);
+  for (let t = 0; t < tri; t++) { upF[t] = n.getY(t * 3); isRock[t] = (upF[t] < steep || (!!d2 && d2.getY(t * 3) > 1.5)) ? 1 : 0; }
+  const info = clean ? cleanKinds(g, steep, isRock, upF, { ...CLEAN, ...clean }) : null, stats = info && info.stats;
+  // 바위 바탕색을 고를 값(매끈한 방식): 점마다 '그 둘레의 바위 면들이 위를 향한 정도'를 넓이로 평균하고 이웃 점끼리 몇 번 고르게 폄 → 색이 면마다 뚝뚝 바뀌지 않고 큰 덩어리를 따라 서서히
+  let tone = null;
+  if (info) {
+    const { vid, NV, area } = info, acc = new Float32Array(NV * 3), o = { ...CLEAN, ...clean };
+    for (let t = 0; t < tri; t++) if (isRock[t]) for (let j = 0; j < 3; j++) { const v = vid[t * 3 + j] * 3; acc[v] += n.getX(t * 3) * area[t]; acc[v + 1] += n.getY(t * 3) * area[t]; acc[v + 2] += n.getZ(t * 3) * area[t]; }
+    tone = new Float32Array(NV).fill(1);
+    for (let v = 0; v < NV; v++) { const l = Math.hypot(acc[v * 3], acc[v * 3 + 1], acc[v * 3 + 2]); if (l > 0) tone[v] = acc[v * 3 + 1] / l; }
+    for (let pass = 0; pass < o.toneSmooth; pass++) {
+      const sum = new Float32Array(NV), cnt = new Float32Array(NV);
+      for (let t = 0; t < tri; t++) if (isRock[t]) for (let j = 0; j < 3; j++) { const a = vid[t * 3 + j], b = vid[t * 3 + (j + 1) % 3]; sum[a] += tone[b]; cnt[a]++; sum[b] += tone[a]; cnt[b]++; }
+      for (let v = 0; v < NV; v++) if (cnt[v]) tone[v] = 0.5 * tone[v] + 0.5 * sum[v] / cnt[v];
+    }
+  }
   const pick = (rock) => {
     const idx = [];
-    const d2 = g.getAttribute('aIslData2');                    // 둘째 값의 y 가 2 = 다시 빚은 돌의 면(누워 있어도 바위 면으로)
-    for (let t = 0; t < tri; t++) if ((n.getY(t * 3) < steep || (!!d2 && d2.getY(t * 3) > 1.5)) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
+    for (let t = 0; t < tri; t++) if ((isRock[t] === 1) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
     const o = new THREE.BufferGeometry();
     for (const name of Object.keys(g.attributes)) {
       const a = g.getAttribute(name), arr = new Float32Array(idx.length * a.itemSize);
@@ -525,12 +553,84 @@ export function splitTerrain(geo, steep, crease = [26, 40]) {
       o.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
     }
     const fn = o.getAttribute('normal'), upArr = new Float32Array(fn.count);
-    for (let i = 0; i < fn.count; i++) upArr[i] = fn.getY(i);
+    for (let i = 0; i < fn.count; i++) upArr[i] = clean ? upF[Math.floor(idx[i] / 3)] : fn.getY(i);      // 정리했으면 정리한 값(바위로 친 면은 문턱 바로 아래, 땅으로 친 면은 문턱 바로 위)
     o.setAttribute('aIslUp', new THREE.BufferAttribute(upArr, 1));
+    if (tone) { const tn = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) tn[i] = rock ? tone[info.vid[idx[i]]] : 1; o.setAttribute('aIslTone', new THREE.BufferAttribute(tn, 1)); }
     const ang = crease[rock ? 0 : 1];
     if (ang > 0) toCreasedNormals(o, ang * Math.PI / 180);
     o.computeBoundingSphere(); o.computeBoundingBox();
     return o;
   };
-  return { rock: pick(true), ground: pick(false) };
+  return { rock: pick(true), ground: pick(false), stats };
+}
+
+/** 색을 면마다 미리 정해 두기(2026-12-12, 매끈한 방식. 사용자: 꺾이는 부분에 색이 어색하게 들어감):
+ *  면 하나하나의 기울기로 바위/땅을 가르면, 꺾이는 곳에서 삼각형마다 색이 뒤섞여 삼각형 조각이 드러난다(면이 클수록 크게).
+ *  → 바위인지 땅인지를 '이어진 덩어리'로 정한다. 모양은 그대로, 어느 면이 바위색이고 어느 면이 풀·모래색인지만 정리.
+ *    seed      : 면이 위를 향한 정도가 이보다 작으면 확실한 바위(씨앗). 씨앗에서 이웃으로 번져 가며 문턱(steep)보다 가파른 면까지 바위
+ *                → 벽에 붙은 비탈은 바위, 벽과 떨어진 완만한 모래 둔덕(문턱보다 조금 가파른 면)은 땅 그대로
+ *    minRock   : 이보다 작은(㎡) 바위 덩어리는 땅으로(모래밭 가운데 삼각형 한두 장짜리 턱)
+ *    minGround : 이보다 작은(㎡) 땅 덩어리는 바위로(벽 가운데 누운 면 한두 장)
+ *    passes·maj·soft : 경계의 이빨 다듬기 — 둘레의 maj 넘게(변 길이로) 다른 쪽과 맞닿은 면은 그쪽으로(기울기가 soft 범위 안일 때만: 확실히 가파르거나 확실히 누운 면은 안 바꿈)
+ *    toneSmooth : 바위 바탕색을 고르는 값(aIslTone)을 이웃 점끼리 고르게 펴는 횟수
+ *  다시 빚은 돌·홈 자리로 표시된 면(둘째 값 y > 1.5)은 그대로 둔다. */
+export const CLEAN = { seed: 0.5, minRock: 1.2, minGround: 0.3, passes: 2, maj: 0.7, soft: [0.5, 0.9], toneSmooth: 2 };
+function cleanKinds(g, steep, isRock, upF, o) {
+  const P = g.getAttribute('position').array, d2 = g.getAttribute('aIslData2'), T = upF.length;
+  // 같은 자리의 점 = 같은 번호
+  const ids = new Map(), vid = new Int32Array(T * 3);
+  for (let i = 0; i < T * 3; i++) {
+    const k = Math.round(P[i * 3] * 2000) + ',' + Math.round(P[i * 3 + 1] * 2000) + ',' + Math.round(P[i * 3 + 2] * 2000);
+    let v = ids.get(k); if (v === undefined) { v = ids.size; ids.set(k, v); } vid[i] = v;
+  }
+  // 변을 함께 쓰는 이웃 면과 그 변의 길이
+  const NV = ids.size, em = new Map(), nb = Array.from({ length: T }, () => []), area = new Float32Array(T), lock = new Uint8Array(T);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), V = [A, B, C];
+  for (let t = 0; t < T; t++) {
+    A.fromArray(P, t * 9); B.fromArray(P, t * 9 + 3); C.fromArray(P, t * 9 + 6);
+    area[t] = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A)).length() / 2;
+    lock[t] = d2 && d2.getY(t * 3) > 1.5 ? 1 : 0;
+    for (let e = 0; e < 3; e++) {
+      const a = vid[t * 3 + e], b = vid[t * 3 + (e + 1) % 3], k = a < b ? a * NV + b : b * NV + a, len = V[e].distanceTo(V[(e + 1) % 3]);
+      const l = em.get(k); if (l) l.push(t, len); else em.set(k, [t, len]);
+    }
+  }
+  for (const l of em.values()) for (let i = 0; i < l.length; i += 2) for (let j = 0; j < l.length; j += 2) if (i !== j) nb[l[i]].push(l[j], l[i + 1]);
+  // 1) 씨앗(확실히 가파른 면·표시된 면)에서 번지기
+  const rock = new Uint8Array(T), q = [];
+  for (let t = 0; t < T; t++) if (lock[t] || upF[t] < o.seed) { rock[t] = 1; q.push(t); }
+  while (q.length) { const t = q.pop(); for (let i = 0; i < nb[t].length; i += 2) { const u = nb[t][i]; if (!rock[u] && upF[u] < steep) { rock[u] = 1; q.push(u); } } }
+  // 2) 작은 덩어리는 둘레 쪽으로
+  const stats = { toGround: 0, toRock: 0, teeth: 0, before: 0 };
+  for (let t = 0; t < T; t++) if (isRock[t] !== rock[t]) stats.before++;
+  for (const [cls, min, key] of [[1, o.minRock, 'toGround'], [0, o.minGround, 'toRock']]) {
+    const seen = new Uint8Array(T);
+    for (let s0 = 0; s0 < T; s0++) {
+      if (seen[s0] || rock[s0] !== cls) continue;
+      const comp = [s0]; seen[s0] = 1; let sum = 0, locked = false;
+      for (let h = 0; h < comp.length; h++) {
+        const t = comp[h]; sum += area[t]; if (lock[t]) locked = true;
+        for (let i = 0; i < nb[t].length; i += 2) { const u = nb[t][i]; if (!seen[u] && rock[u] === cls) { seen[u] = 1; comp.push(u); } }
+      }
+      if (sum < min && !locked) { for (const t of comp) rock[t] = 1 - cls; stats[key] += comp.length; }
+    }
+  }
+  // 3) 경계의 이빨 다듬기
+  for (let pass = 0; pass < o.passes; pass++) {
+    const flip = [];
+    for (let t = 0; t < T; t++) {
+      if (lock[t]) continue;
+      let same = 0, other = 0;
+      for (let i = 0; i < nb[t].length; i += 2) { if (rock[nb[t][i]] === rock[t]) same += nb[t][i + 1]; else other += nb[t][i + 1]; }
+      if (other > o.maj * (same + other) && (rock[t] ? upF[t] >= o.soft[0] : upF[t] < o.soft[1])) flip.push(t);
+    }
+    for (const t of flip) rock[t] = 1 - rock[t];
+    stats.teeth += flip.length;
+  }
+  for (let t = 0; t < T; t++) {
+    isRock[t] = rock[t];
+    if (lock[t]) continue;
+    if (rock[t] && upF[t] >= steep) upF[t] = steep - 0.01; else if (!rock[t] && upF[t] < steep) upF[t] = steep + 0.001;
+  }
+  return { stats, vid, NV, area };
 }

@@ -40,7 +40,7 @@ const GRADE2 = { base: 18, dark: 2.5, edge: 3, light: 18, yellow: 36 };
 const GRADE1 = { base: 9, dark: 5, edge: 6, light: 9, yellow: 12 };
 
 const state = {
-  look: Q.get('look') === 'smooth' ? 'smooth' : 'pixel',     // 그리는 방식: pixel = 픽셀 방식(지금 기준) · smooth = 매끈한 방식(비교용)
+  look: Q.get('look') === 'pixel' ? 'pixel' : 'smooth',      // 그리는 방식: smooth = 매끈한 방식(2026-12-12 사용자: 매끈하게 하자 → 기본) · pixel = 픽셀 방식(그 전 기준. 그림은 그대로 둠)
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
@@ -106,10 +106,21 @@ terrain.userData.noLine = true;         // 지형에는 외곽선 없음
 const rock = new THREE.Mesh(parts.rock, terrainMat), ground = new THREE.Mesh(parts.ground, terrainMat);
 rock.userData.paint = 'rock';           // 손그림 선은 바위 면에만(오목한 틈 = 어두운 1픽셀 선, 해를 받는 볼록 모서리 = 밝은 1픽셀 선)
 for (const o of [rock, ground]) { o.castShadow = o.receiveShadow = true; o.renderOrder = -2; terrain.add(o); }   // 지형을 가장 먼저 그림: 눕힌 바탕풀(깊이를 안 쓰는 땅 그림, renderOrder -1)을 그 위에 칠하고, 나머지는 그 뒤에
+const terrainS = smoothTerrain(src.geometry, 'TerrainSmooth');
 src.parent.remove(src); src.geometry.dispose();
-gltf.scene.add(terrain);
+gltf.scene.add(terrain, terrainS);
+/** 매끈한 방식의 지형(2026-12-12 사용자: 꺾이는 부분에 색이 어색하게 들어감 → 추천대로 1·2번): 모양은 픽셀 방식과 같은 점 그대로.
+ *  ① 바위인지 땅인지를 면 하나하나의 기울기가 아니라 이어진 덩어리로 미리 정함(island-look.js 의 splitTerrain(…, clean): 꺾이는 곳에서 삼각형마다 색이 뒤섞이지 않게)
+ *  ② 바위는 면마다 한 가지 밝기(면 사이를 잇지 않음: 큰 삼각형에 얼룩이 번지지 않게), 땅(풀·모래)은 면 사이를 매끄럽게 이어 계산 */
+function smoothTerrain(geo, name) {
+  const p = splitTerrain(geo, meta.P.STEEP, [num('screase', 0), num('screaseg', 80)], Q.get('clean') === '0' ? null : {});
+  const grp = new THREE.Group(); grp.name = name; grp.userData.spriteId = 500; grp.userData.noLine = true; grp.userData.stats = p.stats;
+  const r = new THREE.Mesh(p.rock, terrainMat), gr = new THREE.Mesh(p.ground, terrainMat);
+  for (const o of [r, gr]) { o.castShadow = o.receiveShadow = true; o.renderOrder = -2; grp.add(o); }
+  return grp;
+}
 // 비교용 지형(덩어리 몇 개를 둥글게): 같은 재질, 같은 물체 번호. 버튼으로 둘 중 하나만 보임
-let terrain2 = null;
+let terrain2 = null, terrain2S = null;
 const terrainMeshes = [rock, ground];
 try {
   const g2 = await loadGLB(GLB_ROUND), s2 = g2.scene.getObjectByName('Island');
@@ -119,7 +130,8 @@ try {
   r2.userData.paint = 'rock';
   for (const o of [r2, gr2]) { o.castShadow = o.receiveShadow = true; o.renderOrder = -2; terrain2.add(o); terrainMeshes.push(o); }
   gltf.scene.add(terrain2);
-} catch (e) { terrain2 = null; console.warn('둥글게 빚은 지형을 못 읽음', e); document.querySelector('[data-shape]')?.closest('.set')?.remove(); }   // 못 읽으면 '벽 모양' 버튼을 치움(지금 모양만 보임)
+  terrain2S = smoothTerrain(s2.geometry, 'TerrainRoundSmooth'); gltf.scene.add(terrain2S);
+} catch (e) { terrain2 = null; terrain2S = null; console.warn('둥글게 빚은 지형을 못 읽음', e); document.querySelector('[data-shape]')?.closest('.set')?.remove(); }   // 못 읽으면 '벽 모양' 버튼을 치움(지금 모양만 보임)
 for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['Stone', '#A8949C']]) {
   const o = gltf.scene.getObjectByName(name);
   if (!o) continue;
@@ -218,10 +230,10 @@ function switchLook() {
   look.setSmooth(sm);
   sun.shadow.mapSize.setScalar(sm ? 4096 : 2048); sun.shadow.radius = sm ? 2.5 : 1;      // 매끈한 방식: 그림자 가장자리를 부드럽게
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  // 땅(풀·모래)과 고양이: 매끈한 방식에서는 면 사이를 매끄럽게 이어 빛을 계산(삼각형 조각이 얼룩으로 드러나지 않게, 고양이는 둥글게). 모양은 그대로, 면 방향 값만 바꿔 끼움
-  for (const [geo, ang] of [...[terrain, terrain2].filter(Boolean).map((t) => [t.children[1].geometry, 80 * Math.PI / 180]), ...(catGeo ? [[catGeo, 3.2]] : [])]) {
-    if (!geo.userData.nP) { geo.userData.nP = geo.getAttribute('normal'); const t = geo.clone(); toCreasedNormals(t, ang); geo.userData.nS = t.getAttribute('normal'); }
-    geo.setAttribute('normal', sm ? geo.userData.nS : geo.userData.nP);
+  // 고양이: 매끈한 방식에서는 면 사이를 이어 둥글게 보이게. 모양은 그대로, 면 방향 값만 바꿔 끼움(지형은 매끈한 방식의 것을 따로 만들어 둠: smoothTerrain)
+  if (catGeo) {
+    if (!catGeo.userData.nP) { catGeo.userData.nP = catGeo.getAttribute('normal'); const t = catGeo.clone(); toCreasedNormals(t, 3.2); catGeo.userData.nS = t.getAttribute('normal'); }
+    catGeo.setAttribute('normal', sm ? catGeo.userData.nS : catGeo.userData.nP);
   }
   for (const r of document.querySelectorAll('[data-only]')) r.style.display = (r.dataset.only === 'smooth') === sm ? '' : 'none';
   const tl = document.querySelector('[data-turf]')?.closest('.set')?.querySelector('label'); if (tl) tl.textContent = sm ? '풀포기' : '풀결';
@@ -250,7 +262,7 @@ function layout() {
     camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
     look.uniforms.uRimPx.value = 1 / (ppmNow * nNow * sc);
     plantTufts();
-    info.textContent = `매끈한 방식(비교용) · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m · 풀포기 ${tufts ? tufts.userData.count : 0}개`;
+    info.textContent = `매끈한 방식 · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m · 풀포기 ${tufts ? tufts.userData.count : 0}개`;
     dirty = true; return;
   }
   bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow);
@@ -264,13 +276,13 @@ function layout() {
 }
 /** 매끈한 방식의 풀: 3D 풀포기(src/island-tufts.js). 보이는 지형·바위 테가 바뀔 때만 다시 심음(화면 칸과 상관없음) */
 function plantTufts() {
-  const round = !!terrain2 && state.shape === 'round', g = round ? terrain2 : terrain;
+  const round = !!terrain2S && state.shape === 'round', g = round ? terrain2S : terrainS;
   const key = `${round}|${look.uniforms.uRimOn.value}|${look.uniforms.uRimDetail.value}`;
-  if (key !== maskNow) { maskNow = key; maskFn = grassMask(renderer, look, g); }      // 심을 자리 지도는 풀결(픽셀 방식)과 같은 것
   if (key === tuftNow) return;
   tuftNow = key;
+  const mask = grassMask(renderer, look, g);      // 심을 자리 지도: 풀결(픽셀 방식)과 같은 방법으로, 매끈한 방식의 지형에서 찍음
   if (tufts) { scene.remove(tufts); tufts.geometry.dispose(); tufts.material.dispose(); }
-  tufts = buildTufts(look, maskFn, g.children[1]);
+  tufts = buildTufts(look, mask, g.children[1]);
   if (tufts) scene.add(tufts);
 }
 /** 풀결 심기: 보이는 지형·바위 테(풀이 아닌 자리)가 바뀌면 지도부터 다시 찍고, 화면 칸 수(거리·굵기·창 크기)가 바뀌면 그 칸에 맞춰 다시 심음 */
@@ -383,8 +395,9 @@ function apply() {
   look.setGrassTone(state.grass);
   sprite.setPaint({ on: state.line !== 'none' });
   for (const o of terrainMeshes) o.userData.noLineKind = state.line !== 'all';
-  const round = !!terrain2 && state.shape === 'round';
-  terrain.visible = !round; if (terrain2) terrain2.visible = round;
+  const round = !!terrain2 && state.shape === 'round', sm = SM();
+  terrain.visible = !sm && !round; if (terrain2) terrain2.visible = !sm && round;
+  terrainS.visible = sm && !round; if (terrain2S) terrain2S.visible = sm && round;
   tagEls[MIX_TAG].style.display = round ? '' : 'none';          // 섞은 순서를 적은 이름표는 섞은 모양일 때만
   cats.visible = state.cat === 'on';
   layout();
@@ -439,7 +452,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, target, terrain, terrainRound: terrain2, sun, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, sun, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
