@@ -48,6 +48,7 @@ const state = {
   look: Q.get('look') === 'pixel' ? 'pixel' : 'smooth',      // 그리는 방식: smooth = 매끈한 방식(2026-12-12 사용자: 매끈하게 하자 → 기본) · pixel = 픽셀 방식(그 전 기준. 그림은 그대로 둠)
   rocks: Q.get('rocks') || 'on',                               // 벽에 바위 덧붙이기 시험(매끈한 방식에서만. 2026-12-12: 첫 선반의 모퉁이 높은 절벽 '마' 한 곳)
   ground: Q.get('ground') || 'groove',                         // 지형(매끈한 방식): groove = 홈·덩어리를 넣은 지형(지금까지) · tex = 원래 지형 + 텍스처(2026-12-13 시험)
+  strata: Q.get('strata') || 'on',                             // 지층 줄(원래 지형 + 텍스처): 바위 옆면에 가로 줄(파스텔 구름 섬 영상에서 잰 것)
   rockpaint: Q.get('rockpaint') || 'on',                       // 바위 채색(원래 지형 + 텍스처): on = 채색 규칙(판마다 밝기·모서리 밝은 테·번지는 얼룩), off = 알갱이만(전)
   blend: Q.get('blend') || 'on',                               // 경계(원래 지형 + 텍스처): on = 섞기(경계선을 흔들고 알갱이를 따라 번지게), off = 또렷하게(전)
   ma: Q.get('ma') || 'on',                                     // 마 벽의 홈(매끈한 방식 · 벽 모양이 '섞기'일 때): on = 홈·덩어리를 넣은 지형, off = 넣기 전
@@ -433,7 +434,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'ground', 'blend', 'rockpaint', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -443,6 +444,7 @@ function apply() {
   look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
   if (look.uniforms.uTxMix) look.uniforms.uTxMix.value = state.blend === 'on' ? 1 : 0;
   if (look.uniforms.uTxPaint) look.uniforms.uTxPaint.value = state.rockpaint === 'on' ? 1 : 0;
+  if (look.uniforms.uTxStrataOn) look.uniforms.uTxStrataOn.value = state.strata === 'on' ? 1 : 0;
   look.setRockTone(state.tone);
   look.setGrassTone(state.grass);
   sprite.setPaint({ on: state.line !== 'none' });
@@ -459,7 +461,7 @@ function apply() {
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on' && !TX();
   for (const k of ['rocks', 'shape', 'rim']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r && (k !== 'rocks' || sm)) r.style.display = sm && TX() ? 'none' : ''; }      // 원래 지형에서는 듣지 않는 버튼을 숨김
-  for (const k of ['blend', 'rockpaint']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r) r.style.display = sm && TX() ? '' : 'none'; }      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
+  for (const k of ['blend', 'rockpaint', 'strata']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r) r.style.display = sm && TX() ? '' : 'none'; }      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
   const maRow = document.querySelector('[data-ma]')?.closest('.set');      // 마 벽의 홈: 매끈한 방식 · 벽 모양 '섞기'에서만 듣는 버튼
   if (maRow) maRow.style.display = sm && round && !TX() ? '' : 'none';
   for (const b of document.querySelectorAll('.bar button')) {

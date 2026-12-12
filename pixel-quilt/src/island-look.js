@@ -267,6 +267,15 @@ varying vec4 vIslRim;        // 바위 면: 그 삼각형의 볼록한 모서리
 uniform vec4 uTxP;           // 바위 채색 규칙: (판마다 밝기 차 ±, 모서리 밝기 +, 판 가운데 어둡기 -, 얼룩 세기 배수)
 uniform vec4 uTxQ;           // (큰 얼룩의 잦기 1/m, 어두운 부분의 잦기 1/m, 어두운 부분의 문턱, 어두운 정도)
 uniform float uTxPaint;      // 1 = 바위 채색 규칙 켬
+uniform vec4 uTxSt;          // 지층 줄: (줄 간격 m, 줄 어둡기, 줄 굵기 m, 띠마다 밝기 ±)
+uniform vec4 uTxSt2;         // (큰 물결 m, 잔 물결 m, 아주 큰 기울기 m, 줄이 빠지는 몫(가장 적을 때))
+uniform vec4 uTxSt3;         // (줄 자리 흔들기(간격 배), 더 휘는 줄의 몫, 모든 줄이 휘는 정도, 더 휘는 줄이 휘는 정도): 휘는 정도 = 둘레보다 튀어나온(+)·들어간(-) m 에 곱함
+uniform vec4 uTxSt4;         // (경계 우글우글 m, 우글우글 잦기 1/m, -, -)
+uniform float uTxStrataOn;   // 1 = 지층 줄 켬
+varying float vIslRelief;    // 바위 면이 둘레(0.7m 안)보다 튀어나온(+)·들어간(-) m
+float islH1(float k) { return fract(sin(k * 127.1 + 31.7) * 43758.5453); }
+/** 지층 줄 k 가 빠질 몫: 천천히 바뀌어서 빠지는 줄이 몰린 곳(두꺼운 띠)과 촘촘한 곳(얇은 띠)이 생김 */
+float islStSkip(float k) { return uTxSt2.w + 0.5 * smoothstep(0.38, 0.62, islFbm(vec3(k * 0.29, 3.3, 5.1), 1)); }
 vec3 gTxDx = vec3(0.0), gTxDy = vec3(0.0);      // 화면 한 점이 땅에서 얼마를 덮는지(그림을 읽을 때 씀)
 /** 세 방향에서 비춰 입히기(옆·위·앞 평면에 그림을 깔고 면 방향 무게로 섞음): 절벽에서도 그림이 늘어나지 않게 */
 vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) {
@@ -356,8 +365,8 @@ material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vI
 `);
       } else if (terrain) {
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif\n#ifdef ISL_TEX\nattribute float aIslEdge;\nvarying float vIslEdge;\nattribute vec4 aIslRim;\nvarying vec4 vIslRim;\n#endif')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif\n#ifdef ISL_TEX\nvIslEdge = aIslEdge;\nvIslRim = aIslRim;\n#endif');
+          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif\n#ifdef ISL_TEX\nattribute float aIslEdge;\nvarying float vIslEdge;\nattribute vec4 aIslRim;\nvarying vec4 vIslRim;\nattribute float aIslRelief;\nvarying float vIslRelief;\n#endif')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif\n#ifdef ISL_TEX\nvIslEdge = aIslEdge;\nvIslRim = aIslRim;\nvIslRelief = aIslRelief;\n#endif');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
 bool islStone = vIslData.w > 1.5 && vIslData.w < 2.5;      // 다시 빚은 돌의 면(표시 2)
@@ -446,6 +455,42 @@ if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(�
       pK *= 1.0 + mix(uTxP.y, -uTxP.z, smoothstep(0.0, 1.0, min(vIslRim.x, min(vIslRim.y, vIslRim.z))));
     }
     txCr = clamp(txCr * pK, 0.0, 1.0);
+  }
+  if (uTxStrataOn > 0.5 && txR > 0.0) {
+    // 지층 줄(2026-12-13, 사용자: 파스텔 구름 섬 무늬 따와봐도 좋을 듯 → 바위 옆면의 지층 줄부터). 그 영상에서 잰 것(그림은 쓰지 않고 그리는 법만):
+    //  줄은 둘레보다 3~5% 어둡고 가늚 · 줄 사이 띠마다 밝기 ± · 물결치며 이어지다 군데군데 끊김 · 위를 향한 면에는 없음
+    // 2판(같은 날 사용자: 띠 두께가 영상처럼 들쑥날쑥, 경계가 아주 약간 우글우글, 줄 수는 줄이고, 들어간 곳은 살짝 위로·튀어나온 곳은 살짝 아래로 더 휜 줄이 한두 개):
+    //  · 줄이 빠지는 몫이 높이 따라 천천히 바뀜 → 빠진 줄이 몰린 곳 = 두꺼운 띠, 촘촘한 곳 = 얇은 띠. 띠 밝기는 '보이는 줄'에서만 바뀜
+    //  · 모든 줄이 둘레보다 튀어나온 곳에서 조금 아래로·들어간 곳에서 조금 위로 휘고, 몇 줄(uTxSt3.y)은 더 휨(그 둘레 줄도 조금 따라 휨: 줄끼리 엇갈리지 않게)
+    //  · 잔 우글우글(0.8cm·잦기 9/m, 줄마다 다르게)
+    //  자리마다 계산(되풀이 없음), 멀어서 줄이 한 점보다 가늘면 그만큼 옅게(반짝임 막기)
+    float sS = uTxSt.x;
+    float sZ0 = islPos.z + (islFbm(vec3(islPos.xy * 0.55, 1.7), 2) - 0.5) * uTxSt2.x + (islFbm(vec3(islPos.xy * 2.1, 4.3), 1) - 0.5) * uTxSt2.y
+              + (islFbm(vec3(islPos.xy * 0.12, 7.0), 1) - 0.5) * uTxSt2.z;
+    float sU0 = sZ0 / sS, sK00 = floor(sU0), sBump = 0.0;
+    for (int j = -2; j <= 3; j++) {      // 더 휘는 줄 둘레인지(휘기 전 자리로)
+      float k = sK00 + float(j), zk = k + (islH1(k) - 0.5) * uTxSt3.x;
+      float sel = step(islStSkip(k), islH1(k + 17.3)) * step(islH1(k + 71.3), uTxSt3.y);
+      sBump = max(sBump, sel * exp(-pow((sU0 - zk) / 1.6, 2.0)));
+    }
+    float sZ = sZ0 + vIslRelief * (uTxSt3.z + uTxSt3.w * sBump)
+             + (islFbm(vec3(islPos.xy * uTxSt4.y, islPos.z * 3.0 + 2.2), 1) - 0.5) * 2.0 * uTxSt4.x;
+    float sU = sZ / sS, sK0 = floor(sU), sD = 1e3, sKn = sK0 - 7.0, sZn = 0.0, sKp = sK0 - 7.0, sPv = sK0 - 7.0;
+    for (int j = -5; j <= 5; j++) {      // 보이는 줄 가운데 가장 가까운 줄과 그 바로 아래 보이는 줄(띠 번호)
+      float k = sK0 + float(j);
+      if (islH1(k + 17.3) >= islStSkip(k)) {
+        float zk = k + (islH1(k) - 0.5) * uTxSt3.x, dd = abs(sU - zk);
+        if (dd < sD) { sD = dd; sKn = k; sZn = zk; sKp = sPv; }
+        sPv = k;
+      }
+    }
+    float sFw = max(fwidth(sZ), 1e-5), sW = uTxSt.z * 0.5;
+    float sLine = (1.0 - smoothstep(sW, sW + max(sFw, sW * 0.8), sD * sS)) * min(1.0, uTxSt.z / sFw);      // 가는 줄, 한 점보다 가늘면 옅게
+    sLine *= (0.6 + 0.8 * islH1(sKn + 5.1)) * smoothstep(0.30, 0.42, islFbm(vec3(islPos.xy * 0.9 + vec2(sKn * 3.1, sKn * 1.7), 2.9), 2));   // 줄마다 진하기 다름, 군데군데 끊김
+    float sBw = max(fwidth(sU), 0.02);
+    float sB = mix(islH1(sKp + 41.0), islH1(sKn + 41.0), smoothstep(-sBw, sBw, sU - sZn)) - 0.5;          // 줄 아래·위 띠의 밝기(경계는 화면 한두 점 폭으로 또렷하게)
+    float sK = 1.0 + sB * 2.0 * uTxSt.w - uTxSt.y * sLine;
+    txCr = clamp(txCr * mix(1.0, sK, 1.0 - smoothstep(0.45, 0.75, txN.y)), 0.0, 1.0);                       // 위를 향한 면에서는 사라짐
   }
   vec3 txC = vec3(0.0), txW3 = vec3(0.0);
   if (txR > 0.0) { txC += txR * txCr * mix(vec3(1.0), islTri(uTxC[0], vIslWp, txB, uTxS.x) * (255.0 / 128.0), uTxK.x); txW3 += txR * islTriN(uTxN[0], vIslWp, txB, txN, uTxS.x, uTxK.y); }
@@ -542,6 +587,11 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     U.uTxP = U.uTxP || { value: new THREE.Vector4(0.04, 0.04, 0.02, 0.3) };      // 잰 값(판 ±10%·모서리 +9%·가운데 -5%·얼룩 1배)은 사용자: 무늬가 너무 진해, 완전 은은하게 → 얼룩 0.3배·나머지 절반 아래
     U.uTxQ = U.uTxQ || { value: new THREE.Vector4(5.5, 1.7, 0.43, 0.12) };
     U.uTxPaint = U.uTxPaint || { value: 1 };
+    U.uTxSt = U.uTxSt || { value: new THREE.Vector4(0.105, 0.045, 0.009, 0.035) };     // 줄 자리 간격 10.5cm(빠지는 줄이 있어 보이는 줄은 17cm 안팎: 1판 7.5cm·22% 빠짐의 절반쯤)·줄 4.5% 어둡게·굵기 0.9cm·띠 ±3.5%
+    U.uTxSt2 = U.uTxSt2 || { value: new THREE.Vector4(0.5, 0.06, 1.0, 0.12) };         // 빠지는 몫 12~62%(높이 따라 천천히)
+    U.uTxSt3 = U.uTxSt3 || { value: new THREE.Vector4(0.9, 0.2, 0.25, 0.65) };         // 줄 자리 ±0.45, 더 휘는 줄 20%, 휘는 정도 0.25 / 더 휘는 줄 +0.65(합 0.9: 15cm 튀어나온 곳에서 13cm 쯤. 더 키우면 줄이 접혀 고리가 생김)
+    U.uTxSt4 = U.uTxSt4 || { value: new THREE.Vector4(0.008, 9.0, 0, 0) };
+    U.uTxStrataOn = U.uTxStrataOn || { value: 1 };
   }
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
@@ -678,6 +728,43 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
     }
     for (let v = 0; v < NV; v++) if (!tr[v]) edge[v] = -edge[v];
   }
+  // 바위 면이 둘레보다 튀어나온(+)·들어간(-) 정도(점마다, m): 지층 줄을 튀어나온 곳은 아래로, 들어간 곳은 위로 휘게(ISL_TEX)
+  //  반지름 R 안의 바위 삼각형 가운데를 넓이로 평균한 자리·면 방향에 견줘, 그 점이 면 방향으로 얼마나 앞(+)·뒤(-)에 있는지
+  let relief = null;
+  if (info && clean.edge) {
+    const { vid, NV } = info, pos = g.getAttribute('position'), R = clean.reliefR || 0.7, R2 = R * R;
+    const C = new Float32Array(tri * 3), Nw = new Float32Array(tri * 3), grid = new Map(), key = (x, y, z) => (x + 512) + (y + 512) * 1024 + (z + 512) * 1048576;
+    for (let t = 0; t < tri; t++) {
+      if (!isRock[t]) continue;
+      const i = t * 3, ax = pos.getX(i), ay = pos.getY(i), az = pos.getZ(i), bx = pos.getX(i + 1) - ax, by = pos.getY(i + 1) - ay, bz = pos.getZ(i + 1) - az, cx = pos.getX(i + 2) - ax, cy = pos.getY(i + 2) - ay, cz = pos.getZ(i + 2) - az;
+      C[i] = ax + (bx + cx) / 3; C[i + 1] = ay + (by + cy) / 3; C[i + 2] = az + (bz + cz) / 3;
+      const ar = Math.hypot(by * cz - bz * cy, bz * cx - bx * cz, bx * cy - by * cx) / 2, nl0 = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) || 1;
+      Nw[i] = n.getX(i) / nl0 * ar; Nw[i + 1] = n.getY(i) / nl0 * ar; Nw[i + 2] = n.getZ(i) / nl0 * ar;      // 면 방향(그리는 데 쓰는 방향) × 넓이
+      const k = key(Math.floor(C[i] / R), Math.floor(C[i + 1] / R), Math.floor(C[i + 2] / R));
+      if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t);
+    }
+    const P = new Float32Array(NV * 3), isR = new Uint8Array(NV);
+    for (let i = 0; i < tri * 3; i++) { const v = vid[i]; P[v * 3] = pos.getX(i); P[v * 3 + 1] = pos.getY(i); P[v * 3 + 2] = pos.getZ(i); if (isRock[Math.floor(i / 3)]) isR[v] = 1; }
+    relief = new Float32Array(NV);
+    for (let v = 0; v < NV; v++) {
+      if (!isR[v]) continue;
+      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2], gx = Math.floor(px / R), gy = Math.floor(py / R), gz = Math.floor(pz / R);
+      let w = 0, mx = 0, my = 0, mz = 0, nx = 0, ny = 0, nz = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const list = grid.get(key(gx + dx, gy + dy, gz + dz)); if (!list) continue;
+        for (const t of list) {
+          const i = t * 3, ex = C[i] - px, ey = C[i + 1] - py, ez = C[i + 2] - pz, d2 = ex * ex + ey * ey + ez * ez;
+          if (d2 > R2) continue;
+          const a = Math.hypot(Nw[i], Nw[i + 1], Nw[i + 2]) * (1 - d2 / R2);
+          w += a; mx += C[i] * a; my += C[i + 1] * a; mz += C[i + 2] * a; nx += Nw[i] * (1 - d2 / R2); ny += Nw[i + 1] * (1 - d2 / R2); nz += Nw[i + 2] * (1 - d2 / R2);
+        }
+      }
+      const nl = Math.hypot(nx, ny, nz);
+      if (w > 0 && nl > 0) relief[v] = ((px - mx / w) * nx + (py - my / w) * ny + (pz - mz / w) * nz) / nl;
+    }
+    const sorted = Array.from(relief).filter((x, i) => isR[i]).sort((a, b) => a - b), q = (f) => sorted[Math.floor(f * (sorted.length - 1))] || 0;
+    stats.relief = [q(0.05), q(0.25), q(0.5), q(0.75), q(0.95)].map((x) => +x.toFixed(3));
+  }
   // 바위 채색 규칙용(ISL_TEX): 판(거의 한 평면으로 이어진 바위 삼각형들)마다 다른 값, 삼각형의 볼록한 모서리 셋까지의 거리(÷ 테 폭 = 판 너비의 15%)
   let rim = null;
   if (info && clean.edge) {
@@ -726,6 +813,7 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
     for (let i = 0; i < fn.count; i++) upArr[i] = clean ? upF[Math.floor(idx[i] / 3)] : fn.getY(i);      // 정리했으면 정리한 값(바위로 친 면은 문턱 바로 아래, 땅으로 친 면은 문턱 바로 위)
     o.setAttribute('aIslUp', new THREE.BufferAttribute(upArr, 1));
     if (rim) { const rm = new Float32Array(fn.count * 4); for (let i = 0; i < fn.count; i++) for (let c = 0; c < 4; c++) rm[i * 4 + c] = rim[idx[i] * 4 + c]; o.setAttribute('aIslRim', new THREE.BufferAttribute(rm, 4)); }
+    if (relief) { const rl = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) rl[i] = relief[info.vid[idx[i]]]; o.setAttribute('aIslRelief', new THREE.BufferAttribute(rl, 1)); }
     if (edge) { const ed = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) ed[i] = edge[info.vid[idx[i]]]; o.setAttribute('aIslEdge', new THREE.BufferAttribute(ed, 1)); }
     if (tone) { const tn = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) tn[i] = rock ? tone[info.vid[idx[i]]] : 1; o.setAttribute('aIslTone', new THREE.BufferAttribute(tn, 1)); }
     const ang = crease[rock ? 0 : 1];
