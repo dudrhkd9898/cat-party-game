@@ -263,6 +263,10 @@ uniform vec4 uTxB;           // 경계 섞기: (경계선을 흔드는 폭 m, �
 uniform vec3 uTxJ;           // 땅 종류끼리의 경계를 알갱이로 미는 양: (높이 m, 민물 거리 m, 풀 구역 무늬)
 uniform float uTxMix;        // 1 = 경계 섞기 켬
 varying float vIslEdge;      // 바위/땅 경계까지의 거리(m): 바위 쪽 +, 땅 쪽 -
+varying vec4 vIslRim;        // 바위 면: 그 삼각형의 볼록한 모서리 셋까지의 거리(÷ 테 폭. 모서리가 아니면 9) · 판마다 다른 값(-1~1)
+uniform vec4 uTxP;           // 바위 채색 규칙: (판마다 밝기 차 ±, 모서리 밝기 +, 판 가운데 어둡기 -, 얼룩 세기 배수)
+uniform vec4 uTxQ;           // (큰 얼룩의 잦기 1/m, 어두운 부분의 잦기 1/m, 어두운 부분의 문턱, 어두운 정도)
+uniform float uTxPaint;      // 1 = 바위 채색 규칙 켬
 vec3 gTxDx = vec3(0.0), gTxDy = vec3(0.0);      // 화면 한 점이 땅에서 얼마를 덮는지(그림을 읽을 때 씀)
 /** 세 방향에서 비춰 입히기(옆·위·앞 평면에 그림을 깔고 면 방향 무게로 섞음): 절벽에서도 그림이 늘어나지 않게 */
 vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) {
@@ -352,8 +356,8 @@ material.diffuseColor = islSea(islToScreen(diffuseColor.rgb), vec3(vIslWp.x, -vI
 `);
       } else if (terrain) {
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif\n#ifdef ISL_TEX\nattribute float aIslEdge;\nvarying float vIslEdge;\n#endif')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif\n#ifdef ISL_TEX\nvIslEdge = aIslEdge;\n#endif');
+          .replace('#include <common>', '#include <common>\nattribute vec2 aIslData;\nattribute vec2 aIslData2;\nattribute float aIslUp;\nvarying vec3 vIslWp;\nvarying float vIslUp;\nvarying vec4 vIslData;\n#ifdef ISL_SMOOTH\nattribute float aIslTone;\nvarying float vIslTone;\n#endif\n#ifdef ISL_TEX\nattribute float aIslEdge;\nvarying float vIslEdge;\nattribute vec4 aIslRim;\nvarying vec4 vIslRim;\n#endif')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIslWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIslUp = aIslUp;\nvIslData = vec4(aIslData, aIslData2);\n#ifdef ISL_SMOOTH\nvIslTone = aIslTone;\n#endif\n#ifdef ISL_TEX\nvIslEdge = aIslEdge;\nvIslRim = aIslRim;\n#endif');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_fragment>', /* glsl */`
 ToonMaterial material;
 bool islStone = vIslData.w > 1.5 && vIslData.w < 2.5;      // 다시 빚은 돌의 면(표시 2)
@@ -429,6 +433,19 @@ if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(�
     if (txR < 1.0) { txCg = islSurface(islPos, 1.0, islFresh); txKg = gIslKind; }
     if (txR > 0.0) txCr = islSurface(islPos, uIslP[0] - 0.01, islFresh);
     gIslJz = 0.0; gIslJd = 0.0; gIslJn = 0.0;
+  }
+  if (uTxPaint > 0.5 && txR > 0.0) {
+    // 바위 채색 규칙(2026-12-02 두 바위 팩의 그림에서 잰 것을 2026-12-13 에 옮김). 그림이 아니라 자리마다 계산 → 같은 무늬가 되풀이되지 않음. 색조는 그대로, 밝기만
+    //  ③ 얼룩은 클수록 진하게(큰 얼룩 ±6%, 중간은 그 3분의 1) ④ 어두운 부분 = 면의 4분의 1쯤·10~15% 어둡게·들쭉날쭉 ⑤ 경계는 모두 번지게(또렷한 얼룩 없음)
+    float pBig = islFbm(islPos * uTxQ.x, 2) - 0.5, pMid = islFbm(islPos * uTxQ.x * 2.7 + vec3(11.3, 4.1, 7.9), 1) - 0.5;
+    float pK = 1.0 + (pBig * 0.24 + pMid * 0.06) * uTxP.w;
+    float pDk = islFbm(islPos * uTxQ.y + vec3(5.7, 1.9, 8.3), 2) + pBig * 0.5;
+    pK *= 1.0 - uTxQ.w * uTxP.w * (1.0 - smoothstep(uTxQ.z - 0.07, uTxQ.z + 0.07, pDk));      // 경계를 넓게 번지게(좁으면 색종이를 붙인 것처럼 보임: 2026-12-02 에 겪은 것)
+    if (vIslUp < uIslP[0]) {      // 바위 면에서만: ① 판마다 기본 밝기가 다름 ② 모서리는 밝고(그라데이션) 판 가운데는 살짝 어두움
+      pK *= 1.0 + vIslRim.w * uTxP.x;
+      pK *= 1.0 + mix(uTxP.y, -uTxP.z, smoothstep(0.0, 1.0, min(vIslRim.x, min(vIslRim.y, vIslRim.z))));
+    }
+    txCr = clamp(txCr * pK, 0.0, 1.0);
   }
   vec3 txC = vec3(0.0), txW3 = vec3(0.0);
   if (txR > 0.0) { txC += txR * txCr * mix(vec3(1.0), islTri(uTxC[0], vIslWp, txB, uTxS.x) * (255.0 / 128.0), uTxK.x); txW3 += txR * islTriN(uTxN[0], vIslWp, txB, txN, uTxS.x, uTxK.y); }
@@ -522,6 +539,9 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     U.uTxB = U.uTxB || { value: new THREE.Vector4(0.12, 0.05, 2.2, 0.012) };
     U.uTxJ = U.uTxJ || { value: new THREE.Vector3(0.03, 0.30, 0.035) };
     U.uTxMix = U.uTxMix || { value: 1 };
+    U.uTxP = U.uTxP || { value: new THREE.Vector4(0.04, 0.04, 0.02, 0.3) };      // 잰 값(판 ±10%·모서리 +9%·가운데 -5%·얼룩 1배)은 사용자: 무늬가 너무 진해, 완전 은은하게 → 얼룩 0.3배·나머지 절반 아래
+    U.uTxQ = U.uTxQ || { value: new THREE.Vector4(5.5, 1.7, 0.43, 0.12) };
+    U.uTxPaint = U.uTxPaint || { value: 1 };
   }
   /** 한 색 재질(물·소품·고양이): color = 화면에서 보일 '빛' 단계 색 */
   const plainMaterial = (color, opt = {}) => patch(new THREE.MeshToonMaterial({ color, ...opt }), false);
@@ -658,6 +678,41 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
     }
     for (let v = 0; v < NV; v++) if (!tr[v]) edge[v] = -edge[v];
   }
+  // 바위 채색 규칙용(ISL_TEX): 판(거의 한 평면으로 이어진 바위 삼각형들)마다 다른 값, 삼각형의 볼록한 모서리 셋까지의 거리(÷ 테 폭 = 판 너비의 15%)
+  let rim = null;
+  if (info && clean.edge) {
+    const { vid } = info, pos = g.getAttribute('position'), P3 = (i) => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const nrm = new Float32Array(tri * 3), cen = new Float32Array(tri * 3), ar = new Float32Array(tri), byEdge = new Map();
+    for (let t = 0; t < tri; t++) {
+      const a = P3(t * 3), b = P3(t * 3 + 1), c = P3(t * 3 + 2), u = sub(b, a), v = sub(c, a);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
+      ar[t] = l / 2; for (let k = 0; k < 3; k++) { nrm[t * 3 + k] = n[k] / l; cen[t * 3 + k] = (a[k] + b[k] + c[k]) / 3; }
+      for (let k = 0; k < 3; k++) {      // 모서리 k = 꼭짓점 k 의 맞은편
+        const i = vid[t * 3 + (k + 1) % 3], j = vid[t * 3 + (k + 2) % 3], key = i < j ? i * 4194304 + j : j * 4194304 + i;
+        if (!byEdge.has(key)) byEdge.set(key, []); byEdge.get(key).push(t);
+      }
+    }
+    const N = (t) => [nrm[t * 3], nrm[t * 3 + 1], nrm[t * 3 + 2]], C = (t) => [cen[t * 3], cen[t * 3 + 1], cen[t * 3 + 2]];
+    const par = new Int32Array(tri).map((_, i) => i), find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    for (const ts of byEdge.values()) if (ts.length === 2 && isRock[ts[0]] && isRock[ts[1]] && dot(N(ts[0]), N(ts[1])) > 0.978) par[find(ts[0])] = find(ts[1]);      // 12°보다 덜 꺾였으면 같은 판
+    const pArea = new Float32Array(tri); for (let t = 0; t < tri; t++) if (isRock[t]) pArea[find(t)] += ar[t];
+    const hash = (x, y, z) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; };
+    rim = new Float32Array(tri * 3 * 4).fill(9);
+    for (let t = 0; t < tri; t++) {
+      if (!isRock[t]) { for (let j = 0; j < 3; j++) rim[(t * 3 + j) * 4 + 3] = 0; continue; }
+      const r = find(t), W = Math.min(0.25, Math.max(0.04, 0.15 * Math.sqrt(pArea[r]))), rnd = hash(cen[r * 3], cen[r * 3 + 1], cen[r * 3 + 2]);
+      for (let j = 0; j < 3; j++) rim[(t * 3 + j) * 4 + 3] = rnd;
+      for (let k = 0; k < 3; k++) {
+        const i = vid[t * 3 + (k + 1) % 3], j = vid[t * 3 + (k + 2) % 3], ts = byEdge.get(i < j ? i * 4194304 + j : j * 4194304 + i);
+        const o = ts.find((x) => x !== t);
+        const sharp = o === undefined || ((!isRock[o] || find(o) !== r) && dot(N(t), sub(C(o), C(t))) < -1e-4);      // 볼록하게 꺾인 모서리(오목한 틈은 밝히지 않음)
+        if (!sharp) continue;
+        const e = sub(P3(t * 3 + (k + 2) % 3), P3(t * 3 + (k + 1) % 3)), h = 2 * ar[t] / (Math.hypot(...e) || 1);
+        for (let c = 0; c < 3; c++) rim[(t * 3 + c) * 4 + k] = c === k ? h / W : 0;
+      }
+    }
+  }
   const pick = (rock) => {
     const idx = [];
     for (let t = 0; t < tri; t++) if ((isRock[t] === 1) === rock) idx.push(t * 3, t * 3 + 1, t * 3 + 2);
@@ -670,6 +725,7 @@ export function splitTerrain(geo, steep, crease = [26, 40], clean = null) {
     const fn = o.getAttribute('normal'), upArr = new Float32Array(fn.count);
     for (let i = 0; i < fn.count; i++) upArr[i] = clean ? upF[Math.floor(idx[i] / 3)] : fn.getY(i);      // 정리했으면 정리한 값(바위로 친 면은 문턱 바로 아래, 땅으로 친 면은 문턱 바로 위)
     o.setAttribute('aIslUp', new THREE.BufferAttribute(upArr, 1));
+    if (rim) { const rm = new Float32Array(fn.count * 4); for (let i = 0; i < fn.count; i++) for (let c = 0; c < 4; c++) rm[i * 4 + c] = rim[idx[i] * 4 + c]; o.setAttribute('aIslRim', new THREE.BufferAttribute(rm, 4)); }
     if (edge) { const ed = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) ed[i] = edge[info.vid[idx[i]]]; o.setAttribute('aIslEdge', new THREE.BufferAttribute(ed, 1)); }
     if (tone) { const tn = new Float32Array(fn.count); for (let i = 0; i < fn.count; i++) tn[i] = rock ? tone[info.vid[idx[i]]] : 1; o.setAttribute('aIslTone', new THREE.BufferAttribute(tn, 1)); }
     const ang = crease[rock ? 0 : 1];
