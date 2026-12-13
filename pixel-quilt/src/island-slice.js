@@ -53,7 +53,7 @@ const state = {
   ground: Q.get('ground') || 'groove',                         // 지형(매끈한 방식): groove = 홈·덩어리를 넣은 지형(지금까지) · tex = 원래 지형 + 텍스처(2026-12-13 시험)
   strata: Q.get('strata') || 'on',                             // 지층 줄(원래 지형 + 텍스처): 바위 옆면에 가로 줄(파스텔 구름 섬 영상에서 잰 것)
   rockpaint: Q.get('rockpaint') || 'on',                       // 바위 채색(원래 지형 + 텍스처): on = 채색 규칙(판마다 밝기·모서리 밝은 테·번지는 얼룩), off = 알갱이만(전)
-  blend: Q.get('blend') || 'on',                               // 경계(원래 지형 + 텍스처): on = 섞기(경계선을 흔들고 알갱이를 따라 번지게), off = 또렷하게(전)
+  blend: Q.get('blend') || 'smooth',                           // 경계선(원래 지형 + 텍스처): smooth = 부드러운 선(벽 곡선을 따라), angular = 각지게(벽이 끝나는 모서리까지), on = 물결(전: 경계선을 흔들고 알갱이를 따라 번지게), off = 처음(삼각형 모서리 그대로, 풀 구역 경계도 섞지 않음)
   ma: Q.get('ma') || 'on',                                     // 마 벽의 홈(매끈한 방식 · 벽 모양이 '섞기'일 때): on = 홈·덩어리를 넣은 지형, off = 넣기 전
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
   cam: Q.get('cam') === 'on' ? 'on' : 'off',                  // 카메라 필터(매끈한 방식에서만): 저해상도 + 두 색 띠 + 점 격자 디더
@@ -131,7 +131,7 @@ gltf.scene.add(terrain, terrainS);
  *  ② 바위는 면마다 한 가지 밝기(면 사이를 잇지 않음: 큰 삼각형에 얼룩이 번지지 않게), 땅(풀·모래)은 면 사이를 매끄럽게 이어 계산 */
 function smoothTerrain(geo, name, mat = terrainMat, extra = null) {
   const p = splitTerrain(geo, meta.P.STEEP, [num('screase', 0), num('screaseg', 80)], Q.get('clean') === '0' && !extra ? null : { ...extra });
-  const grp = new THREE.Group(); grp.name = name; grp.userData.spriteId = 500; grp.userData.noLine = true; grp.userData.stats = p.stats;
+  const grp = new THREE.Group(); grp.name = name; grp.userData.spriteId = 500; grp.userData.noLine = true; grp.userData.stats = p.stats; if (p.lines) { grp.userData.lines = p.lines; grp.userData.linePack = p.linePack; }      // 다듬은 경계선(확인용)·그 자료 그림
   const r = new THREE.Mesh(p.rock, mat), gr = new THREE.Mesh(p.ground, mat);
   for (const o of [r, gr]) { o.castShadow = o.receiveShadow = true; o.renderOrder = -2; grp.add(o); }
   return grp;
@@ -165,7 +165,8 @@ try {
   const [c, n] = await Promise.all([Promise.all(names.map((k) => ld(k + '_c.jpg'))), Promise.all(names.map((k) => ld(k + '_n.jpg')))]);
   look.setTerrainTex({ c, n }, TEX_M);
   const g4 = await loadGLB(GLB_ORIG);
-  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial(), { edge: true, reliefR: num('rr', 0.9), reliefSmooth: num('rs', 10) }); gltf.scene.add(terrainTexS);      // edge = 점마다 바위/땅 경계까지의 거리(경계 섞기용)
+  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial(), { edge: true, reliefR: num('rr', 0.9), reliefSmooth: num('rs', 10), lines: { view: DIR.toArray() } }); gltf.scene.add(terrainTexS);      // edge = 점마다 바위/땅 경계까지의 거리(경계 섞기용), lines = 다듬은 경계선(카메라 방향에서 잼)
+  look.setLineTex(terrainTexS.userData.linePack);
 } catch (e) { terrainTexS = null; console.warn('원래 지형 + 텍스처를 못 읽음', e); document.querySelector('[data-ground]')?.closest('.set')?.remove(); }
 const TX = () => !!terrainTexS && state.ground === 'tex';
 /** 지금 보이는 매끈한 방식의 지형: 원래 지형 + 텍스처를 고르면 그것, 아니면 벽 모양이 '섞기'이고 마 벽의 홈이 켜져 있으면 홈을 넣은 지형 */
@@ -477,7 +478,8 @@ function apply() {
   look.uniforms.uIslCrev.value.x = state.crev === 'on' ? 1 : 0;
   look.uniforms.uRimOn.value = rimOk && state.rim !== 'off' && !(SM() && TX()) ? 1 : 0;      // 원래 지형에는 홈이 없으므로 윗면 바위 테도 없음
   look.uniforms.uRimDetail.value = rimDetailOk && state.rim === 'detail' ? 1 : 0;
-  if (look.uniforms.uTxMix) look.uniforms.uTxMix.value = state.blend === 'on' ? 1 : 0;
+  if (look.uniforms.uTxMix) look.uniforms.uTxMix.value = state.blend === 'off' ? 0 : 1;
+  if (look.uniforms.uTxLine) look.uniforms.uTxLine.value = { on: 0, smooth: 1, angular: 2 }[state.blend] ?? 1;
   if (look.uniforms.uTxPaint) look.uniforms.uTxPaint.value = state.rockpaint === 'on' ? 1 : 0;
   if (look.uniforms.uTxStrataOn) look.uniforms.uTxStrataOn.value = state.strata === 'on' ? 1 : 0;
   look.setRockTone(state.tone);
