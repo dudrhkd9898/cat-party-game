@@ -4499,15 +4499,28 @@ varying vec4 vIslRim;        // 바위 면: 그 삼각형의 볼록한 모서리
 uniform vec4 uTxP;           // 바위 채색 규칙: (판마다 밝기 차 ±, 모서리 밝기 +, 판 가운데 어둡기 -, 얼룩 세기 배수)
 uniform vec4 uTxQ;           // (큰 얼룩의 잦기 1/m, 어두운 부분의 잦기 1/m, 어두운 부분의 문턱, 어두운 정도)
 uniform float uTxPaint;      // 1 = 바위 채색 규칙 켬
-uniform vec4 uTxSt;          // 지층 줄: (줄 간격 m, 줄 어둡기, 줄 굵기 m, 띠마다 밝기 ±)
+uniform vec4 uTxSt;          // 지층 줄: (줄 자리 간격 m, 줄 어둡기, 줄 굵기(반쯤 진한 폭) m, 띠마다 밝기 ±)
 uniform vec4 uTxSt2;         // (큰 물결 m, 잔 물결 m, 아주 큰 기울기 m, 줄이 빠지는 몫(가장 적을 때))
 uniform vec4 uTxSt3;         // (줄 자리 흔들기(간격 배), 더 휘는 줄의 몫, 모든 줄이 휘는 정도, 더 휘는 줄이 휘는 정도): 휘는 정도 = 둘레보다 튀어나온(+)·들어간(-) m 에 곱함
-uniform vec4 uTxSt4;         // (경계 우글우글 m, 우글우글 잦기 1/m, -, -)
+uniform vec4 uTxSt4;         // (경계 우글우글 m, 우글우글 잦기 1/m, 줄마다 큰 흐름(간격 배), 줄마다 잔 흔들림(간격 배)): 줄을 따라 자리가 바뀜 → 한 띠 안에서도 두께가 바뀜
+uniform vec4 uTxSt5;         // (큰 흐름 잦기 1/m, 잔 흔들림 잦기 1/m, 줄 가장자리 부드러움 0~1, -)
 uniform float uTxStrataOn;   // 1 = 지층 줄 켬
 varying float vIslRelief;    // 바위 면이 둘레(0.7m 안)보다 튀어나온(+)·들어간(-) m
 float islH1(float k) { return fract(sin(k * 127.1 + 31.7) * 43758.5453); }
+float islH2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float islVN1(float x) { float i = floor(x), f = x - i; f = f * f * (3.0 - 2.0 * f); return mix(islH1(i + 0.37), islH1(i + 1.37), f); }      // 값 잡음(0~1, 가벼움)
+float islVN2(vec2 p) {
+  vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(islH2(i), islH2(i + vec2(1.0, 0.0)), f.x), mix(islH2(i + vec2(0.0, 1.0)), islH2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 /** 지층 줄 k 가 빠질 몫: 천천히 바뀌어서 빠지는 줄이 몰린 곳(두꺼운 띠)과 촘촘한 곳(얇은 띠)이 생김 */
-float islStSkip(float k) { return uTxSt2.w + 0.5 * smoothstep(0.38, 0.62, islFbm(vec3(k * 0.29, 3.3, 5.1), 1)); }
+float islStSkip(float k) { return uTxSt2.w + 0.5 * smoothstep(0.3, 0.7, islVN1(k * 0.29 + 11.0)); }
+/** 지층 줄 k 의 자리(줄 자리 간격 단위) = 줄 번호 + 줄마다 흔들기 + 줄을 따라 천천히 바뀌는 큰 흐름 + 잔 흔들림(줄마다 따로) */
+float islStZ(float k, vec2 xy) {
+  return k + (islH1(k) - 0.5) * uTxSt3.x
+       + (islVN2(xy * uTxSt5.x + vec2(k * 7.13, k * 3.71)) - 0.5) * 2.0 * uTxSt4.z
+       + (islVN2(xy * uTxSt5.y + vec2(k * 5.31 + 0.3, k * 2.17)) - 0.5) * 2.0 * uTxSt4.w;
+}
 vec3 gTxDx = vec3(0.0), gTxDy = vec3(0.0);      // 화면 한 점이 땅에서 얼마를 덮는지(그림을 읽을 때 씀)
 /** 세 방향에서 비춰 입히기(옆·위·앞 평면에 그림을 깔고 면 방향 무게로 섞음): 절벽에서도 그림이 늘어나지 않게 */
 vec3 islTri(sampler2D t, vec3 p, vec3 bw, float s) {
@@ -4731,11 +4744,15 @@ if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(�
   }
   if (uTxStrataOn > 0.5 && txR > 0.0) {
     // 지층 줄(2026-12-13, 사용자: 파스텔 구름 섬 무늬 따와봐도 좋을 듯 → 바위 옆면의 지층 줄부터). 그 영상에서 잰 것(그림은 쓰지 않고 그리는 법만):
-    //  줄은 둘레보다 3~5% 어둡고 가늚 · 줄 사이 띠마다 밝기 ± · 물결치며 이어지다 군데군데 끊김 · 위를 향한 면에는 없음
+    //  줄은 둘레보다 어둡고 가늚 · 줄 사이 띠마다 밝기 ± · 물결치며 이어지다 군데군데 끊김 · 위를 향한 면에는 없음
     // 2판(같은 날 사용자: 띠 두께가 영상처럼 들쑥날쑥, 경계가 아주 약간 우글우글, 줄 수는 줄이고, 들어간 곳은 살짝 위로·튀어나온 곳은 살짝 아래로 더 휜 줄이 한두 개):
     //  · 줄이 빠지는 몫이 높이 따라 천천히 바뀜 → 빠진 줄이 몰린 곳 = 두꺼운 띠, 촘촘한 곳 = 얇은 띠. 띠 밝기는 '보이는 줄'에서만 바뀜
     //  · 모든 줄이 둘레보다 튀어나온 곳에서 조금 아래로·들어간 곳에서 조금 위로 휘고, 몇 줄(uTxSt3.y)은 더 휨(그 둘레 줄도 조금 따라 휨: 줄끼리 엇갈리지 않게)
-    //  · 잔 우글우글(0.8cm·잦기 9/m, 줄마다 다르게)
+    //  · 잔 우글우글(0.8cm·잦기 9/m)
+    // 3판(같은 날 사용자: 전체 진하기 1.5배, 가장 얇은 띠 두께 2배, 띠 경계 두께 2배 + 부드럽게, 한 띠 안에서도 두께 차이 — 크게는 경향성 있게·작게는 불규칙하게 약간):
+    //  · 줄 자리 흔들기를 줄여 줄 사이가 가장 좁은 곳을 넓힘(한 화면의 가장 얇은 띠 3.5cm → 7.5cm 안팎)
+    //  · 줄마다 자리가 줄을 따라 천천히(3m 안팎) 크게 바뀌고 잘게(30cm 안팎) 조금 바뀜(islStZ) → 한 띠 안에서 두께가 1.2배 안팎 차이
+    //  · 줄 = 가운데만 진하고 양옆으로 서서히 옅어짐, 띠 밝기도 줄 폭에 걸쳐 서서히 바뀜
     //  자리마다 계산(되풀이 없음), 멀어서 줄이 한 점보다 가늘면 그만큼 옅게(반짝임 막기)
     float sS = uTxSt.x;
     float sZ0 = islPos.z + (islFbm(vec3(islPos.xy * 0.55, 1.7), 2) - 0.5) * uTxSt2.x + (islFbm(vec3(islPos.xy * 2.1, 4.3), 1) - 0.5) * uTxSt2.y
@@ -4748,20 +4765,26 @@ if (uIslDebug < 3.5) {      // 지형 텍스처(2026-12-13 시험): 바탕색(�
     }
     float sZ = sZ0 + vIslRelief * (uTxSt3.z + uTxSt3.w * sBump)
              + (islFbm(vec3(islPos.xy * uTxSt4.y, islPos.z * 3.0 + 2.2), 1) - 0.5) * 2.0 * uTxSt4.x;
-    float sU = sZ / sS, sK0 = floor(sU), sD = 1e3, sKn = sK0 - 7.0, sZn = 0.0, sKp = sK0 - 7.0, sPv = sK0 - 7.0;
-    for (int j = -5; j <= 5; j++) {      // 보이는 줄 가운데 가장 가까운 줄과 그 바로 아래 보이는 줄(띠 번호)
+    float sU = sZ / sS, sK0 = floor(sU), bD = 1e3, kn = sK0, kd = sK0 - 40.0, kdd = sK0 - 41.0, ku = sK0 + 40.0, p1 = sK0 - 40.0, p2 = sK0 - 41.0;
+    bool wantU = false;
+    for (int j = -6; j <= 6; j++) {      // 기본 자리로 보이는 줄 가운데 가장 가까운 줄(kn)과 그 아래 보이는 줄 둘(kd, kdd)·위 하나(ku)
       float k = sK0 + float(j);
-      if (islH1(k + 17.3) >= islStSkip(k)) {
-        float zk = k + (islH1(k) - 0.5) * uTxSt3.x, dd = abs(sU - zk);
-        if (dd < sD) { sD = dd; sKn = k; sZn = zk; sKp = sPv; }
-        sPv = k;
-      }
+      if (islH1(k + 17.3) < islStSkip(k)) continue;
+      if (wantU) { ku = k; wantU = false; }
+      float dd = abs(sU - (k + (islH1(k) - 0.5) * uTxSt3.x));
+      if (dd < bD) { bD = dd; kn = k; kd = p1; kdd = p2; ku = sK0 + 40.0; wantU = true; }
+      p2 = p1; p1 = k;
     }
-    float sFw = max(fwidth(sZ), 1e-5), sW = uTxSt.z * 0.5;
-    float sLine = (1.0 - smoothstep(sW, sW + max(sFw, sW * 0.8), sD * sS)) * min(1.0, uTxSt.z / sFw);      // 가는 줄, 한 점보다 가늘면 옅게
+    // 줄을 따라 바뀌는 자리(큰 흐름 + 잔 흔들림)를 넣은 진짜 자리: 가장 가까운 줄은 kd·kn·ku 가운데 하나(흐름이 줄 사이의 반보다 작음)
+    float zd = islStZ(kd, islPos.xy), zn = islStZ(kn, islPos.xy), zu = islStZ(ku, islPos.xy);
+    float sKn = kn, sZn = zn, sKp = kd, sD = abs(sU - zn);
+    if (abs(sU - zd) < sD) { sKn = kd; sZn = zd; sKp = kdd; sD = abs(sU - zd); }
+    if (abs(sU - zu) < sD) { sKn = ku; sZn = zu; sKp = kn; sD = abs(sU - zu); }
+    float sFw = max(fwidth(sZ), 1e-5), sH = uTxSt.z * 0.5, sF = max(2.0 * uTxSt5.z * sH, sFw), sC = max(sH - 0.5 * sF, 0.0);
+    float sLine = (1.0 - smoothstep(sC, sC + sF, sD * sS)) * min(1.0, uTxSt.z / sFw);      // 가운데만 진하고 양옆으로 서서히 옅어지는 줄(반쯤 진한 폭 = uTxSt.z), 한 점보다 가늘면 옅게
     sLine *= (0.6 + 0.8 * islH1(sKn + 5.1)) * smoothstep(0.30, 0.42, islFbm(vec3(islPos.xy * 0.9 + vec2(sKn * 3.1, sKn * 1.7), 2.9), 2));   // 줄마다 진하기 다름, 군데군데 끊김
-    float sBw = max(fwidth(sU), 0.02);
-    float sB = mix(islH1(sKp + 41.0), islH1(sKn + 41.0), smoothstep(-sBw, sBw, sU - sZn)) - 0.5;          // 줄 아래·위 띠의 밝기(경계는 화면 한두 점 폭으로 또렷하게)
+    float sBw = max(fwidth(sU), sH / sS);
+    float sB = mix(islH1(sKp + 41.0), islH1(sKn + 41.0), smoothstep(-sBw, sBw, sU - sZn)) - 0.5;          // 줄 아래·위 띠의 밝기(줄 폭에 걸쳐 서서히 바뀜)
     float sK = 1.0 + sB * 2.0 * uTxSt.w - uTxSt.y * sLine;
     txCr = clamp(txCr * mix(1.0, sK, 1.0 - smoothstep(0.45, 0.75, txN.y)), 0.0, 1.0);                       // 위를 향한 면에서는 사라짐
   }
@@ -4848,7 +4871,7 @@ gIslRock = 1.0; gIslAo = rkA * uRockProp.z; gIslCrev = max(rkC, rkA * uRockProp.
 `)):i.fragmentShader=i.fragmentShader.replace(`#include <lights_toon_fragment>`,`
 ToonMaterial material;
 material.diffuseColor = islToScreen(diffuseColor.rgb);
-`)},e.customProgramCacheKey=()=>`island-look-14`+(t?`-terrain`:n?`-sea`:r?`-turf`:``)+(e.defines&&e.defines.TURF_TONE?`-tone`:``)+(a?`-smooth`:``)+(e.defines&&`ISL_TUFT`in e.defines?`-tuft`:``)+(e.userData.islRockProp?`-rockprop`:``)+(e.defines&&`ISL_TEX`in e.defines?`-tex`:``),e.userData.islandLook=!0,e}let d=()=>u(new ba({color:`#ffffff`}),!0),f=()=>{let e=new ba({color:`#ffffff`});return e.defines={ISL_TEX:``},u(e,!0)};function p(e,t){c.uTxC={value:e.c},c.uTxN={value:e.n},c.uTxS={value:new K(...t.map(e=>1/e))},c.uTxK=c.uTxK||{value:new U(1,1)},c.uTxB=c.uTxB||{value:new K(.12,.05,2.2,.012)},c.uTxJ=c.uTxJ||{value:new W(.03,.3,.035)},c.uTxMix=c.uTxMix||{value:1},c.uTxP=c.uTxP||{value:new K(.04,.04,.02,.3)},c.uTxQ=c.uTxQ||{value:new K(5.5,1.7,.43,.12)},c.uTxPaint=c.uTxPaint||{value:1},c.uTxSt=c.uTxSt||{value:new K(.105,.045,.009,.035)},c.uTxSt2=c.uTxSt2||{value:new K(.5,.06,1,.12)},c.uTxSt3=c.uTxSt3||{value:new K(.9,.2,.25,.65)},c.uTxSt4=c.uTxSt4||{value:new K(.008,9,0,0)},c.uTxStrataOn=c.uTxStrataOn||{value:1}}let m=(e,t={})=>u(new ba({color:e,...t}),!1),h=(e,t=!1)=>{let n=new ba({color:`#ffffff`,map:e,alphaTest:.5,side:2});return t&&(n.defines={...n.defines||{},TURF_TONE:``}),u(n,!1,!1,!0)},g=(e,t,n)=>{c.uRkH.value=e,c.uRkBox.value.set(...t),c.uRkAo.value.set(n.ground,n.wall,n.cav)},_=()=>{let e=new ba({color:`#ffffff`});return e.userData.islRockProp=!0,u(e,!1)},v=()=>{let e=new ba({color:`#ffffff`});return e.defines={ISL_TUFT:``},u(e,!1,!1,!0)},y=(e,t,n)=>(t.minFilter=t.magFilter=s,t.generateMipmaps=!1,t.colorSpace=``,l.uSeaMap.value=t,l.uSeaBox.value.set(n.x0,n.y0,1/(n.x1-n.x0),1/(n.y1-n.y0)),l.uSeaRange.value.set(n.min,n.max),u(new ba({color:e}),!1,!0)),b=(e=`#B8E6F5`,t=`#F2FDFF`)=>x(new ga({defines:a?{ISL_SMOOTH:``}:{},uniforms:{uIslTime:l.uIslTime,uC:{value:new J(e)},uS:{value:new J(t)}},vertexShader:`
+`)},e.customProgramCacheKey=()=>`island-look-14`+(t?`-terrain`:n?`-sea`:r?`-turf`:``)+(e.defines&&e.defines.TURF_TONE?`-tone`:``)+(a?`-smooth`:``)+(e.defines&&`ISL_TUFT`in e.defines?`-tuft`:``)+(e.userData.islRockProp?`-rockprop`:``)+(e.defines&&`ISL_TEX`in e.defines?`-tex`:``),e.userData.islandLook=!0,e}let d=()=>u(new ba({color:`#ffffff`}),!0),f=()=>{let e=new ba({color:`#ffffff`});return e.defines={ISL_TEX:``},u(e,!0)};function p(e,t){c.uTxC={value:e.c},c.uTxN={value:e.n},c.uTxS={value:new K(...t.map(e=>1/e))},c.uTxK=c.uTxK||{value:new U(1,1)},c.uTxB=c.uTxB||{value:new K(.12,.05,2.2,.012)},c.uTxJ=c.uTxJ||{value:new W(.03,.3,.035)},c.uTxMix=c.uTxMix||{value:1},c.uTxP=c.uTxP||{value:new K(.04,.04,.02,.3)},c.uTxQ=c.uTxQ||{value:new K(5.5,1.7,.43,.12)},c.uTxPaint=c.uTxPaint||{value:1},c.uTxSt=c.uTxSt||{value:new K(.125,.0675,.0255,.0525)},c.uTxSt2=c.uTxSt2||{value:new K(.5,.06,1,.06)},c.uTxSt3=c.uTxSt3||{value:new K(.3,.2,.25,.65)},c.uTxSt4=c.uTxSt4||{value:new K(.008,9,.14,.03)},c.uTxSt5=c.uTxSt5||{value:new K(.35,3,.75,0)},c.uTxStrataOn=c.uTxStrataOn||{value:1}}let m=(e,t={})=>u(new ba({color:e,...t}),!1),h=(e,t=!1)=>{let n=new ba({color:`#ffffff`,map:e,alphaTest:.5,side:2});return t&&(n.defines={...n.defines||{},TURF_TONE:``}),u(n,!1,!1,!0)},g=(e,t,n)=>{c.uRkH.value=e,c.uRkBox.value.set(...t),c.uRkAo.value.set(n.ground,n.wall,n.cav)},_=()=>{let e=new ba({color:`#ffffff`});return e.userData.islRockProp=!0,u(e,!1)},v=()=>{let e=new ba({color:`#ffffff`});return e.defines={ISL_TUFT:``},u(e,!1,!1,!0)},y=(e,t,n)=>(t.minFilter=t.magFilter=s,t.generateMipmaps=!1,t.colorSpace=``,l.uSeaMap.value=t,l.uSeaBox.value.set(n.x0,n.y0,1/(n.x1-n.x0),1/(n.y1-n.y0)),l.uSeaRange.value.set(n.min,n.max),u(new ba({color:e}),!1,!0)),b=(e=`#B8E6F5`,t=`#F2FDFF`)=>x(new ga({defines:a?{ISL_SMOOTH:``}:{},uniforms:{uIslTime:l.uIslTime,uC:{value:new J(e)},uS:{value:new J(t)}},vertexShader:`
       varying vec3 vWp; varying float vUp;
       void main() { vWp = (modelMatrix * vec4(position, 1.0)).xyz; vUp = normalize(mat3(modelMatrix) * normal).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,fragmentShader:`
       uniform float uIslTime; uniform vec3 uC, uS; varying vec3 vWp; varying float vUp;
