@@ -560,6 +560,9 @@ gIslRock = islUp < uIslP[0] ? 1.0 : 0.0; gIslGround = 1.0 - gIslRock;
 gIslGrass = (gIslGround > 0.5 && gIslKind > 1.5 && gIslKind < 3.5 && uIslGrassOn > 0.5) ? 1.0 : 0.0;
 #ifdef ISL_SMOOTH
 gIslCrev = (rim > 1.5 && rim < 2.5) ? 1.0 : rim > 0.5 ? 0.0 : vIslData.y;      // 세로 틈 정도(점마다 미리 잰 값) · 윗면 덩어리 사이 틈 = 가장 깊게
+#ifdef ISL_TEX
+gIslCrev = 0.0;      // 원래 지형 + 텍스처(2026-12-13 사용자: 풀과 만나는 부분의 듬성듬성 이상한 그림자 없애기): 홈이 없는 지형이라 이 값이 벽 윗모서리 둘레(풀밭·바위 어깨)에 짙은 얼룩으로만 나왔음 → 쓰지 않음
+#endif
 if (islStone) gIslCrev = clamp((gIslCrev - uIslStoneCrev) / (1.0 - uIslStoneCrev), 0.0, 1.0);
 #endif
 // 풀결(세운 풀 그림)을 심을 자리 지도(island-turf.js 가 위에서 내려다보고 찍어 감): 빨강 = 풀 면(바위 테의 돌 윗면은 빼고, 돌 위로 넘어온 이끼 자리는 넣음), 초록 = 높이, 파랑 = 이끼 자리, 투명도 자리 = 풀 바탕 구역 번호((번호 + 0.5) / 4)
@@ -631,7 +634,7 @@ material.diffuseColor = islToScreen(diffuseColor.rgb);
     U.uTxC = { value: maps.c }; U.uTxN = { value: maps.n };
     U.uTxS = { value: new THREE.Vector4(...meters.map((m) => 1 / m)) };
     U.uTxK = U.uTxK || { value: new THREE.Vector2(1, 1) };
-    U.uTxB = U.uTxB || { value: new THREE.Vector4(0.12, 0.05, 2.2, 0.012) };
+    U.uTxB = U.uTxB || { value: new THREE.Vector4(0.12, 0.02, 2.2, 0.012) };      // 알갱이를 따라 번지는 폭: 1판 0.05m → 0.02m(2026-12-13 사용자: 암벽 꺾이는 부분 깔끔하게 → 경계의 풀·바위 점박이를 줄임)
     U.uTxJ = U.uTxJ || { value: new THREE.Vector3(0.03, 0.30, 0.035) };
     U.uTxMix = U.uTxMix || { value: 1 };
     U.uTxP = U.uTxP || { value: new THREE.Vector4(0.04, 0.04, 0.02, 0.3) };      // 잰 값(판 ±10%·모서리 +9%·가운데 -5%·얼룩 1배)은 사용자: 무늬가 너무 진해, 완전 은은하게 → 얼룩 0.3배·나머지 절반 아래
