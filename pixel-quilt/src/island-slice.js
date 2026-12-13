@@ -18,11 +18,14 @@ import { createIslandLook, prepareTerrainGeometry, splitTerrain } from './island
 import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, apartFrom } from './island-turf.js';
 import { buildTufts } from './island-tufts.js';
 import { loadRockDress, buildRockDress, ROCK_AO } from './island-rocks.js';
+import { createCameraFilter } from './camera-filter.js';
 
 const Q = new URLSearchParams(location.search);
 // 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
 //   같은 3D·같은 바탕색에 단계로 끊지 않는 부드러운 빛과 그림자, 선·픽셀 맞춤 없이 화면 점마다 그림(가장자리는 4배로 그려 다듬음), 풀은 그림 대신 3D 풀포기(src/island-tufts.js).
 //   구도(보이는 범위)는 픽셀 방식과 같고, 버튼으로 그 자리에서 바로 바뀜. 픽셀 방식(기본)의 그림은 한 점도 안 바뀜. '카메라: 원근'(?persp=시야각) = 매끈한 방식에서 원근 카메라
+// 카메라 필터(2026-12-13 시험, ?cam=on): 매끈한 방식 그림을 '픽셀 굵기'의 칸 수로 작게 그린 뒤 두 색 띠 + 점 격자 디더를 한 겹 얹음(src/camera-filter.js).
+//   띠 색 ?band=sunsky(햇빛·하늘)|dusk(노을빛)|bg(배경 색 따라)|video(영상의 분홍·청록)|off. 3D 풀포기에는 띠를 넣지 않음(?tuftband=1 = 넣음, 비교용). 카메라는 칸 단위로만 움직임(평행 카메라일 때)
 const GLB = window.ISLAND_GLB || './island/island-slice.glb';
 const META = window.ISLAND_META || './island/island-slice.json';
 const GLB_ROUND = window.ISLAND_GLB_ROUND || './island/island-slice-round.glb';   // 비교용: 덩어리 몇 개를 둥글게 다시 빚은 지형(tools/island/round_test_v1.py)
@@ -53,6 +56,8 @@ const state = {
   blend: Q.get('blend') || 'on',                               // 경계(원래 지형 + 텍스처): on = 섞기(경계선을 흔들고 알갱이를 따라 번지게), off = 또렷하게(전)
   ma: Q.get('ma') || 'on',                                     // 마 벽의 홈(매끈한 방식 · 벽 모양이 '섞기'일 때): on = 홈·덩어리를 넣은 지형, off = 넣기 전
   persp: Q.get('persp') ? 'on' : 'off',                       // 매끈한 방식의 카메라: off = 평행(픽셀 방식과 같은 구도) · on = 원근(가까운 것이 크게)
+  cam: Q.get('cam') === 'on' ? 'on' : 'off',                  // 카메라 필터(매끈한 방식에서만): 저해상도 + 두 색 띠 + 점 격자 디더
+  band: Q.get('band') || 'sunsky',                            // 카메라 필터의 띠 색: sunsky = 햇빛·하늘 · dusk = 노을빛 · bg = 배경 색 따라 · video = 영상(분홍·청록) · off
   mode: Q.get('mode') || 'video',     // video = 영상 방식(단계마다 색조가 바뀜) · plain = 밝기만
   crev: Q.get('crev') || 'on',        // 틈 그늘
   line: Q.get('line') || 'paint',     // paint = 틈 선 + 밝은 테 · none · all = 윤곽선도
@@ -70,6 +75,7 @@ const state = {
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
 };
 const SM = () => state.look === 'smooth';
+const FILT = () => SM() && state.cam === 'on';
 
 let turfs = [], points = [], turfNow = '', maskFn = null, maskNow = '';   // 풀결(세운 풀 그림을 합친 물체들: 구역별이면 바탕풀·옅은 판·진한 판 셋)·포인트 풀(군락·하나씩, 또는 전의 포인트 포기)과 그것을 만들 때의 조건 · 풀을 심을 자리 지도와 그것을 찍을 때의 지형·바위 테
 let ppmNow = 32;                                           // 지금 1m 를 몇 칸으로 그리는지(layout 이 정함)
@@ -264,9 +270,18 @@ function rocksFor(g) {
   return m;
 }
 let orthoH = 10, tufts = null, tuftNow = '', lookNow = 'pixel', msaa = null;   // 매끈한 방식: 화면 세로에 보이는 m · 3D 풀포기와 그것을 심을 때의 조건 · 지금 그리는 방식 · 가장자리를 다듬어 그릴 곳
+// 카메라 필터: 평행 카메라의 오른쪽·위쪽(게임 각도에서 늘 같음). 해가 화면에서 있는 쪽 = 따뜻한 띠를 넣을 윤곽 쪽
+const CR = new THREE.Vector3(1, 0, 0), CU = new THREE.Vector3().crossVectors(CR, DIR).normalize(), snapT = new THREE.Vector3();
+const filter = createCameraFilter(renderer, [toSun.dot(CR), toSun.dot(CU)]);
 function placeCam() {
   const c = cam();
-  c.position.copy(target).addScaledVector(DIR, -(c.isPerspectiveCamera ? orthoH / 2 / Math.tan(c.fov * Math.PI / 360) : 120)); c.lookAt(target); c.updateMatrixWorld();
+  let t = target;
+  if (FILT() && !c.isPerspectiveCamera) {                     // 카메라 필터: 칸 단위로만 움직임(윤곽 띠·점 무늬가 끌 때마다 떨리지 않게)
+    const a = Math.round(target.dot(CR) * ppmNow), b = Math.round(target.dot(CU) * ppmNow);
+    t = snapT.copy(CR).multiplyScalar(a / ppmNow).addScaledVector(CU, b / ppmNow).addScaledVector(DIR, target.dot(DIR));
+    filter.setCell(a, b);
+  }
+  c.position.copy(t).addScaledVector(DIR, -(c.isPerspectiveCamera ? orthoH / 2 / Math.tan(c.fov * Math.PI / 360) : 120)); c.lookAt(t); c.updateMatrixWorld();
 }
 // 매끈한 방식은 4배로 그려 가장자리를 다듬은 뒤 화면으로 옮김(그리는 틀은 픽셀 방식과 같은 것을 씀: 처음부터 다듬는 틀로 만들면 픽셀 방식의 그림이 달라짐)
 const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
@@ -301,11 +316,24 @@ function layout() {
   ppmNow = num('ppm', 0) || (photo ? longDev / state.dist / nNow : state.lines * 16 / 9 / state.dist);                  // 1m 칸 수: 기기와 상관없이 줄 수와 거리로만 정함
   look.uniforms.uRimPx.value = 1 / ppmNow;                    // 그림 한 칸이 땅에서 몇 m 인지(바위 테의 틈이 끊기지 않게)
   k = nNow / dpr;                                             // 그림 한 칸의 CSS 크기
+  if (FILT()) {                                               // 매끈한 방식 + 카메라 필터: 픽셀 방식과 같은 칸 수로 작게 그린 뒤 칸 그대로 키움(가장자리 다듬기 없음)
+    bufW = Math.ceil(devW / nNow); bufH = Math.ceil(devH / nNow); orthoH = bufH / ppmNow;
+    renderer.setSize(bufW, bufH, false);
+    const c = renderer.domElement, asp = bufW / bufH; c.style.width = bufW * k + 'px'; c.style.height = bufH * k + 'px'; c.style.imageRendering = '';
+    filter.resize(bufW, bufH);
+    camP.aspect = asp; camP.updateProjectionMatrix();
+    camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
+    plantTufts();
+    rockMesh = rocksFor(smoothNow());
+    if (rockMesh) rockMesh.visible = state.rocks === 'on' && !TX();
+    info.textContent = `카메라 필터 · 1m = ${Math.round(ppmNow)}칸 · 고양이 키 ${Math.round(catSeen * ppmNow)}칸 · ${photo || num('ppm', 0) ? '사진용' : `TV ${state.lines}줄`} · 화면 긴 쪽 ${(longDev / nNow / ppmNow).toFixed(1)}m`;
+    dirty = true; return;
+  }
   if (SM()) {                                                 // 매끈한 방식: 보이는 범위는 위에서 정한 그대로, 화면 점마다 그림
     bufW = devW; bufH = devH; orthoH = devH / nNow / ppmNow;
     const sc = Math.min(1, 2 / dpr);                          // 화면 점이 아주 촘촘한 휴대폰에서는 CSS 점의 2배까지만 그림(더 그려도 눈에 잘 안 띄고 느려지기만 함)
     const w = Math.round(devW * sc), h = Math.round(devH * sc), asp = devW / devH, c = renderer.domElement;
-    renderer.setSize(w, h, false); c.style.width = view.clientWidth + 'px'; c.style.height = view.clientHeight + 'px';
+    renderer.setSize(w, h, false); c.style.width = view.clientWidth + 'px'; c.style.height = view.clientHeight + 'px'; c.style.imageRendering = 'auto';
     if (!msaa || msaa.width !== w || msaa.height !== h) { msaa?.dispose(); msaa = new THREE.WebGLRenderTarget(w, h, { samples: 4 }); msaa.texture.colorSpace = THREE.SRGBColorSpace; blit.material.uniforms.t.value = msaa.texture; }
     camP.aspect = asp; camP.updateProjectionMatrix();
     camO.top = orthoH / 2; camO.bottom = -orthoH / 2; camO.left = -orthoH * asp / 2; camO.right = orthoH * asp / 2; camO.updateProjectionMatrix();
@@ -409,7 +437,7 @@ function placeTags() {
   if (state.tag !== 'on') return;
   TAGS.forEach(([, x, y, z], i) => {
     let sx, sy;
-    if (SM()) { const v = B(x, y, z).project(cam()); sx = (v.x * 0.5 + 0.5) * view.clientWidth; sy = (-v.y * 0.5 + 0.5) * view.clientHeight; }
+    if (SM()) { const v = B(x, y, z).project(cam()), cv = renderer.domElement; sx = (v.x * 0.5 + 0.5) * cv.clientWidth; sy = (-v.y * 0.5 + 0.5) * cv.clientHeight; }     // 캔버스 크기 기준(카메라 필터에서는 칸에 맞춰 화면보다 조금 큼)
     else { const q = sprite.toScreen(B(x, y, z)); sx = q[0] * k; sy = q[1] * k; }
     tagEls[i].style.left = sx + 'px'; tagEls[i].style.top = sy + 'px';
   });
@@ -420,8 +448,15 @@ function draw() {
   if (SM()) {                                               // 매끈한 방식: 선·픽셀 맞춤 단계 없이, 가장자리만 다듬어 화면에
     placeCam();
     fitShadow(target, orthoH * bufW / bufH, orthoH);
-    renderer.setRenderTarget(msaa); renderer.clear(); renderer.render(scene, cam());
-    renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
+    if (FILT()) {                                            // 카메라 필터: 작게 그린 뒤 띠·점 무늬를 얹어 캔버스에. 풀포기에는 띠를 넣지 않음(?tuftband=1 이면 넣음: 비교용)
+      look.uniforms.uIslTuftA.value = Q.get('tuftband') === '1' ? 1 : 0;
+      filter.render(scene, cam(), ppmNow);
+      look.uniforms.uIslTuftA.value = 1;
+    }
+    else {
+      renderer.setRenderTarget(msaa); renderer.clear(); renderer.render(scene, cam());
+      renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
+    }
     placeTags();
     return;
   }
@@ -434,7 +469,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'cam', 'band', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -464,6 +499,10 @@ function apply() {
   for (const k of ['blend', 'rockpaint', 'strata']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r) r.style.display = sm && TX() ? '' : 'none'; }      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
   const maRow = document.querySelector('[data-ma]')?.closest('.set');      // 마 벽의 홈: 매끈한 방식 · 벽 모양 '섞기'에서만 듣는 버튼
   if (maRow) maRow.style.display = sm && round && !TX() ? '' : 'none';
+  filter.setBand(state.band);
+  const bandRow = document.querySelector('[data-band]')?.closest('.set'), fatRow = fat.closest('.set');      // 띠 색: 카메라 필터를 켰을 때만 · 픽셀 굵기: 픽셀 방식이거나 카메라 필터를 켰을 때
+  if (bandRow) bandRow.style.display = FILT() ? '' : 'none';
+  if (fatRow) fatRow.style.display = !sm || FILT() ? '' : 'none';
   for (const b of document.querySelectorAll('.bar button')) {
     for (const key of KEYS) if (b.dataset[key] !== undefined) b.setAttribute('aria-pressed', String(NUMS.includes(key) ? Number(b.dataset[key]) === state[key] : b.dataset[key] === state[key]));
   }
@@ -524,7 +563,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, renderer, target, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, renderer, target, filter, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },

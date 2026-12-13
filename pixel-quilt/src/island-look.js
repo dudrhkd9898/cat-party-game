@@ -88,6 +88,7 @@ export function createIslandLook(meta, opt = {}) {
     uIslP: { value: [P.STEEP, P.CLIFF, P.BANK, P.LUSH_DARK, P.LUSH, P.WOBBLE, P.SAND_Z, P.WET_Z, P.PEBBLE] },
     uIslC: { value: [...[C.dry, C.pebble, C.lush, C.lush_dark, C.bank, C.sand, C.wet].map(v3), hex3(SEEN.rock), hex3(SEEN.cliff)] },
     uIslDebug: { value: 0 },                                   // 1 = 단계만 회색으로, 2 = 세로 틈 정도, 3 = 바탕색만, 4 = 풀결을 심을 자리 지도
+    uIslTuftA: { value: 1 },                                   // 3D 풀포기가 그림 틀에 남기는 알파(카메라 필터가 0 으로 두고 '풀포기 자리'로 읽어 띠를 안 넣음. 화면에는 늘 1)
     // 매끈한 방식(ISL_SMOOTH)에서만 읽는 값: 햇빛 색 · 하늘에서 오는 둘레 빛 · 땅에서 되비치는 둘레 빛 · (빛을 감싸는 정도, 틈 그늘 세기, 구석 그늘 세기, 풀포기 끝을 밝히는 정도)
     uSmSun: { value: new THREE.Vector3(0.88, 0.82, 0.70) }, uSmSky: { value: new THREE.Vector3(0.44, 0.51, 0.66) }, uSmGnd: { value: new THREE.Vector3(0.36, 0.31, 0.30) },
     uSmP: { value: new THREE.Vector4(0.12, 0.55, 0.35, 0.30) },
@@ -368,7 +369,8 @@ vec3 islSea(vec3 deep, vec3 p) {
       Object.assign(sh.uniforms, U);
       const rockp = !!m.userData.islRockProp;      // 덧붙인 바위: 색 = 벽과 같은 돌(둥글린 면 방향으로 앞면 색 ~ 윗면 색), 맞닿는 곳 그늘은 지형 높이 지도(uRkH)에서 그리는 점마다 계산
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : rockp ? 'varying float vRkTone;\nvarying float vRkCav;\nvarying vec3 vRkWp;\nuniform vec4 uRockProp, uRkBox;\nuniform vec3 uRkAo;\nuniform sampler2D uRkH;\n' : ''));
-      if (m.defines && 'ISL_TUFT' in m.defines) sh.fragmentShader = sh.fragmentShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;');
+      if (m.defines && 'ISL_TUFT' in m.defines) sh.fragmentShader = sh.fragmentShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;\nuniform float uIslTuftA;')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = uIslTuftA;');      // 카메라 필터용 표시(기본 1 = 전과 같음)
       if (sea) {
         Object.assign(sh.uniforms, SEA);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIslWp;')
