@@ -159,7 +159,7 @@ try {
   const [c, n] = await Promise.all([Promise.all(names.map((k) => ld(k + '_c.jpg'))), Promise.all(names.map((k) => ld(k + '_n.jpg')))]);
   look.setTerrainTex({ c, n }, TEX_M);
   const g4 = await loadGLB(GLB_ORIG);
-  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial(), { edge: true }); gltf.scene.add(terrainTexS);      // edge = 점마다 바위/땅 경계까지의 거리(경계 섞기용)
+  terrainTexS = smoothTerrain(g4.scene.getObjectByName('Island').geometry, 'TerrainTexSmooth', look.texMaterial(), { edge: true, reliefR: num('rr', 0.9), reliefSmooth: num('rs', 10) }); gltf.scene.add(terrainTexS);      // edge = 점마다 바위/땅 경계까지의 거리(경계 섞기용)
 } catch (e) { terrainTexS = null; console.warn('원래 지형 + 텍스처를 못 읽음', e); document.querySelector('[data-ground]')?.closest('.set')?.remove(); }
 const TX = () => !!terrainTexS && state.ground === 'tex';
 /** 지금 보이는 매끈한 방식의 지형: 원래 지형 + 텍스처를 고르면 그것, 아니면 벽 모양이 '섞기'이고 마 벽의 홈이 켜져 있으면 홈을 넣은 지형 */
