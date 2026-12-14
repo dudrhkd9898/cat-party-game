@@ -22,6 +22,22 @@ export const DOLL_KINDS = {
   tux:    { name: '턱시도', base: '#F4F1EA', patch: '#34333B', dark: '#25242B', pink: '#E7A3A3' },
 };
 
+// 주소 ?cat=manul 이면 마눌고양이(2026-12-14, 캐릭터 채팅에서 만든 첫 종류별 고양이)를 '사용자 고양이' 자리에 씀.
+// 페이지들이 window.CAT_USER || './figure/cat-user.glb' 를 읽으므로 이 모듈이 먼저 정해 둔다.
+const CAT_FILES = { manul: './figure/manul-cat.glb' };
+{
+  const qc = new URLSearchParams(location.search).get('cat');
+  if (CAT_FILES[qc] && !window.CAT_USER) window.CAT_USER = CAT_FILES[qc];
+}
+/**
+ * 고양이(glb 파일 이름)마다 따로 맞춘 값.
+ * soften: 뼈 이름 → 동작 회전을 쉬는 자세 쪽으로 얼마만큼만 쓸지(1 = 그대로). 사람용 동작이 둥근 몸·짧은 다리를 너무 꺾을 때.
+ * ear: 귀 흔들기 세기 배율.
+ */
+const CAT_TUNE = {
+  // 마눌고양이 (캐릭터 채팅 메모 2026-12-14): 허리·무릎 60% → 배 띠 주름·다리 접힘 없앰, 귀는 둥근 모서리라 0.35
+  'manul-cat.glb': { soften: { spine_02: 0.6, spine_03: 0.6, calf_l: 0.6, calf_r: 0.6 }, ear: 0.35 },
+};
 let dollP = null, userP = null;
 /**
  * 뼈대·동작 + 인형 몸을 불러온다.
@@ -34,7 +50,8 @@ export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || nul
   const geo = {};
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
   if (user) userP ??= loadGLB(user);
-  return { ...rig, geo, user: user ? await userP : null, userAll: all };
+  const tune = (user && CAT_TUNE[String(user).split(/[?#]/)[0].split('/').pop()]) || {};
+  return { ...rig, geo, user: user ? await userP : null, userAll: all, userTune: tune };
 }
 
 const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
@@ -296,11 +313,26 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
   object.updateMatrixWorld(true);
   // 엉덩이 높이 동작 값도 새 다리 길이에 맞춤
   const legK = B.pelvis.position.length() / (pelvis0.length() || 1);
+  // 이 고양이만의 굽힘 줄이기: q' = slerp(쉬는 자세, q, k)
+  const tune = rig.userTune || {};
+  const soften = tune.soften || {};
+  const qa = new THREE.Quaternion(), qr = new THREE.Quaternion();
   const clips = {};
   for (const [name, clip] of Object.entries(rig.clips)) {
-    if (Math.abs(legK - 1) < 0.01) { clips[name] = clip; continue; }
+    const soft = clip.tracks.some((tr) => soften[tr.name.replace(/\.quaternion$/, '')] && tr.name.endsWith('.quaternion'));
+    if (Math.abs(legK - 1) < 0.01 && !soft) { clips[name] = clip; continue; }
     const c = clip.clone();
-    for (const tr of c.tracks) if (tr.name === 'pelvis.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= legK;
+    for (const tr of c.tracks) {
+      if (tr.name === 'pelvis.position' && Math.abs(legK - 1) >= 0.01) for (let i = 0; i < tr.values.length; i++) tr.values[i] *= legK;
+      const bn = tr.name.replace(/\.quaternion$/, ''), k = soften[bn];
+      if (!tr.name.endsWith('.quaternion') || !k || !B[bn]) continue;
+      qr.copy(B[bn].quaternion);   // 게임 뼈대의 쉬는 자세(동작을 틀기 전)
+      tr.values = tr.values.slice();
+      for (let i = 0; i < tr.values.length; i += 4) {
+        qa.fromArray(tr.values, i);
+        qr.clone().slerp(qa, k).toArray(tr.values, i);
+      }
+    }
     clips[name] = c;
   }
 
@@ -409,6 +441,7 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
     });
   }
   function earFlick(h) {
+    h *= tune.ear ?? 1;
     for (const n of ['ear_l', 'ear_r']) {
       const b = B[n]; if (!b) continue;
       b.quaternion.copy(b.userData.rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.4 * h, 0, -side(n) * 0.8 * h)));

@@ -6,7 +6,7 @@ npx vite build --config vite.tv.config.mjs
 OUT=../game
 mkdir -p $OUT/figure
 cp -r public/vendor public/fonts public/flora public/route public/cave $OUT/
-cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb $OUT/figure/
+cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb $OUT/figure/
 # 짧은 주소: game/ → TV 화면
 cat > $OUT/index.html <<'H'
 <!doctype html><meta charset="utf-8"><title>냥봉산 등반대회</title>
