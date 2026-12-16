@@ -248,7 +248,7 @@ let catGeo = null;
 let kit = null;
 if (terrainTexS) {
   try {
-    kit = buildCatwalk(look.plainMaterial('#ffffff', { vertexColors: true }), [terrainTexS]);
+    kit = buildCatwalk(look.plainMaterial('#ffffff', { vertexColors: true }), [terrainTexS], { glassMat: new THREE.MeshStandardMaterial({ color: '#c4e2ff', transparent: true, opacity: 0.45, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide }) });
     if (catGeo) {                         // 크기 비교용 고양이를 발판·기둥·쉼터 위에
       catGeo.computeBoundingBox(); const sc = CAT_H / (catGeo.boundingBox.max.y - catGeo.boundingBox.min.y), st = kit.userData.stands;
       for (const [where, color] of KIT_CATS) {
