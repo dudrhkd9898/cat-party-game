@@ -2,9 +2,9 @@
 //   사진은 참고만(모양을 그대로 베끼지 않음). 옛날 고양이들이 산에 박아 둔 낡은 캣워커라는 설정: 바랜 나무, 들쭉날쭉한 판, 녹슨 못.
 //   부품(모두 코드로 만듦, 모양은 판자 덩어리 = 각진 면마다 한 밝기):
 //     wide  = 1칸 발판: 등판 + 넓은 판 두 장 + 받침 둘          small = 2칸 발판: 등판 + 작은 판 두 장 + 받침 하나
-//     log   = 3칸 발판: 작은 받침판 + 통나무 단면(나무껍질 테)   plate = 등판 색으로 칸 종류(왕관 = 금색, 상자 = 주황, 장치 = 파랑: 바랜 칠)
+//     peg   = 3칸 발판: 벽에 박은 굵은 나무 막대(원통 발판. 통나무 단면 log 는 2026-12-16 뺌)   plate = 등판 색으로 칸 종류(왕관 = 금색, 상자 = 주황, 장치 = 파랑: 바랜 칠)
 //     post  = 스크래처 기둥(덩굴 대신: 체력 3으로 3칸 위로)      bridge = 출렁다리(옆으로 건너는 위험 칸)
-//     deck  = 쉼터: 난간 달린 넓은 판 + 귀 구멍 고양이 집         sign = 이정표(운과 안전 / 실력과 위험)
+//     REST  = 쉼터 네 자리(고양이 집·투명 해먹·반달 침대·방석)를 넓은 땅에 따로따로   sign = 이정표(배치에서 뺌: 사용자가 만듦)
 //   자리는 Blender 좌표로 적고, 벽 붙이는 부품은 지형에 광선을 쏘아 벽 면에 맞춰 세운다(벽이 바라보는 방향으로 판이 나옴).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -133,71 +133,57 @@ function post(H, R) {          // 스크래처 기둥: 통나무 + 밧줄 감기
   for (const a of [0, Math.PI / 2]) out.push(at(plank(0.5, 0.04, 0.07, R, { seg: 2, chip: 0 }), 0, 0.02, 0, a));
   return out;
 }
-function deck(R) {             // 쉼터(2026-12-16 2판): 넓은 판(2.2 × 0.9m) 위에 네 마리가 동시에 쉴 자리 넷 — 고양이 집 · 투명 해먹 · 고양이 얼굴 반달 침대 · 방석
-  const W = 2.2, D = 0.9, h = 0.14, top = h + 0.02, out = [], glass = [], spots = [];
-  for (let i = 0; i < 6; i++) out.push(at(plank(W + (R() - 0.5) * 0.06, 0.04, D / 6 - 0.012, R, { seg: 6 }), (R() - 0.5) * 0.03, h, -D / 2 + (i + 0.5) * D / 6));
-  for (const x of [-W / 2 + 0.08, 0, W / 2 - 0.08]) for (const z of [-D / 2 + 0.08, D / 2 - 0.08]) out.push(at(plank(0.09, h, 0.09, R, { seg: 1, chip: 0 }), x, h / 2 - 0.02, z));
-  // 뒤쪽·오른쪽에 낮은 나뭇가지 난간(앞쪽은 오르내리는 쪽이라 비움)
-  const rail = (a, b) => out.push(stick(a, b, 0.018, '#6A5844', 5));
-  const hr = 0.18, zb = -D / 2 + 0.04, xr = W / 2 - 0.05;
-  for (const x of [-0.25, 0.45, xr]) rail(V(x, top, zb), V(x + (R() - 0.5) * 0.02, top + hr, zb));
-  rail(V(xr, top, D / 2 - 0.05), V(xr, top + hr, D / 2 - 0.05));
-  rail(V(-0.25, top + hr, zb), V(xr, top + hr - 0.015, zb));
-  rail(V(xr, top + hr - 0.015, zb), V(xr, top + hr + 0.01, D / 2 - 0.05));
-
-  // ① 고양이 집(50 × 44 × 42cm): 판자 벽 + 귀 모양 구멍 앞판 + 두 장 지붕. 고양이는 지붕 아래 입구 앞에
-  const hx = -W / 2 + 0.33, hz = -0.12, hb = top, hw = 0.5, hh = 0.42, hd = 0.44;
-  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) out.push(basisAt(plank(hd, 0.03, hh / 3 - 0.008, R, { seg: 2, chip: 0.2 }), V(hx + s * (hw / 2 - 0.015), hb + (k + 0.5) * hh / 3, hz), V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)));
-  for (let k = 0; k < 3; k++) out.push(at(plank(hw, hh / 3 - 0.008, 0.03, R, { seg: 2, chip: 0.2 }), hx, hb + (k + 0.5) * hh / 3, hz - hd / 2 + 0.015));
-  const sh = new THREE.Shape(); sh.moveTo(-hw / 2, 0); sh.lineTo(hw / 2, 0); sh.lineTo(hw / 2, hh); sh.lineTo(-hw / 2, hh); sh.lineTo(-hw / 2, 0);
-  sh.holes.push(catHead(0, 0.17, 0.12));
-  const front = paint(new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false, curveSegments: 4 }), WOOD[2], { side: END });
-  out.push(at(front, hx, hb, hz + hd / 2 - 0.03));
-  const th = 0.55, rw = hw * 0.62;
-  for (const s of [-1, 1]) {
-    const Zr = V(s * Math.cos(th), -Math.sin(th), 0), X = V(0, 0, 1), Y = Zr.clone().cross(X).normalize();
-    out.push(basisAt(plank(hd + 0.08, 0.035, rw, R, { seg: 3 }), V(hx, hb + hh + Math.sin(th) * rw / 2 + 0.01, hz).addScaledVector(Zr, rw / 2 - 0.02), X, Y, Zr));
-  }
-  out.push(at(cushion(0.3, 0.26, R, '#8C6F5A'), hx, hb + 0.03, hz + hd / 2 + 0.12));      // 입구 앞 깔개
-  spots.push(V(hx, hb + 0.05, hz + hd / 2 + 0.12));
-
-  // ② 투명 해먹: 네 다리 위 판자 틀 + 투명한 반구(지름 48cm). 고양이는 반구 안에
-  const bx = -0.2, bz = 0.02, r = 0.24, fh = 0.3, fw = r * 2 + 0.1;
-  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(at(plank(0.05, fh, 0.05, R, { seg: 1, chip: 0 }), bx + dx * fw / 2, top + fh / 2, bz + dz * fw / 2));
-  for (const s of [-1, 1]) {
-    out.push(at(plank(fw + 0.06, 0.035, 0.07, R, { seg: 2 }), bx, top + fh, bz + s * fw / 2));
-    out.push(basisAt(plank(fw + 0.06, 0.035, 0.07, R, { seg: 2 }), V(bx + s * fw / 2, top + fh + 0.035, bz), V(0, 0, 1), V(0, 1, 0), V(-1, 0, 0)));
-  }
-  const bowl = new THREE.SphereGeometry(r, 18, 9, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-  glass.push(at(bowl, bx, top + fh + 0.01, bz));
-  out.push(at(paint(new THREE.TorusGeometry(r + 0.01, 0.018, 5, 20), '#6A5844'), bx, top + fh + 0.012, bz, 0, Math.PI / 2));      // 반구 가장자리 나무 테(가운데는 비어 있음)
-  spots.push(V(bx, top + fh - r * 0.55, bz));
-
-  // ③ 고양이 얼굴 반달 침대: 반달로 휜 판자 바닥 + 뒤에 고양이 얼굴 모양 등판
-  const cx = 0.45, cz = 0.0, cr = 0.22, cl = 0.5, n = 9;
-  for (let k = 0; k < n; k++) {
-    const a0 = Math.PI * (k / n), a1 = Math.PI * ((k + 1) / n), am = (a0 + a1) / 2;
-    const zc = Math.cos(am) * cr, yc = cr - Math.sin(am) * cr + 0.06;
-    const Z = V(0, Math.sin(a1) - Math.sin(a0), Math.cos(a0) - Math.cos(a1)).normalize().multiplyScalar(-1), X = V(1, 0, 0), Y = Z.clone().cross(X).normalize();
-    out.push(basisAt(plank(cl, 0.025, cr * Math.PI / n + 0.006, R, { seg: 2, chip: 0.05 }), V(cx, top + yc, cz + zc), X, Y, Z));
-  }
-  for (const s of [-1, 1]) out.push(at(plank(0.04, 0.08, 0.05, R, { seg: 1, chip: 0 }), cx + s * cl * 0.35, top + 0.04, cz));
-  const face = new THREE.Shape(), fhw = 0.24, fy = 0.0;
-  face.moveTo(-fhw, fy); face.lineTo(fhw, fy); face.lineTo(fhw, 0.26); face.lineTo(fhw - 0.02, 0.42); face.lineTo(fhw - 0.12, 0.33);
-  face.quadraticCurveTo(0, 0.37, -fhw + 0.12, 0.33); face.lineTo(-fhw + 0.02, 0.42); face.lineTo(-fhw, 0.26); face.lineTo(-fhw, fy);
-  out.push(at(paint(new THREE.ExtrudeGeometry(face, { depth: 0.03, bevelEnabled: false, curveSegments: 6 }), WOOD[0], { side: END }), cx, top + 0.1, cz - cr - 0.04));
-  spots.push(V(cx, top + 0.08, cz));
-
-  // ④ 방석 자리: 판자 테두리 안 방석(바랜 남색 천)
-  const qx = 0.85 + 0.03, qz = 0.08, qs = 0.36;
-  out.push(at(cushion(qs, qs, R, '#6F7F94'), qx, top + 0.035, qz));
-  for (const s of [-1, 1]) {
-    out.push(at(plank(qs + 0.08, 0.05, 0.035, R, { seg: 2, chip: 0.1 }), qx, top + 0.025, qz + s * (qs / 2 + 0.02)));
-    out.push(basisAt(plank(qs + 0.08, 0.05, 0.035, R, { seg: 2, chip: 0.1 }), V(qx + s * (qs / 2 + 0.02), top + 0.025, qz), V(0, 0, 1), V(0, 1, 0), V(-1, 0, 0)));
-  }
-  spots.push(V(qx, top + 0.07, qz));
-  return { parts: out, glass, spots };
-}
+// 쉼터 네 자리(2026-12-16 3판: 사용자 — 한 줄로 이어 붙이면 답답하니 넓은 땅에 따로따로 자연스럽게 떨어뜨려 놓기).
+//   지역 좌표: 땅 = y 0, 가운데 = (0, 0), 앞 = +z. 반환 { parts, glass, spot(고양이 자리) }
+const REST = {
+  house(R) {                   // 고양이 집(50 × 44 × 42cm, 낮은 받침 위) + 입구 앞 깔개
+    const out = [], top = 0.06, hw = 0.5, hh = 0.42, hd = 0.44;
+    for (const z of [-0.14, 0, 0.14]) out.push(at(plank(hw + 0.1, 0.04, 0.13, R, { seg: 2 }), (R() - 0.5) * 0.02, top - 0.02, z));
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) out.push(basisAt(plank(hd, 0.03, hh / 3 - 0.008, R, { seg: 2, chip: 0.2 }), V(s * (hw / 2 - 0.015), top + (k + 0.5) * hh / 3, 0), V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)));
+    for (let k = 0; k < 3; k++) out.push(at(plank(hw, hh / 3 - 0.008, 0.03, R, { seg: 2, chip: 0.2 }), 0, top + (k + 0.5) * hh / 3, -hd / 2 + 0.015));
+    const sh = new THREE.Shape(); sh.moveTo(-hw / 2, 0); sh.lineTo(hw / 2, 0); sh.lineTo(hw / 2, hh); sh.lineTo(-hw / 2, hh); sh.lineTo(-hw / 2, 0);
+    sh.holes.push(catHead(0, 0.17, 0.12));
+    out.push(at(paint(new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false, curveSegments: 4 }), WOOD[2], { side: END }), 0, top, hd / 2 - 0.03));
+    const th = 0.55, rw = hw * 0.62;
+    for (const s of [-1, 1]) {
+      const Zr = V(s * Math.cos(th), -Math.sin(th), 0), X = V(0, 0, 1), Y = Zr.clone().cross(X).normalize();
+      out.push(basisAt(plank(hd + 0.08, 0.035, rw, R, { seg: 3 }), V(0, top + hh + Math.sin(th) * rw / 2 + 0.01, 0).addScaledVector(Zr, rw / 2 - 0.02), X, Y, Zr));
+    }
+    out.push(at(cushion(0.32, 0.26, R, '#8C6F5A'), 0, 0.025, hd / 2 + 0.16));
+    return { parts: out, glass: [], spot: V(0, 0.05, hd / 2 + 0.16) };
+  },
+  bubble(R) {                  // 투명 해먹: 네 다리 판자 틀 + 투명한 반구(지름 48cm), 고양이는 반구 안
+    const out = [], glass = [], r = 0.24, fh = 0.34, fw = r * 2 + 0.1;
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(at(plank(0.05, fh, 0.05, R, { seg: 1, chip: 0 }), dx * fw / 2, fh / 2, dz * fw / 2));
+    for (const s of [-1, 1]) {
+      out.push(at(plank(fw + 0.06, 0.035, 0.07, R, { seg: 2 }), 0, fh, s * fw / 2));
+      out.push(basisAt(plank(fw + 0.06, 0.035, 0.07, R, { seg: 2 }), V(s * fw / 2, fh + 0.035, 0), V(0, 0, 1), V(0, 1, 0), V(-1, 0, 0)));
+    }
+    glass.push(at(new THREE.SphereGeometry(r, 18, 9, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0, fh + 0.01, 0));
+    out.push(at(paint(new THREE.TorusGeometry(r + 0.01, 0.018, 5, 20), '#6A5844'), 0, fh + 0.012, 0, 0, Math.PI / 2));
+    return { parts: out, glass, spot: V(0, fh - r * 0.55, 0) };
+  },
+  bed(R) {                     // 고양이 얼굴 등판 반달 침대: 반달로 휜 판자 바닥 + 뒤 등판
+    const out = [], cr = 0.22, cl = 0.5, n = 9;
+    for (let k = 0; k < n; k++) {
+      const a0 = Math.PI * (k / n), a1 = Math.PI * ((k + 1) / n), am = (a0 + a1) / 2;
+      const Z = V(0, Math.sin(a0) - Math.sin(a1), Math.cos(a1) - Math.cos(a0)).normalize(), X = V(1, 0, 0), Y = Z.clone().cross(X).normalize();
+      out.push(basisAt(plank(cl, 0.025, cr * Math.PI / n + 0.006, R, { seg: 2, chip: 0.05 }), V(0, cr - Math.sin(am) * cr + 0.08, Math.cos(am) * cr), X, Y, Z));
+    }
+    for (const s of [-1, 1]) for (const z of [-0.12, 0.12]) out.push(at(plank(0.05, 0.1, 0.05, R, { seg: 1, chip: 0 }), s * cl * 0.38, 0.05, z));
+    const face = new THREE.Shape(), fhw = 0.24;
+    face.moveTo(-fhw, 0); face.lineTo(fhw, 0); face.lineTo(fhw, 0.26); face.lineTo(fhw - 0.02, 0.42); face.lineTo(fhw - 0.12, 0.33);
+    face.quadraticCurveTo(0, 0.37, -fhw + 0.12, 0.33); face.lineTo(-fhw + 0.02, 0.42); face.lineTo(-fhw, 0.26); face.lineTo(-fhw, 0);
+    out.push(at(paint(new THREE.ExtrudeGeometry(face, { depth: 0.03, bevelEnabled: false, curveSegments: 6 }), WOOD[0], { side: END }), 0, 0.12, -cr - 0.04));
+    return { parts: out, glass: [], spot: V(0, 0.1, 0) };
+  },
+  cushion(R) {                 // 방석: 판자 깔판 위 방석(바랜 남색 천)
+    const out = [], qs = 0.38;
+    for (const z of [-0.13, 0, 0.13]) out.push(at(plank(qs + 0.12, 0.035, 0.12, R, { seg: 2 }), (R() - 0.5) * 0.02, 0.018, z));
+    out.push(at(cushion(qs, qs, R, '#6F7F94'), 0, 0.06, 0));
+    return { parts: out, glass: [], spot: V(0, 0.1, 0) };
+  },
+};
 /** 고양이 머리 모양 구멍(둥근 머리 + 뾰족한 두 귀), 가운데 (x, y), 반지름 r */
 function catHead(x0, cy, r0) {
   const hole = new THREE.Path(); hole.moveTo(x0 + r0, cy);
@@ -259,15 +245,18 @@ export const KIT = [
   { kind: 'wide', x: -17.45, z: 2.36, y0: 10.0, tag: '1칸(넓은 판)' },
   { kind: 'wide', x: -18.05, z: 2.81, y0: 10.0, paint: 'crown', tag: '1칸 · 왕관 칸(금색 등판)' },
   { kind: 'small', x: -17.45, z: 3.71, y0: 10.0, paint: 'box', tag: '2칸(작은 판) · 상자 칸(주황 등판)' },
-  { kind: 'log', x: -16.95, z: 3.26, y0: 10.0, tag: '3칸(통나무 단면)' },
   { kind: 'small', x: -18.65, z: 3.26, y0: 10.0, paint: 'gear', tag: '2칸 · 장치 칸(파랑 등판) — 출렁다리 끝' },
   { kind: 'post', x: -19.45, y: 11.55, top: 3.26, tag: '스크래처 기둥(체력 3으로 3칸 위로)' },
-  { kind: 'bridge', from: 'post', to: 5, tag: '출렁다리(옆으로 건너는 위험 칸)' },
-  { kind: 'peg', x: -16.45, z: 3.71, y0: 10.0, tag: '원통 발판(벽에 박은 나무 막대)' },
-  { kind: 'deck', x: -19.15, y: 10.25, rz: 0, tag: '쉼터: 네 자리(고양이 집·투명 해먹·반달 침대·방석)' },
+  { kind: 'bridge', from: 'post', to: 4, tag: '출렁다리(옆으로 건너는 위험 칸)' },
+  { kind: 'peg', x: -16.95, z: 3.26, y0: 10.0, tag: '3칸(원통 발판: 벽에 박은 나무 막대)' },
+  // 쉼터 네 자리: 테라스(높이 1.9) 넓은 땅에 따로따로, 조금씩 돌려서
+  { kind: 'rest', what: 'house', x: -20.25, y: 10.55, rz: 18, tag: '쉼터 · 고양이 집' },
+  { kind: 'rest', what: 'bubble', x: -19.55, y: 9.55, rz: -12, tag: '쉼터 · 투명 해먹' },
+  { kind: 'rest', what: 'bed', x: -18.55, y: 10.35, rz: 24, tag: '쉼터 · 반달 침대' },
+  { kind: 'rest', what: 'cushion', x: -17.75, y: 9.45, rz: -20, tag: '쉼터 · 방석' },
 ];
 /** 크기 비교용 고양이 자리(시안 위): [부품 번호 또는 [x, y], 색] */
-export const KIT_CATS = [['deck0', '#E39446'], ['deck1', '#7F90AD'], ['deck2', '#3A3942'], ['deck3', '#E58FA8']];      // 쉼터 네 자리에 한 마리씩
+export const KIT_CATS = [['house', '#E39446'], ['bubble', '#7F90AD'], ['bed', '#3A3942'], ['cushion', '#E58FA8']];      // 쉼터 네 자리에 한 마리씩
 // (이정표는 사용자가 만들기로 함: 아래 sign() 은 배치에서 뺌)
 
 /** 시안을 지형에 맞춰 세움. terrain = 광선을 맞힐 지형 메시들. 반환: 물체 묶음(+ 고양이를 세울 자리 userData.stands) */
@@ -301,12 +290,11 @@ export function buildCatwalk(material, terrain, { seed = 7, glassMat = null } = 
     } else if (e.kind === 'post') {
       const gy = groundAt(e.x, e.y) ?? 1.9, H = e.top - gy, p = B(e.x, e.y, gy);
       put(post(H, R), p, 0, e.tag); stands.post = B(e.x, e.y, e.top + 0.06);
-    } else if (e.kind === 'deck') {
-      const gy = groundAt(e.x, e.y) ?? 1.9, pos = B(e.x, e.y, gy - 0.02), yaw = (e.rz || 0) * Math.PI / 180, d = deck(R);
+    } else if (e.kind === 'rest') {
+      const gy = groundAt(e.x, e.y) ?? 1.9, pos = B(e.x, e.y, gy - 0.01), yaw = (e.rz || 0) * Math.PI / 180, d = REST[e.what](R);
       put(d.parts, pos, yaw, e.tag);
-      if (glassMat) { const gm = put(d.glass, pos, yaw, '투명 해먹', glassMat); gm.castShadow = false; gm.renderOrder = 5; gm.userData.glass = true; }
-      const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw);
-      d.spots.forEach((sp, k) => { stands['deck' + k] = sp.clone().applyQuaternion(q).add(pos); });
+      if (glassMat && d.glass.length) { const gm = put(d.glass, pos, yaw, '투명 해먹', glassMat); gm.castShadow = false; gm.renderOrder = 5; gm.userData.glass = true; }
+      stands[e.what] = d.spot.clone().applyQuaternion(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)).add(pos);
     } else if (e.kind === 'sign') {
       const gy = groundAt(e.x, e.y) ?? 1.9;
       put(sign(R), B(e.x, e.y, gy - 0.02), 0, e.tag);

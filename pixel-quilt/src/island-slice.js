@@ -533,7 +533,7 @@ function apply() {
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
 // 보는 곳 바로 가기: [x, y, z(Blender), 거리 m, 세로로 든 화면일 때의 거리 m(없으면 같은 거리)]
-const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: [-18.35, 10.9, 2.55, 4.6, 6] };      // kit = 캣워커 시안(원래 지형으로 바꿈)
+const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: [-18.75, 10.6, 2.5, 5, 6.5] };      // kit = 캣워커 시안(원래 지형으로 바꿈)
 function goSpot(name) {
   const [x, y, z, d, dTall] = SPOTS[name];
   if (name === 'kit') { state.ground = 'tex'; state.kit = 'on'; }
