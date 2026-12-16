@@ -309,3 +309,20 @@ export function buildCatwalk(material, terrain, { seed = 7, glassMat = null } = 
   group.userData.stands = stands;
   return group;
 }
+
+/** Blender 로 넘길 부품 묶음(2026-12-16 사용자: 색칠하게 블렌더로 줘): [{ name, parts: 합친 모양, glass: 투명 부분(없으면 null) }]
+ *  tools/catwalk/export_blend.py 가 받아 .blend 를 만든다. 지역 좌표 그대로(벽 붙는 부품: 벽 = z 0·판 윗면 = y 0, 땅 부품: 땅 = y 0) */
+export function kitPieces(seed = 7) {
+  const R = rng(seed), m = (ps) => mergeGeometries(ps.map((p) => (p.index ? p.toNonIndexed() : p)), false), out = [];
+  const add = (name, ps, glass = null) => out.push({ name, parts: m(ps), glass: glass && glass.length ? m(glass) : null });
+  add('발판_1칸_넓은판', PIECE.wide(R));
+  add('발판_1칸_넓은판_왕관칸', PIECE.wide(R, PAINT.crown));
+  add('발판_2칸_작은판', PIECE.small(R));
+  add('발판_2칸_작은판_상자칸', PIECE.small(R, PAINT.box));
+  add('발판_2칸_작은판_장치칸', PIECE.small(R, PAINT.gear));
+  add('발판_3칸_원통', PIECE.peg(R));
+  add('스크래처_기둥', post(1.35, R));
+  add('출렁다리_1m', bridge(V(-0.5, 0, 0), V(0.5, 0, 0), R));
+  for (const k of ['house', 'bubble', 'bed', 'cushion']) { const d = REST[k](R); add({ house: '쉼터_고양이집', bubble: '쉼터_투명해먹', bed: '쉼터_반달침대', cushion: '쉼터_방석' }[k], d.parts, d.glass); }
+  return out;
+}
