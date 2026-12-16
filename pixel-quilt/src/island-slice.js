@@ -19,6 +19,7 @@ import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, ap
 import { buildTufts } from './island-tufts.js';
 import { loadRockDress, buildRockDress, ROCK_AO } from './island-rocks.js';
 import { createCameraFilter } from './camera-filter.js';
+import { buildCatwalk, KIT_CATS } from './island-catwalk.js';
 
 const Q = new URLSearchParams(location.search);
 // 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
@@ -73,6 +74,7 @@ const state = {
   lay: Q.get('lay') || 'zone',        // 풀 배치(2026-12-11 사용자): zone = 구역별(가장 짙은 초록 구역 = 진한 색 판, 그 다음 초록 구역 = 바탕풀 + 옅은 판, 나머지 = 바탕풀) · dark = 진한 색 판만 · light = 옅은 판만(그 전의 비교)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
+  kit: Q.get('kit') || 'on',          // 캣워커 발판·쉼터 시안(2026-12-16, 원래 지형 + 텍스처에서만: src/island-catwalk.js)
 };
 const SM = () => state.look === 'smooth';
 const FILT = () => SM() && state.cam === 'on';
@@ -241,6 +243,24 @@ let catGeo = null;
       }
     }
   }
+}
+// ---------- 캣워커 발판·쉼터 시안(2026-12-16 사용자: 캣워커 사진 → 다듬어지지 않은 낡은 원목 판으로). 원래 지형 + 텍스처의 '마' 벽에 ----------
+let kit = null;
+if (terrainTexS) {
+  try {
+    kit = buildCatwalk(look.plainMaterial('#ffffff', { vertexColors: true }), [terrainTexS]);
+    if (catGeo) {                         // 크기 비교용 고양이를 발판·기둥·쉼터 위에
+      catGeo.computeBoundingBox(); const sc = CAT_H / (catGeo.boundingBox.max.y - catGeo.boundingBox.min.y), st = kit.userData.stands;
+      for (const [where, color] of KIT_CATS) {
+        const p = Array.isArray(where) ? null : st[where]; if (!p && !Array.isArray(where)) continue;
+        let q = p;
+        if (!q) { const r = new THREE.Raycaster(B(where[0], where[1], 60), new THREE.Vector3(0, -1, 0)); const h = r.intersectObjects([...kit.children, terrainTexS], true)[0]; if (!h) continue; q = h.point; }
+        const c = new THREE.Mesh(catGeo, look.plainMaterial(color)); c.position.copy(q); c.position.y -= catGeo.boundingBox.min.y * sc; c.scale.setScalar(sc); c.rotation.y = 0.3; c.castShadow = c.receiveShadow = true;
+        kit.add(c);
+      }
+    }
+    scene.add(kit);
+  } catch (e) { console.warn('캣워커 시안을 못 만듦', e); kit = null; }
 }
 scene.background = new THREE.Color('#8FD1E6');
 
@@ -470,7 +490,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'cam', 'band', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'cam', 'band', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat', 'kit'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -497,6 +517,8 @@ function apply() {
   for (const p of points) p.visible = !SM() && state.turf === 'on' && state.grass === 'video' && state.clump !== 'off';      // 포인트 풀은 풀결이 켜져 있을 때만
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on' && !TX();
+  if (kit) kit.visible = SM() && TX() && state.kit === 'on';
+  { const r = document.querySelector('[data-kit]')?.closest('.set'); if (r) r.style.display = kit && SM() && TX() ? '' : 'none'; }
   for (const k of ['rocks', 'shape', 'rim']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r && (k !== 'rocks' || sm)) r.style.display = sm && TX() ? 'none' : ''; }      // 원래 지형에서는 듣지 않는 버튼을 숨김
   for (const k of ['blend', 'rockpaint', 'strata']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r) r.style.display = sm && TX() ? '' : 'none'; }      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
   const maRow = document.querySelector('[data-ma]')?.closest('.set');      // 마 벽의 홈: 매끈한 방식 · 벽 모양 '섞기'에서만 듣는 버튼
@@ -511,9 +533,10 @@ function apply() {
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
 // 보는 곳 바로 가기: [x, y, z(Blender), 거리 m, 세로로 든 화면일 때의 거리 m(없으면 같은 거리)]
-const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10] };
+const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: [-18.35, 10.9, 2.55, 4.6, 6] };      // kit = 캣워커 시안(원래 지형으로 바꿈)
 function goSpot(name) {
   const [x, y, z, d, dTall] = SPOTS[name];
+  if (name === 'kit') { state.ground = 'tex'; state.kit = 'on'; }
   target.copy(B(x, y, z)); state.dist = dTall && innerWidth < innerHeight ? dTall : d;      // 세로 화면은 가로가 좁으므로 한 단계 멀리서(바위를 놓은 구간이 한 화면에 들어오게)
   apply();
 }
@@ -565,7 +588,7 @@ look.sea.uIslTime.value = num('t', 0);
 document.getElementById('loading').remove();
 /** 시험·사진용: __slice.set({mode:'plain'}), __slice.go(x, y, z), __slice.look.uniforms…, __slice.redraw() */
 window.__slice = {
-  state, look, sprite, renderer, target, filter, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
+  state, look, sprite, renderer, target, filter, terrain, terrainRound: terrain2, terrainS, terrainRoundS: terrain2S, terrainMaS, terrainTexS, sun, get rocks() { return rockMesh; }, get kit() { return kit; }, get smooth() { return SM(); }, get cam() { return cam(); }, get tufts() { return tufts; }, get turf() { return turfs[0] || null; }, get turfs() { return turfs; }, get clump() { return points[0] || null; }, get points() { return points; },
   set(o) { Object.assign(state, o); apply(); },
   go(x, y, z) { target.copy(B(x, y, z)); dirty = true; },
   redraw() { dirty = true; },
