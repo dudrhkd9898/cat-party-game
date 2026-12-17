@@ -123,7 +123,7 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
     const cand = (side) => main[side].map((id) => nodes[id]).filter((n) => n.sect === 'cliff' && n.kind === 'step' && freeRun(side, n.idx, n.idx + 3) && n.idx + 3 < main[side].length).map((n) => n.idx);
     const cl = cand('L'), cr = cand('R');
     if (cl.length && cr.length) {
-      const a = pick(cl), b = cr.reduce((m, k) => (Math.abs(k - a) < Math.abs(m - a) ? k : m), cr[0]);
+      const a = cl[0], b = cr.reduce((m, k) => (Math.abs(k - a) < Math.abs(m - a) ? k : m), cr[0]);
       const La = nodes[main.L[a - 1]], Rb = nodes[main.R[b - 1]];
       const B = node({ kind: 'bridge', side: null, sect: 'cliff', idx: Math.round((a + b) / 2) + 1, z: (La.z + Rb.z) / 2 + 0.2, y: 0, fall_to: La.fall_to });
       edge(La.id, B.id, 1, { bridge: 'in' }); edge(Rb.id, B.id, 1, { bridge: 'in' });
@@ -135,7 +135,7 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
   // 덩굴: 길마다 하나, 체력 3으로 3칸 위로
   for (const side of ['L', 'R']) {
     const Lr = main[side].length;
-    const ks = []; for (let k = 2; k + 3 <= Lr - 1; k++) if (nodes[main[side][k - 1]].kind === 'step' && freeRun(side, k, k + 3)) ks.push(k);
+    const ks = []; for (let k = 2; k + 3 <= Lr - 1; k++) if (nodes[main[side][k - 1]].kind === 'step' && ['forest', 'cliff', 'face'].includes(nodes[main[side][k - 1]].sect) && freeRun(side, k, k + 3)) ks.push(k);
     if (!ks.length) continue;
     const k = pick(ks);
     edge(main[side][k - 1], main[side][k + 2], 3, { vine: true });
