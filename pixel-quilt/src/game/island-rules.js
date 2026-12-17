@@ -100,8 +100,8 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
       const a = pick(ks), ways = side === 'L' && s === 'cliff' ? 2 : 1;
       for (let w = 0; w < ways; w++) {
         const before = a === 1 ? start.id : chain[a - 2];
-        const n1 = node({ kind: 'step', side, sect: s, idx: a, z: nodes[chain[a - 1]].z, y: nodes[chain[a - 1]].y + y0 * 0.3 * (w + 1), alt: true });
-        const n2 = node({ kind: 'step', side, sect: s, idx: a + 1, z: nodes[chain[a]].z, y: nodes[chain[a]].y + y0 * 0.3 * (w + 1), alt: true });
+        const n1 = node({ kind: 'step', side, sect: s, idx: a, z: nodes[chain[a - 1]].z, y: nodes[chain[a - 1]].y - y0 * 0.3 * (w + 1), alt: true });
+        const n2 = node({ kind: 'step', side, sect: s, idx: a + 1, z: nodes[chain[a]].z, y: nodes[chain[a]].y - y0 * 0.3 * (w + 1), alt: true });
         n1.fall_to = nodes[chain[a - 1]].fall_to; n2.fall_to = nodes[chain[a]].fall_to;
         edge(before, n1.id, cost123()); edge(n1.id, n2.id, cost123()); edge(n2.id, chain[a + 1], cost123());
       }
