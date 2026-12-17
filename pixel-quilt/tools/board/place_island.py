@@ -16,8 +16,8 @@ ALT_OFF = 0.9     # 작은 갈림길 옆길을 안내선 옆으로 얼마나
 
 # 안내선(Blender 좌표 x, y). 섬: 초승달이 남쪽(-y)으로 열림, 산은 북쪽, 폭포는 x=0. 제단 = 두 귀 사이 이마 (0, 16) 높이 20
 GUIDE = {
-  'L': [(-6, 1), (-8, 4), (-9.5, 7), (-10, 9), (-8, 10.2), (-4.2, 10.6), (-4, 12.5), (-5.6, 14), (-5.6, 15.2), (-3, 15.6), (-1.2, 15.8)],
-  'R': [(-6, 1), (-2, 1.6), (2, 2), (4.5, 3.5), (5.5, 6), (6, 8), (5, 9.6), (3.6, 10.5), (4, 12.2), (5.6, 13.8), (5.6, 15.2), (3, 15.6), (1.2, 15.8)],
+  'L': [(-6, 1), (-8, 4), (-9.5, 7), (-10, 9), (-7, 10.2), (-2.6, 10.5), (-3.2, 12.4), (-4.6, 13.6), (-4.4, 14.8), (-2.6, 15.6), (-1.2, 15.8)],
+  'R': [(-6, 1), (-2, 1.6), (2, 2), (4.5, 3.5), (5.5, 6), (6, 8), (4.6, 9.8), (2.6, 10.5), (3.2, 12.3), (4.6, 13.6), (4.4, 14.8), (2.6, 15.6), (1.2, 15.8)],
 }
 FRONT = (0, 16.2)
 
@@ -112,10 +112,14 @@ def place(route):
             sgn = 1 if n['side'] == 'L' else -1   # 길 안쪽(섬 가운데 쪽)으로
             q = np.array([x, y]) - nrm * ALT_OFF * k * sgn
             pos[n['id']] = (float(q[0]), float(q[1]), float(z))
-    # 돌다리: 들어오는 두 칸 사이, 조금 위
+    # 돌다리: 들어오는 두 칸을 폭포 쪽(x = 0)으로 당김(그 높이의 절벽이 끝나는 곳까지, 4m 안), 다리는 둘 사이 조금 위
     for n in N:
         if n['kind'] == 'bridge':
             ins = [e['from'] for e in E if e['to'] == n['id']]
+            for i in ins:
+                x, y, z = pos[i]; d = -np.sign(x); moved = 0.0
+                while moved < 4.0 and abs(x) > 1.2 and hz(x + d * 0.1, y) >= z - 1.0: x += d * 0.1; moved += 0.1
+                pos[i] = (float(x), y, z)
             a, b = np.array(pos[ins[0]]), np.array(pos[ins[1]]); m = (a + b) / 2; m[2] = max(a[2], b[2]) + 0.3
             pos[n['id']] = tuple(float(v) for v in m); info['bridge_span'] = float(np.linalg.norm(a[:2] - b[:2]))
     zf = max(pos[route['main'][s][-1]][2] for s in 'LR')
@@ -130,7 +134,15 @@ if __name__ == '__main__':
     for side in 'LR': print(side, info[side])
     print('altar z', hz(0, 16), 'bridge span', info.get('bridge_span'))
     os.makedirs(os.path.join(ROOT, 'public', 'board'), exist_ok=True)
-    json.dump({'length': route['length'], 'layout': route['layout'], 'pos': {str(k): v for k, v in pos.items()}, 'kind': {str(k): v['kind'] for k, v in info.items() if isinstance(k, int)}},
+    def cost_of(i):
+        es = [e for e in E if e['to'] == i and not e.get('vine') and not e.get('bridge') and not e.get('altar')]
+        m = [e for e in es if not N[e['from']].get('alt')] or es
+        return m[0]['cost'] if m else 0
+    nodes = [{'id': n['id'], 'kind': n['kind'], 'side': n['side'], 'special': n['special'], 'cost': cost_of(n['id']), 'at': info.get(n['id'], {}).get('kind', 'wall'), 'pos': pos[n['id']]} for n in N]
+    vines = [[e['from'], e['to']] for e in E if e.get('vine')]
+    br = [{'node': n['id'], 'ins': [e['from'] for e in E if e['to'] == n['id']]} for n in N if n['kind'] == 'bridge']
+    links = [[e['from'], e['to']] for e in E if not e.get('vine') and not e.get('altar') and not e.get('bridge')]
+    json.dump({'length': route['length'], 'layout': route['layout'], 'nodes': nodes, 'vines': vines, 'bridges': br, 'links': links},
               open(os.path.join(ROOT, 'public', 'board', name + '.json'), 'w'))
     # ---- 그림
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

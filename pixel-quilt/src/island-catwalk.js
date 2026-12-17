@@ -326,3 +326,99 @@ export function kitPieces(seed = 7) {
   for (const k of ['house', 'bubble', 'bed', 'cushion']) { const d = REST[k](R); add({ house: '쉼터_고양이집', bubble: '쉼터_투명해먹', bed: '쉼터_반달침대', cushion: '쉼터_방석' }[k], d.parts, d.glass); }
   return out;
 }
+
+// ---------- 말판 전체를 섬에 놓기 (2026-12-17: tools/board/place_island.py 가 만든 public/board/board-<길이>-<배치>.json) ----------
+// 칸 체력 1 = 넓은 판, 2 = 작은 판, 3 = 원통 발판(벽에 박음). 벽이 없는 평평한 곳(옆으로 건너는 칸)은 땅에 놓는 디딤판.
+// 등판 색: 왕관 칸 = 금색, 상자 칸 = 주황, 장치 칸(벌집·레버·종) = 파랑. 쉼터 선반 = 넓은 판자 마루. 덩굴 = 두 칸 사이 초록 줄기. 돌다리 = 두 들어오는 칸 사이 출렁다리(임시 모양).
+const GROUND = {
+  1(R, c) { const o = []; for (const z of [-0.09, 0.09]) o.push(at(plank(0.56, 0.045, 0.16, R, { color: c || undefined }), 0, 0.03, z)); return o; },          // 땅에 놓은 판 두 장
+  2(R, c) { const o = [at(plank(0.38, 0.04, 0.3, R, { color: c || undefined }), 0, 0.2, 0)]; for (const s of [-1, 1]) o.push(at(plank(0.05, 0.18, 0.05, R, { seg: 1, chip: 0 }), s * 0.14, 0.09, 0)); return o; },   // 다리 달린 작은 판
+  3(R, c) { const o = [at(round(0.13, 0.42, 9, R, { side: '#7A654D', top: c || RING }), 0, 0.21, 0)]; return o; },             // 통나무 그루터기(높고 좁음)
+};
+function deck(R) {             // 쉼터 선반 마루(1.2 × 0.75m, 짧은 다리)
+  const o = [];
+  for (let k = 0; k < 5; k++) o.push(at(plank(1.2, 0.04, 0.14, R, { seg: 4 }), (R() - 0.5) * 0.04, 0.1, -0.3 + k * 0.15));
+  for (const sx of [-0.5, 0.5]) for (const sz of [-0.3, 0.3]) o.push(at(plank(0.06, 0.1, 0.06, R, { seg: 1, chip: 0 }), sx, 0.04, sz));
+  o.push(at(cushion(0.3, 0.3, R, '#6F7F94'), 0.3, 0.15, 0.05));
+  return o;
+}
+function vine(A, Bp, R) {      // 덩굴: 두 점 사이 늘어진 초록 줄기 + 잎
+  const out = [], n = 12, d = new THREE.Vector3().subVectors(Bp, A), side = new THREE.Vector3(-d.z, 0, d.x).normalize();
+  let prev = A.clone();
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, p = A.clone().addScaledVector(d, t).addScaledVector(side, Math.sin(t * Math.PI * 3) * 0.06).add(new THREE.Vector3(0, -0.15 * Math.sin(t * Math.PI), 0));
+    out.push(stick(prev, p, 0.022, '#4F7D35', 5));
+    if (i % 2) out.push(at(paint(new THREE.SphereGeometry(0.06, 5, 3).scale(1.4, 0.35, 0.9), '#6A9B45'), p.x, p.y, p.z, R() * 6));
+    prev = p;
+  }
+  return out;
+}
+export function buildBoard(material, terrain, board, { seed = 11, glassMat = null, paths = 0 } = {}) {
+  const R = rng(seed), ray = new THREE.Raycaster(), group = new THREE.Group(), stands = {};
+  group.name = 'Board';
+  const put = (parts, pos, yaw, tag) => {
+    const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+    g.applyMatrix4(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+    const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.userData.noLine = true; m.name = tag; group.add(m); return m;
+  };
+  const groundAt = (x, y) => { ray.set(B(x, y, 60), new THREE.Vector3(0, -1, 0)); ray.far = 80; const h = ray.intersectObjects(terrain, true)[0]; return h ? h.point.y : null; };
+  /** 벽 찾기: 칸 자리에서 여러 방향(먼저 북쪽 = 산 쪽)으로 수평 광선 */
+  const wallAt = (x, y, z) => {
+    let best = null;
+    for (let k = 0; k < 8; k++) {
+      const a = Math.PI / 2 + k * Math.PI / 4, dir = B(Math.cos(a), Math.sin(a), 0).normalize();
+      ray.set(B(x, y, z - 0.15).addScaledVector(dir, -1.2), dir); ray.far = 2.6;
+      const h = ray.intersectObjects(terrain, true)[0]; if (!h) continue;
+      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); n.y = 0; if (n.lengthSq() < 0.05) continue;
+      n.normalize(); if (n.dot(dir) > 0) n.negate();
+      const dd = h.distance - 1.2; if (!best || Math.abs(dd) < Math.abs(best.dd)) best = { p: new THREE.Vector3(h.point.x, z, h.point.z), n, dd };
+    }
+    return best;
+  };
+  const SPC = { crown: PAINT.crown, box: PAINT.box, hive: PAINT.gear, lever: PAINT.gear, bell: PAINT.gear };
+  for (const n of board.nodes) {
+    const [x, y, z] = n.pos, c = SPC[n.special] || null;
+    if (n.kind === 'step') {
+      const w = n.at === 'wall' ? wallAt(x, y, z) : null;
+      if (w) {
+        const yaw = Math.atan2(w.n.x, w.n.z), pos = w.p.clone().addScaledVector(w.n, -0.01);
+        put(PIECE[{ 1: 'wide', 2: 'small', 3: 'peg' }[n.cost] || 'small'](R, c), pos, yaw, `칸 ${n.id} · 체력 ${n.cost}`);
+        stands[n.id] = pos.clone().addScaledVector(w.n, n.cost === 1 ? 0.21 : 0.17);
+      } else {
+        const gy = groundAt(x, y) ?? z, pos = B(x, y, gy - 0.01);
+        put(GROUND[n.cost] ? GROUND[n.cost](R, c) : GROUND[2](R, c), pos, R() * 0.6 - 0.3, `칸 ${n.id} · 체력 ${n.cost} · 건너기`);
+        stands[n.id] = pos.clone().add(new THREE.Vector3(0, { 1: 0.06, 2: 0.22, 3: 0.43 }[n.cost] || 0.2, 0));
+      }
+    } else if (n.kind === 'shelf') {
+      const gy = groundAt(x, y), w = gy !== null && gy > z - 0.4 ? null : wallAt(x, y, z);
+      const pos = w ? w.p.clone().addScaledVector(w.n, 0.45).add(new THREE.Vector3(0, -0.12, 0)) : B(x, y, (gy ?? z) - 0.02);
+      const yaw = w ? Math.atan2(w.n.x, w.n.z) : 0;
+      put(deck(R), pos, yaw, `쉼터 선반 ${n.id}`);
+      stands[n.id] = pos.clone().add(new THREE.Vector3(0, 0.13, 0));
+    } else if (n.kind === 'front' || n.kind === 'top') {
+      const gy = groundAt(x, y) ?? z;
+      if (n.kind === 'top') put([at(round(0.45, 0.5, 12, R, { side: '#8E8A80', top: '#C9A23E' }), 0, 0.25, 0)], B(x, y, gy), 0, '제단');
+      stands[n.id] = B(x, y, gy + (n.kind === 'top' ? 0.52 : 0.02));
+    } else if (n.kind === 'start') {
+      const gy = groundAt(x, y) ?? z; stands[n.id] = B(x, y, gy + 0.1);
+    }
+  }
+  for (const [a, b] of board.vines) if (stands[a] && stands[b]) put(vine(stands[a], stands[b], R), new THREE.Vector3(), 0, '덩굴');
+  // 길 표시(시험용): 이어진 칸 사이 가는 줄. 왼쪽 길 주황 · 오른쪽 길 파랑
+  if (paths) {
+    const side = Object.fromEntries(board.nodes.map((n) => [n.id, n.side]));
+    const lines = { L: [], R: [] };
+    for (const [a, b] of board.links || []) {
+      if (!stands[a] || !stands[b]) continue;
+      const sd = side[b] || side[a] || 'L', A = stands[a].clone().add(new THREE.Vector3(0, 0.08, 0)), Bq = stands[b].clone().add(new THREE.Vector3(0, 0.08, 0));
+      lines[sd].push(stick(A, Bq, paths, sd === 'L' ? '#F76707' : '#1C7ED6', 4));
+    }
+    for (const k of ['L', 'R']) if (lines[k].length) put(lines[k], new THREE.Vector3(), 0, `길 표시 ${k}`).castShadow = false;
+  }
+  for (const br of board.bridges) {
+    const [a, b] = br.ins.map((i) => stands[i]);
+    if (a && b) put(bridge(a.clone(), b.clone(), R), new THREE.Vector3(), 0, '돌다리(임시: 출렁다리 모양)');
+  }
+  group.userData.stands = stands;
+  return group;
+}

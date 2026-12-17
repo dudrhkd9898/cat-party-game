@@ -19,7 +19,7 @@ import { buildTurf, grassMask, loadTurfArt, CLUMP, COLONY, POINT, clumpClear, ap
 import { buildTufts } from './island-tufts.js';
 import { loadRockDress, buildRockDress, ROCK_AO } from './island-rocks.js';
 import { createCameraFilter } from './camera-filter.js';
-import { buildCatwalk, KIT_CATS } from './island-catwalk.js';
+import { buildCatwalk, buildBoard, KIT_CATS } from './island-catwalk.js';
 
 const Q = new URLSearchParams(location.search);
 // 그리는 방식(2026-12-12 비교용. 사용자: 픽셀 방식을 버려야 하나 → 같은 구간을 매끈한 방식으로 뽑아 나란히 보기): '그리는 방식' 버튼(?look=smooth) = 매끈한 방식.
@@ -74,6 +74,7 @@ const state = {
   lay: Q.get('lay') || 'zone',        // 풀 배치(2026-12-11 사용자): zone = 구역별(가장 짙은 초록 구역 = 진한 색 판, 그 다음 초록 구역 = 바탕풀 + 옅은 판, 나머지 = 바탕풀) · dark = 진한 색 판만 · light = 옅은 판만(그 전의 비교)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
+  board: Q.get('board') || 'off',     // 섬 위 말판(2026-12-17, public/board/board-<길이>-<배치>.json, 원래 지형 + 텍스처에서만)
   kit: Q.get('kit') || 'on',          // 캣워커 발판·쉼터 시안(2026-12-16, 원래 지형 + 텍스처에서만: src/island-catwalk.js)
 };
 const SM = () => state.look === 'smooth';
@@ -261,6 +262,30 @@ if (terrainTexS) {
     }
     scene.add(kit);
   } catch (e) { console.warn('캣워커 시안을 못 만듦', e); kit = null; }
+}
+// ---------- 섬 위 말판(2026-12-17: tools/board/place_island.py 가 놓은 칸에 캣워커 발판) ----------
+let board = null, boardName = '';
+const BOARD_CATS = ['#E39446', '#3A3942', '#E8E2D0', '#7F90AD'];
+async function ensureBoard() {
+  if (!terrainTexS || state.board === 'off' || boardName === state.board) return;
+  const name = (boardName = state.board);
+  try {
+    const d = await (await fetch((window.ISLAND_BOARD_BASE || './board/') + `board-${name}.json`)).json();
+    if (name !== state.board) return;
+    if (board) scene.remove(board);
+    board = buildBoard(look.plainMaterial('#ffffff', { vertexColors: true }), [terrainTexS], d, { paths: Q.get('paths') === '0' ? 0 : 0.035 });
+    if (catGeo) {                         // 크기 비교용 고양이 넷: 왼쪽 길 · 오른쪽 길에 둘씩
+      catGeo.computeBoundingBox(); const sc = CAT_H / (catGeo.boundingBox.max.y - catGeo.boundingBox.min.y), st = board.userData.stands;
+      const pick = d.nodes.filter((n) => n.kind === 'step'), want = [pick.find((n) => n.side === 'L' && n.cost === 1), pick.filter((n) => n.side === 'L')[9], pick.find((n) => n.side === 'R' && n.cost === 3 && n.at === 'wall'), pick.filter((n) => n.side === 'R')[12]];
+      want.forEach((n, i) => {
+        if (!n || !st[n.id]) return;
+        const c = new THREE.Mesh(catGeo, look.plainMaterial(BOARD_CATS[i])); c.position.copy(st[n.id]); c.position.y -= catGeo.boundingBox.min.y * sc; c.scale.setScalar(sc); c.rotation.y = 0.3; c.castShadow = c.receiveShadow = true;
+        board.add(c);
+      });
+    }
+    scene.add(board);
+  } catch (e) { console.warn('섬 위 말판을 못 만듦', e); board = null; }
+  apply();
 }
 scene.background = new THREE.Color('#8FD1E6');
 
@@ -490,7 +515,7 @@ function draw() {
 }
 
 // ---------- 버튼 ----------
-const KEYS = ['look', 'cam', 'band', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat', 'kit'], NUMS = ['dist', 'lines'];
+const KEYS = ['look', 'cam', 'band', 'ground', 'blend', 'rockpaint', 'strata', 'persp', 'rocks', 'ma', 'shape', 'rim', 'grass', 'turf', 'clump', 'lay', 'base', 'tone', 'mode', 'crev', 'line', 'dist', 'lines', 'tag', 'cat', 'kit', 'board'], NUMS = ['dist', 'lines'];
 fat.innerHTML = LINES.map((l) => `<button data-lines="${l}">${l}줄</button>`).join('');
 function apply() {
   if (lookNow !== state.look) switchLook();
@@ -518,6 +543,9 @@ function apply() {
   if (tufts) tufts.visible = SM() && state.turf === 'on' && state.grass === 'video';
   if (rockMesh) rockMesh.visible = SM() && state.rocks === 'on' && !TX();
   if (kit) kit.visible = SM() && TX() && state.kit === 'on';
+  if (board) board.visible = SM() && TX() && state.board !== 'off' && state.board === boardName;
+  { const r = document.querySelector('[data-board]')?.closest('.set'); if (r) r.style.display = terrainTexS && SM() && TX() ? '' : 'none'; }
+  ensureBoard();
   { const r = document.querySelector('[data-kit]')?.closest('.set'); if (r) r.style.display = kit && SM() && TX() ? '' : 'none'; }
   for (const k of ['rocks', 'shape', 'rim']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r && (k !== 'rocks' || sm)) r.style.display = sm && TX() ? 'none' : ''; }      // 원래 지형에서는 듣지 않는 버튼을 숨김
   for (const k of ['blend', 'rockpaint', 'strata']) { const r = document.querySelector(`[data-${k}]`)?.closest('.set'); if (r) r.style.display = sm && TX() ? '' : 'none'; }      // 경계 섞기: 원래 지형 + 텍스처에서만 듣는 버튼
@@ -533,10 +561,11 @@ function apply() {
 }
 const bar = document.getElementById('bar'), menu = document.getElementById('menu'), hint = document.getElementById('hint');
 // 보는 곳 바로 가기: [x, y, z(Blender), 거리 m, 세로로 든 화면일 때의 거리 m(없으면 같은 거리)]
-const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: [-18.75, 10.6, 2.5, 5, 6.5] };      // kit = 캣워커 시안(원래 지형으로 바꿈)
+const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: [-18.75, 10.6, 2.5, 5, 6.5], board: [-1.5, 7.5, 9, 40, 56] };      // board = 섬 위 말판 전체      // kit = 캣워커 시안(원래 지형으로 바꿈)
 function goSpot(name) {
   const [x, y, z, d, dTall] = SPOTS[name];
   if (name === 'kit') { state.ground = 'tex'; state.kit = 'on'; }
+  if (name === 'board') { state.ground = 'tex'; state.kit = 'off'; if (state.board === 'off') state.board = '20-0'; }
   target.copy(B(x, y, z)); state.dist = dTall && innerWidth < innerHeight ? dTall : d;      // 세로 화면은 가로가 좁으므로 한 단계 멀리서(바위를 놓은 구간이 한 화면에 들어오게)
   apply();
 }

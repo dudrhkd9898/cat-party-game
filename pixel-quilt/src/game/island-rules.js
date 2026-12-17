@@ -148,7 +148,9 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
   };
   const near = new Set(nodes.filter((n) => n.kind === 'bridge').flatMap((B) => edges.filter((e) => e.to === B.id).map((e) => e.from)));
   const put = (n, sp) => { if (n) n.special = sp; };
-  put(spot('R', 'forest') || spot('L', 'forest'), 'hive');   // 숲 벌집
+  // 숲 벌집: 숲 구간 첫 2칸은 빼고(실제 지형에서는 해변 끝과 겹칠 수 있어서)
+  const deep = (side, sect) => new Set(main[side].map((id) => nodes[id]).filter((n) => n.sect === sect).slice(0, 2).map((n) => n.id));
+  put(spot('R', 'forest', deep('R', 'forest')) || spot('L', 'forest', deep('L', 'forest')), 'hive');
   put(nodes[[...near].find((id) => nodes[id].side === 'L' && !nodes[id].special)] || spot('L', 'cliff'), 'lever');   // 절벽 레버(돌다리 옆)
   put(spot('R', 'ears') || spot('L', 'ears'), 'bell');   // 두 귀 종
   const boxes = length >= 30 ? 3 : 2;
