@@ -1,0 +1,135 @@
+// 냥봉섬 말판 규칙(src/game/island-rules.js) 자동 시험: 컴퓨터 고양이 4마리로 많이 돌려 보고
+// ① 오류·이상한 상태가 없는지 ② 판 길이별 끝나는 라운드·추락·왕관 출처를 셈.
+// 실행: node tools/game/island_rules_test.mjs [판 수=1000]
+import { makeIslandRoute, createIslandGame, ITEMS, LAYOUTS, BRIDGE, SECT_NAME } from '../../src/game/island-rules.js';
+
+const GAMES = Number(process.argv[2]) || 1000;
+const CATS = ['치즈', '턱시도', '삼색', '고등어'];
+let errors = 0;
+const fail = (msg) => { errors++; if (errors <= 10) console.log('  ✗', msg); };
+
+function describe(route) {
+  const { nodes, edges, main } = route;
+  const cnt = (f) => nodes.filter(f).length;
+  const sp = (s) => cnt((n) => n.special === s);
+  const forks = nodes.filter((n) => edges.filter((e) => e.from === n.id && !e.altar).length > 1).length;
+  return `왼쪽 ${main.L.length}칸·오른쪽 ${main.R.length}칸, 선반 ${cnt((n) => n.kind === 'shelf')}, 갈림길 ${forks}, 덩굴 ${edges.filter((e) => e.vine).length}, 다리 ${cnt((n) => n.kind === 'bridge')}, 왕관 칸 ${sp('crown')}, 상자 칸 ${sp('box')}, 벌집 ${sp('hive')}·레버 ${sp('lever')}·종 ${sp('bell')}`;
+}
+
+/** 컴퓨터 고양이 한 판 */
+function play(route, seed, noDuel = false) {
+  const g = createIslandGame(route, CATS, { seed });
+  const { S } = g, rng = g.rng;
+  const stat = { falls: 0, boo: 0, hidden: 0, crown: { 칸: 0, 제단앞: 0, 상자: 0, 대결: 0 }, events: {}, vine: 0, bridge: 0, hive: 0, lever: 0, bell: 0, duel: 0 };
+  const check = () => {
+    for (const p of S.players) {
+      if (!S.N[p.pos]) fail(`없는 칸 ${p.pos}`);
+      if (p.crowns < 0) fail('왕관이 음수');
+      if (p.items.length > 2) fail('가방 넘침');
+      if (p.stam < 0) fail(`체력 음수 ${p.stam}`);
+      if (S.N[p.pos].kind === "top" && S.winner !== p.kind) fail(`승자가 아닌데 제단 위 ${p.kind} winner=${S.winner} phase=${S.phase} round=${S.round} trail=${p.trail}`);
+    }
+  };
+  const duel = (d) => { if (noDuel) return; stat.duel++; const [w, l] = rng() < 0.5 ? [d.a, d.b] : [d.b, d.a]; const r = g.duelResult(w, l); if (r.stole) stat.crown.대결++; };
+  const box = (k) => {
+    const before = g.P(k).crowns, r = g.giveBox(k);
+    if (g.P(k).crowns > before) stat.crown.상자++;
+    if (r.needTarget) { const t = g.targets(k, 'cucumber'); if (t.length) g.placeCucumber(t[Math.floor(rng() * t.length)]); }
+  };
+  while (S.phase !== 'over' && S.round <= 200) {
+    // 미니게임: 무작위 등수
+    const ranked = [...CATS].sort(() => rng() - 0.5);
+    const r = g.setRanks(ranked);
+    if (r.frontCrown) stat.crown.제단앞++;
+    if (S.phase === 'over') break;
+    box(r.lastBox);
+    if (r.event && S.phase === "event") {
+      const ev = g.rollEvent(); stat.events[ev.type] = (stat.events[ev.type] || 0) + 1;
+      g.applyEvent({ dodged: rng() < 0.75 });
+    }
+    check();
+    while (S.phase !== 'rank' && S.phase !== 'over') {
+      const t = g.startTurn();
+      if (t.win) break;
+      if (!t.skip) {
+        const p = g.cur();
+        // 아이템: 반쯤은 씀 (첫 번째 것)
+        if (p.items.length && rng() < 0.6) {
+          const item = p.items[0], def = ITEMS[item];
+          const ts = def.target ? g.targets(p.kind, item) : [null];
+          if (ts.length) { const res = g.useItem(0, ts[Math.floor(rng() * ts.length)]); if (res.duel) duel(res.duel); }
+        }
+        if (S.phase === 'over') break;
+        if (g.endItems() === 'roll') {
+          const d = g.roll();
+          if (S.phase === 'pickDice') g.pickDice(Math.max(...d));
+          // 보이는 체력으로 갈 수 있는 가장 먼 길 (왕관·상자 칸이면 거기서 멈춤), 갈림길에서 고를 갈래를 미리 정함
+          let best = { k: 0, score: -1, picks: [] };
+          const dfs = (tree, k, sum, picks) => {
+            for (const c of tree) {
+              if (sum + c.cost > p.stam || c.trap) continue;
+              const k2 = k + c.steps, pk = tree.length > 1 ? [...picks, c.i] : picks;
+              const score = k2 + (c.crown ? 10 : 0) + (c.special === 'box' ? 1 : 0) + (c.front ? 20 : 0);
+              if (score > best.score) best = { k: k2, score, picks: pk };
+              if (!c.crown && !c.front) dfs(c.next, k2, sum + c.cost, pk);
+            }
+          };
+          dfs(g.lookahead(), 0, 0, []);
+          const picks = best.picks.slice();
+          g.choose(Math.max(1, Math.min(best.k || 1, S.dice)));
+          for (let guard = 0; guard < 20 && S.phase === 'move'; guard++) {
+            const m = g.next();
+            if (m.type === 'fork') { const o = m.options; g.pickFork(picks.length ? picks.shift() : o[Math.floor(rng() * o.length)].i); }
+            if (m.type === 'fall') { stat.falls++; if (m.cost !== m.shown) stat.hidden++; }
+            if (m.type === 'boo') stat.boo++;
+            if (m.type === 'hop' && m.vine) stat.vine++;
+            if (m.type === 'hop' && m.edge.bridge && m.edge.bridge !== 'in') stat.bridge++;
+          }
+          if (S.phase === 'arrive') {
+            const before = p.crowns, a = g.arrive();
+            if (a.crown && p.crowns > before) stat.crown.칸++;
+            if (a.box) box(p.kind);
+            if (a.hive) stat.hive++;
+            if (a.lever) { stat.lever++; g.setLever(BRIDGE[Math.floor(rng() * 3)]); }
+            if (a.bell) stat.bell++;
+            if (a.duel) duel(a.duel);
+          }
+        }
+      }
+      check();
+      if (S.phase !== 'over') g.nextTurn();
+    }
+  }
+  if (S.phase !== 'over') fail(`200라운드 안에 안 끝남 (seed ${seed})`);
+  return { rounds: S.round, ...stat };
+}
+
+for (const length of [20, 30]) {
+  console.log(`\n== ${length}칸 판 ==`);
+  for (let lay = 0; lay < LAYOUTS; lay++) {
+    const r = makeIslandRoute({ length, layout: lay });
+    console.log(`배치 ${lay}: ${describe(r)}`);
+    // 말판 모양 검사: 모든 칸이 출발에서 닿고, 제단 앞까지 이어짐
+    const reach = new Set([r.start]), q = [r.start];
+    while (q.length) { const a = q.shift(); for (const e of r.edges) if (e.from === a && !reach.has(e.to)) { reach.add(e.to); q.push(e.to); } }
+    for (const n of r.nodes) if (!reach.has(n.id)) fail(`배치 ${lay}: 닿지 않는 칸 ${n.id} (${n.kind})`);
+    for (const n of r.nodes) if ((n.kind === 'step' || n.kind === 'shelf') && n.fall_to == null) fail(`배치 ${lay}: 떨어질 자리 없음 ${n.id}`);
+  }
+  const ends = [], tot = { falls: 0, boo: 0, hidden: 0, duel: 0, vine: 0, bridge: 0, hive: 0, lever: 0, bell: 0 }, crown = {}, events = {};
+  for (let i = 0; i < GAMES; i++) {
+    const s = play(makeIslandRoute({ length, layout: i % LAYOUTS }), 1000 + i, process.env.NODUEL === '1');
+    ends.push(s.rounds);
+    for (const k in tot) tot[k] += s[k];
+    for (const k in s.crown) crown[k] = (crown[k] || 0) + s.crown[k];
+    for (const k in s.events) events[k] = (events[k] || 0) + s.events[k];
+  }
+  ends.sort((a, b) => a - b);
+  const pct = (q) => ends[Math.floor(ends.length * q)];
+  const per = (x) => (x / GAMES).toFixed(1);
+  const csum = Object.values(crown).reduce((a, b) => a + b, 0);
+  console.log(`${GAMES}판: 끝 라운드 보통 ${pct(0.5)} (80%가 ${pct(0.1)}~${pct(0.9)}, 가장 느린 1% ${pct(0.99)})`);
+  console.log(`판마다: 추락 ${per(tot.falls)}(겉보기와 다른 칸 ${per(tot.hidden)}) · 깜짝/오이 ${per(tot.boo)} · 대결 ${per(tot.duel)} · 덩굴 ${per(tot.vine)} · 다리 ${per(tot.bridge)} · 벌집 ${per(tot.hive)} · 레버 ${per(tot.lever)} · 종 ${per(tot.bell)}`);
+  console.log(`왕관 출처: ${Object.entries(crown).map(([k, v]) => `${k} ${Math.round((v / csum) * 100)}%`).join(' · ')} | 사건: ${Object.entries(events).map(([k, v]) => `${k} ${per(v)}`).join(' · ')}`);
+}
+console.log(errors ? `\n오류 ${errors}개` : '\n오류 없음');
+process.exit(errors ? 1 : 0);
