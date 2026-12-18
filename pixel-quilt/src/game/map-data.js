@@ -9,6 +9,8 @@
 //   walls: [{ x1, y1, x2, y2, t, h, mat }],   벽(선분, 두께 t, 높이 h, 재질 mat)
 //   defs: [{ id, name, shape, color, w, d, h, solid }],   사용자가 만든 새 물건(기본 물건 BUILTIN에 더해짐)
 //   objects: [{ id, def, x, y, rot, s }],   배치한 물건(def = 물건 종류 id, s = 크기 배율)
+//   bound: [[x, y], …]  (있으면) 네모 울타리 대신 이 다각형 안만 다닐 수 있음(2026-12-19 군고구마 캠프 맵)
+//   extra: { circles, boxes }  (있으면) 물건 목록에 없는 막힌 곳(바위·텐트 같은 3D 맵 물체)
 // }
 // 고양이·고구마 충돌: 바깥 울타리, 벽, '부딪힘' 물건(상자 = 돌린 네모, 나머지 = 동그라미), 물 칸(고양이만 못 들어감).
 
@@ -99,6 +101,8 @@ export function normalizeMap(m) {
   const n = cols(out) * rows(out);
   out.tiles = (out.tiles || '').padEnd(n, '.').slice(0, n);
   out.walls = (out.walls || []).map((w) => ({ t: 0.06, h: 0.25, mat: 'wood', ...w }));
+  if (m.bound) out.bound = m.bound.map((q) => [q[0], q[1]]);
+  if (m.extra) out.extra = { circles: (m.extra.circles || []).map((c) => ({ ...c })), boxes: (m.extra.boxes || []).map((b) => ({ ...b })) };
   out.objects = (out.objects || []).map((o, i) => ({ id: o.id || 'o' + (i + 1) + '_' + Math.random().toString(36).slice(2, 6), rot: 0, s: 1, ...o }));
   return out;
 }
@@ -139,6 +143,7 @@ export function collidersOf(m) {
     else circles.push({ x: o.x, y: o.y, r: (Math.max(d.w, d.d) * s) / 2 * (d.id === 'tree' ? 0.35 : 1), def: d.id, id: o.id });
   }
   for (const w of m.walls) segs.push({ ...w });
+  if (m.extra) { for (const c of m.extra.circles || []) circles.push({ ...c }); for (const b of m.extra.boxes || []) boxes.push({ ...b }); }
   return { circles, boxes, segs };
 }
 
@@ -149,8 +154,13 @@ export function collidersOf(m) {
 export function pushOut(m, col, p, r, opt = {}) {
   let hit = null;
   const hw = m.w / 2, hh = m.h / 2;
-  if (p.x < -hw + r) { p.x = -hw + r; hit = [1, 0]; } else if (p.x > hw - r) { p.x = hw - r; hit = [-1, 0]; }
-  if (p.y < -hh + r) { p.y = -hh + r; hit = [0, 1]; } else if (p.y > hh - r) { p.y = hh - r; hit = [0, -1]; }
+  if (m.bound) {
+    const b = boundNear(m, p.x, p.y);
+    if (b.d < r) { p.x = b.qx + b.nx * r; p.y = b.qy + b.ny * r; hit = [b.nx, b.ny]; }
+  } else {
+    if (p.x < -hw + r) { p.x = -hw + r; hit = [1, 0]; } else if (p.x > hw - r) { p.x = hw - r; hit = [-1, 0]; }
+    if (p.y < -hh + r) { p.y = -hh + r; hit = [0, 1]; } else if (p.y > hh - r) { p.y = hh - r; hit = [0, -1]; }
+  }
   for (const o of col.circles) {
     const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy), mm = o.r + r;
     if (d < mm) { const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0; p.x = o.x + nx * mm; p.y = o.y + ny * mm; hit = [nx, ny]; }
@@ -188,6 +198,25 @@ export function pushOut(m, col, p, r, opt = {}) {
   return hit;
 }
 
+/**
+ * 다각형 테두리(m.bound)에서 가장 가까운 점. d = 안쪽이면 +거리, 바깥이면 -거리. (nx, ny) = 그 자리에서 안쪽을 보는 방향
+ */
+export function boundNear(m, x, y) {
+  const B = m.bound, n = B.length;
+  let best = 1e9, qx = 0, qy = 0, inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [x1, y1] = B[j], [x2, y2] = B[i];
+    if ((y2 > y) !== (y1 > y) && x < ((x1 - x2) * (y - y2)) / (y1 - y2) + x2) inside = !inside;
+    const ax = x2 - x1, ay = y2 - y1, L2 = ax * ax + ay * ay || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - x1) * ax + (y - y1) * ay) / L2)), px = x1 + ax * t, py = y1 + ay * t, d = Math.hypot(x - px, y - py);
+    if (d < best) { best = d; qx = px; qy = py; }
+  }
+  let nx = x - qx, ny = y - qy; const l = Math.hypot(nx, ny);
+  if (l > 1e-9) { nx /= l; ny /= l; if (!inside) { nx = -nx; ny = -ny; } }
+  else { let cx = 0, cy = 0; for (const [a, b] of B) { cx += a; cy += b; } cx /= n; cy /= n; nx = cx - x; ny = cy - y; const k = Math.hypot(nx, ny) || 1; nx /= k; ny /= k; }
+  return { d: inside ? best : -best, qx, qy, nx, ny };
+}
+
 /** 빈 자리 찾기(시작 자리 등): 막힌 곳·물에서 pad 이상 떨어진 곳 */
 export function isFree(m, col, x, y, pad = 0.15) {
   const q = { x, y }; const hit = pushOut(m, col, q, pad, { water: true });
@@ -196,7 +225,7 @@ export function isFree(m, col, x, y, pad = 0.15) {
 export function freeSpot(m, col, rng, pad = 0.18, near = null) {
   for (let i = 0; i < 200; i++) {
     const x = near ? near[0] + (rng() - 0.5) * 1.2 : (rng() - 0.5) * (m.w - 0.4), y = near ? near[1] + (rng() - 0.5) * 1.2 : (rng() - 0.5) * (m.h - 0.4);
-    if (Math.abs(x) < m.w / 2 - pad && Math.abs(y) < m.h / 2 - pad && isFree(m, col, x, y, pad)) return [x, y];
+    if ((m.bound || (Math.abs(x) < m.w / 2 - pad && Math.abs(y) < m.h / 2 - pad)) && isFree(m, col, x, y, pad)) return [x, y];
   }
   return [0, -m.h / 2 + 0.3];
 }

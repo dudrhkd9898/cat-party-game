@@ -589,7 +589,7 @@ if ONLY != 'terrain':
         tg.xf(T(td['at'][0], td['at'][1], 0.0) @ Rz(td['face'] + math.pi / 2))
         tg.to_object(td['name'], C['Tent'], MAT, kind='cloth')
     fire, fire_info = import_campfire(C['Fire'])
-    rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot'])); rk.to_object('Wood_rack', C['Wood'], MAT, kind='wood')
+    rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot'])); rk.to_object('Wood_rack', C['Wood'], MAT, kind='rack')
     bn = bench(rnd); bn.xf(T(BENCH['at'][0], BENCH['at'][1], 0) @ Rz(BENCH['rot'])); bn.to_object('Wood_bench', C['Wood'], MAT, kind='wood')
     gw = Geo(); gl = Geo()
     for pd in PALMS:
@@ -627,6 +627,36 @@ if ONLY != 'terrain':
     gt.to_object('Plant_tufts', C['Plant'], MAT, kind='leaf'); gfw.to_object('Plant_flowers', C['Plant'], MAT, kind='leaf')
     print('풀포기', placed)
 
+# ───────────────────────── 규칙용 자리 값(게임 규칙이 읽음: src/game/camp-layout.js) ─────────────────────────
+def write_layout():
+    # 고양이가 다닐 수 있는 곳 = 흙 마당 + 둘레 풀밭 조금. 돌 테두리·절벽 밑동 안쪽까지만
+    play = yard.buffer(0.2, join_style='round').intersection(island.buffer(-0.5)).difference(cliff_union.buffer(0.14))
+    if play.geom_type != 'Polygon': play = max(play.geoms, key=lambda g: g.area)
+    play = play.simplify(0.02)
+    circles = []; boxes = []
+    def keep(x, y, r): return play.buffer(r).contains(sg.Point(x, y)) or play.distance(sg.Point(x, y)) < r
+    for (pos, size, rz) in BOULDERS:
+        r = max(size[0], size[1]) * 0.42
+        if pos[2] == 0.0 and keep(pos[0], pos[1], r): circles.append(dict(x=pos[0], y=pos[1], r=round(r, 3), id='boulder'))
+    for pd in PALMS:
+        if keep(pd['at'][0], pd['at'][1], 0.12): circles.append(dict(x=pd['at'][0], y=pd['at'][1], r=0.12, id='palm'))
+    boxes.append(dict(x=BENCH['at'][0], y=BENCH['at'][1], hx=0.6, hy=0.17, rot=round(BENCH['rot'], 4), id='bench'))
+    boxes.append(dict(x=RACK['at'][0], y=RACK['at'][1], hx=0.33, hy=0.24, rot=round(RACK['rot'], 4), id='rack'))
+    tents = []
+    for td in TENTS:
+        a = td['face']; rot = a + math.pi / 2; d = (math.cos(a), math.sin(a))
+        boxes.append(dict(x=td['at'][0], y=td['at'][1], hx=0.52, hy=0.58, rot=round(rot, 4), id=td['name']))
+        tents.append(dict(name=td['name'], x=td['at'][0], y=td['at'][1], face=round(a, 4), door=[round(td['at'][0] + d[0] * 0.8, 3), round(td['at'][1] + d[1] * 0.8, 3)]))
+    js = ('// 자동으로 만든 파일: pixel-quilt/tools/maps/make_camp.py 가 씀(직접 고치지 않음)\n'
+          '// 군고구마 캠프 맵의 규칙용 자리 값. 좌표 = 마당 가운데 기준 m (x 오른쪽, y 뒤쪽)\n'
+          'export const CAMP = ' + json.dumps(dict(
+              bound=[[round(x, 3), round(y, 3)] for x, y in list(play.exterior.coords)[:-1]],
+              fire=dict(x=FIRE_AT[0], y=FIRE_AT[1], r=0.43), circles=circles, boxes=boxes, tents=tents,
+              box=[round(v, 3) for v in play.bounds]), ensure_ascii=False) + ';\n')
+    open(os.path.join(ROOT, 'pixel-quilt', 'src', 'game', 'camp-layout.js'), 'w', encoding='utf-8').write(js)
+    print('규칙용 자리 값: 다닐 수 있는 곳 %.1f m², 동그라미 %d, 네모 %d' % (play.area, len(circles), len(boxes)))
+write_layout()
+
 # ───────────────────────── 구석 그늘 ─────────────────────────
 import time
 t0 = time.time()
@@ -639,7 +669,7 @@ print('구석 그늘(점마다) %.1f초' % (time.time() - t0))
 t0 = time.time()
 BOX = (-4.6, -2.7, 4.6, 3.9); PPM = 80
 W_ = int((BOX[2] - BOX[0]) * PPM); H_ = int((BOX[3] - BOX[1]) * PPM)
-others = [o for o in meshes if o.get('kind') not in ('ground', 'grass', 'flame')]
+others = [o for o in meshes if o.get('kind') not in ('ground', 'grass', 'flame', 'rack')]
 bvh2 = scene_bvh(others)
 from mathutils import Vector
 hem = []
