@@ -18,7 +18,7 @@ export const HIDE = {
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
-  LANTERN_R: 0.85,
+  LANTERN_R: 0.425,   // 2026-12-20 사용자: 절반으로
   GRID_CELL: 0.4, GRID_GONE: 6, GRID_RUSTLE: 1,   // 덤불 칸 판(grid): 칸 0.4m(16×9칸), 노을 바람마다 단풍 든 덤불 6칸이 사라짐
   FF_N: 3, FF_MOVE: 7, FF_FLY: 0.8, FF_LIGHT: 0.5, FF_GAP: 0.6,   // 밤 반딧불이 무리: 3곳, 7초마다 다른 덤불로(날아가는 속도 m/s), 둘레 빛, 반짝 간격
 };
