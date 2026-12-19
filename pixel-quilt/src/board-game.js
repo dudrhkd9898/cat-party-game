@@ -705,11 +705,12 @@ async function kingRound(king, hunters, which = G.rng() < 0.5 ? 'king' : 'hide')
   const { ranked, stam } = G.kingStams(r);
   await ask(`<h3>${r.kingWin ? `👑 ${catTag(king)} 왕 승리!` : '사냥꾼 승리!'} <small>${KG.head(r)}</small></h3>
     <div class="list">${ranked.map((k, i) => `<span class="chip">${i + 1}번째 ${catTag(k)} · 체력 ${stam[k]}${k === king ? ' 👑' : ` · ${KG.unit} ${r.tags[k]}`}</span>`).join('')}</div>
-    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 많이 해낸 쪽. ${catPlain(ranked.at(-1))}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
+    <p class="note">굴리는 순서: 체력 많은 쪽 먼저, 사냥꾼끼리는 많이 해낸 쪽. ${catPlain(r.kingWin ? ranked.at(-1) : ranked[0])}에게 상자 1개 · 왕 사냥은 2라운드 동안 다시 안 나와요</p>
     <div class="grid">${btn('말판으로', 'ok', 'big')}</div>`);
   const res = G.setRanks(ranked, { stam });
   drawHud();
-  await openBox(res.lastBox, '진 쪽 위로 상자');
+  // 왕이 이기면 꼴찌 사냥꾼, 사냥꾼이 이기면 가장 많이 해낸 사냥꾼에게 상자
+  await openBox(r.kingWin ? res.lastBox : ranked[0], r.kingWin ? '진 쪽 위로 상자' : '가장 많이 해낸 사냥꾼에게 상자');
 }
 
 // ---------- 라운드 시작: 미니게임 등수 (임시) ----------

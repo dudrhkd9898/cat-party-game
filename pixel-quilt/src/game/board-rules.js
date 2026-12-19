@@ -10,7 +10,7 @@
 // 아직 뺀 것: 밧줄(3단계), 팀전·왕 사냥. 추락 예측은 없앰(2026-12-06 사용자 결정)
 export const STAM = [10, 9, 8, 7];
 export const TEAM_STAM = { win: 9, lose: 7, mvp: 1 };   // 2대2 팀전 체력 (임시)
-export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 6, hunter: 9 } };   // 1대3 왕 사냥 체력 (임시)
+export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 7, hunter: 10 } };   // 1대3 왕 사냥 체력 (기획서 9장 2026-12-18: 사냥꾼이 이기면 가장 많이 해낸 사냥꾼에게 상자)
 export const KING_GAP = 7;   // 1위와 2위가 이만큼(칸) 넘게 벌어지면 왕 사냥 (루트 30~38칸 기준)
 export const DICE_MAX = 6;
 export const BAG_MAX = 2;
