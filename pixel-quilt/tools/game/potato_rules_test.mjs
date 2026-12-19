@@ -6,7 +6,7 @@ import { boundNear } from '../../src/game/map-data.js';
 
 const GAMES = Number(process.argv[2]) || 300, KINDS = ['cheese', 'mack', 'berry', 'tux'], DT = 1 / 30;
 let errors = 0; const fail = (m) => { errors++; if (errors <= 10) console.log('  ✗', m); };
-const tot = { len: [], pots: 0, throws: 0, catch: 0, miss: 0, held: 0, missDie: 0, fly: 0, tentIn: 0, burn: 0, haunt: 0, dashHit: 0, pass: 0, stuck: 0, wins: {}, lenMax: 0 };
+const tot = { len: [], pots: 0, throws: 0, catch: 0, miss: 0, held: 0, missDie: 0, fly: 0, tentIn: 0, burn: 0, tag: 0, palletDown: 0, palletHit: 0, haunt: 0, dashHit: 0, pass: 0, stuck: 0, wins: {}, lenMax: 0 };
 for (let g = 0; g < GAMES; g++) {
   const G = createPotato(KINDS, { seed: 1000 + g }), S = G.S, mem = {};
   KINDS.forEach((k) => (mem[k] = {}));
@@ -41,6 +41,6 @@ console.log(`판 길이: 가운데 ${med.toFixed(0)}초 (10% ${L[Math.floor(L.le
 console.log(`고구마 ${tot.pots}개 · 고구마 하나당 던지기 ${(tot.throws / tot.pots).toFixed(1)}번 · 맞힘 ${((tot.catch / Math.max(1, tot.throws)) * 100).toFixed(0)}% · 빗나감 ${((tot.miss / Math.max(1, tot.throws)) * 100).toFixed(0)}%`);
 const outs = tot.held + tot.missDie + tot.fly;
 console.log(`탈락 이유: 들고 있다 ${((tot.held / outs) * 100).toFixed(0)}% · 빗나가서 ${((tot.missDie / outs) * 100).toFixed(0)}% · 날아가는 중 ${((tot.fly / outs) * 100).toFixed(0)}%`);
-console.log(`판마다: 텐트 ${(tot.tentIn / GAMES).toFixed(1)}번 · 불똥 밟음 ${(tot.burn / GAMES).toFixed(1)} · 유령 붙잡기 ${(tot.haunt / GAMES).toFixed(1)} · 돌진 부딪힘 ${(tot.dashHit / GAMES).toFixed(1)} · 건넬 때 튕김 ${(tot.pass / GAMES).toFixed(1)} · 손에 달라붙어 못 던짐 ${(tot.stuck / GAMES).toFixed(1)}`);
+console.log(`판마다: 텐트 ${(tot.tentIn / GAMES).toFixed(1)}번 · 불똥 밟음 ${(tot.burn / GAMES).toFixed(1)} · 유령 붙잡기 ${(tot.haunt / GAMES).toFixed(1)} · 돌진 부딪힘 ${(tot.dashHit / GAMES).toFixed(1)} · 건넬 때 튕김 ${(tot.pass / GAMES).toFixed(1)} · 부딪혀 넘김 ${(tot.tag / GAMES).toFixed(1)} · 판자 넘어뜨림 ${(tot.palletDown / GAMES).toFixed(1)} (깔림 ${(tot.palletHit / GAMES).toFixed(1)})`);
 console.log('1등:', Object.entries(tot.wins).map(([k, v]) => `${k} ${pct(v)}`).join(' · '));
 process.exit(errors ? 1 : 0);

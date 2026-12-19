@@ -81,15 +81,16 @@ export async function buildCamp(scene, o = {}) {
   function update(t) {
     U.uT.value = t;
     if (!info.fire) return;
+    const fs = Math.max(0.3, Math.min(2, (info.fire.flame_r || 0.22) / 0.22));   // 불 크기 배율(기준 0.22m)
     const fl = 0.9 + 0.1 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 23.0);
-    fireLight.intensity = K.fire * fl * (0.6 + 0.4 * grow * grow); fireLight.distance = 3.0 * grow;
-    if (glow) { glow.material.opacity = 0.26 * fl * Math.min(1.6, grow); glow.scale.setScalar(1.3 * grow); glow.position.y = 0.34 * grow; }
+    fireLight.intensity = K.fire * fl * (0.6 + 0.4 * grow * grow); fireLight.distance = 3.0 * grow * Math.sqrt(fs);
+    if (glow) { glow.material.opacity = 0.26 * fl * Math.min(1.6, grow); glow.scale.setScalar(1.3 * grow * fs); glow.position.y = 0.34 * grow * fs; }
     if (flame) flame.scale.set(grow, grow * (1 + 0.15 * (grow - 1)), grow);
     const fz = info.fire.flame_z1 * grow;
     smoke.forEach((s, i) => {
       const q = ((t * 0.16 + i / smoke.length) % 1 + 1) % 1;
-      s.position.set(info.fire.center[0] + Math.sin(i * 2.4 + q * 3.1) * 0.07 * (0.4 + q) - q * 0.12, fz + 0.02 + q * 0.95, -info.fire.center[1] + Math.cos(i * 1.7) * 0.03);
-      s.scale.setScalar((0.12 + q * 0.34) * Math.sqrt(grow)); s.material.opacity = 0.5 * Math.sin(Math.PI * Math.min(1, q * 1.15)) ** 1.2 * (1 - q * 0.5);
+      s.position.set(info.fire.center[0] + Math.sin(i * 2.4 + q * 3.1) * 0.07 * (0.4 + q) * fs - q * 0.12 * fs, fz + 0.02 + q * 0.95 * fs, -info.fire.center[1] + Math.cos(i * 1.7) * 0.03);
+      s.scale.setScalar((0.12 + q * 0.34) * fs * Math.sqrt(grow)); s.material.opacity = 0.5 * Math.sin(Math.PI * Math.min(1, q * 1.15)) ** 1.2 * (1 - q * 0.5);
     });
   }
   return { info, U, sun, hemi, fill, fireLight, flame, rack, world, update, setGrow: (g) => { grow = g; } };

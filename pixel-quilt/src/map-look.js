@@ -28,7 +28,7 @@ if (Q.has('grow')) camp.setGrow(num('grow'));
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
 const persp = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 400);
 let VIEW = Q.get('view') || 'game'; let cam = ortho;
-const GAME = { w: num('w', 7.6), cx: num('cx', 0.0), cy: num('cy', 0.44) };
+const GAME = { w: num('w', 9.8), cx: num('cx', 0.0), cy: num('cy', 0.55) };   // 2026-12-19 맵 2배 → 9.8m
 function placeCam() {
   const w = view.clientWidth, h = Math.max(1, view.clientHeight), asp = w / h;
   if (VIEW === 'game') { cam = ortho; U.uHorizon.value = num('hz', 0.75); placeGameCam(ortho, U, asp, GAME); }

@@ -150,8 +150,10 @@ void main(){
 // ───────────── 불꽃 ─────────────
 // 사용자 모닥불의 원리 그대로: 위로 흐르는 구름 무늬로 표면을 안팎으로 밀어 일렁이게 하고, 높이에 따라 색을 바꿈
 export function makeFlame(geometry, info, shared) {
+  // 불꽃이 작아지면 흔들림 크기·무늬도 같이 작게(기준 = 불꽃 반지름 0.22m)
+  const fs = Math.max(0.3, Math.min(2, (info.flame_r || 0.22) / 0.22));
   const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({ uZ0: { value: info.flame_z0 }, uZ1: { value: info.flame_z1 }, uAmp: { value: 0.15 }, uFreq: { value: 1.35 }, uSpeed: { value: 1.25 }, uGrow: { value: 1.0 },
+    uniforms: Object.assign({ uZ0: { value: info.flame_z0 }, uZ1: { value: info.flame_z1 }, uAmp: { value: 0.15 * fs }, uFreq: { value: 1.35 / fs }, uSpeed: { value: 1.25 * fs }, uGrow: { value: 1.0 },
       uFBase: { value: new THREE.Color('#f6dc9a') }, uFMid: { value: new THREE.Color('#f28e4e') }, uFTop: { value: new THREE.Color('#e65a43') }, uFRim: { value: new THREE.Color('#fbb08e') }, uFFoot: { value: new THREE.Color('#8a3a66') } }, shared),
     vertexShader: /* glsl */`
 uniform float uT, uZ0, uZ1, uAmp, uFreq, uSpeed, uGrow;
@@ -167,7 +169,7 @@ void main(){
   float k = smoothstep(0.0, 0.22, h) * (1.0 - 0.8 * smoothstep(0.72, 1.0, h));     // 밑동과 뾰족한 끝은 덜 밀어 모양을 지킴
   p += n * (nz * uAmp * 2.0 + nz2 * uAmp * 0.5) * k * (0.6 + 0.5 * h);
   p.y += nz * uAmp * 1.1 * smoothstep(0.5, 1.0, h);                                  // 끝은 위아래로 늘었다 줄었다
-  p.x += (cNoise(vec2(uT * 0.9, 1.3)) - 0.5) * 0.06 * h * h;        // 끝이 좌우로 살짝 흔들림
+  p.x += (cNoise(vec2(uT * 0.9, 1.3)) - 0.5) * 0.4 * uAmp * h * h;        // 끝이 좌우로 살짝 흔들림
   p.z += (cNoise(vec2(uT * 0.8, 7.9)) - 0.5) * 0.05 * h * h;
   vec4 w = modelMatrix * vec4(p, 1.0);
   vH = h; vN = normalize(mat3(modelMatrix) * n); vV = normalize(cameraPosition - w.xyz);

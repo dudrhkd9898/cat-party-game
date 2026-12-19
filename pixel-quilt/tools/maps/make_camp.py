@@ -70,6 +70,23 @@ PROP = 0.5
 RACK = dict(at=(0.66, 0.5), rot=math.radians(30))
 BENCH = dict(at=(-1.1, 0.95), rot=math.radians(7))
 PALMS = [dict(at=(1.62, 2.12), h=1.55, lean=(-0.22, 0.05), seed=1), dict(at=(2.38, 1.8), h=1.75, lean=(0.2, 0.1), seed=2), dict(at=(2.92, 1.12), h=1.3, lean=(0.3, -0.08), seed=3)]
+# 2026-12-19 사용자: 맵 크기 2배(넓이 2배 = 가로·세로 1.41배) · 텐트 절반 · 모닥불 절반 · 던진 고구마가 막히는 장애물 군데군데 · 지나가며 넘어뜨리는 판자 2곳
+MAP_S = 1.41
+sp = lambda x, y: (round(x * MAP_S, 3), round(y * MAP_S, 3))
+YARD = [sp(*q) for q in YARD]; ISLAND = [sp(*q) for q in ISLAND]
+CLIFFS = [(n, [sp(*q) for q in pts], h) for (n, pts, h) in CLIFFS]
+for _t in TENTS: _t['at'] = sp(*_t['at'])
+TENTS[0]['at'] = (-3.18, 0.2); TENTS[1]['at'] = (3.18, 0.2)    # 텐트가 작아져 테두리와 사이에 끼는 틈이 생기지 않게 안쪽으로
+for _p in PALMS: _p['at'] = sp(*_p['at'])
+TENT_S = 0.5
+FIRE_SCALE = 0.25
+RACK = dict(at=(0.43, 0.26), rot=math.radians(30))      # 모닥불(작아짐) 옆: 쓰러지면 불 속으로
+BENCH = dict(at=(-1.55, 1.3), rot=math.radians(7))
+# 그루터기: 고양이도 고구마도 막힘 (x, y, 반지름)
+STUMPS = [(-0.55, -1.5, 0.15), (0.95, -1.3, 0.14), (0.2, 1.35, 0.15), (-2.7, 1.25, 0.14), (2.8, -1.25, 0.15), (-2.85, -1.45, 0.13), (0.8, -0.7, 0.12)]
+# 판자(데바데처럼): 두 바위 사이에 세워 둔 나무판. 옆을 지나며 냥! 하면 쓰러져 길을 막음. (가운데 x, y, 바위 사이 방향(도), 판자 길이)
+PALLETS = [dict(x=-1.75, y=-0.95, rot=0, len=0.9), dict(x=1.75, y=0.95, rot=0, len=0.9)]   # 화면에서 가로로 놓여 세움/쓰러짐이 잘 구별되게
+PALLET_POST = 0.2                                        # 양쪽 바위 반지름
 
 
 def collection(name):
@@ -220,7 +237,7 @@ def border_stones(island, yard, rnd, coll):
     while s < L:
         ln = rnd.u(0.26, 0.5); p = path.interpolate(s + ln / 2); q = path.interpolate(s + ln / 2 + 0.02)
         x, y = p.x, p.y
-        keep = (y < 1.4 and x > -2.75)                                                    # 뒤(절벽 밑)와 왼쪽 들어오는 길은 비움
+        keep = (y < 1.4 * MAP_S and x > -2.75 * MAP_S)                                                    # 뒤(절벽 밑)와 왼쪽 들어오는 길은 비움
         if keep and not rnd.chance(0.08):
             ang = math.atan2(q.y - y, q.x - x) + rnd.n(0.12)
             w = rnd.u(0.22, 0.31); h = rnd.u(0.18, 0.28)
@@ -566,7 +583,7 @@ cliff_union = shapely.unary_union(cliff_polys)
 gp = island.buffer(0.05, join_style='round').difference(yard)
 if gp.geom_type == 'MultiPolygon': gp = max(gp.geoms, key=lambda q: q.area)
 grass_pad(gp, 0.034, 3, C['Grass'], 'Grass_main', ds=0.07, area=0.03, lip=True)
-PADS = [((-1.75, -1.18), 0.3, 0.17), ((1.55, -1.2), 0.26, 0.15), ((2.02, 0.98), 0.24, 0.16), ((-1.55, 1.18), 0.22, 0.13), ((0.3, -1.38), 0.2, 0.11), ((-2.05, 0.7), 0.16, 0.1)]
+PADS = [(sp(*c), ra, rb) for (c, ra, rb) in [((-1.75, -1.18), 0.3, 0.17), ((1.55, -1.2), 0.26, 0.15), ((2.02, 0.98), 0.24, 0.16), ((-1.55, 1.18), 0.22, 0.13), ((0.3, -1.38), 0.2, 0.11), ((-2.05, 0.7), 0.16, 0.1)]]
 for k, ((px, py), ra, rb) in enumerate(PADS):
     pts = []
     for q in range(9):
@@ -579,6 +596,12 @@ border_stones(island, yard, rnd, C['Stone'])
 gb = Geo()
 BOULDERS = [((1.5, 1.12, 0.0), (0.46, 0.37, 0.3), 0.3), ((1.08, 1.7, 0.0), (0.2, 0.17, 0.14), 1.1), ((-3.02, 1.55, 0.0), (0.74, 0.62, 0.56), 0.5), ((-0.42, 1.78, 0.0), (0.3, 0.25, 0.21), 2.0),
             ((-3.1, -1.28, 0.0), (0.62, 0.5, 0.42), 0.2), ((-3.3, 0.55, 0.0), (0.5, 0.42, 0.36), 1.3), ((3.92, -1.72, SEA_Z + 0.02), (0.75, 0.6, 0.5), 0.7), ((3.5, -2.35, SEA_Z), (0.4, 0.34, 0.26), 2.2)]
+BOULDERS = [((pos[0] * MAP_S, pos[1] * MAP_S, pos[2]), size, rz) for (pos, size, rz) in BOULDERS]
+# 판자 양쪽 바위
+for pl in PALLETS:
+    a = math.radians(pl['rot']); d = pl['len'] / 2 + PALLET_POST - 0.03
+    for sgn in (-1, 1):
+        BOULDERS.append(((pl['x'] + math.cos(a) * d * sgn, pl['y'] + math.sin(a) * d * sgn, 0.0), (PALLET_POST * 2.2, PALLET_POST * 2.1, 0.42), rnd.u(0, 6.28)))
 for (pos, size, rz) in BOULDERS:
     b = boulder(size, rnd, PAL['boulder'] if rnd.chance(0.6) else PAL['boulder2'])
     gb.merge(b, T(pos[0], pos[1], pos[2] + size[2] * 0.5 - size[2] * 0.14) @ Rz(rz))
@@ -588,7 +611,7 @@ if ONLY != 'terrain':
     for td in TENTS:
         tg = tent(td['col'], rnd)
         # 텐트 안쪽 좌표의 문(-Y)이 face 방향을 보게 돌림
-        tg.xf(T(td['at'][0], td['at'][1], 0.0) @ Rz(td['face'] + math.pi / 2))
+        tg.xf(T(td['at'][0], td['at'][1], 0.0) @ Rz(td['face'] + math.pi / 2) @ S(TENT_S))
         tg.to_object(td['name'], C['Tent'], MAT, kind='cloth')
     fire, fire_info = import_campfire(C['Fire'])
     rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot']) @ S(PROP)); rk.to_object('Wood_rack', C['Wood'], MAT, kind='rack')
@@ -596,13 +619,17 @@ if ONLY != 'terrain':
     gw = Geo(); gl = Geo()
     for pd in PALMS:
         a, b = palm(pd['at'], pd['h'], pd['lean'], pd['seed']); gw.merge(a); gl.merge(b)
+    # 그루터기: 짧은 통나무를 세워 둠(윗면 = 나이테)
+    for (x, y, r) in STUMPS:
+        st_ = log(0.22, r, rnd, seg=14)
+        gw.merge(st_, T(x, y, 0.11) @ Ry(math.pi / 2) @ Rx(rnd.u(0, 6.28)))
     gw.to_object('Wood_palms', C['Wood'], MAT, kind='wood'); gl.to_object('Plant_palms', C['Plant'], MAT, kind='leaf')
     # 덤불
     gbu = Geo()
-    BUSHES = [((2.05, 2.25), 0.3), ((2.95, 1.75), 0.26), ((1.35, 2.05), 0.22), ((-3.0, 0.95), 0.27), ((-2.2, 1.72), 0.2), ((3.3, 0.45), 0.2), ((-0.95, 1.78), 0.17), ((3.25, -0.75), 0.17), ((-3.25, -0.72), 0.2)]
+    BUSHES = [(sp(*c), r) for (c, r) in [((2.05, 2.25), 0.3), ((2.95, 1.75), 0.26), ((1.35, 2.05), 0.22), ((-3.0, 0.95), 0.27), ((-2.2, 1.72), 0.2), ((3.3, 0.45), 0.2), ((-0.95, 1.78), 0.17), ((3.25, -0.75), 0.17), ((-3.25, -0.72), 0.2)]]
     for (pos, r) in BUSHES:
         gbu.merge(bush(r, rnd), T(pos[0], pos[1], 0.02) @ Rz(rnd.u(0, 6.28)))
-    for (pos, r) in [((0.12, 1.7), 0.3), ((-1.32, 1.6), 0.24), ((2.78, -1.28), 0.22), ((-2.95, -0.2), 0.2)]:
+    for (pos, r) in [(sp(*c), r) for (c, r) in [((0.12, 1.7), 0.3), ((-1.32, 1.6), 0.24), ((2.78, -1.28), 0.22), ((-2.95, -0.2), 0.2)]]:
         gbu.merge(rosette(rnd, r), T(pos[0], pos[1], 0.03))
     gbu.to_object('Plant_bushes', C['Plant'], MAT, kind='leaf')
     # 풀포기와 꽃: 풀 덮개 위에만, 마당에서는 가장자리 쪽에 조금
@@ -611,12 +638,12 @@ if ONLY != 'terrain':
     minx, miny, maxx, maxy = ring_zone.bounds
     tries = 0
     pts_t = []
-    while placed < 135 and tries < 9000:
+    while placed < 230 and tries < 14000:
         tries += 1
-        x = rnd.u(max(minx, -3.6), maxx); y = rnd.u(miny, min(maxy, 2.4))
+        x = rnd.u(max(minx, -3.6 * MAP_S), maxx); y = rnd.u(miny, min(maxy, 2.4 * MAP_S))
         if not ring_zone.contains(sg.Point(x, y)): continue
         if any((x - a) ** 2 + (y - b) ** 2 < 0.12 ** 2 for (a, b) in pts_t): continue
-        if any((x - td['at'][0]) ** 2 + (y - td['at'][1]) ** 2 < 0.78 ** 2 for td in TENTS): continue
+        if any((x - td['at'][0]) ** 2 + (y - td['at'][1]) ** 2 < 0.45 ** 2 for td in TENTS): continue
         pts_t.append((x, y)); placed += 1
         gt.merge(tuft(rnd, h=rnd.u(0.09, 0.16)), T(x, y, 0.03))
         if rnd.chance(0.2):
@@ -647,13 +674,17 @@ def write_layout():
     tents = []
     for td in TENTS:
         a = td['face']; rot = a + math.pi / 2; d = (math.cos(a), math.sin(a))
-        boxes.append(dict(x=td['at'][0], y=td['at'][1], hx=0.52, hy=0.58, rot=round(rot, 4), id=td['name']))
-        tents.append(dict(name=td['name'], x=td['at'][0], y=td['at'][1], face=round(a, 4), door=[round(td['at'][0] + d[0] * 0.8, 3), round(td['at'][1] + d[1] * 0.8, 3)]))
+        boxes.append(dict(x=td['at'][0], y=td['at'][1], hx=0.52 * TENT_S, hy=0.58 * TENT_S, rot=round(rot, 4), id=td['name']))
+        dd = 0.58 * TENT_S + 0.27
+        tents.append(dict(name=td['name'], x=td['at'][0], y=td['at'][1], face=round(a, 4), door=[round(td['at'][0] + d[0] * dd, 3), round(td['at'][1] + d[1] * dd, 3)]))
+    for (x, y, r) in STUMPS:
+        if keep(x, y, r): circles.append(dict(x=x, y=y, r=r, id='stump'))
     js = ('// 자동으로 만든 파일: pixel-quilt/tools/maps/make_camp.py 가 씀(직접 고치지 않음)\n'
           '// 군고구마 캠프 맵의 규칙용 자리 값. 좌표 = 마당 가운데 기준 m (x 오른쪽, y 뒤쪽)\n'
           'export const CAMP = ' + json.dumps(dict(
               bound=[[round(x, 3), round(y, 3)] for x, y in list(play.exterior.coords)[:-1]],
-              fire=dict(x=FIRE_AT[0], y=FIRE_AT[1], r=0.43), circles=circles, boxes=boxes, tents=tents,
+              fire=dict(x=FIRE_AT[0], y=FIRE_AT[1], r=round(0.86 * FIRE_SCALE, 3)), circles=circles, boxes=boxes, tents=tents,
+              pallets=[dict(x=pl['x'], y=pl['y'], rot=round(math.radians(pl['rot']), 4), len=pl['len']) for pl in PALLETS],
               box=[round(v, 3) for v in play.bounds]), ensure_ascii=False) + ';\n')
     open(os.path.join(ROOT, 'pixel-quilt', 'src', 'game', 'camp-layout.js'), 'w', encoding='utf-8').write(js)
     print('규칙용 자리 값: 다닐 수 있는 곳 %.1f m², 동그라미 %d, 네모 %d' % (play.area, len(circles), len(boxes)))
@@ -669,7 +700,7 @@ print('구석 그늘(점마다) %.1f초' % (time.time() - t0))
 
 # 땅의 구석 그늘 지도(위에서 본 것): 땅·풀을 뺀 물체가 땅 가까이를 얼마나 가리는지
 t0 = time.time()
-BOX = (-4.6, -2.7, 4.6, 3.9); PPM = 80
+BOX = (-4.6 * MAP_S, -2.7 * MAP_S, 4.6 * MAP_S, 3.9 * MAP_S); PPM = 64
 W_ = int((BOX[2] - BOX[0]) * PPM); H_ = int((BOX[3] - BOX[1]) * PPM)
 others = [o for o in meshes if o.get('kind') not in ('ground', 'grass', 'flame', 'rack')]
 bvh2 = scene_bvh(others)
@@ -700,7 +731,7 @@ ao8 = cv2.GaussianBlur(ao, (0, 0), 1.6)
 cv2.imwrite(os.path.join(OUT_DIR, 'potato-camp-ao.png'), np.clip(ao8[::-1] * 255, 0, 255).astype(np.uint8))
 
 # 물가까지 거리 지도(바다 물거품): 0 = 물가, 1 = SHORE_MAX m 밖
-SBOX = (-8.0, -5.0, 8.0, 7.0); SPPM = 32; SHORE_MAX = 2.0
+SBOX = (-11.5, -7.5, 11.5, 10.0); SPPM = 28; SHORE_MAX = 2.0
 sw = int((SBOX[2] - SBOX[0]) * SPPM); sh = int((SBOX[3] - SBOX[1]) * SPPM)
 foot = island.buffer(0.2)                                    # 절벽 밑동(아래로 갈수록 넓어짐)
 sx_ = SBOX[0] + (np.arange(sw) + 0.5) / SPPM; sy_ = SBOX[1] + (np.arange(sh) + 0.5) / SPPM

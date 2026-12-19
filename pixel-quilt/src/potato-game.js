@@ -87,12 +87,29 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     fillM.rotation.x = -Math.PI / 2; fillM.position.copy(W(tn.door[0], tn.door[1], 0.014)); fillM.visible = false; scene.add(fillM);
     return { base, fillM, frac: -1 };
   });
+  // 판자(데바데처럼): 세워 둔 나무판 → 냥! 하면 쓰러져 두 바위 사이를 막음
+  const palletObjs = (G.S.pallets || []).map((b) => {
+    const root = new THREE.Group(), L = b.hx * 2 - 0.02;
+    root.position.copy(W(b.x - Math.cos(b.rot) * b.hx, b.y - Math.sin(b.rot) * b.hx, 0)); root.rotation.y = b.rot;
+    const hinge = new THREE.Group(); root.add(hinge);
+    const wood = new THREE.MeshLambertMaterial({ color: '#b98256' }), dark = new THREE.MeshLambertMaterial({ color: '#7d5236' });
+    // 쓰러진 모습 = 옆으로 누운 낮은 울타리, 세운 모습 = 앞면이 보이는 키 큰 판(경첩을 90° 세움)
+    for (const y of [0.075, 0.2]) {                                            // 판자 두 장
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.1, 0.05), wood); m.position.set(L / 2 + 0.01, y, 0); hinge.add(m);
+    }
+    for (const x of [0.1, L / 2, L - 0.08]) {                                 // 세로대 세 개
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.27, 0.035), dark); m.position.set(x, 0.135, 0.04); hinge.add(m);
+    }
+    hinge.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(root);
+    return { b, hinge, ang: Math.PI / 2 };
+  });
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
   const dirOld = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h, n = performance.now();
     const sh = [Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05];
-    if (CAMP) { placeGameCam(cam, U, asp, { w: asp >= 1.6 ? 7.6 : Math.max(6.0, 7.6 * asp / 1.78), cx: 0, cy: 0.44, shake: sh }); return; }
+    if (CAMP) { placeGameCam(cam, U, asp, { w: asp >= 1.6 ? 9.8 : Math.max(8.2, 9.8 * asp / 1.78), cx: 0, cy: 0.55, shake: sh }); return; }
     const Hh = Math.max(MAP.h + 0.6, (MAP.w + 0.5) / asp);
     cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.near = 0.1; cam.far = 60; cam.updateProjectionMatrix();
     const up = V(0, Math.cos(PITCH), -Math.sin(PITCH)), tgt = V(sh[0], 0.16 + sh[1], 0.05);
@@ -237,6 +254,10 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       if (e.type === 'wind') { windT = G.S.t; windFx(); pop('🌬 바람이 분다!', '#ffffff'); }
       if (e.type === 'collapse') { collapseT = G.S.t; shakeT = G.S.t; burst(e.x, e.y, 0.35, '#ffd04a', 16, 0.03, 0.8, 1.6); burst(e.x, e.y, 0.35, '#ff5a2b', 12, 0.025, 0.7, 1.4); pop('🔥 장작이 무너졌다! 불길이 커진다!', HOT); }
       if (e.type === 'burn') { burst(e.x, e.y, 0.05, '#ffb347', 8, 0.018, 0.35, 0.9); if (e.who === human) pop('앗 뜨거! 불똥!', HOT); }
+      if (e.type === 'tag') { const q = P(e.target); puff(q.x, q.y, 0.3, '#fff6ee', 5, 0.04); if (e.target === human) pop('앗! 부딪혀서 넘겨받았다!', HOT); else if (e.who === human) pop('부딪혀서 넘겼다!', '#fff'); }
+      if (e.type === 'palletDown') { if (e.who === human) pop('판자 쿵! 길을 막았다', '#fff'); }
+      if (e.type === 'palletHit') { shakeT = G.S.t; burst(e.x, e.y, 0.15, '#e8c49a', 8, 0.025, 0.3); if (e.who === human) pop('판자에 깔렸다! 어질…', '#fff'); }
+      if (e.type === 'palletUp') { const b = G.S.pallets[e.i]; puff(b.x, b.y, 0.2, '#fff6ee', 5, 0.04); }
       if (e.type === 'boom') {
         burst(e.x, e.y, 0.25, '#ffd04a', 14, 0.035, 0.7, 1.2); burst(e.x, e.y, 0.25, '#ff5a2b', 10, 0.03, 0.6, 1.0); burst(e.x, e.y, 0.25, '#3a2a20', 12, 0.03, 0.5, 0.8);
         ringFx(e.x, e.y, 0.1, 0.9, HOT, 0.5); shakeT = G.S.t; flash = nowMs;
@@ -284,6 +305,14 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           rk.position.y = -sink * 0.35; rk.scale.setScalar(1 - sink * 0.6); rk.visible = sink < 1;
         }
       } else if (mv) mv.update(nowMs);
+      // ---- 판자 ----
+      for (const o of palletObjs) {
+        const b = o.b, since = St - b.at;
+        let ang;
+        if (b.state === 'down') { const q = clamp01(since / POTATO.PALLET_FALL); ang = Math.PI / 2 * (1 - q * q); if (q >= 1 && since < POTATO.PALLET_FALL + 0.08) { burst(b.x, b.y, 0.05, '#e8c49a', 10, 0.025, 0.3); shakeT = G.S.t; } }
+        else { const q = b.at > 0 ? clamp01(since / 0.5) : 1; ang = Math.PI / 2 * (1 - (1 - q) * (1 - q)); }
+        o.hinge.rotation.z = ang;
+      }
       // ---- 불똥 ----
       for (const s of G.S.sparks) {
         let m = sparkMeshes.get(s.id);
@@ -384,13 +413,14 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         else if (pt && pt.state === 'miss' && pt.thrower === human) { mode = 'doom'; fill = 1 - clamp01((St - pt.missT) / POTATO.MISS_T); }
         else if (POTATO.LOCK > 0 && holding && G.potTimeLeft(pt) < POTATO.LOCK) { mode = 'stuck'; fill = 0; }
         else if (holding) { const q = clamp01((St - me.holdT) / POTATO.HOLD_MIN); mode = q >= 1 ? 'throw' : 'wait'; fill = q; }
+        else if ((G.S.pallets || []).some((b) => b.state === 'up' && Math.hypot(me.x - b.x, me.y - b.y) < POTATO.PALLET_R)) { mode = 'pallet'; fill = 1; }
         else { mode = 'dash'; fill = 1 - clamp01(me.dashCd / POTATO.DASH_CD); }
         if (btn.dataset.mode !== mode) {
           btn.dataset.mode = mode;
           btn.innerHTML = {
             throw: '던지기!<small style="color:#fff">냥! 또는 휘두르기</small>', wait: '앗 뜨거!<small style="color:#fff">조금만 들고 있어</small>',
             stuck: '달라붙음!<small style="color:#fff">못 던져…</small>', doom: '펑 직전!<small style="color:#fff">빗나갔다…</small>',
-            dash: '돌진<small style="color:#fff">앞으로 휙</small>', ghost: '👻 붙잡기<small style="color:#fff">1초 느리게</small>',
+            dash: '돌진<small style="color:#fff">앞으로 휙</small>', pallet: '판자 쿵!<small style="color:#fff">길을 막아</small>', ghost: '👻 붙잡기<small style="color:#fff">1초 느리게</small>',
           }[mode] + '<i></i>';
           btn.classList.toggle('hot', mode === 'throw');
           btn.style.background = mode === 'ghost' ? '#7b6fb0' : mode === 'stuck' || mode === 'doom' ? '#c23a2a' : COLOR[human];
