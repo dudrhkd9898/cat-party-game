@@ -10,8 +10,8 @@
 // - 10초마다 "찍" 소리: 대략 위치에 원 + 왕이 있는 덤불이 바스락. 사냥꾼 휴대폰은 왕이 가까울수록 세게 진동(near)
 export const HIDE = {
   DUR: 60, W: 6.4, H: 3.6, FINDS: 3, HEAD: 3,
-  R: 0.12, KING_R: 0.08, SPEED: 1.3, KING_SPEED: 1.3, BUSH_SLOW: 0.7, KING_BUSH_SLOW: 0.7, ACCEL: 10,
-  HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m
+  R: 0.12, KING_R: 0.08, SPEED: 1.3, KING_SPEED: 1.3, BUSH_SLOW: 0.7, KING_BUSH_SLOW: 1.0, ACCEL: 10,
+  HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.22, HAM_CD: 3, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
