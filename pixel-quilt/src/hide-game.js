@@ -100,7 +100,10 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
     if (lamp) { lamp.position.y = 0.6; c.g.add(lamp); }
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font-size:11px';
     tag.textContent = (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
-    cats[p.kind] = { ...c, lamp, tag };
+    // 기력 막대(이름 아래): 줄어들면 보이고, 가득 차면 숨김. 탈진하면 깜빡임
+    const sta = document.createElement('div'); sta.style.cssText = 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
+    const staIn = document.createElement('div'); staIn.style.cssText = 'height:100%;width:100%;background:#eee'; sta.appendChild(staIn); tag.appendChild(sta);
+    cats[p.kind] = { ...c, lamp, tag, sta, staIn };
   }
   // 밤 반딧불이 무리(규칙 G.S.ff): 작은 빛 점 7개 + 둘레를 밝히는 점빛
   const ffs = Array.from({ length: HIDE.FF_N }, (_, i) => {
@@ -157,9 +160,10 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns">${amKing ? '<p class="chint" style="max-width:130px">🐭 덤불에 숨기! 노을에는 낙엽 덮인 덤불에서 움직이면 바스락</p>' : '<button class="cpush" style="background:#888">뿅!<small style="color:#fff">망치</small></button><div class="hcharge" title="가까움"><div></div></div>'}</div>
-      <p class="chint">${NAMES[human]} · <b>${amKing ? '👑 생쥐 왕: 덤불에 숨기' : `사냥꾼: 뿅망치로 왕을 ${HIDE.FINDS}번 찾기 · 막대가 찰수록 가까움`}</b> · 키보드: 방향키${amKing ? '' : ', K'}</p></div>`;
+      <div class="hsta" title="기력" style="height:10px;border:3px solid #11131a;background:#11131a;margin:4px 0"><div style="height:100%;width:100%;background:#eee"></div></div>
+      <p class="chint">${NAMES[human]} · 기력이 바닥나면 탈진 · <b>${amKing ? '👑 생쥐 왕: 덤불에 숨기' : `사냥꾼: 뿅망치로 왕을 ${HIDE.FINDS}번 찾기 · 막대가 찰수록 가까움`}</b> · 키보드: 방향키${amKing ? '' : ', K'}</p></div>`;
   } else pad.innerHTML = '<h3>관전 중</h3><p>컴퓨터 고양이들이 겨뤄요</p>';
-  const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.cpush'), nearBar = pad.querySelector('.hcharge div');
+  const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.cpush'), nearBar = pad.querySelector('.hcharge div'), padSta = pad.querySelector('.hsta div');
   let stickId = null, sx = 0, sy = 0;
   const stickMove = (e) => {
     const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
@@ -211,6 +215,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
+            if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
             if (e.type === 'bonk') { ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
@@ -249,7 +254,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
         c.g.position.copy(W(p.x, p.y, lift)); c.g.rotation.y = p.face;
         const show = p.king ? G.kingShown() || (amKing && !p.hidden) : true;
         c.g.visible = show;
-        c.body.rotation.x = p.daze > 0 ? Math.sin(nowMs / 60) * 0.15 : 0;
+        c.body.rotation.x = p.daze > 0 ? Math.sin(nowMs / 60) * 0.15 : p.exh > 0 ? 0.35 + Math.sin(nowMs / 90) * 0.06 : 0;   // 탈진: 앞으로 숙이고 헐떡임
         if (c.ham) {
           const ht = G.S.t - p.hamT;
           // 들어 올림(0→감기) → 내려침 → 천천히 돌아옴
@@ -257,13 +262,18 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
           const ang = ht < HIDE.HAM_WIND ? REST + (UP - REST) * (ht / HIDE.HAM_WIND)
             : ht < HIDE.HAM_WIND + SLAM ? UP + (HAM_DOWN - UP) * ((ht - HIDE.HAM_WIND) / SLAM)
             : ht < HIDE.HAM_WIND + SLAM + 0.15 ? HAM_DOWN
-            : ht < 0.75 ? HAM_DOWN + (REST - HAM_DOWN) * ((ht - HIDE.HAM_WIND - SLAM - 0.15) / (0.75 - HIDE.HAM_WIND - SLAM - 0.15)) : REST;
+            : ht < HIDE.HAM_STOP ? HAM_DOWN + (REST - HAM_DOWN) * ((ht - HIDE.HAM_WIND - SLAM - 0.15) / (HIDE.HAM_STOP - HIDE.HAM_WIND - SLAM - 0.15)) : REST;
           c.ham.rotation.z = ang;
           const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
           if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, 0.012));
         }
         if (c.lamp) c.lamp.intensity += ((night ? 1.8 : 0) - c.lamp.intensity) * f;
         c.tag.style.display = show ? '' : 'none';
+        const maxSta = p.king ? HIDE.RUN_STA : HIDE.HAM_STA, sq = p.sta / maxSta;
+        c.sta.style.visibility = sq < 0.999 || p.exh > 0 ? 'visible' : 'hidden';
+        c.staIn.style.width = `${Math.round(sq * 100)}%`;
+        c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#555' : '#fff') : '#eee';
+        if (p.kind === human && padSta) { padSta.style.width = `${Math.round(sq * 100)}%`; padSta.style.background = p.exh > 0 ? '#666' : '#eee'; }
         if (show) { tmp.copy(W(p.x, p.y, lift + (p.king ? 0.3 : 0.5))).project(cam); c.tag.style.left = `${(tmp.x * 0.5 + 0.5) * rect.width}px`; c.tag.style.top = `${(-tmp.y * 0.5 + 0.5) * rect.height}px`; }
       }
       ghost.visible = !!(amKing && !G.kingShown());
