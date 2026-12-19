@@ -10,8 +10,8 @@
 // - 10초마다 "찍" 소리: 대략 위치에 원 + 왕이 있는 덤불이 바스락. 사냥꾼 휴대폰은 왕이 가까울수록 세게 진동(near)
 export const HIDE = {
   DUR: 60, W: 6.4, H: 3.6, FINDS: 3, HEAD: 3,
-  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.15, BUSH_SLOW: 0.7, KING_BUSH_SLOW: 1.0, ACCEL: 10,
-  HAM_REACH: 0.3, HAM_R: 0.25, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.25m
+  R: 0.12, KING_R: 0.08, SPEED: 1.3, KING_SPEED: 1.3, BUSH_SLOW: 0.7, KING_BUSH_SLOW: 0.7, ACCEL: 10,
+  HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
@@ -31,8 +31,10 @@ const PATCHES0 = [
   { x: 0.0, y: 1.12, a: 0.7, b: 0.5 },                 // 뒤 가운데 중간 숲
   { x: 1.2, y: 0.0, a: 0.45, b: 0.38 },                // 오른쪽 가운데 작은 숲 (2026-12-19 덤불 늘리기 2)
   { x: -1.2, y: 0.0, a: 0.45, b: 0.38 },               // 왼쪽 가운데 작은 숲
-  // 덤불 한 개 두께로 이어진 길: 왼쪽 뒤 큰 숲 → 뒤 가운데 숲 (판마다 좌우가 뒤집힘)
-  { strip: [[-1.17, 0.98], [-0.9, 1.1], [-0.63, 1.16]], r: 0.24 },
+  // 덤불 한 개 두께로 이어진 길 3개 (판마다 좌우가 뒤집힘)
+  { strip: [[-1.17, 0.98], [-0.9, 1.1], [-0.63, 1.16]], r: 0.24 },              // 왼쪽 뒤 큰 숲 → 뒤 가운데 숲
+  { strip: [[-1.75, -0.95], [-1.45, -0.85], [-1.15, -0.78]], r: 0.24 },          // 왼쪽 앞 중간 숲 → 가운데 앞 큰 숲
+  { strip: [[0.88, -0.4], [1.08, -0.22]], r: 0.24 },                              // 가운데 앞 큰 숲 → 오른쪽 가운데 작은 숲 (2026-12-19)
 ];
 const BLOCKS0 = [{ x: 1.0, y: -1.45, r: 0.15, kind: 'rock' }, { x: -0.55, y: 0.38, r: 0.14, kind: 'rock' }, { x: 1.05, y: 1.4, r: 0.18, kind: 'log' }];
 export function makeLayout(rng) {
