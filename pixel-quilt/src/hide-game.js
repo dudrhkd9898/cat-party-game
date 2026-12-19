@@ -102,6 +102,13 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
     tag.textContent = (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
     cats[p.kind] = { ...c, lamp, tag };
   }
+  // 밤 반딧불이 무리(규칙 G.S.ff): 작은 빛 점 7개 + 둘레를 밝히는 점빛
+  const ffs = Array.from({ length: HIDE.FF_N }, (_, i) => {
+    const g = new THREE.Group(); g.visible = false; scene.add(g);
+    const dots = Array.from({ length: 7 }, (_, j) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })); g.add(m); return { m, a: j * 0.9 + i, r: 0.08 + (j % 3) * 0.05, h: 0.42 + (j % 4) * 0.05 }; });
+    const light = new THREE.PointLight('#ffffff', 0, HIDE.FF_LIGHT * 1.8, 1.5); light.position.y = 0.5; g.add(light);
+    return { g, dots, light, boost: 0 };
+  });
   // 칠 자리: 망치를 드는 동안 바로 앞 땅에 원
   const aims = {};
   for (const p of G.S.players) if (!p.king) {
@@ -210,6 +217,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
             if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
             if (e.type === 'phase') pop(e.phase === 'sunset' ? '🌇 노을: 바람에 낙엽이 덤불을 덮어요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요', 2000);
             if (e.type === 'gust') windSweep(e.clear);
+            if (e.type === 'flash') { wobble.set(e.bush, G.S.t); ringFx(e.x, e.y, 0.1, 0.7, 0.6, 1); const f = G.S.ff.findIndex((q) => q.flashAt === G.S.t); if (f >= 0) ffs[f].boost = 1; }
           }
           G.S.events.length = 0;
           if (G.S.over) { phase = 'end'; endAt = nowMs; break; }
@@ -221,6 +229,16 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       hemi.intensity = light.amb; sun.intensity = light.sun; scene.background.setScalar(light.bg);
       // 덤불 흔들림·낙엽
       bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); b.lf = (b.lf || 0) + (L.mounds[i].leaf - (b.lf || 0)) * Math.min(1, dt * 3); const lf = b.lf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.2 + 0.8 * lf; });
+      // 반딧불이
+      ffs.forEach((o, i) => {
+        const f = G.S.ff[i]; o.g.visible = !!f;
+        if (!f) return;
+        o.boost = Math.max(0, o.boost - dt * 1.5);
+        o.g.position.copy(W(f.x, f.y, 0));
+        const tt = nowMs / 1000;
+        for (const d of o.dots) { const r = d.r * (1 + o.boost * 3); d.m.position.set(Math.cos(tt * 1.3 + d.a) * r, d.h + Math.sin(tt * 2.1 + d.a * 2) * 0.04 + o.boost * 0.2, Math.sin(tt * 1.1 + d.a) * r); d.m.scale.setScalar(0.7 + 0.5 * Math.abs(Math.sin(tt * 3 + d.a)) + o.boost); }
+        o.light.intensity = 0.9 + o.boost * 3;
+      });
       // 고양이
       const k = G.S.players[0], night = G.S.phase === 'night';
       const rect = wrap.getBoundingClientRect();
