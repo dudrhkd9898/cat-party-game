@@ -16,6 +16,7 @@ export function makeUniforms() {
     uSkyTL: { value: col('#c9a9b8') }, uSkyTR: { value: col('#f0c0a6') }, uSkyHL: { value: col('#f2c6ae') }, uSkyHR: { value: col('#ffdfa8') }, uSunGlow: { value: col('#5a3a12') }, uSunUV: { value: new THREE.Vector2(0.95, 0.8) },
     uSeaNear: { value: col('#dc9a78') }, uSeaMid: { value: col('#e3a58e') }, uSeaFar: { value: col('#f8d2a0') }, uFoam: { value: col('#fff3e2') }, uGlitter: { value: new THREE.Vector2(0.9, 0.16) },
     uShore: { value: null }, uShoreBox: { value: new THREE.Vector4(-1, -1, 1, 1) }, uShoreMax: { value: 2 },
+    uRaft: { value: new THREE.Vector4(900, 900, 900.1, 900.1) },
   };
 }
 

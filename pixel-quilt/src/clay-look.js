@@ -99,6 +99,7 @@ export function makeSea(shared, seaY) {
 varying vec3 vWp;
 uniform sampler2D uShore; uniform vec4 uShoreBox; uniform float uShoreMax; uniform vec2 uRes;
 uniform vec3 uSeaNear, uSeaMid, uSeaFar, uFoam; uniform float uOrtho; uniform vec2 uGlitter;
+uniform vec4 uRaft;   // 바다 뗏목: 위에서 본 뗏목 네모(x0, y0, x1, y1). 둘레에도 물거품
 ${NOISE}
 ${SKY_FN}
 void main(){
@@ -113,6 +114,8 @@ void main(){
   vec2 huv = vec2((p.x - uShoreBox.x) / (uShoreBox.z - uShoreBox.x), (p.y - uShoreBox.y) / (uShoreBox.w - uShoreBox.y));
   float d = texture2D(uShore, huv).r * uShoreMax;
   if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) d = uShoreMax;
+  { vec2 rq = abs(p - (uRaft.xy + uRaft.zw) * 0.5) - (uRaft.zw - uRaft.xy) * 0.5;
+    d = min(d, max(length(max(rq, 0.0)) + min(max(rq.x, rq.y), 0.0), 0.0) * 2.2); }   // 뗏목 둘레 물거품은 섬보다 가늘게
   // 얕은 물은 조금 밝고 맑게
   c = mix(c, c * vec3(1.05, 1.04, 1.0) + vec3(0.03, 0.02, 0.01), smoothstep(0.9, 0.0, d) * 0.6);
   // 끊어진 물결 선(가로로 긴 띠를 얼룩으로 끊음)
