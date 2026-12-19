@@ -1,19 +1,19 @@
-// 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 규칙 (2판, 2026-12-19: 기획서 9장. 같은 날 손질: 생쥐 1.9m/s, 덤불숲 1.12배, 랜턴 0.85m)
+// 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 규칙 (2판, 2026-12-19: 기획서 9장. 같은 날 손질: 덤불숲 1.12배 + 뒤 가운데 숲 + 한 줄 덤불 길, 랜턴 0.85m, 생쥐 1.7m/s 그대로)
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험이 같이 씀.
 // - 마당 6.4×3.6m, 두꺼운 덤불숲 5곳(큰 3 + 중간 2, 사이 길 약 0.5m). 판마다 좌우 뒤집기 + 조금씩 흔들어 배치가 달라짐
 // - 덤불숲 = 둥근 덤불(동그라미) 여러 개를 겹친 것. 왕은 덤불 안에 있으면 TV에서 사라짐
 // - 사냥꾼은 뿅망치: 냥!을 누르면 잠깐 들었다가 바로 앞 한 곳을 내려침(넓게 뒤지지 않음)
 // - 60초 안에 3번 찾으면 사냥꾼 승리. 찾힌 왕은 화들짝 튀어 오르고 둘레 사냥꾼은 어질, 잠깐 안 잡힘
-// - 낮 → 첫 번째 찾기 뒤 노을: 바람에 낙엽이 덤불 위에 쌓임(TV에 보임). 낙엽 덮인 덤불 안에서 왕이 움직이면 그 덤불이 바스락
+// - 낮 → 첫 번째 찾기 뒤 노을: 바람에 낙엽이 덤불 위에 쌓임(TV에 보임, 늘 덤불의 30%쯤, 5초마다 바람에 자리가 바뀜). 낙엽 덮인 덤불 안에서 왕이 움직이면 그 덤불이 바스락
 //   → 두 번째 찾기 뒤 큰 바람이 낙엽을 모두 날리고 밤: 사냥꾼은 제 랜턴 둘레만 보임
 // - 10초마다 "찍" 소리: 대략 위치에 원 + 왕이 있는 덤불이 바스락. 사냥꾼 휴대폰은 왕이 가까울수록 세게 진동(near)
 export const HIDE = {
   DUR: 60, W: 6.4, H: 3.6, FINDS: 3, HEAD: 3,
-  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.9, BUSH_SLOW: 0.6, KING_BUSH_SLOW: 0.9, ACCEL: 10,
-  HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m
+  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.7, BUSH_SLOW: 0.7, KING_BUSH_SLOW: 0.9, ACCEL: 10,
+  HAM_REACH: 0.3, HAM_R: 0.25, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.25m
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
-  LEAF_FIRST: 0.45, LEAF_GUST: 5, LEAF_MORE: 0.2, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
+  LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
   LANTERN_R: 0.85,
 };
 
@@ -21,18 +21,22 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5
 
 /** 판마다 배치: 덤불숲 5곳(가운데 x,y·반지름 a,b) + 막는 것(돌·통나무). 좌우 뒤집기 + ±0.12m 흔들기 */
 const PATCHES0 = [
-  { x: -1.95, y: 0.75, a: 0.9, b: 0.67, big: true },    // 왼쪽 뒤 큰 숲
-  { x: 0.05, y: -0.7, a: 0.9, b: 0.67, big: true },    // 가운데 앞 큰 숲
-  { x: 2.0, y: 0.75, a: 0.9, b: 0.67, big: true },      // 오른쪽 뒤 큰 숲
-  { x: -2.1, y: -1.0, a: 0.56, b: 0.45 },              // 왼쪽 앞 중간 숲
-  { x: 2.15, y: -1.0, a: 0.56, b: 0.45 },                // 오른쪽 앞 중간 숲
+  { x: -2.1, y: 0.85, a: 0.9, b: 0.67, big: true },    // 왼쪽 뒤 큰 숲
+  { x: 0.0, y: -0.75, a: 0.9, b: 0.67, big: true },    // 가운데 앞 큰 숲
+  { x: 2.1, y: 0.85, a: 0.9, b: 0.67, big: true },     // 오른쪽 뒤 큰 숲
+  { x: -2.3, y: -1.1, a: 0.56, b: 0.45 },              // 왼쪽 앞 중간 숲
+  { x: 2.3, y: -1.1, a: 0.56, b: 0.45 },               // 오른쪽 앞 중간 숲
+  { x: 0.0, y: 1.1, a: 0.62, b: 0.48 },                // 뒤 가운데 중간 숲 (2026-12-19 덤불 늘리기)
+  // 덤불 한 개 두께로 이어진 길: 왼쪽 뒤 큰 숲 → 가운데 앞 큰 숲 (판마다 좌우가 뒤집힘)
+  { strip: [[-1.3, 0.45], [-1.0, 0.18], [-0.75, -0.1]], r: 0.24 },
 ];
-const BLOCKS0 = [{ x: -0.35, y: 0.95, r: 0.16, kind: 'rock' }, { x: 0.45, y: 0.55, r: 0.14, kind: 'rock' }, { x: 0.05, y: 1.35, r: 0.18, kind: 'log' }];
+const BLOCKS0 = [{ x: 1.05, y: 0.05, r: 0.15, kind: 'rock' }, { x: -0.95, y: 1.35, r: 0.14, kind: 'rock' }, { x: 1.15, y: -1.35, r: 0.18, kind: 'log' }];
 export function makeLayout(rng) {
   const flip = rng() < 0.5 ? -1 : 1, j = () => (rng() - 0.5) * 0.24;
-  const patches = PATCHES0.map((p) => ({ ...p, x: p.x * flip + j(), y: p.y + j() }));
+  const patches = PATCHES0.map((p) => p.strip ? p : ({ ...p, x: p.x * flip + j(), y: p.y + j() }));
   const mounds = [];
   patches.forEach((p, pi) => {
+    if (p.strip) { for (const [x, y] of p.strip) mounds.push({ x: x * flip + j() * 0.25, y: y + j() * 0.25, r: p.r + rng() * 0.03, patch: pi, leaf: 0 }); return; }
     // 가운데 하나 + 둘레 링: 덤불숲 안이 빈틈없이 덮이게 겹침
     const n = p.big ? 7 : 5, r0 = p.big ? 0.42 : 0.32;
     mounds.push({ x: p.x, y: p.y, r: r0, patch: pi, leaf: 0 });
@@ -87,16 +91,23 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
     return Math.hypot(p.x - k.x, p.y - k.y) < HIDE.LANTERN_R;
   }
 
-  function gust(share) {
+  // 노을 바람: 덮인 덤불은 늘 전체의 LEAF_SHARE 쯤. 바람마다 덮인 것의 LEAF_MOVE 만큼 날아가고 다른 덤불에 내려앉음
+  function gust(first) {
+    const want = Math.round(L.mounds.length * HIDE.LEAF_SHARE);
+    const covered = L.mounds.map((m, i) => i).filter((i) => L.mounds[i].leaf >= 0.5);
+    if (!first) {
+      let off = Math.round(covered.length * HIDE.LEAF_MOVE);
+      while (off-- > 0 && covered.length) L.mounds[covered.splice(Math.floor(rng() * covered.length), 1)[0]].leaf = 0;
+    }
     const bare = L.mounds.map((m, i) => i).filter((i) => L.mounds[i].leaf < 0.5);
-    let n = Math.round(L.mounds.length * share);
-    while (n-- > 0 && bare.length) { const i = bare.splice(Math.floor(rng() * bare.length), 1)[0]; L.mounds[i].leaf = 1; }
+    let n = want - (L.mounds.length - bare.length);
+    while (n-- > 0 && bare.length) L.mounds[bare.splice(Math.floor(rng() * bare.length), 1)[0]].leaf = 1;
     S.events.push({ type: 'gust', clear: false });
   }
   function setPhase(ph) {
     S.phase = ph;
     S.events.push({ type: 'phase', phase: ph });
-    if (ph === 'sunset') { gust(HIDE.LEAF_FIRST); S.gustAt = S.t + HIDE.LEAF_GUST; }
+    if (ph === 'sunset') { gust(true); S.gustAt = S.t + HIDE.LEAF_GUST; }
     if (ph === 'night') { for (const m of L.mounds) m.leaf = 0; S.events.push({ type: 'gust', clear: true }); }
   }
 
@@ -160,7 +171,7 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
           S.events.push({ type: 'rustle', bush: k.mound, x: mo.x, y: mo.y, leaf: true });
         }
       }
-      if (S.t >= S.gustAt) { gust(HIDE.LEAF_MORE); S.gustAt = S.t + HIDE.LEAF_GUST; }
+      if (S.t >= S.gustAt) { gust(false); S.gustAt = S.t + HIDE.LEAF_GUST; }
     }
     // 찍 소리
     if (S.t >= S.meowAt) {

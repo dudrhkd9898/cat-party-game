@@ -220,7 +220,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       for (const key of ['amb', 'sun', 'bg']) light[key] += (P[key] - light[key]) * f;
       hemi.intensity = light.amb; sun.intensity = light.sun; scene.background.setScalar(light.bg);
       // 덤불 흔들림·낙엽
-      bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); const lf = L.mounds[i].leaf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.4 + 0.6 * lf; });
+      bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); b.lf = (b.lf || 0) + (L.mounds[i].leaf - (b.lf || 0)) * Math.min(1, dt * 3); const lf = b.lf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.2 + 0.8 * lf; });
       // 고양이
       const k = G.S.players[0], night = G.S.phase === 'night';
       const rect = wrap.getBoundingClientRect();
