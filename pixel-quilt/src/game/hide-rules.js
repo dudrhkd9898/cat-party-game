@@ -1,4 +1,4 @@
-// 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 규칙 (2판, 2026-12-19: 기획서 9장)
+// 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 규칙 (2판, 2026-12-19: 기획서 9장. 같은 날 손질: 생쥐 1.9m/s, 덤불숲 1.12배, 랜턴 0.85m)
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험이 같이 씀.
 // - 마당 6.4×3.6m, 두꺼운 덤불숲 5곳(큰 3 + 중간 2, 사이 길 약 0.5m). 판마다 좌우 뒤집기 + 조금씩 흔들어 배치가 달라짐
 // - 덤불숲 = 둥근 덤불(동그라미) 여러 개를 겹친 것. 왕은 덤불 안에 있으면 TV에서 사라짐
@@ -9,23 +9,23 @@
 // - 10초마다 "찍" 소리: 대략 위치에 원 + 왕이 있는 덤불이 바스락. 사냥꾼 휴대폰은 왕이 가까울수록 세게 진동(near)
 export const HIDE = {
   DUR: 60, W: 6.4, H: 3.6, FINDS: 3, HEAD: 3,
-  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.7, BUSH_SLOW: 0.6, KING_BUSH_SLOW: 0.9, ACCEL: 10,
-  HAM_REACH: 0.3, HAM_R: 0.17, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.17m
+  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.9, BUSH_SLOW: 0.6, KING_BUSH_SLOW: 0.9, ACCEL: 10,
+  HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.22, HAM_CD: 1.1, HAM_STOP: 0.35,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_FIRST: 0.45, LEAF_GUST: 5, LEAF_MORE: 0.2, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
-  LANTERN_R: 1.0,
+  LANTERN_R: 0.85,
 };
 
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** 판마다 배치: 덤불숲 5곳(가운데 x,y·반지름 a,b) + 막는 것(돌·통나무). 좌우 뒤집기 + ±0.12m 흔들기 */
 const PATCHES0 = [
-  { x: -1.95, y: 0.75, a: 0.8, b: 0.6, big: true },    // 왼쪽 뒤 큰 숲
-  { x: 0.05, y: -0.65, a: 0.8, b: 0.6, big: true },    // 가운데 앞 큰 숲
-  { x: 2.0, y: 0.75, a: 0.8, b: 0.6, big: true },      // 오른쪽 뒤 큰 숲
-  { x: -2.05, y: -0.95, a: 0.5, b: 0.4 },              // 왼쪽 앞 중간 숲
-  { x: 2.1, y: -0.95, a: 0.5, b: 0.4 },                // 오른쪽 앞 중간 숲
+  { x: -1.95, y: 0.75, a: 0.9, b: 0.67, big: true },    // 왼쪽 뒤 큰 숲
+  { x: 0.05, y: -0.7, a: 0.9, b: 0.67, big: true },    // 가운데 앞 큰 숲
+  { x: 2.0, y: 0.75, a: 0.9, b: 0.67, big: true },      // 오른쪽 뒤 큰 숲
+  { x: -2.1, y: -1.0, a: 0.56, b: 0.45 },              // 왼쪽 앞 중간 숲
+  { x: 2.15, y: -1.0, a: 0.56, b: 0.45 },                // 오른쪽 앞 중간 숲
 ];
 const BLOCKS0 = [{ x: -0.35, y: 0.95, r: 0.16, kind: 'rock' }, { x: 0.45, y: 0.55, r: 0.14, kind: 'rock' }, { x: 0.05, y: 1.35, r: 0.18, kind: 'log' }];
 export function makeLayout(rng) {
@@ -34,12 +34,12 @@ export function makeLayout(rng) {
   const mounds = [];
   patches.forEach((p, pi) => {
     // 가운데 하나 + 둘레 링: 덤불숲 안이 빈틈없이 덮이게 겹침
-    const n = p.big ? 6 : 4, r0 = p.big ? 0.4 : 0.3;
+    const n = p.big ? 7 : 5, r0 = p.big ? 0.42 : 0.32;
     mounds.push({ x: p.x, y: p.y, r: r0, patch: pi, leaf: 0 });
     const a0 = rng() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
       const t = a0 + (i / n) * Math.PI * 2 + (rng() - 0.5) * 0.3;
-      const r = (p.big ? 0.31 : 0.24) + rng() * 0.06;
+      const r = (p.big ? 0.33 : 0.25) + rng() * 0.06;
       mounds.push({ x: p.x + Math.cos(t) * (p.a - r) * 0.95, y: p.y + Math.sin(t) * (p.b - r) * 0.95 + 0, r, patch: pi, leaf: 0 });
     }
   });

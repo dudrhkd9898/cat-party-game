@@ -13,6 +13,7 @@ const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱�
 const PITCH = THREE.MathUtils.degToRad(40);
 const W = (x, y, h = 0) => V(x, h, -y);
 const BUSH_H = 0.35;
+const HAM_PIV = 0.27, HAM_L = Math.hypot(HIDE.HAM_REACH, HAM_PIV - 0.05), HAM_DOWN = -Math.atan2(HAM_PIV - 0.05, HIDE.HAM_REACH);
 const gray = (v) => new THREE.MeshStandardMaterial({ color: new THREE.Color(v, v, v), roughness: 1, flatShading: true });
 const PHASE = {
   day: { name: '☀️ 낮', amb: 1.0, sun: 1.6, bg: 0.62 },
@@ -29,9 +30,10 @@ function makeCat(isKing) {
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.04 * s, 0.03 * s, 0.03 * s), gray(0.4)); nose.position.set(0.1 * s, 0.26 * s, 0); body.add(nose);
   let ham = null;
   if (!isKing) {
-    ham = new THREE.Group(); ham.position.set(0.02, 0.25, 0.08); body.add(ham);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 6), gray(0.55)); stick.rotation.z = -Math.PI / 2; stick.position.x = 0.13; ham.add(stick);
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), gray(0.95)); head.rotation.x = Math.PI / 2; head.position.x = 0.27; ham.add(head);
+    // 손잡이 끝(어깨) 높이 PIV, 머리까지 HL: 내려치면 머리가 바로 앞 HAM_REACH 의 땅에 닿음
+    ham = new THREE.Group(); ham.position.set(0, HAM_PIV, 0); body.add(ham);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, HAM_L, 6), gray(0.55)); stick.rotation.z = -Math.PI / 2; stick.position.x = HAM_L / 2; ham.add(stick);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12), gray(0.95)); head.rotation.x = Math.PI / 2; head.position.x = HAM_L; ham.add(head);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { g, body, ham };
@@ -94,11 +96,17 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   const cats = {};
   for (const p of G.S.players) {
     const c = makeCat(p.king); scene.add(c.g);
-    const lamp = p.king ? null : new THREE.PointLight('#ffffff', 0, HIDE.LANTERN_R * 1.6, 1.5);
+    const lamp = p.king ? null : new THREE.PointLight('#ffffff', 0, HIDE.LANTERN_R * 1.5, 1.5);
     if (lamp) { lamp.position.y = 0.6; c.g.add(lamp); }
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font-size:11px';
     tag.textContent = (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
     cats[p.kind] = { ...c, lamp, tag };
+  }
+  // 칠 자리: 망치를 드는 동안 바로 앞 땅에 원
+  const aims = {};
+  for (const p of G.S.players) if (!p.king) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(HIDE.HAM_R * 0.82, HIDE.HAM_R, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false }));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = 5; m.visible = false; scene.add(m); aims[p.kind] = m;
   }
   const ghost = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthTest: false }));
   ghost.renderOrder = 6; ghost.visible = false; scene.add(ghost);
@@ -106,7 +114,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   const fx = [];
   function ringFx(x, y, r0, r1, dur = 0.5, op = 1, v = 1) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), transparent: true, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.4)); scene.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.01)); m.renderOrder = 5; m.material.depthTest = false; scene.add(m);
     fx.push({ mesh: m, t0: G.S.t, dur, update: (q) => { m.scale.setScalar(r0 + (r1 - r0) * q); m.material.opacity = (1 - q) * op; } });
   }
   function bits(x, y, h, n, v, spread, vx = 0) {
@@ -196,7 +204,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
-            if (e.type === 'bonk') { ringFx(e.x, e.y, 0.05, HIDE.HAM_R, 0.3, 0.9); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
+            if (e.type === 'bonk') { ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
             if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
@@ -227,10 +235,16 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
         if (c.ham) {
           const ht = G.S.t - p.hamT;
           // 들어 올림(0→감기) → 내려침 → 천천히 돌아옴
-          const ang = ht < HIDE.HAM_WIND ? (ht / HIDE.HAM_WIND) * 1.6 : ht < HIDE.HAM_WIND + 0.06 ? 1.6 - ((ht - HIDE.HAM_WIND) / 0.06) * 2.6 : ht < 0.7 ? -1 + ((ht - HIDE.HAM_WIND - 0.06) / (0.7 - HIDE.HAM_WIND - 0.06)) * 1 : 0;
+          const REST = -0.35, UP = 1.5, SLAM = 0.05;
+          const ang = ht < HIDE.HAM_WIND ? REST + (UP - REST) * (ht / HIDE.HAM_WIND)
+            : ht < HIDE.HAM_WIND + SLAM ? UP + (HAM_DOWN - UP) * ((ht - HIDE.HAM_WIND) / SLAM)
+            : ht < HIDE.HAM_WIND + SLAM + 0.15 ? HAM_DOWN
+            : ht < 0.75 ? HAM_DOWN + (REST - HAM_DOWN) * ((ht - HIDE.HAM_WIND - SLAM - 0.15) / (0.75 - HIDE.HAM_WIND - SLAM - 0.15)) : REST;
           c.ham.rotation.z = ang;
+          const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
+          if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, 0.012));
         }
-        if (c.lamp) c.lamp.intensity += ((night ? 2.2 : 0) - c.lamp.intensity) * f;
+        if (c.lamp) c.lamp.intensity += ((night ? 1.8 : 0) - c.lamp.intensity) * f;
         c.tag.style.display = show ? '' : 'none';
         if (show) { tmp.copy(W(p.x, p.y, lift + (p.king ? 0.3 : 0.5))).project(cam); c.tag.style.left = `${(tmp.x * 0.5 + 0.5) * rect.width}px`; c.tag.style.top = `${(-tmp.y * 0.5 + 0.5) * rect.height}px`; }
       }
