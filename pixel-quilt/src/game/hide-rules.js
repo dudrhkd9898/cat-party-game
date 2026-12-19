@@ -19,6 +19,7 @@ export const HIDE = {
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
   LANTERN_R: 0.85,
+  GRID_CELL: 0.4, GRID_GONE: 6, GRID_RUSTLE: 1,   // 덤불 칸 판(grid): 칸 0.4m(16×9칸), 노을 바람마다 단풍 든 덤불 6칸이 사라짐
   FF_N: 3, FF_MOVE: 7, FF_FLY: 0.8, FF_LIGHT: 0.5, FF_GAP: 0.6,   // 밤 반딧불이 무리: 3곳, 7초마다 다른 덤불로(날아가는 속도 m/s), 둘레 빛, 반짝 간격
 };
 
@@ -40,6 +41,14 @@ const PATCHES0 = [
   { strip: [[0.88, -0.4], [1.08, -0.22]], r: 0.24 },                              // 가운데 앞 큰 숲 → 오른쪽 가운데 작은 숲 (2026-12-19)
 ];
 const BLOCKS0 = [{ x: 1.0, y: -1.45, r: 0.15, kind: 'rock' }, { x: -0.55, y: 0.38, r: 0.14, kind: 'rock' }, { x: 1.05, y: 1.4, r: 0.18, kind: 'log' }];
+/** 덤불 칸 판(2026-12-19 시험): 마당 전체를 0.4m 네모 덤불 칸으로 빈틈없이 덮음. 막는 것 없음 */
+export function makeGridLayout() {
+  const c = HIDE.GRID_CELL, nx = Math.round(HIDE.W / c), ny = Math.round(HIDE.H / c), mounds = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    mounds.push({ x: -HIDE.W / 2 + c * (i + 0.5), y: -HIDE.H / 2 + c * (j + 0.5), h: c / 2, r: c / 2, patch: (i >> 2) + 4 * Math.floor(j / 3), leaf: 0, gone: false });
+  }
+  return { patches: [], mounds, blocks: [], flip: 1, grid: true, nx, ny };
+}
 export function makeLayout(rng) {
   const flip = rng() < 0.5 ? -1 : 1, j = () => (rng() - 0.5) * 0.24;
   const patches = PATCHES0.map((p) => p.strip ? p : ({ ...p, x: p.x * flip + j(), y: p.y + j() }));
@@ -60,9 +69,9 @@ export function makeLayout(rng) {
   return { patches, mounds, blocks, flip };
 }
 
-export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
+export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR, grid = false } = {}) {
   const rng = mulberry(seed);
-  const L = makeLayout(rng);
+  const L = grid ? makeGridLayout() : makeLayout(rng);
   const hw = HIDE.W / 2, hh = HIDE.H / 2;
   const players = [king, ...hunters].map((kind, i) => {
     const isK = i === 0;
@@ -79,7 +88,8 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
   /** 점이 들어 있는 덤불 번호(가장 깊이 들어간 것), 없으면 -1. pad = 이만큼 안쪽이어야 함 */
   function moundAt(x, y, pad = 0) {
     let best = -1, bd = 0;
-    L.mounds.forEach((m, i) => { const d = m.r - pad - Math.hypot(x - m.x, y - m.y); if (d > bd) { bd = d; best = i; } });
+    L.mounds.forEach((m, i) => { if (m.gone) return; // 칸 판은 이웃 칸과 6cm 겹치게 봐서 칸 사이 틈에서 깜빡 보이지 않게
+      const d = m.h ? m.h + 0.06 - pad - Math.max(Math.abs(x - m.x), Math.abs(y - m.y)) : m.r - pad - Math.hypot(x - m.x, y - m.y); if (d > bd) { bd = d; best = i; } });
     return best;
   }
   const inBush = (x, y, pad = 0) => moundAt(x, y, pad) >= 0;
@@ -102,6 +112,12 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
 
   // 노을 바람: 덮인 덤불은 늘 전체의 LEAF_SHARE 쯤. 바람마다 덮인 것의 LEAF_MOVE 만큼 날아가고 다른 덤불에 내려앉음
   function gust(first) {
+    if (L.grid) {   // 단풍 든 덤불이 바람에 잎을 잃고 사라짐(사라진 칸 = 맨땅, 왕이 보임)
+      const live = L.mounds.map((m, i) => i).filter((i) => !L.mounds[i].gone), gone = [];
+      for (let n = HIDE.GRID_GONE; n-- > 0 && live.length;) { const i = live.splice(Math.floor(rng() * live.length), 1)[0]; L.mounds[i].gone = true; gone.push(i); }
+      S.events.push({ type: 'gust', clear: false, gone });
+      return;
+    }
     const want = Math.round(L.mounds.length * HIDE.LEAF_SHARE);
     const covered = L.mounds.map((m, i) => i).filter((i) => L.mounds[i].leaf >= 0.5);
     if (!first) {
@@ -118,14 +134,14 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
     S.events.push({ type: 'phase', phase: ph });
     if (ph === 'sunset') { gust(true); S.gustAt = S.t + HIDE.LEAF_GUST; }
     if (ph === 'night') {
-      for (const m of L.mounds) m.leaf = 0; S.events.push({ type: 'gust', clear: true });
+      if (!L.grid) { for (const m of L.mounds) m.leaf = 0; S.events.push({ type: 'gust', clear: true }); }
       for (let i = 0; i < HIDE.FF_N; i++) { const mi = freeMound(); const m = L.mounds[mi]; S.ff.push({ x: m.x, y: m.y, mound: mi, next: S.t + HIDE.FF_MOVE * (0.5 + i / HIDE.FF_N), flashAt: -9 }); }
     }
   }
 
   // 반딧불이가 없는 덤불숲의 덤불 하나(다른 무리와 같은 숲·왕이 있는 덤불은 피함)
   function freeMound(self = null) {
-    for (let k = 0; k < 40; k++) { const i = Math.floor(rng() * L.mounds.length); if (!S.ff.some((f) => f !== self && L.mounds[f.mound].patch === L.mounds[i].patch) && i !== K().mound) return i; }
+    for (let k = 0; k < 40; k++) { const i = Math.floor(rng() * L.mounds.length); if (!L.mounds[i].gone && !S.ff.some((f) => f !== self && L.mounds[f.mound].patch === L.mounds[i].patch) && i !== K().mound) return i; }
     return Math.floor(rng() * L.mounds.length);
   }
   const ffLit = (x, y) => S.ff.some((f) => Math.hypot(f.x - x, f.y - y) < HIDE.FF_LIGHT);
@@ -186,6 +202,10 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
     const wasSeen = S.seen;
     S.seen = !k.hidden && (S.phase !== 'night' || jumping || lit(k.x, k.y) || ffLit(k.x, k.y));
     if (S.seen !== wasSeen && !head) S.events.push({ type: S.seen ? 'show' : 'hide', x: k.x, y: k.y });
+    // 덤불 칸 판: 왕이 덤불 안에서 움직이면 그 칸이 흔들림(1초에 한 번)
+    if (L.grid && !head && k.mound >= 0 && Math.hypot(k.vx, k.vy) > HIDE.MOVE_RUSTLE && S.t - (S.gridRustle ?? -9) >= HIDE.GRID_RUSTLE) {
+      S.gridRustle = S.t; S.rustleAt[k.mound] = S.t; const mo = L.mounds[k.mound]; S.events.push({ type: 'rustle', bush: k.mound, x: mo.x, y: mo.y });
+    }
     // 노을: 낙엽 덮인 덤불 안에서 움직이면 바스락(낙엽이 조금 떨어짐)
     if (S.phase === 'sunset') {
       if (k.mound >= 0 && Math.hypot(k.vx, k.vy) > HIDE.MOVE_RUSTLE) {
@@ -211,10 +231,11 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
     if (S.t >= S.meowAt) {
       S.meowAt += HIDE.MEOW_EVERY;
       const a = rng() * Math.PI * 2, r = rng() * HIDE.MEOW_SPREAD;
-      S.events.push({ type: 'meow', x: k.x + Math.cos(a) * r, y: k.y + Math.sin(a) * r, r: HIDE.MEOW_R });
+      if (!(L.grid && k.mound < 0)) S.events.push({ type: 'meow', x: k.x + Math.cos(a) * r, y: k.y + Math.sin(a) * r, r: HIDE.MEOW_R });
       if (k.mound >= 0) { S.rustleAt[k.mound] = S.t; const mo = L.mounds[k.mound]; S.events.push({ type: 'rustle', bush: k.mound, x: mo.x, y: mo.y }); }
     }
     if (S.t >= S.dur) finish(true);
+    S.prev = S.events.slice();   // 컴퓨터 고양이가 다음 차례에 읽는 이번 걸음의 사건(화면이 events를 비워도 남음)
   }
 
   function found(p) {
@@ -243,6 +264,7 @@ export const HIDE_BOT = {
   KING_THREAT: 0.75,      // 사냥꾼이 이만큼 가까우면 왕이 자리를 옮김
   KING_THREAT_LEAF: 0.45, // 낙엽 덮인 덤불에서는 더 붙어야 움직임(바스락 들킴이 무서움)
   KING_REST: [2.5, 6],    // 한 자리에서 버티는 시간
+  CELL_MEM: 1.2, CELL_REACH: 0.2, CELL_AIM: 0.35,   // 덤불 칸 판: 흔들린 칸을 기억하는 시간·그 칸에 망치질할 거리·조준 오차
   HUNT_SWING_NEAR: 0.62,  // 진동이 이만큼 세면 망치질
   AIM_ERR: 0.75,          // 진동만으로 방향을 짐작할 때 각도 오차(라디안)
   CLUE_ERR: 0.35,         // 단서 자리 기억 오차(m)
@@ -264,7 +286,7 @@ export function hideBot(G, kind, mem) {
     const pick = () => {
       let best = null, bs = -1e9;
       for (let i = 0; i < L.mounds.length; i++) {
-        const m = L.mounds[i];
+        const m = L.mounds[i]; if (m.gone) continue;
         for (let t = 0; t < 2; t++) {
           const a = rng() * 6.28, r = rng() * m.r * 0.5, x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r;
           const far = Math.min(...hunters.map((h) => Math.hypot(h.x - x, h.y - y)));
@@ -282,18 +304,22 @@ export function hideBot(G, kind, mem) {
     const threat = closest < (leafy ? B.KING_THREAT_LEAF : B.KING_THREAT);
     const there = Math.hypot(mem.goal.x - p.x, mem.goal.y - p.y) < 0.06;
     if (threat && (there || S.t > (mem.panicAt || 0))) { mem.panicAt = S.t + 0.8; pick(); }
+    else if (L.grid) { if (there && (S.prev || []).some((e) => e.type === 'meow')) pick(); }   // 칸 판: 움직이면 흔들려서 들키므로 찍 소리로 자리가 알려졌을 때만 옮김
     else if (there && S.t > mem.until && !leafy) pick();
     return steer(p, mem.goal.x, mem.goal.y);
   }
   // 사냥꾼: 보이면 쫓아가 내려침, 안 보이면 단서(찍 소리·바스락·마지막으로 본 곳) → 진동으로 좁힘
   const idx = hunters.indexOf(p);
-  for (const e of S.events) {
+  for (const e of (S.prev || [])) {
     if (e.type === 'meow' || e.type === 'rustle' || e.type === 'flash') mem.clue = { x: e.x + (rng() - 0.5) * B.CLUE_ERR, y: e.y + (rng() - 0.5) * B.CLUE_ERR, t: S.t };
   }
   if (G.seenBy(kind)) { mem.clue = { x: k.x, y: k.y, t: S.t }; mem.seen = S.t; }
+  // 덤불 칸 판: 흔들린 칸은 정확히 보이므로 그 칸을 기억(사람처럼)
+  if (L.grid) for (const e of (S.prev || [])) if (e.type === 'rustle') mem.cell = { x: e.x, y: e.y, t: S.t };
   const nv = G.near(kind);
   let tx, ty, push = false, face = null;
   if (G.seenBy(kind)) { tx = k.x; ty = k.y; }
+  else if (L.grid && mem.cell && S.t - mem.cell.t < B.CELL_MEM) { tx = mem.cell.x; ty = mem.cell.y; }
   else if (mem.clue && S.t - mem.clue.t < 8) {
     // 셋이 같은 곳으로 몰리지 않게 단서 둘레로 흩어짐
     const a = idx * 2.1 + S.t * 0.4, r = 0.25 + 0.15 * idx;
@@ -309,6 +335,9 @@ export function hideBot(G, kind, mem) {
   if (swingOk && S.t >= HIDE.HEAD) {
     if (G.seenBy(kind) && dist(p, k) < HIDE.HAM_REACH + HIDE.HAM_R + 0.05) { mv.x = 0; mv.y = 0; face = Math.atan2(k.y - p.y, k.x - p.x); push = true; }
     else if (nv > B.HUNT_SWING_NEAR && spare) { const a = Math.atan2(k.y - p.y, k.x - p.x) + (rng() - 0.5) * 2 * B.AIM_ERR; face = a; mv.x = 0; mv.y = 0; push = true; }
+    else if (L.grid && spare && mem.cell && S.t - mem.cell.t < B.CELL_MEM && Math.hypot(mem.cell.x - p.x, mem.cell.y - p.y) < HIDE.HAM_REACH + B.CELL_REACH) {
+      face = Math.atan2(mem.cell.y - p.y, mem.cell.x - p.x) + (rng() - 0.5) * 2 * B.CELL_AIM; mv.x = 0; mv.y = 0; push = true; mem.cell = null;
+    }
     else if (spare && mem.clue && Math.hypot(tx - p.x, ty - p.y) < 0.2 && rng() < 0.03) push = true;
   }
   return { x: mv.x, y: mv.y, push, face };

@@ -6,6 +6,7 @@
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
 import * as THREE from 'three';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -39,8 +40,8 @@ function makeCat(isKing) {
   return { g, body, ham };
 }
 
-export async function runHideGame({ host, pad, king, hunters, human = null, seed = Date.now() & 0xffffff, quick = false }) {
-  const G = createHide(king, hunters, { seed, dur: quick ? 25 : HIDE.DUR });
+export async function runHideGame({ host, pad, king, hunters, human = null, seed = Date.now() & 0xffffff, quick = false, grid = false }) {
+  const G = createHide(king, hunters, { seed, dur: quick ? 25 : HIDE.DUR, grid });
   const L = G.S.L;
   const kinds = G.S.players.map((p) => p.kind);
   const amKing = human === king;
@@ -65,8 +66,16 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   // 뒤쪽 숲 벽(낮은 상자)
   { const b = new THREE.Mesh(new THREE.BoxGeometry(HIDE.W + 0.6, 0.5, 0.3), gray(0.45)); b.position.copy(W(0, HIDE.H / 2 + 0.15, 0.25)); b.castShadow = b.receiveShadow = true; scene.add(b); }
   // 덤불(납작한 반구) + 낙엽 뚜껑
+  // 덤불 칸 판: 칸마다 둥근 모서리 네모 덤불(칸 사이 가는 틈). 노을이면 단풍 든 덤불 색으로
+  const cellGeo = L.grid ? new RoundedBoxGeometry(HIDE.GRID_CELL * 0.94, BUSH_H, HIDE.GRID_CELL * 0.94, 3, 0.07) : null;
+  const cellMat = gray(0.58), autumnMat = gray(0.42);
   const bushes = L.mounds.map((m) => {
     const g = new THREE.Group(); g.position.copy(W(m.x, m.y, 0)); scene.add(g);
+    if (L.grid) {
+      const box = new THREE.Mesh(cellGeo, cellMat); box.position.y = BUSH_H / 2; box.castShadow = box.receiveShadow = true; g.add(box);
+      const leaf = new THREE.Group(); leaf.visible = false; g.add(leaf);
+      return { g, leaf, box };
+    }
     const dome = new THREE.Mesh(new THREE.SphereGeometry(m.r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), gray(0.58));
     dome.scale.y = BUSH_H / m.r; dome.castShadow = dome.receiveShadow = true; g.add(dome);
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(m.r * 0.78, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), gray(0.3));
@@ -142,7 +151,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       fx.push({ mesh: m, t0: G.S.t, dur: 1.8, update: (q, tt) => { const x = -HIDE.W / 2 - 1 + (tt - d) * sp; m.visible = tt > d; m.position.copy(W(x, y + Math.sin(tt * 5 + i) * 0.1, h + Math.sin(tt * 7 + i) * 0.08)); m.rotation.set(tt * 8, tt * 5, i); } });
     }
   }
-  const wobble = new Map();
+  const wobble = new Map(), goneT = new Map();   // goneT: 칸 판에서 사라진 덤불이 사라지기 시작한 때
   let shakeT = -9, popText = null;
   const pop = (text, ms = 1300) => { popText = { text, at: performance.now(), ms }; };
   // ---------- 조작 ----------
@@ -220,8 +229,8 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
             if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
-            if (e.type === 'phase') pop(e.phase === 'sunset' ? '🌇 노을: 바람에 낙엽이 덤불을 덮어요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요', 2000);
-            if (e.type === 'gust') windSweep(e.clear);
+            if (e.type === 'phase') pop(e.phase === 'sunset' ? (L.grid ? '🌇 노을: 단풍 든 덤불이 바람에 하나둘 사라져요' : '🌇 노을: 바람에 낙엽이 덤불을 덮어요') : (L.grid ? '🌙 밤: 랜턴과 반딧불이로 찾아요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요'), 2000);
+            if (e.type === 'gust') { windSweep(e.clear); for (const i of e.gone || []) { const m = L.mounds[i]; goneT.set(i, G.S.t); bits(m.x, m.y, BUSH_H, 10, 0.42, 0.35, 1.2); } }
             if (e.type === 'flash') { wobble.set(e.bush, G.S.t); ringFx(e.x, e.y, 0.1, 0.7, 0.6, 1); const f = G.S.ff.findIndex((q) => q.flashAt === G.S.t); if (f >= 0) ffs[f].boost = 1; }
           }
           G.S.events.length = 0;
@@ -233,6 +242,10 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       for (const key of ['amb', 'sun', 'bg']) light[key] += (P[key] - light[key]) * f;
       hemi.intensity = light.amb; sun.intensity = light.sun; scene.background.setScalar(light.bg);
       // 덤불 흔들림·낙엽
+      if (L.grid) {
+        for (const [i, t0] of goneT) { const q = clamp01((G.S.t - t0) / 0.8), b = bushes[i]; b.g.scale.set(1 - q * 0.9, Math.max(0.02, 1 - q), 1 - q * 0.9); if (q >= 1) b.g.visible = false; }
+        const mat = G.S.phase === 'day' ? cellMat : autumnMat; for (const b of bushes) b.box.material = mat;
+      }
       bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); b.lf = (b.lf || 0) + (L.mounds[i].leaf - (b.lf || 0)) * Math.min(1, dt * 3); const lf = b.lf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.2 + 0.8 * lf; });
       // 반딧불이
       ffs.forEach((o, i) => {

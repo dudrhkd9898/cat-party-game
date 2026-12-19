@@ -4,7 +4,7 @@ const GAMES = +(process.argv[2] || 400), KINDS = ['cheese', 'mack', 'berry', 'tu
 let errs = 0, hunterWin = 0; const findT = [[], [], []], ev = {}, seenFrac = [], hiddenFrac = [];
 const finds = [0, 0, 0, 0];
 for (let g = 0; g < GAMES; g++) {
-  const G = createHide(KINDS[0], KINDS.slice(1), { seed: 500 + g }); const mem = Object.fromEntries(KINDS.map((k) => [k, {}]));
+  const G = createHide(KINDS[0], KINDS.slice(1), { seed: 500 + g, grid: !!process.env.GRID }); const mem = Object.fromEntries(KINDS.map((k) => [k, {}]));
   let seen = 0, hid = 0, n = 0;
   while (!G.S.over) {
     const inputs = {}; for (const k of KINDS) inputs[k] = hideBot(G, k, mem[k]);
