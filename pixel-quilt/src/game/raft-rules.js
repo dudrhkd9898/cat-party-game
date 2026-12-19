@@ -1,12 +1,14 @@
-// 개인전 미니게임 "바다 뗏목" 규칙 (2026-12-19 첫 판, 기획서 9장 '바다 뗏목으로 바꿈' — 동굴 물웅덩이를 바다로 옮김)
-// 화면과 따로. 좌표는 뗏목 한가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽). 뗏목 = 판자 15장 × 칸 11줄(한 칸 0.2m)
-// - 최대 60초, 한 마리만 남으면 바로 끝. 뗏목 밖 바다에 빠지면 탈락(점프 중에는 안 빠짐)
-// - 상어: 약 4~5초마다 네 둘레를 돌아가며(오른쪽 → 뒤 → 왼쪽 → 앞) 바깥 줄 하나를 갉아먹음. 2초 전부터 그 줄이 흔들려 예고
-//         (왼쪽·오른쪽은 판자 한 장이 통째로 떨어져 나가고, 앞·뒤는 판자 끝이 한 칸씩 잘림)
-// - 큰 물고기: 바다에서 높이 튀어 올라 1초 전부터 그림자 → 맞으면 튕겨 나감
+// 개인전 미니게임 "바다 뗏목" 규칙 (2026-12-19 첫 판 → 같은 날 2판, 기획서 9장 '바다 뗏목으로 바꿈' — 동굴 물웅덩이를 바다로 옮김)
+// 화면과 따로. 좌표는 뗏목 한가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽). 뗏목 = 판자 15장 × 칸 11줄(한 칸 0.2m), 칸마다 있음/없음
+// - 최대 60초, 한 마리만 남으면 바로 끝. 발밑이 바다(칸이 없거나 뗏목 밖)면 빠짐(점프 중에는 안 빠짐)
+// - 가운데 5×3칸(CORE)은 절대 안 부서짐. 가운데와 이어지지 않게 된 칸은 떨어져 떠내려감
+// - 상어(2판): 약 9초 → 4.5초마다 무작위 쪽의 무작위 줄 하나를 골라(앞·뒤 = 판자 한 장의 끝, 왼쪽·오른쪽 = 가로 한 줄의 끝)
+//         바깥 칸부터 안쪽으로 3~6칸을 0.45초 간격으로 하나씩 씹어 먹음. 2초 전부터 씹힐 칸이 빨갛게 깜빡임
+// - 큰 물고기(2판): 바다에서 튀어 올라 1초 전부터 그림자 → 맞으면 튕겨 나감. 뗏목에 떨어지면 1.3초 펄떡이다 그 칸이 부서지며 바다로
 // - 멸치: 작고 자주, 0.55초 전 작은 그림자 → 맞으면 화들짝 펄쩍(살짝 밀림)
 // - 파도: 아직 아무도 안 빠졌을 때만, 약 14초마다 한쪽에서 밀려옴(점프로 넘음). 첫 물귀신이 생기면 멈춤
 // - 큰 너울: 30초에(1.5초 예고) 2초 동안 뗏목이 한쪽으로 기울어 모두 그쪽으로 미끄러짐
+// - 떠다니는 판자(2판): 큰 너울이 지나가면 뗏목 네 둘레에 작은 판자가 하나씩 떠오름(점프로 건너감). 밟으면 5초 뒤 가라앉음, 4초 뒤 다시 떠오름
 // - 물귀신: 빠진 고양이는 뗏목 둘레 바다를 헤엄치다 냥!으로 폴짝 → 그 자리에서 파문이 뗏목 쪽으로 퍼져 고양이를 밀어냄(4초에 한 번)
 // - 냥! 버튼(뗏목 위): 앞에 있는 고양이를 약하게 밀침(1초에 한 번). 고양이끼리 부딪히면 살짝 튕겨 나감
 // 등수: 먼저 빠질수록 뒤. 끝까지 버틴 고양이끼리는 덜 맞은 쪽이 앞(같으면 무작위)
@@ -17,87 +19,188 @@ export const RAFT = {
   JUMP_T: 0.55, JUMP_H: 0.26,
   PUSH_CD: 1.0, PUSH_RANGE: 0.42, PUSH_V: 1.8,
   BUMP_V: 0.9, BUMP_MIN: 1.0,                                   // 부딪혀 튕김: 서로 다가오는 속도가 이보다 빠르면
-  COLS: 15, ROWS: 11, CELL: 0.2, MIN_COLS: 4, MIN_ROWS: 3,
-  BITE_FIRST: 7, BITE_EVERY0: 4.4, BITE_EVERY1: 2.2, BITE_WARN: 2.0,
-  BIG_WARN: 1.0, BIG_R: 0.24, BIG_V: 2.2, BIG_STUN: 0.55,
+  COLS: 15, ROWS: 11, CELL: 0.2,
+  CORE_C0: 5, CORE_C1: 9, CORE_R0: 4, CORE_R1: 6,             // 가운데 안 부서지는 칸
+  BITE_FIRST: 8, BITE_EVERY0: 8.8, BITE_EVERY1: 4.4, BITE_WARN: 2.0, CHEW_GAP: 0.45,
+  BIG_WARN: 1.0, BIG_R: 0.24, BIG_V: 2.2, BIG_STUN: 0.55, BIG_FLOP: 1.3, BIG_EVERY0: 4.0, BIG_EVERY1: 2.6,
   SMALL_WARN: 0.55, SMALL_R: 0.1, SMALL_V: 1.1, SMALL_STUN: 0.35,
   WAVE_FIRST: 12, WAVE_EVERY: 14, WAVE_WARN: 1.6, WAVE_SPEED: 1.5, WAVE_BAND: 0.32, WAVE_V: 2.0,
   SWELL_T: 30, SWELL_WARN: 1.5, SWELL_DUR: 2.0, SWELL_A: 2.4,
+  FLOAT_L: 0.38, FLOAT_T: 0.2, FLOAT_STAND: 5, FLOAT_SINK: 0.6, FLOAT_RESPAWN: 4, FLOAT_SPEED: 0.07,
+  FLOAT_GAP: { R: 0.24, L: 0.24, F: 0.26, B: 0.2 },               // 뗏목 가장자리와 판자 사이 물(뛰어서 건넘)
   GHOST_SPEED: 1.3, GHOST_CD: 4, GHOST_NEAR: 0.16, GHOST_SIDE: 0.85, GHOST_FRONT: 0.5, GHOST_BACK: 0.4,   // 물귀신이 헤엄치는 폭(옆·앞·뒤): 뒤쪽은 멀리 섬이 보이는 자리라 좁게
   RIP_SPEED: 1.5, RIP_BAND: 0.3, RIP_V: 2.0, RIP_MAX: 4.0,
   SINK_T: 0.9,
 };
 const SIDES = ['R', 'B', 'L', 'F'];
-const SIDE_DIR = { R: [1, 0], L: [-1, 0], B: [0, 1], F: [0, -1] };
 
 export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
   const rng = makeRng(seed);
-  const X0 = -RAFT.COLS * RAFT.CELL / 2, Y0 = -RAFT.ROWS * RAFT.CELL / 2;
-  // 남은 뗏목 = 판자 c0..c1, 칸 줄 r0..r1 (끝 포함)
-  const raft = { c0: 0, c1: RAFT.COLS - 1, r0: 0, r1: RAFT.ROWS - 1 };
-  const box = () => ({ x0: X0 + raft.c0 * RAFT.CELL, x1: X0 + (raft.c1 + 1) * RAFT.CELL, y0: Y0 + raft.r0 * RAFT.CELL, y1: Y0 + (raft.r1 + 1) * RAFT.CELL });
-  const onRaft = (x, y) => { const b = box(); return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; };
-  /** 뗏목 가장자리까지 거리(안이면 +, 밖이면 -) */
-  const edgeDist = (x, y) => { const b = box(); return Math.min(x - b.x0, b.x1 - x, y - b.y0, b.y1 - y); };
+  const { COLS, ROWS, CELL } = RAFT;
+  const X0 = -COLS * CELL / 2, Y0 = -ROWS * CELL / 2;
+  // ---- 칸 ----
+  const cells = new Uint8Array(COLS * ROWS).fill(1);
+  const has = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && cells[c * ROWS + r] === 1;
+  const isCore = (c, r) => c >= RAFT.CORE_C0 && c <= RAFT.CORE_C1 && r >= RAFT.CORE_R0 && r <= RAFT.CORE_R1;
+  const cellOf = (x, y) => [Math.floor((x - X0) / CELL), Math.floor((y - Y0) / CELL)];
+  const cellXY = (c, r) => [X0 + (c + 0.5) * CELL, Y0 + (r + 0.5) * CELL];
+  let bb = null;
+  function recalc() {
+    let c0 = COLS, c1 = -1, r0 = ROWS, r1 = -1;
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (cells[c * ROWS + r]) { c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+    S.raft = { c0, c1, r0, r1 };
+    bb = { x0: X0 + c0 * CELL, x1: X0 + (c1 + 1) * CELL, y0: Y0 + r0 * CELL, y1: Y0 + (r1 + 1) * CELL };
+  }
+  const box = () => bb;
+  const onRaft = (x, y) => { const [c, r] = cellOf(x, y); return has(c, r); };
+  /** 가장 가까운 물(빠진 칸·뗏목 밖)까지 거리(뗏목 위면 +, 물이면 -). 0.6m 넘게 떨어지면 ±0.7 */
+  function edgeDist(x, y) {
+    const [c, r] = cellOf(x, y), inside = has(c, r);
+    let best = 0.7;
+    for (let dc = -3; dc <= 3; dc++) for (let dr = -3; dr <= 3; dr++) {
+      const cc = c + dc, rr = r + dr;
+      if (has(cc, rr) === inside) continue;
+      const ax = X0 + cc * CELL, ay = Y0 + rr * CELL;
+      const dx = Math.max(ax - x, 0, x - ax - CELL), dy = Math.max(ay - y, 0, y - ay - CELL);
+      best = Math.min(best, Math.hypot(dx, dy));
+    }
+    return inside ? best : -best;
+  }
   const players = kinds.map((k, i) => {
     const a = (i / kinds.length) * Math.PI * 2 + 0.6;
     return { kind: k, x: Math.cos(a) * 0.55, y: Math.sin(a) * 0.38, vx: 0, vy: 0, kx: 0, ky: 0, face: -Math.PI / 2, z: 0, jumpT: -1, stun: 0, pushCD: 0, pushT: -1,
       hits: 0, out: false, sinkT: -1, startle: -1, hitT: -1, ghost: false, ghostCd: 0, hopT: -9, bumpT: -9 };
   });
-  let side0 = Math.floor(rng() * 4);
-  const S = { t: 0, dur, players, raft, big: [], small: [], waves: [], ripples: [], events: [], outOrder: [], over: false,
-    bite: null, bites: 0, nextBite: RAFT.BITE_FIRST, nextBig: 2.2, nextSmall: 1.2, nextWave: RAFT.WAVE_FIRST,
-    swell: null, sharkSide: SIDES[side0], X0, Y0 };
+  const S = { t: 0, dur, players, cells, raft: null, big: [], small: [], waves: [], ripples: [], events: [], outOrder: [], over: false,
+    bite: null, bites: 0, chews: 0, nextBite: RAFT.BITE_FIRST, nextBig: 2.2, nextSmall: 1.2, nextWave: RAFT.WAVE_FIRST,
+    swell: null, floats: [], sharkSide: 'R', X0, Y0, doomed: new Map() };
+  recalc();
   const alive = () => players.filter((p) => !p.out && p.sinkT < 0);
   const level = () => Math.min(1, S.t / S.dur);
   const ev = (e) => S.events.push({ t: S.t, ...e });
+  /** 뗏목 위 무작위 자리: 가장자리에서 margin 넘게 안쪽(못 찾으면 가운데) */
   function randomSpot(margin = 0.15) {
-    const b = box();
-    return [b.x0 + margin + rng() * Math.max(0.01, b.x1 - b.x0 - 2 * margin), b.y0 + margin + rng() * Math.max(0.01, b.y1 - b.y0 - 2 * margin)];
-  }
-  /** 다음에 갉아먹을 쪽: 돌아가며, 더 줄일 수 없는 쪽은 건너뜀 */
-  function nextSide() {
-    for (let k = 0; k < 4; k++) {
-      const s = SIDES[(side0 + k) % 4];
-      const cols = raft.c1 - raft.c0 + 1, rows = raft.r1 - raft.r0 + 1;
-      if ((s === 'R' || s === 'L') ? cols > RAFT.MIN_COLS : rows > RAFT.MIN_ROWS) { side0 = (side0 + k + 1) % 4; return s; }
+    for (let k = 0; k < 40; k++) {
+      const c = Math.floor(rng() * COLS), r = Math.floor(rng() * ROWS);
+      if (!has(c, r)) continue;
+      const x = X0 + (c + rng()) * CELL, y = Y0 + (r + rng()) * CELL;
+      if (edgeDist(x, y) >= Math.min(margin, 0.3) || k > 30) return [x, y];
     }
-    return null;
+    return [(RAFT.CORE_C0 + RAFT.CORE_C1 + 1) / 2 * CELL + X0, (RAFT.CORE_R0 + RAFT.CORE_R1 + 1) / 2 * CELL + Y0];
+  }
+  /** 뗏목 네모(+margin) 안 무작위 자리 — 바다일 수도 있음 */
+  function boxSpot(margin) {
+    const b = bb;
+    return [b.x0 - margin + rng() * (b.x1 - b.x0 + 2 * margin), b.y0 - margin + rng() * (b.y1 - b.y0 + 2 * margin)];
+  }
+  /** 칸 하나 없앰 → 가운데와 끊긴 칸도 떠내려 보냄 */
+  function removeCell(c, r) {
+    if (!has(c, r) || isCore(c, r)) return false;
+    cells[c * ROWS + r] = 0; S.doomed.delete(c * ROWS + r);
+    // 가운데에서 이어진 칸만 남김
+    const seen = new Uint8Array(COLS * ROWS), st = [[RAFT.CORE_C0, RAFT.CORE_R0]];
+    seen[RAFT.CORE_C0 * ROWS + RAFT.CORE_R0] = 1;
+    while (st.length) {
+      const [a, b] = st.pop();
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const cc = a + dc, rr = b + dr;
+        if (has(cc, rr) && !seen[cc * ROWS + rr]) { seen[cc * ROWS + rr] = 1; st.push([cc, rr]); }
+      }
+    }
+    const lost = [];
+    for (let i = 0; i < cells.length; i++) if (cells[i] && !seen[i]) { cells[i] = 0; S.doomed.delete(i); lost.push([Math.floor(i / ROWS), i % ROWS]); }
+    recalc();
+    if (lost.length) ev({ type: 'drift', cells: lost });
+    return true;
+  }
+  /** 상어가 노릴 줄: 무작위 쪽·무작위 줄의 바깥 칸부터 안쪽으로 n칸 */
+  function pickLine(n) {
+    const cands = [];
+    for (const side of SIDES) {
+      const across = side === 'R' || side === 'L';   // 가로 한 줄(r 고정)을 옆에서
+      const lines = across ? ROWS : COLS;
+      for (let k = 0; k < lines; k++) {
+        const list = [];
+        if (across) {
+          const dir = side === 'R' ? -1 : 1; let c = side === 'R' ? COLS - 1 : 0;
+          while (c >= 0 && c < COLS && !has(c, k)) c += dir;
+          while (c >= 0 && c < COLS && has(c, k) && !isCore(c, k) && list.length < n) { list.push([c, k]); c += dir; }
+        } else {
+          const dir = side === 'B' ? -1 : 1; let r = side === 'B' ? ROWS - 1 : 0;
+          while (r >= 0 && r < ROWS && !has(k, r)) r += dir;
+          while (r >= 0 && r < ROWS && has(k, r) && !isCore(k, r) && list.length < n) { list.push([k, r]); r += dir; }
+        }
+        if (list.length) cands.push({ side, cells: list });
+      }
+    }
+    return cands.length ? cands[Math.floor(rng() * cands.length)] : null;
   }
   /** 고양이를 밀어 줌(맞음·밀침·물결) */
   const knock = (p, nx, ny, v, stun) => { p.kx += nx * v; p.ky += ny * v; if (stun) p.stun = Math.max(p.stun, stun); };
+
+  // ---- 떠다니는 판자 ----
+  /** 판자 자리: 그 쪽 뗏목 가장자리 밖에서 가장자리를 따라 오감 */
+  function floatPos(f) {
+    const b = bb, g = RAFT.FLOAT_GAP[f.side], half = RAFT.FLOAT_T / 2;
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    if (f.side === 'R' || f.side === 'L') {
+      const span = Math.max(0, (b.y1 - b.y0) / 2 - 0.3);
+      return [f.side === 'R' ? b.x1 + g + half : b.x0 - g - half, cy + Math.sin(f.u) * span];
+    }
+    const span = Math.max(0, (b.x1 - b.x0) / 2 - 0.35);
+    return [cx + Math.sin(f.u) * span, f.side === 'B' ? b.y1 + g + half : b.y0 - g - half];
+  }
+  const floatSize = (f) => (f.side === 'R' || f.side === 'L') ? [RAFT.FLOAT_T, RAFT.FLOAT_L] : [RAFT.FLOAT_L, RAFT.FLOAT_T];
+  function floatAt(x, y) {
+    for (const f of S.floats) {
+      if (f.gone) continue;
+      const [w, h] = floatSize(f);
+      if (Math.abs(x - f.x) <= w / 2 && Math.abs(y - f.y) <= h / 2) return f;
+    }
+    return null;
+  }
+  const onFloor = (x, y) => onRaft(x, y) || !!floatAt(x, y);
+  function spawnFloat(side, i) {
+    const f = { i, side, u: rng() * Math.PI * 2, x: 0, y: 0, born: S.t, stepT: -1, sinkAt: Infinity, gone: false, goneT: -1 };
+    [f.x, f.y] = floatPos(f);
+    S.floats[i] = f; ev({ type: 'floatSpawn', i, side });
+  }
 
   /** 한 걸음. inputs[kind] = {x, y (-1~1, y+ = 화면 위쪽), jump, push} (jump·push는 눌린 순간 true) */
   function step(dt, inputs) {
     if (S.over) return;
     S.t += dt;
-    const L = level(), b = box();
+    const L = level();
     // ---- 상어 ----
     if (!S.bite && S.t >= S.nextBite) {
-      const s = nextSide();
       const every = RAFT.BITE_EVERY0 - (RAFT.BITE_EVERY0 - RAFT.BITE_EVERY1) * L;
-      if (s) { S.bite = { side: s, t0: S.t, at: S.t + Math.min(RAFT.BITE_WARN, every * 0.75) }; S.sharkSide = s; ev({ type: 'biteWarn', side: s }); }
-      S.nextBite = S.t + every;   // 예고 시작부터 다음 예고 시작까지
+      const n = 3 + Math.floor(rng() * 3) + (L > 0.5 ? 1 : 0);
+      const line = pickLine(n);
+      if (line) {
+        S.bite = { side: line.side, cells: line.cells, k: 0, t0: S.t, at: S.t + RAFT.BITE_WARN };
+        S.sharkSide = line.side;
+        for (const [c, r] of line.cells) S.doomed.set(c * ROWS + r, 'shark');
+        ev({ type: 'biteWarn', side: line.side, cells: line.cells });
+      }
+      S.nextBite = S.t + every;
     }
-    if (S.bite && S.t >= S.bite.at) {
-      const s = S.bite.side, old = { ...raft };
-      if (s === 'R') raft.c1--; else if (s === 'L') raft.c0++; else if (s === 'B') raft.r1--; else raft.r0++;
-      S.bites++;
-      ev({ type: 'bite', side: s, col: s === 'R' ? old.c1 : s === 'L' ? old.c0 : -1, row: s === 'B' ? old.r1 : s === 'F' ? old.r0 : -1, raft: { ...raft } });
-      S.bite = null;
+    if (S.bite && S.t >= S.bite.at + S.bite.k * RAFT.CHEW_GAP) {
+      const B = S.bite, [c, r] = B.cells[B.k];
+      if (has(c, r)) { const [x, y] = cellXY(c, r); removeCell(c, r); S.chews++; ev({ type: 'chew', side: B.side, c, r, x, y, last: B.k === B.cells.length - 1 }); }
+      B.k++;
+      if (B.k >= B.cells.length) { for (const [a, b] of B.cells) if (S.doomed.get(a * ROWS + b) === 'shark') S.doomed.delete(a * ROWS + b); S.bite = null; S.bites++; ev({ type: 'biteEnd' }); }
     }
     // ---- 물고기 ----
     if (S.t >= S.nextBig) {
       let x, y; const live = alive();
       if (live.length && rng() < 0.45) { const q = live[Math.floor(rng() * live.length)]; x = q.x + (rng() - 0.5) * 0.3; y = q.y + (rng() - 0.5) * 0.3; }
-      else [x, y] = randomSpot(0.05);
-      // 튀어 오르는 자리: 뗏목 밖 바다(가장 가까운 쪽)
+      else [x, y] = boxSpot(-0.05);
       const ang = rng() * Math.PI * 2, from = [x + Math.cos(ang) * 1.6, y + Math.sin(ang) * 1.6];
-      S.big.push({ x, y, from, t0: S.t, hit: S.t + RAFT.BIG_WARN, done: false });
-      S.nextBig = S.t + (2.8 - 1.7 * L) * (0.75 + rng() * 0.5);
+      S.big.push({ x, y, from, t0: S.t, hit: S.t + RAFT.BIG_WARN, done: false, cell: null, breakAt: Infinity });
+      S.nextBig = S.t + (RAFT.BIG_EVERY0 - (RAFT.BIG_EVERY0 - RAFT.BIG_EVERY1) * L) * (0.75 + rng() * 0.5);
     }
     if (S.t >= S.nextSmall) {
-      const [x, y] = randomSpot(-0.15);
+      const [x, y] = boxSpot(0.15);
       const ang = rng() * Math.PI * 2;
       S.small.push({ x, y, from: [x + Math.cos(ang) * 0.9, y + Math.sin(ang) * 0.9], t0: S.t, hit: S.t + RAFT.SMALL_WARN, done: false });
       S.nextSmall = S.t + (0.8 - 0.4 * L) * (0.6 + rng() * 0.8);
@@ -105,7 +208,7 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
     // ---- 파도(아직 물귀신이 없을 때만) ----
     if (S.t >= S.nextWave) {
       if (!S.outOrder.length) {
-        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const b = bb, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         const [dx, dy] = dirs[Math.floor(rng() * 4)];
         const span = dx ? b.x1 - b.x0 : b.y1 - b.y0;
         const s0 = (dx ? (dx > 0 ? b.x0 : -b.x1) : (dy > 0 ? b.y0 : -b.y1)) - 0.4;
@@ -122,6 +225,18 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
     }
     const swelling = S.swell && S.t >= S.swell.go && S.t < S.swell.end;
     if (S.swell && !S.swell.started && S.t >= S.swell.go) { S.swell.started = true; ev({ type: 'swell' }); }
+    // ---- 떠다니는 판자: 너울이 지나가면 네 둘레에 ----
+    if (S.swell && S.t >= S.swell.end && !S.floatsOn) { S.floatsOn = true; SIDES.forEach((s, i) => spawnFloat(s, i)); }
+    const fdelta = new Map();
+    for (const f of S.floats) {
+      if (!f) continue;
+      if (f.gone) { if (S.t - f.goneT >= RAFT.FLOAT_RESPAWN) spawnFloat(f.side, f.i); continue; }
+      const ox = f.x, oy = f.y;
+      f.u += dt * RAFT.FLOAT_SPEED / 0.5;
+      [f.x, f.y] = floatPos(f);
+      fdelta.set(f, [f.x - ox, f.y - oy]);
+      if (S.t >= f.sinkAt + RAFT.FLOAT_SINK) { f.gone = true; f.goneT = S.t; ev({ type: 'floatGone', i: f.i }); }
+    }
     // ---- 고양이 움직임 ----
     for (const p of players) {
       const inp = inputs[p.kind] || {};
@@ -134,6 +249,13 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
       }
       p.stun = Math.max(0, p.stun - dt); p.pushCD = Math.max(0, p.pushCD - dt);
       const air = p.jumpT >= 0;
+      // 떠다니는 판자 위면 판자를 따라 움직임
+      if (!air && p.z < 0.02 && !onRaft(p.x, p.y)) {
+        const f = floatAt(p.x, p.y), d = f && fdelta.get(f);
+        if (d) { p.x += d[0]; p.y += d[1]; }
+        if (f && f.stepT < 0) { f.stepT = S.t; f.sinkAt = S.t + RAFT.FLOAT_STAND; ev({ type: 'floatStep', i: f.i, who: p.kind }); }
+        if (f && S.t >= f.sinkAt && !f.sinkEv) { f.sinkEv = true; ev({ type: 'floatSink', i: f.i }); }
+      }
       let ix = inp.x || 0, iy = inp.y || 0; const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
       if (p.stun > 0) { ix = 0; iy = 0; }
       const k = Math.min(1, RAFT.ACCEL * dt * (air ? 0.5 : 1));
@@ -177,18 +299,26 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
     }
     // ---- 큰 물고기 ----
     for (const s of S.big) {
-      if (s.done || S.t < s.hit) continue;
-      s.done = true;
-      for (const p of players) {
-        if (p.out || p.ghost || p.sinkT >= 0) continue;
-        const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
-        if (d < RAFT.BIG_R + RAFT.R) {
-          const n = d > 1e-4 ? [dx / d, dy / d] : [Math.cos(p.face), Math.sin(p.face)];
-          knock(p, n[0], n[1], RAFT.BIG_V, RAFT.BIG_STUN); p.stun = RAFT.BIG_STUN; p.hits++; p.hitT = S.t;
-          ev({ type: 'bigHit', who: p.kind });
+      if (!s.done && S.t >= s.hit) {
+        s.done = true;
+        for (const p of players) {
+          if (p.out || p.ghost || p.sinkT >= 0) continue;
+          const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
+          if (d < RAFT.BIG_R + RAFT.R) {
+            const n = d > 1e-4 ? [dx / d, dy / d] : [Math.cos(p.face), Math.sin(p.face)];
+            knock(p, n[0], n[1], RAFT.BIG_V, RAFT.BIG_STUN); p.stun = RAFT.BIG_STUN; p.hits++; p.hitT = S.t;
+            ev({ type: 'bigHit', who: p.kind });
+          }
         }
+        const [c, r] = cellOf(s.x, s.y), on = has(c, r);
+        if (on && !isCore(c, r)) { s.cell = [c, r]; s.breakAt = S.t + RAFT.BIG_FLOP; S.doomed.set(c * ROWS + r, 'fish'); }
+        ev({ type: 'big', x: s.x, y: s.y, onRaft: on, breaks: !!s.cell });
       }
-      ev({ type: 'big', x: s.x, y: s.y, onRaft: onRaft(s.x, s.y) });
+      if (s.cell && !s.broke && S.t >= s.breakAt) {
+        s.broke = true;
+        const [c, r] = s.cell;
+        if (removeCell(c, r)) { const [x, y] = cellXY(c, r); ev({ type: 'fishBreak', c, r, x, y }); }
+      }
     }
     // ---- 멸치 ----
     for (const s of S.small) {
@@ -203,7 +333,7 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
           ev({ type: 'smallHit', who: p.kind });
         }
       }
-      ev({ type: 'small', x: s.x, y: s.y, onRaft: onRaft(s.x, s.y) });
+      ev({ type: 'small', x: s.x, y: s.y, onRaft: onFloor(s.x, s.y) });
     }
     // ---- 파도 ----
     for (const w of S.waves) {
@@ -241,7 +371,7 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
     // ---- 빠짐 ----
     for (const p of players) {
       if (p.out || p.ghost || p.sinkT >= 0 || p.z > 0.02) continue;
-      if (!onRaft(p.x, p.y)) { p.sinkT = 0; S.outOrder.push(p.kind); ev({ type: 'splash', who: p.kind, x: p.x, y: p.y }); }
+      if (!onFloor(p.x, p.y)) { p.sinkT = 0; S.outOrder.push(p.kind); ev({ type: 'splash', who: p.kind, x: p.x, y: p.y }); }
     }
     if (S.t >= S.dur || alive().length <= (players.length > 1 ? 1 : 0)) { S.over = true; ev({ type: 'over' }); }
   }
@@ -253,7 +383,7 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
   }
   /** 물귀신은 뗏목 둘레 바다에서만: 뗏목에서 GHOST_NEAR 밖, 옆 GHOST_SIDE·앞 GHOST_FRONT·뒤 GHOST_BACK 안 */
   function keepInWater(p) {
-    const b = box(), n = RAFT.GHOST_NEAR;
+    const b = bb, n = RAFT.GHOST_NEAR;
     p.x = Math.max(b.x0 - RAFT.GHOST_SIDE, Math.min(b.x1 + RAFT.GHOST_SIDE, p.x));
     p.y = Math.max(b.y0 - RAFT.GHOST_FRONT, Math.min(b.y1 + RAFT.GHOST_BACK, p.y));
     const e = [[p.x - (b.x0 - n), -1, 0], [(b.x1 + n) - p.x, 1, 0], [p.y - (b.y0 - n), 0, -1], [(b.y1 + n) - p.y, 0, 1]];
@@ -277,10 +407,10 @@ export function createRaft(kinds, { seed = Date.now(), dur = RAFT.DUR } = {}) {
     const live = players.filter((p) => !p.out && p.sinkT < 0 && !p.ghost).sort((a, b) => a.hits - b.hits || rng() - 0.5).map((p) => p.kind);
     return [...live, ...S.outOrder.slice().reverse()];
   }
-  return { S, step, ranking, onRaft, edgeDist, box, rng, randomSpot };
+  return { S, step, ranking, onRaft, onFloor, floatAt, edgeDist, box, rng, randomSpot, has, isCore, cellXY, cellOf };
 }
 
-/** 컴퓨터 고양이: 그림자·갉아먹힐 가장자리·바다를 피하고, 파도·파문이 오면 점프, 너울은 거슬러 걷고, 가끔 밀침. 물귀신이면 파문으로 괴롭힘 */
+/** 컴퓨터 고양이: 그림자·씹힐 칸·부서질 칸·바다를 피하고, 파도·파문이 오면 점프, 너울은 거슬러 걷고, 가끔 밀침. 물귀신이면 파문으로 괴롭힘 */
 export function raftBot(G, kind, mem) {
   const S = G.S, p = S.players.find((q) => q.kind === kind);
   if (!p) return {};
@@ -288,9 +418,14 @@ export function raftBot(G, kind, mem) {
   if (p.ghost) return ghostBot(G, p, mem);
   if (p.out || p.sinkT >= 0) return {};
   const b = G.box(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  // 떠다니는 판자에 올라와 있으면 뗏목 가운데로 뛰어 돌아감
+  if (!G.onRaft(p.x, p.y) && p.z < 0.02) {
+    const dx = cx - p.x, dy = cy - p.y, d = Math.hypot(dx, dy) || 1;
+    return { x: dx / d, y: dy / d, jump: p.jumpT < 0 && G.rng() < 0.2 };
+  }
   mem.tNext ||= 0;
-  if (!mem.wander || S.t > mem.tNext || Math.hypot(mem.wander[0] - p.x, mem.wander[1] - p.y) < 0.15 || !G.onRaft(...mem.wander) || G.edgeDist(...mem.wander) < 0.4) {
-    mem.wander = G.randomSpot(Math.min(0.45, (Math.min(b.x1 - b.x0, b.y1 - b.y0)) * 0.35)); mem.tNext = S.t + 2 + G.rng() * 3;
+  if (!mem.wander || S.t > mem.tNext || Math.hypot(mem.wander[0] - p.x, mem.wander[1] - p.y) < 0.15 || !G.onRaft(...mem.wander) || G.edgeDist(...mem.wander) < 0.3) {
+    mem.wander = G.randomSpot(0.4); mem.tNext = S.t + 2 + G.rng() * 3;
   }
   let gx = mem.wander[0] - p.x, gy = mem.wander[1] - p.y;
   const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
@@ -299,12 +434,14 @@ export function raftBot(G, kind, mem) {
   for (const s of S.big) if (!s.done && S.t > s.t0 + 0.15 * (1.2 - mem.skill)) away(s.x, s.y, RAFT.BIG_R + 0.35, 4);
   for (const s of S.small) if (!s.done) away(s.x, s.y, RAFT.SMALL_R + 0.2, 1.2 * mem.skill);
   for (const q of S.players) if (q !== p && !q.out && !q.ghost) away(q.x, q.y, 0.35, 0.6);
-  // 가장자리면 안쪽으로(갉아먹힐 쪽은 더 멀리)
-  const bite = S.bite ? S.bite.side : null;
-  const edges = [['L', p.x - b.x0, 1, 0], ['R', b.x1 - p.x, -1, 0], ['F', p.y - b.y0, 0, 1], ['B', b.y1 - p.y, 0, -1]];
-  for (const [s, d, nx, ny] of edges) {
-    const safe = s === bite ? RAFT.CELL + 0.35 : 0.4;
-    if (d < safe) { const k = (safe - d) * 7; ax += nx * k; ay += ny * k; }
+  // 씹히거나 부서질 칸에서 멀리
+  for (const key of S.doomed.keys()) { const [x, y] = G.cellXY(Math.floor(key / RAFT.ROWS), key % RAFT.ROWS); away(x, y, 0.36, 3 * mem.skill + 0.8); }
+  // 물(가장자리·구멍)에 가까우면 물에서 먼 쪽으로
+  const ed = G.edgeDist(p.x, p.y);
+  if (ed < 0.35) {
+    const e = 0.06, gxx = G.edgeDist(p.x + e, p.y) - G.edgeDist(p.x - e, p.y), gyy = G.edgeDist(p.x, p.y + e) - G.edgeDist(p.x, p.y - e), gm = Math.hypot(gxx, gyy);
+    const k = (0.35 - ed) * 7;
+    if (gm > 1e-4) { ax += gxx / gm * k; ay += gyy / gm * k; } else { ax += (cx - p.x) * k; ay += (cy - p.y) * k; }
   }
   // 너울: 미끄러지는 반대로
   if (S.swell && S.t >= S.swell.warn + 0.3 && S.t < S.swell.end) { ax -= S.swell.dx * 2.2 * mem.skill; ay -= S.swell.dy * 2.2 * mem.skill; }

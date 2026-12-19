@@ -100,6 +100,8 @@ varying vec3 vWp;
 uniform sampler2D uShore; uniform vec4 uShoreBox; uniform float uShoreMax; uniform vec2 uRes;
 uniform vec3 uSeaNear, uSeaMid, uSeaFar, uFoam; uniform float uOrtho; uniform vec2 uGlitter;
 uniform vec4 uRaft;   // 바다 뗏목: 위에서 본 뗏목 네모(x0, y0, x1, y1). 둘레에도 물거품
+uniform sampler2D uRaftMask; uniform vec4 uRaftGrid;   // 칸 지도(칸 하나 = 한 점, 둘레 한 칸씩 빈칸), (x0, y0, 칸 크기, 켬)
+uniform vec4 uSw1, uSw2; uniform float uSwAmp;           // 출렁임 물결 둘: (방향 x, y, 파수 k, 각속도 w)
 ${NOISE}
 ${SKY_FN}
 void main(){
@@ -115,7 +117,19 @@ void main(){
   float d = texture2D(uShore, huv).r * uShoreMax;
   if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) d = uShoreMax;
   { vec2 rq = abs(p - (uRaft.xy + uRaft.zw) * 0.5) - (uRaft.zw - uRaft.xy) * 0.5;
-    d = min(d, max(length(max(rq, 0.0)) + min(max(rq.x, rq.y), 0.0), 0.0) * 2.2); }   // 뗏목 둘레 물거품은 섬보다 가늘게
+    float dr = max(length(max(rq, 0.0)) + min(max(rq.x, rq.y), 0.0), 0.0) * 2.2;   // 뗏목 둘레 물거품은 섬보다 가늘게
+    if (uRaftGrid.w > 0.5) {   // 칸이 빠진 자리(구멍·들쭉날쭉한 가장자리)에도
+      vec2 g = (p - uRaftGrid.xy) / uRaftGrid.z + 1.0;
+      vec2 ms = vec2(textureSize(uRaftMask, 0));
+      float m = texture2D(uRaftMask, (g + 0.0) / ms).r;
+      dr = max(dr, clamp((0.5 - m) * 0.5, 0.0, 0.25));
+    }
+    d = min(d, dr); }
+  // 바다 출렁임: 물마루는 밝게, 물골은 조금 어둡게(뗏목이 같은 물결에 맞춰 흔들림)
+  if (uSwAmp > 0.0) {
+    float s1 = sin(dot(p, uSw1.xy) * uSw1.z - uT * uSw1.w), s2 = sin(dot(p, uSw2.xy) * uSw2.z - uT * uSw2.w);
+    c *= 1.0 + uSwAmp * (0.75 * s1 + 0.35 * s2);
+  }
   // 얕은 물은 조금 밝고 맑게
   c = mix(c, c * vec3(1.05, 1.04, 1.0) + vec3(0.03, 0.02, 0.01), smoothstep(0.9, 0.0, d) * 0.6);
   // 끊어진 물결 선(가로로 긴 띠를 얼룩으로 끊음)

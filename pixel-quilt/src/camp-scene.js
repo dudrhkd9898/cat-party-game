@@ -17,6 +17,9 @@ export function makeUniforms() {
     uSeaNear: { value: col('#dc9a78') }, uSeaMid: { value: col('#e3a58e') }, uSeaFar: { value: col('#f8d2a0') }, uFoam: { value: col('#fff3e2') }, uGlitter: { value: new THREE.Vector2(0.9, 0.16) },
     uShore: { value: null }, uShoreBox: { value: new THREE.Vector4(-1, -1, 1, 1) }, uShoreMax: { value: 2 },
     uRaft: { value: new THREE.Vector4(900, 900, 900.1, 900.1) },
+    // 바다 뗏목: 칸 지도(빠진 칸 둘레에도 물거품)와 바다 출렁임 띠(뗏목이 같은 물결에 맞춰 흔들림). 다른 맵은 꺼 둠
+    uRaftMask: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRaftGrid: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uSw1: { value: new THREE.Vector4(0, 1, 1, 1) }, uSw2: { value: new THREE.Vector4(1, 0, 1, 1) }, uSwAmp: { value: 0 },
   };
 }
 
