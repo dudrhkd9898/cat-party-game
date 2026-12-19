@@ -65,8 +65,10 @@ SEA_Z = -1.12
 TENTS = [dict(name='TentL', at=(-2.5, 0.12), face=math.radians(-33), col='t1'),      # face: 문이 보는 방향(0 = +X). 서로 마주 보되 카메라 쪽으로 조금 돌림
          dict(name='TentR', at=(2.5, 0.12), face=math.radians(213), col='t2')]
 FIRE_AT = (0.0, 0.0); FIRE_SCALE = 0.5
-RACK = dict(at=(0.80, 0.34), rot=math.radians(24))
-BENCH = dict(at=(-1.02, 0.80), rot=math.radians(7))
+# 2026-12-19 사용자: 마당 안 장애물은 크기 절반으로 줄여 다시 배치(장작더미 쪽이 거의 못 지나가서). PROP = 줄이는 배율
+PROP = 0.5
+RACK = dict(at=(0.66, 0.5), rot=math.radians(30))
+BENCH = dict(at=(-1.1, 0.95), rot=math.radians(7))
 PALMS = [dict(at=(1.62, 2.12), h=1.55, lean=(-0.22, 0.05), seed=1), dict(at=(2.38, 1.8), h=1.75, lean=(0.2, 0.1), seed=2), dict(at=(2.92, 1.12), h=1.3, lean=(0.3, -0.08), seed=3)]
 
 
@@ -575,7 +577,7 @@ for k, ((px, py), ra, rb) in enumerate(PADS):
 border_stones(island, yard, rnd, C['Stone'])
 # 큰 바위들: 마당 가장자리 하나(+ 작은 돌), 절벽 밑, 들어오는 길 모퉁이, 바다에 솟은 돌
 gb = Geo()
-BOULDERS = [((1.18, 1.3, 0.0), (0.92, 0.74, 0.6), 0.3), ((0.6, 1.47, 0.0), (0.4, 0.34, 0.27), 1.1), ((-3.02, 1.55, 0.0), (0.74, 0.62, 0.56), 0.5), ((-0.42, 1.78, 0.0), (0.6, 0.5, 0.42), 2.0),
+BOULDERS = [((1.5, 1.12, 0.0), (0.46, 0.37, 0.3), 0.3), ((1.08, 1.7, 0.0), (0.2, 0.17, 0.14), 1.1), ((-3.02, 1.55, 0.0), (0.74, 0.62, 0.56), 0.5), ((-0.42, 1.78, 0.0), (0.3, 0.25, 0.21), 2.0),
             ((-3.1, -1.28, 0.0), (0.62, 0.5, 0.42), 0.2), ((-3.3, 0.55, 0.0), (0.5, 0.42, 0.36), 1.3), ((3.92, -1.72, SEA_Z + 0.02), (0.75, 0.6, 0.5), 0.7), ((3.5, -2.35, SEA_Z), (0.4, 0.34, 0.26), 2.2)]
 for (pos, size, rz) in BOULDERS:
     b = boulder(size, rnd, PAL['boulder'] if rnd.chance(0.6) else PAL['boulder2'])
@@ -589,8 +591,8 @@ if ONLY != 'terrain':
         tg.xf(T(td['at'][0], td['at'][1], 0.0) @ Rz(td['face'] + math.pi / 2))
         tg.to_object(td['name'], C['Tent'], MAT, kind='cloth')
     fire, fire_info = import_campfire(C['Fire'])
-    rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot'])); rk.to_object('Wood_rack', C['Wood'], MAT, kind='rack')
-    bn = bench(rnd); bn.xf(T(BENCH['at'][0], BENCH['at'][1], 0) @ Rz(BENCH['rot'])); bn.to_object('Wood_bench', C['Wood'], MAT, kind='wood')
+    rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot']) @ S(PROP)); rk.to_object('Wood_rack', C['Wood'], MAT, kind='rack')
+    bn = bench(rnd); bn.xf(T(BENCH['at'][0], BENCH['at'][1], 0) @ Rz(BENCH['rot']) @ S(PROP)); bn.to_object('Wood_bench', C['Wood'], MAT, kind='wood')
     gw = Geo(); gl = Geo()
     for pd in PALMS:
         a, b = palm(pd['at'], pd['h'], pd['lean'], pd['seed']); gw.merge(a); gl.merge(b)
@@ -640,8 +642,8 @@ def write_layout():
         if pos[2] == 0.0 and keep(pos[0], pos[1], r): circles.append(dict(x=pos[0], y=pos[1], r=round(r, 3), id='boulder'))
     for pd in PALMS:
         if keep(pd['at'][0], pd['at'][1], 0.12): circles.append(dict(x=pd['at'][0], y=pd['at'][1], r=0.12, id='palm'))
-    boxes.append(dict(x=BENCH['at'][0], y=BENCH['at'][1], hx=0.6, hy=0.17, rot=round(BENCH['rot'], 4), id='bench'))
-    boxes.append(dict(x=RACK['at'][0], y=RACK['at'][1], hx=0.33, hy=0.24, rot=round(RACK['rot'], 4), id='rack'))
+    boxes.append(dict(x=BENCH['at'][0], y=BENCH['at'][1], hx=0.6 * PROP, hy=0.17 * PROP, rot=round(BENCH['rot'], 4), id='bench'))
+    boxes.append(dict(x=RACK['at'][0], y=RACK['at'][1], hx=0.33 * PROP, hy=0.24 * PROP, rot=round(RACK['rot'], 4), id='rack'))
     tents = []
     for td in TENTS:
         a = td['face']; rot = a + math.pi / 2; d = (math.cos(a), math.sin(a))

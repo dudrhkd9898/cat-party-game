@@ -2,10 +2,10 @@
 // 좌표는 마당 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
 // - 새 군고구마는 모닥불에서 펑 튀어나와 무작위 한 마리 머리 위로(0.9초, 그동안 시간 안 감). 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
 // - 냥!(또는 휘두르기): 들고 있으면 보는 쪽으로 던짐. 앞쪽 가까운 고양이 쪽으로 조금 휨. **벽·물건·고양이에 부딪힐 때까지 날아감**(거리 제한 없음).
-//   고양이에 맞으면 그 고양이가 받음. **못 맞히면(벽·물건에 부딪힘) 바닥에 떨어지며 3초 타이머가 켜지고, 무조건 던진 고양이에게
-//   굴러 돌아가 3초에 터짐**(가는 길에 다른 고양이가 받지 않음). → 던지기는 확실한 순간이나 마지막 발악으로만.
-// - 받은 뒤 1.5초는 못 던짐. **터지기 3초 전부터는 못 던짐**(빨갛게 달아올라 손에 달라붙음).
-// - 들고 있는 고양이가 더 빠름(1.35 대 1.15 m/s): 쫓아가면 따라잡을 수 있게.
+//   고양이에 맞으면 그 고양이가 받음. **못 맞히면(벽·물건에 부딪힘) 바닥에 떨어지며 2초 타이머가 켜지고, 무조건 던진 고양이에게
+//   돌아가는데 딱 2초에 도착해 도착하자마자 펑**(가는 길에 다른 고양이가 받지 않음). → 던지기는 확실한 순간이나 마지막 발악으로만.
+// - 받은 뒤 1.5초는 못 던짐. (터지기 3초 전 달라붙기는 2026-12-19 뺌)
+// - 들고 있는 고양이가 조금 더 빠름(1.25 대 1.15 m/s): 쫓아가면 따라잡을 수 있게.
 // - 안 들고 있으면 냥! = 앞으로 돌진(부딪힌 고양이는 밀려남). 건네받는 순간 두 고양이가 서로 살짝 튕겨 나감(비비기 방지, 움직임은 바로 됨).
 // - 탈락한 고양이는 **유령**: 마당을 떠다니며 냥!으로 앞의 고양이를 1초 붙잡아 느리게(5초에 한 번). 고구마는 못 받음.
 // - 텐트 두 개(맵에 있으면): 문 앞에 1초 서 있으면 들어가서 반대쪽 텐트로 튀어나옴.
@@ -18,14 +18,14 @@ import { CAMP } from './camp-layout.js';
 
 export const POTATO = {
   R: 0.12,
-  SPEED: 1.15, HOLD_SPEED: 1.35, ACCEL: 10, FRICTION: 6,
-  FUSE_MIN: 8, FUSE_MAX: 15, HOLD_MIN: 1.5, LOCK: 3.0,        // 받은 뒤 못 던지는 시간, 터지기 전 못 던지는 시간
+  SPEED: 1.15, HOLD_SPEED: 1.25, ACCEL: 10, FRICTION: 6,
+  FUSE_MIN: 11, FUSE_MAX: 18, HOLD_MIN: 1.5, LOCK: 0,          // 받은 뒤 못 던지는 시간 (LOCK = 터지기 전 못 던지는 시간, 0 = 없음)
   THROW_V: 3.4, HOME: 2.4, HOME_CONE: 1.0, HOME_RANGE: 2.6, THROWER_SAFE: 0.3,
   CATCH_R: 0.08,
-  MISS_T: 3.0, MISS_DELAY: 0.5, ROLL_V0: 0.8, ROLL_V1: 3.0, ROLL_ACC: 2.2,   // 빗나감: 3초 타이머, 0.5초 뒤 던진 고양이에게 굴러감
+  MISS_T: 2.0, MISS_HOP: 0.35,                                  // 빗나감: 2초 동안 던진 고양이에게 돌아가 도착하자마자 펑 (처음 0.35초는 제자리에서 통 튐)
   DASH_T: 0.35, DASH_CD: 2.0, DASH_SPEED: 2.7,
   PUSH_V: 1.8, PUSH_STUN: 0.35,
-  PASS_V: 1.3, PASS_R: 1.0,                                    // 건네받을 때 튕김: 1m 안이면 서로 밀려남
+  PASS_V: 2.6, PASS_R: 1.0,                                    // 건네받을 때 튕김: 1m 안이면 서로 밀려남
   GHOST_SPEED: 1.1, GHOST_R: 0.45, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
   TENT_WAIT: 1.0, TENT_R: 0.25, TENT_GO: 0.35, TENT_OUT: 0.3,
   WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.6, FIRE_R1: 0.75,
@@ -73,7 +73,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     const a = alive(), h = a[Math.floor(rng() * a.length)];
     S.n++;
     S.pot = { state: 'spawn', holder: null, x: FIRE.x, y: FIRE.y, vx: 0, vy: 0, fuse: POTATO.FUSE_MIN + rng() * (POTATO.FUSE_MAX - POTATO.FUSE_MIN), born: 1e9,
-      spawnT: S.t, thrower: null, throwT: -9, missT: -9, stuck: false, target: h.kind, rollV: 0 };
+      spawnT: S.t, thrower: null, throwT: -9, missT: -9, mx: 0, my: 0, stuck: false, target: h.kind };
     ev({ type: 'spawn', target: h.kind, n: S.n });
   }
   function grab(p) {
@@ -144,7 +144,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
         } else continue;
       }
       const holding = pot && pot.state === 'held' && pot.holder === p.kind;
-      const stuckOn = pot && pot.state === 'miss' && pot.stuck && pot.thrower === p.kind;
+      const stuckOn = false;
       if (holding) p.held += dt;
       let ix = inp.x || 0, iy = inp.y || 0; const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
       if (p.stun > 0) ix = iy = 0;
@@ -158,7 +158,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
       if (act && holding) {
         const left = potTimeLeft(pot);
         if (S.t - p.holdT < POTATO.HOLD_MIN) { if (inp.act) ev({ type: 'tooHot', who: p.kind }); }
-        else if (left < POTATO.LOCK) { if (inp.act) ev({ type: 'stuck', who: p.kind }); }   // 달아올라 손에 달라붙음
+        else if (POTATO.LOCK > 0 && left < POTATO.LOCK) { if (inp.act) ev({ type: 'stuck', who: p.kind }); }   // (꺼 둠) 달아올라 손에 달라붙음
         else throwPot(p);
       } else if (inp.act && !holding && !stuckOn && p.dashCd <= 0 && p.stun <= 0) {
         p.dashT = S.t; p.dashCd = POTATO.DASH_CD; p.dashHit = new Set();
@@ -236,26 +236,17 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
       if (pt.state === 'fly') {
         const hit = pushOut(M, col, pt, POTATO.CATCH_R);
         if (hit) {
-          pt.state = 'miss'; pt.missT = S.t; pt.rollV = 0;
+          pt.state = 'miss'; pt.missT = S.t; pt.mx = pt.x; pt.my = pt.y;
           const vn = pt.vx * hit[0] + pt.vy * hit[1]; pt.vx = (pt.vx - 1.6 * vn * hit[0]) * 0.25; pt.vy = (pt.vy - 1.6 * vn * hit[1]) * 0.25;
           ev({ type: 'miss', who: pt.thrower, x: pt.x, y: pt.y });
         }
       }
     } else if (pt.state === 'miss') {
-      const th = P(pt.thrower);
-      if (pt.stuck) { pt.x = th.x + Math.cos(th.face) * 0.1; pt.y = th.y + Math.sin(th.face) * 0.1; }
-      else if (S.t - pt.missT < POTATO.MISS_DELAY) { pt.vx *= Math.exp(-6 * dt); pt.vy *= Math.exp(-6 * dt); pt.x += pt.vx * dt; pt.y += pt.vy * dt; pushOut(M, col, pt, POTATO.CATCH_R); }
-      else {
-        // 던진 고양이에게 데굴데굴, 점점 빨라짐(다른 고양이는 받지 않음). 닿으면 손에 달라붙음
-        pt.rollV = Math.min(POTATO.ROLL_V1, Math.max(pt.rollV, POTATO.ROLL_V0) + POTATO.ROLL_ACC * dt);
-        const dx = th.x - pt.x, dy = th.y - pt.y, d = Math.hypot(dx, dy) || 1;
-        if (th.hidden) { pt.vx *= 0.9; pt.vy *= 0.9; }
-        else { pt.vx += ((dx / d) * pt.rollV - pt.vx) * Math.min(1, 6 * dt); pt.vy += ((dy / d) * pt.rollV - pt.vy) * Math.min(1, 6 * dt); }
-        pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-        pushOut(M, col, pt, POTATO.CATCH_R);
-        if (!th.hidden && d < th.r + POTATO.CATCH_R) { pt.stuck = true; ev({ type: 'stick', who: th.kind }); }
-      }
-      if (S.t - pt.missT >= POTATO.MISS_T) { die(th, 'miss'); return; }
+      // 던진 고양이에게 딱 2초에 도착: 처음엔 떨어진 자리에서 통 튀었다가 점점 빨라지며 따라감(다른 고양이는 받지 않음)
+      const th = P(pt.thrower), q = Math.min(1, (S.t - pt.missT) / POTATO.MISS_T);
+      const k = Math.max(0, (q - POTATO.MISS_HOP / POTATO.MISS_T) / (1 - POTATO.MISS_HOP / POTATO.MISS_T)), e = k * k * (3 - 2 * k);
+      pt.x = pt.mx + (th.x - pt.mx) * e; pt.y = pt.my + (th.y - pt.my) * e; pt.stuck = q >= 1;
+      if (q >= 1) { die(th, 'miss'); return; }
     }
     // ---- 펑! (심지가 다 탐) ----
     if (S.pot && S.t - pt.born >= pt.fuse) {
