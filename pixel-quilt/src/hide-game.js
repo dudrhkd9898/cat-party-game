@@ -160,7 +160,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns">${amKing ? '<p class="chint" style="max-width:130px">🐭 덤불에 숨기! 노을에는 낙엽 덮인 덤불에서 움직이면 바스락</p>' : '<button class="cpush" style="background:#888">뿅!<small style="color:#fff">망치</small></button><div class="hcharge" title="가까움"><div></div></div>'}</div>
-      <div class="hsta" title="기력" style="height:10px;border:3px solid #11131a;background:#11131a;margin:4px 0"><div style="height:100%;width:100%;background:#eee"></div></div>
+      <div class="hsta" title="기력" style="${amKing ? 'display:none;' : ''}height:10px;border:3px solid #11131a;background:#11131a;margin:4px 0"><div style="height:100%;width:100%;background:#eee"></div></div>
       <p class="chint">${NAMES[human]} · 기력이 바닥나면 탈진 · <b>${amKing ? '👑 생쥐 왕: 덤불에 숨기' : `사냥꾼: 뿅망치로 왕을 ${HIDE.FINDS}번 찾기 · 막대가 찰수록 가까움`}</b> · 키보드: 방향키${amKing ? '' : ', K'}</p></div>`;
   } else pad.innerHTML = '<h3>관전 중</h3><p>컴퓨터 고양이들이 겨뤄요</p>';
   const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.cpush'), nearBar = pad.querySelector('.hcharge div'), padSta = pad.querySelector('.hsta div');
@@ -269,8 +269,8 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
         }
         if (c.lamp) c.lamp.intensity += ((night ? 1.8 : 0) - c.lamp.intensity) * f;
         c.tag.style.display = show ? '' : 'none';
-        const maxSta = p.king ? HIDE.RUN_STA : HIDE.HAM_STA, sq = p.sta / maxSta;
-        c.sta.style.visibility = sq < 0.999 || p.exh > 0 ? 'visible' : 'hidden';
+        const sq = p.king ? 1 : p.sta / HIDE.HAM_STA;
+        c.sta.style.visibility = !p.king && (sq < 0.999 || p.exh > 0) ? 'visible' : 'hidden';
         c.staIn.style.width = `${Math.round(sq * 100)}%`;
         c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#555' : '#fff') : '#eee';
         if (p.kind === human && padSta) { padSta.style.width = `${Math.round(sq * 100)}%`; padSta.style.background = p.exh > 0 ? '#666' : '#eee'; }

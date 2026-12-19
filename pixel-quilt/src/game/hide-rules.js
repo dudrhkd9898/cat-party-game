@@ -10,12 +10,11 @@
 // - 10초마다 "찍" 소리: 대략 위치에 원 + 왕이 있는 덤불이 바스락. 사냥꾼 휴대폰은 왕이 가까울수록 세게 진동(near)
 export const HIDE = {
   DUR: 60, W: 6.4, H: 3.6, FINDS: 3, HEAD: 3,
-  R: 0.12, KING_R: 0.08, SPEED: 1.1, KING_SPEED: 1.7, BUSH_SLOW: 0.6, KING_BUSH_SLOW: 0.9, ACCEL: 10,
+  R: 0.12, KING_R: 0.08, SPEED: 1.0, KING_SPEED: 1.3, BUSH_SLOW: 1.0, KING_OPEN_SLOW: 0.7, ACCEL: 10,   // 생쥐는 덤불 안 1.3m/s·밖 0.7배, 사냥꾼은 어디서나 1.0m/s
   HAM_REACH: 0.3, HAM_R: 0.21, HAM_WIND: 0.35, HAM_STOP: 0.85,   // 뿅망치: 앞 0.3m 지점, 반지름 0.21m. 선딜 0.35초(들어 올림) + 후딜 0.5초 = 한 번 0.85초 멈춤
   // 기력(초 단위, 쉬면 1초에 1씩 참): 망치 한 번 = 휘두르는 시간 × 1.5, 가득 = 3번. 바닥나면 탈진(못 움직이고 못 휘두름)
   HAM_COST: 0.85 * 1.5, HAM_STA: 0.85 * 1.5 * 3, HUNT_EXH: 2,
-  // 생쥐 달리기 기력: 1초 달리면 1 씀, 가득 3(= 3초), 바닥나면 1초 탈진
-  RUN_STA: 3, KING_EXH: 1, STA_REGEN: 1,
+  STA_REGEN: 1,
   SAFE_T: 3, JUMP_T: 0.6, DAZE_R: 1.0, DAZE_T: 1.6,
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
@@ -70,7 +69,7 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
     return {
       kind, king: isK, r: isK ? HIDE.KING_R : HIDE.R,
       x: isK ? 0 : (i - 2) * 0.5, y: isK ? 0.15 : -hh + 0.3, vx: 0, vy: 0, face: Math.PI / 2,
-      hamT: -9, hamAt: -9, sta: isK ? HIDE.RUN_STA : HIDE.HAM_STA, exh: 0, daze: 0, tags: 0,
+      hamT: -9, hamAt: -9, sta: isK ? 0 : HIDE.HAM_STA, exh: 0, daze: 0, tags: 0,
       hidden: false, safe: 0, jumpT: -9, mound: -1,
     };
   });
@@ -150,19 +149,15 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR } = {}) {
       const swinging = !p.king && S.t - p.hamT < HIDE.HAM_STOP;
       if ((head && !p.king) || p.daze > 0 || jumping || swinging || p.exh > 0) { ix = 0; iy = 0; }
       const inB = inBush(p.x, p.y, p.r * 0.3);
-      const top = (p.king ? HIDE.KING_SPEED : HIDE.SPEED) * (inB ? (p.king ? HIDE.KING_BUSH_SLOW : HIDE.BUSH_SLOW) : 1);
+      const top = p.king ? HIDE.KING_SPEED * (inB ? 1 : HIDE.KING_OPEN_SLOW) : HIDE.SPEED * (inB ? HIDE.BUSH_SLOW : 1);
       const a = Math.min(1, HIDE.ACCEL * dt);
       p.vx += (ix * top - p.vx) * a; p.vy += (iy * top - p.vy) * a;
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (Math.hypot(ix, iy) > 0.2) p.face = Math.atan2(iy, ix);
       if (inp.face != null && !swinging) p.face = inp.face;   // 컴퓨터가 방향만 돌릴 때
       collide(p);
-      // 기력: 생쥐는 달리면 줄고, 사냥꾼은 휘두르는 동안 안 참. 바닥나면 탈진
-      const maxSta = p.king ? HIDE.RUN_STA : HIDE.HAM_STA;
-      if (p.king && Math.hypot(ix, iy) > 0.2 && !head) {
-        p.sta -= dt;
-        if (p.sta <= 0) { p.sta = 0; p.exh = HIDE.KING_EXH; S.events.push({ type: 'tired', who: p.kind }); }
-      } else if (!swinging) p.sta = Math.min(maxSta, p.sta + HIDE.STA_REGEN * dt);
+      // 기력(사냥꾼만): 휘두르는 동안은 안 참. 바닥나면 탈진
+      if (!p.king && !swinging) p.sta = Math.min(HIDE.HAM_STA, p.sta + HIDE.STA_REGEN * dt);
       // 뿅망치: 누르면 들어 올림 → HAM_WIND 뒤 내려침
       if (!p.king && inp.push && swinging) p.queued = S.t;   // 휘두르는 중에 누르면 끝나자마자 이어서(0.3초 안에 누른 것만)
       const want = inp.push || (p.queued > 0 && S.t - p.queued < 0.3 && S.t - p.hamT >= HIDE.HAM_STOP);
@@ -248,7 +243,6 @@ export const HIDE_BOT = {
   KING_THREAT: 0.75,      // 사냥꾼이 이만큼 가까우면 왕이 자리를 옮김
   KING_THREAT_LEAF: 0.45, // 낙엽 덮인 덤불에서는 더 붙어야 움직임(바스락 들킴이 무서움)
   KING_REST: [2.5, 6],    // 한 자리에서 버티는 시간
-  KING_REST_STA: 1.2,     // 기력이 이보다 적으면 덤불 안에서 숨 고르기
   HUNT_SWING_NEAR: 0.62,  // 진동이 이만큼 세면 망치질
   AIM_ERR: 0.75,          // 진동만으로 방향을 짐작할 때 각도 오차(라디안)
   CLUE_ERR: 0.35,         // 단서 자리 기억 오차(m)
@@ -289,10 +283,6 @@ export function hideBot(G, kind, mem) {
     const there = Math.hypot(mem.goal.x - p.x, mem.goal.y - p.y) < 0.06;
     if (threat && (there || S.t > (mem.panicAt || 0))) { mem.panicAt = S.t + 0.8; pick(); }
     else if (there && S.t > mem.until && !leafy) pick();
-    // 기력이 모자라면 덤불 안에서 숨 고르기(쫓기지 않을 때)
-    if (!threat && p.mound >= 0 && p.sta < B.KING_REST_STA && !mem.resting) mem.resting = true;
-    if (mem.resting && (p.sta >= HIDE.RUN_STA * 0.9 || threat)) mem.resting = false;
-    if (mem.resting) return { x: 0, y: 0 };
     return steer(p, mem.goal.x, mem.goal.y);
   }
   // 사냥꾼: 보이면 쫓아가 내려침, 안 보이면 단서(찍 소리·바스락·마지막으로 본 곳) → 진동으로 좁힘
