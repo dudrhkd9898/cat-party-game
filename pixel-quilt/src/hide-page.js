@@ -20,7 +20,7 @@ for (;;) {
     <p class="note">회색 기본 도형 시험판(재미·밸런스 확인용, 그림은 나중에).</p>
     <p class="note">진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동해요. 이 한 화면 시험에서는 내가 왕이면 숨은 자리가 반투명하게, 내가 사냥꾼이면 가까움 막대와 진동으로 보여요.</p>
     ${last ? `<div class="list"><span class="chip">${last.kingWin ? '👑 왕 승리' : '사냥꾼 승리'} · ${last.total}번 찾음</span>${last.hunters.map((k) => `<span class="chip">${tag(k)} 찾기 ${last.tags[k]}</span>`).join('')}</div>` : ''}
-    <p><b>판 고르기</b>: <b>덤불숲</b> = 덤불숲 8곳 + 이어진 길 / <b>덤불 칸</b>(2026-12-19 시험) = 마당 전체가 네모 덤불 칸. 생쥐가 움직이면 그 칸이 흔들리고(가만히 있어도 10초마다), 노을에는 바람이 불 때마다 단풍 든 덤불이 몇 칸씩 사라져요. 덤불 밖에서는 찍 소리가 안 나요.</p>
+    <p><b>판 고르기</b>: <b>덤불숲</b> = 덤불숲 8곳 + 이어진 길 / <b>덤불 칸</b>(2026-12-19 시험) = 마당 전체가 네모 덤불 칸. 생쥐가 움직이면 그 칸이 흔들리고(가만히 있어도 10초마다), 노을과 밤에는 바람이 불 때마다 단풍 든 덤불이 몇 칸씩 사라져요. 찍 소리와 원은 없어요(밤에 빛이 안 닿는 칸은 꿈틀대도 안 보여요). 반딧불이는 6무리.</p>
     <div class="grid"><button class="big" data-act="king">🐭 왕 · 덤불숲</button><button class="big" data-act="hunter">사냥꾼 · 덤불숲</button></div>
     <div class="grid"><button class="big" data-act="king-grid">🐭 왕 · 덤불 칸</button><button class="big" data-act="hunter-grid">사냥꾼 · 덤불 칸</button></div>
     <div class="grid"><button class="sub" data-act="watch">관전 · 덤불숲</button><button class="sub" data-act="watch-grid">관전 · 덤불 칸</button></div>`);

@@ -219,6 +219,8 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR, grid = fal
       }
       if (S.t >= S.gustAt) { gust(false); S.gustAt = S.t + HIDE.LEAF_GUST; }
     }
+    // 덤불 칸 판: 밤에도 바람이 불어 덤불이 날아감(2026-12-20)
+    if (L.grid && S.phase === 'night' && S.t >= S.gustAt) { gust(false); S.gustAt = S.t + HIDE.LEAF_GUST; }
     // 밤 반딧불이: 정해진 덤불 위로 날아감, 때가 되면 다른 덤불로. 왕이 그 덤불 안에서 움직이면 반짝 흩어짐
     if (S.phase === 'night') for (const f of S.ff) {
       const m = L.mounds[f.mound], dx = m.x - f.x, dy = m.y - f.y, d = Math.hypot(dx, dy), st = HIDE.FF_FLY * dt;
@@ -229,12 +231,12 @@ export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR, grid = fal
         f.mound = freeMound(f); f.next = S.t + HIDE.FF_MOVE;
       } else if (S.t >= f.next) { f.mound = freeMound(f); f.next = S.t + HIDE.FF_MOVE; }
     }
-    // 찍 소리
+    // 찍 소리(덤불숲 판). 덤불 칸 판은 소리·원 없이 10초마다 있는 칸이 꿈틀댐
     if (S.t >= S.meowAt) {
       S.meowAt += HIDE.MEOW_EVERY;
       const a = rng() * Math.PI * 2, r = rng() * HIDE.MEOW_SPREAD;
-      if (!(L.grid && k.mound < 0)) S.events.push({ type: 'meow', x: k.x + Math.cos(a) * r, y: k.y + Math.sin(a) * r, r: HIDE.MEOW_R });
-      if (k.mound >= 0) { S.rustleAt[k.mound] = S.t; const mo = L.mounds[k.mound]; if (!darkAt(mo.x, mo.y)) S.events.push({ type: 'rustle', bush: k.mound, x: mo.x, y: mo.y }); }
+      if (!L.grid) S.events.push({ type: 'meow', x: k.x + Math.cos(a) * r, y: k.y + Math.sin(a) * r, r: HIDE.MEOW_R });
+      if (k.mound >= 0) { S.rustleAt[k.mound] = S.t; const mo = L.mounds[k.mound]; if (!darkAt(mo.x, mo.y)) S.events.push({ type: 'rustle', bush: k.mound, x: mo.x, y: mo.y, idle: true }); }
     }
     if (S.t >= S.dur) finish(true);
     S.prev = S.events.slice();   // 컴퓨터 고양이가 다음 차례에 읽는 이번 걸음의 사건(화면이 events를 비워도 남음)
@@ -298,7 +300,7 @@ export function hideBot(G, kind, mem) {
           if (s > bs) { bs = s; best = { x, y }; }
         }
       }
-      mem.goal = best; mem.until = S.t + B.KING_REST[0] + rng() * (B.KING_REST[1] - B.KING_REST[0]);
+      mem.goal = best || { x: p.x, y: p.y }; mem.until = S.t + B.KING_REST[0] + rng() * (B.KING_REST[1] - B.KING_REST[0]);
     };
     if (!mem.goal) pick();
     const closest = Math.min(...hunters.map((h) => dist(h, p)));
@@ -306,7 +308,7 @@ export function hideBot(G, kind, mem) {
     const threat = closest < (leafy ? B.KING_THREAT_LEAF : B.KING_THREAT);
     const there = Math.hypot(mem.goal.x - p.x, mem.goal.y - p.y) < 0.06;
     if (threat && (there || S.t > (mem.panicAt || 0))) { mem.panicAt = S.t + 0.8; pick(); }
-    else if (L.grid) { if (there && (S.prev || []).some((e) => e.type === 'meow')) pick(); }   // 칸 판: 움직이면 흔들려서 들키므로 찍 소리로 자리가 알려졌을 때만 옮김
+    else if (L.grid) { if (there && (S.prev || []).some((e) => e.type === 'rustle' && e.bush === p.mound && e.idle)) pick(); }   // 칸 판: 움직이면 흔들려서 들키므로 10초 꿈틀로 자리가 알려졌을 때만 옮김
     else if (there && S.t > mem.until && !leafy) pick();
     return steer(p, mem.goal.x, mem.goal.y);
   }
