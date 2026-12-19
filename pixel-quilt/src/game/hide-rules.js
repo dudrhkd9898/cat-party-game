@@ -19,7 +19,7 @@ export const HIDE = {
   MEOW_EVERY: 10, MEOW_SPREAD: 0.45, MEOW_R: 0.7, NEAR_RANGE: 1.6,
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
   LANTERN_R: 0.425,   // 2026-12-20 사용자: 절반으로
-  GRID_CELL: 0.4, GRID_GONE: 18, GRID_RUSTLE: 1,   // 덤불 칸 판(grid): 칸 0.4m(16×9칸), 노을 바람마다 단풍 든 덤불 18칸이 사라짐(2026-12-20 3배)
+  GRID_CELL: 0.4, GRID_NX: 12, GRID_NY: 8, GRID_ROCKS: 3, GRID_POTS: 3, GRID_GONE: 12, GRID_RUSTLE: 1,   // 덤불 칸 판(grid): 칸 0.4m 12×8칸(마당 4.8×3.2m) 중 돌 3·화분 3칸, 바람마다 덤불 12칸이 사라짐(2026-12-20: 144칸에 18칸이던 비율 그대로)
   FF_N: 6, FF_MOVE: 7, FF_FLY: 0.8, FF_LIGHT: 0.75, FF_GAP: 0.6,   // 밤 반딧불이 무리: 6곳(2026-12-20 2배, 밝히는 범위 1.5배), 7초마다 다른 덤불로(날아가는 속도 m/s), 둘레 빛, 반짝 간격
 };
 
@@ -41,13 +41,25 @@ const PATCHES0 = [
   { strip: [[0.88, -0.4], [1.08, -0.22]], r: 0.24 },                              // 가운데 앞 큰 숲 → 오른쪽 가운데 작은 숲 (2026-12-19)
 ];
 const BLOCKS0 = [{ x: 1.0, y: -1.45, r: 0.15, kind: 'rock' }, { x: -0.55, y: 0.38, r: 0.14, kind: 'rock' }, { x: 1.05, y: 1.4, r: 0.18, kind: 'log' }];
-/** 덤불 칸 판(2026-12-19 시험): 마당 전체를 0.4m 네모 덤불 칸으로 빈틈없이 덮음. 막는 것 없음 */
-export function makeGridLayout() {
-  const c = HIDE.GRID_CELL, nx = Math.round(HIDE.W / c), ny = Math.round(HIDE.H / c), mounds = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    mounds.push({ x: -HIDE.W / 2 + c * (i + 0.5), y: -HIDE.H / 2 + c * (j + 0.5), h: c / 2, r: c / 2, patch: (i >> 2) + 4 * Math.floor(j / 3), leaf: 0, gone: false });
+/** 덤불 칸 판(2026-12-19 시험, 2026-12-20 12×8칸): 마당 전체를 0.4m 네모 덤불 칸으로 덮음.
+ *  돌 칸 3개·화분 칸 3개는 덤불 대신 막는 것(판마다 자리가 바뀜: 맨 앞줄·가장자리·가운데·서로 붙은 자리는 피함) */
+export function makeGridLayout(rng = Math.random) {
+  const c = HIDE.GRID_CELL, nx = HIDE.GRID_NX, ny = HIDE.GRID_NY, W = nx * c, H = ny * c;
+  const pos = (i, j) => ({ x: -W / 2 + c * (i + 0.5), y: -H / 2 + c * (j + 0.5) });
+  const picks = [];
+  for (let tries = 0; picks.length < HIDE.GRID_ROCKS + HIDE.GRID_POTS && tries < 500; tries++) {
+    const i = 1 + Math.floor(rng() * (nx - 2)), j = 1 + Math.floor(rng() * (ny - 2));
+    if (Math.abs(i - (nx - 1) / 2) < 1.5 && Math.abs(j - (ny - 1) / 2) < 1.5) continue;   // 가운데(생쥐 출발 자리) 비움
+    if (picks.some((q) => Math.max(Math.abs(q.i - i), Math.abs(q.j - j)) < 2)) continue;   // 서로 붙지 않게
+    picks.push({ i, j });
   }
-  return { patches: [], mounds, blocks: [], flip: 1, grid: true, nx, ny };
+  const blocks = picks.map((q, n) => ({ ...pos(q.i, q.j), r: c * 0.42, kind: n < HIDE.GRID_ROCKS ? 'rock' : 'pot', cell: true }));
+  const mounds = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (picks.some((q) => q.i === i && q.j === j)) continue;
+    mounds.push({ ...pos(i, j), h: c / 2, r: c / 2, patch: Math.floor(i / 4) + 3 * Math.floor(j / 3), leaf: 0, gone: false });
+  }
+  return { patches: [], mounds, blocks, flip: 1, grid: true, nx, ny, W, H };
 }
 export function makeLayout(rng) {
   const flip = rng() < 0.5 ? -1 : 1, j = () => (rng() - 0.5) * 0.24;
@@ -66,13 +78,13 @@ export function makeLayout(rng) {
     }
   });
   const blocks = BLOCKS0.map((b) => ({ ...b, x: b.x * flip + j() * 0.5, y: b.y + j() * 0.5 }));
-  return { patches, mounds, blocks, flip };
+  return { patches, mounds, blocks, flip, W: HIDE.W, H: HIDE.H };
 }
 
 export function createHide(king, hunters, { seed = 1, dur = HIDE.DUR, grid = false } = {}) {
   const rng = mulberry(seed);
-  const L = grid ? makeGridLayout() : makeLayout(rng);
-  const hw = HIDE.W / 2, hh = HIDE.H / 2;
+  const L = grid ? makeGridLayout(rng) : makeLayout(rng);
+  const hw = L.W / 2, hh = L.H / 2;
   const players = [king, ...hunters].map((kind, i) => {
     const isK = i === 0;
     return {

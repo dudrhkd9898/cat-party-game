@@ -60,11 +60,11 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   const tags = document.createElement('div'); tags.style.cssText = 'position:absolute;inset:0;pointer-events:none'; wrap.appendChild(tags);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
-  const field = new THREE.Mesh(new THREE.PlaneGeometry(HIDE.W, HIDE.H), gray(0.7));
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(L.W, L.H), gray(0.7));
   field.rotation.x = -Math.PI / 2; field.receiveShadow = true; scene.add(field);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.5)); outer.rotation.x = -Math.PI / 2; outer.position.y = -0.01; outer.receiveShadow = true; scene.add(outer);
   // 뒤쪽 숲 벽(낮은 상자)
-  { const b = new THREE.Mesh(new THREE.BoxGeometry(HIDE.W + 0.6, 0.5, 0.3), gray(0.45)); b.position.copy(W(0, HIDE.H / 2 + 0.15, 0.25)); b.castShadow = b.receiveShadow = true; scene.add(b); }
+  { const b = new THREE.Mesh(new THREE.BoxGeometry(L.W + 0.6, 0.5, 0.3), gray(0.45)); b.position.copy(W(0, L.H / 2 + 0.15, 0.25)); b.castShadow = b.receiveShadow = true; scene.add(b); }
   // 덤불(납작한 반구) + 낙엽 뚜껑
   // 덤불 칸 판: 칸마다 둥근 모서리 네모 덤불(칸 사이 가는 틈). 노을이면 단풍 든 덤불 색으로
   const cellGeo = L.grid ? new RoundedBoxGeometry(HIDE.GRID_CELL * 0.94, BUSH_H, HIDE.GRID_CELL * 0.94, 3, 0.07) : null;
@@ -83,8 +83,16 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
     return { g, leaf };
   });
   for (const b of L.blocks) {
+    if (b.kind === 'pot') {   // 화분 칸: 크기가 다른 원통 화분 셋(기본 도형)
+      for (const [dx, dy, r, h] of [[-0.07, 0.06, 0.085, 0.3], [0.08, 0.05, 0.07, 0.24], [0.0, -0.09, 0.06, 0.18]]) {
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.75, h, 14), gray(0.88));
+        pot.position.copy(W(b.x + dx, b.y + dy, h / 2)); pot.castShadow = pot.receiveShadow = true; scene.add(pot);
+      }
+      continue;
+    }
     const mesh = b.kind === 'log' ? new THREE.Mesh(new THREE.CylinderGeometry(b.r * 0.6, b.r * 0.6, b.r * 2.6, 10), gray(0.48)) : new THREE.Mesh(new THREE.DodecahedronGeometry(b.r, 0), gray(0.5));
-    if (b.kind === 'log') { mesh.rotation.z = Math.PI / 2; mesh.position.copy(W(b.x, b.y, b.r * 0.6)); } else { mesh.scale.y = 0.7; mesh.position.copy(W(b.x, b.y, b.r * 0.5)); }
+    if (b.cell && b.kind === 'rock') { mesh.scale.set(1.15, 2.4, 1.15); mesh.material = gray(0.62); mesh.position.copy(W(b.x, b.y, b.r * 1.1)); }   // 돌 칸: 덤불보다 높은 바위
+    else if (b.kind === 'log') { mesh.rotation.z = Math.PI / 2; mesh.position.copy(W(b.x, b.y, b.r * 0.6)); } else { mesh.scale.y = 0.7; mesh.position.copy(W(b.x, b.y, b.r * 0.5)); }
     mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
   }
   const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1.0); scene.add(hemi);
@@ -95,7 +103,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(HIDE.H * Math.sin(PITCH) + 0.9, (HIDE.W + 0.4) / asp);
+    const Hh = Math.max(L.H * Math.sin(PITCH) + 0.9, (L.W + 0.4) / asp);
     cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.updateProjectionMatrix();
     const n = performance.now();
     const tgt = V(Math.sin(n / 23) * shake * 0.04, 0.1 + Math.sin(n / 17) * shake * 0.04, 0);
@@ -147,8 +155,8 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   function windSweep(clear) {
     for (let i = 0; i < (clear ? 70 : 35); i++) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.025), gray(0.3)); scene.add(m);
-      const y = (Math.random() - 0.5) * HIDE.H, h = 0.2 + Math.random() * 0.5, d = Math.random() * 0.6, sp = 4 + Math.random() * 2;
-      fx.push({ mesh: m, t0: G.S.t, dur: 1.8, update: (q, tt) => { const x = -HIDE.W / 2 - 1 + (tt - d) * sp; m.visible = tt > d; m.position.copy(W(x, y + Math.sin(tt * 5 + i) * 0.1, h + Math.sin(tt * 7 + i) * 0.08)); m.rotation.set(tt * 8, tt * 5, i); } });
+      const y = (Math.random() - 0.5) * L.H, h = 0.2 + Math.random() * 0.5, d = Math.random() * 0.6, sp = 4 + Math.random() * 2;
+      fx.push({ mesh: m, t0: G.S.t, dur: 1.8, update: (q, tt) => { const x = -L.W / 2 - 1 + (tt - d) * sp; m.visible = tt > d; m.position.copy(W(x, y + Math.sin(tt * 5 + i) * 0.1, h + Math.sin(tt * 7 + i) * 0.08)); m.rotation.set(tt * 8, tt * 5, i); } });
     }
   }
   const wobble = new Map(), goneT = new Map();   // goneT: 칸 판에서 사라진 덤불이 사라지기 시작한 때
