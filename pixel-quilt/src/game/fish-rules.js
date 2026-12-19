@@ -1,0 +1,290 @@
+// 2대2 미니게임 "물고기 선별 기계" 규칙 (2026-12-20 첫 판, 회색 기본 도형 시험판). 기획서 9장.
+// 화면과 따로 둠(진짜 TV + 휴대폰 연결에도 그대로 쓸 것). 털뭉치 미로 쟁반(maze-rules.js)을 바꾼 게임.
+// - 팀마다 기계 하나: 관절 위 쟁반을 고양이 둘이 레버로 기울임(한 명 좌우 x, 한 명 앞뒤 y, 판마다 무작위).
+// - 위 깔때기에서 둥근 물고기가 하나씩 떨어짐. 생선 구멍(바구니로 이어짐)에 넣으면 1마리 얻고,
+//   기계가 "덜컹 철컥!" 하며 안의 칸막이·구멍 자리가 바뀐 뒤 다음 물고기가 떨어짐.
+//   검은 구멍에 빠지면 바다로 퐁당(놓침) → 같은 칸막이에서 새 물고기.
+// - 칸막이는 미로(칸 5×4), 작은 비탈 칸 1개(물고기가 한쪽으로 쏠림), 톱니 회전문 1개(밀면 빙글).
+// - 30초에 기계가 더 고장남: 3초 동안 덜덜 떨림(두 팀 동시).
+// - 냥!: 둘이 0.3초 안에 같이 누르면 쟁반을 톡 쳐서 물고기가 잠깐 뜸(구멍을 건너뜀).
+// - 60초 동안 많이 얻은 팀 승리. 두 팀 모두 n번째 물고기는 같은 칸막이(공평하게).
+// 좌표: 쟁반 가운데가 (0,0), x 오른쪽, y 뒤쪽(화면 위쪽). 단위 m.
+
+export const FISH = {
+  DUR: 60, TW: 2.2, TH: 1.5, NX: 5, NY: 4, R: 0.06,   // 쟁반 2.2×1.5m, 칸 5×4, 둥근 물고기 반지름
+  ACC: 1.3, TILT_RATE: 3.2, FRICTION: 0.7, MAX_V: 0.8, BOUNCE: 0.35,
+  HOP_WIN: 0.3, HOP_T: 0.45, HOP_CD: 1.2,
+  DROP_T: 0.5,         // 깔때기에서 떨어져 쟁반에 닿기까지
+  LOST_T: 1.0,         // 퐁당 뒤 새 물고기까지
+  CATCH_T: 0.8,        // 얻은 뒤 칸막이가 바뀌고 다음 물고기까지
+  HOLE_IN: 0.5, GOLD_R: 0.1, BLACK_R: 0.075, BLACKS: 4,
+  EXTRA_OPEN: 0.5,    // 미로에서 더 뚫는 칸막이 몫(길이 여러 갈래가 되게)
+  RAMP_A: 0.5,         // 비탈 칸에서 쏠리는 가속(m/s²), 끝까지 기울인 ACC의 약 0.4배
+  GEAR_L: 0.16, GEAR_T: 0.012, GEAR_I: 0.004, GEAR_DAMP: 2.5,   // 톱니 회전문: 팔 길이·두께·무게(돌리기 어려운 정도)·멈추는 정도
+  BREAK_AT: 30, BREAK_T: 3, SHAKE_A: 1.1,   // 30초에 3초 동안 덜덜(물고기에 무작위로 가해지는 가속)
+  WT: 0.03,            // 칸막이 두께
+};
+export const CW = FISH.TW / FISH.NX, CH = FISH.TH / FISH.NY;
+export const cellCenter = (i, j) => [-FISH.TW / 2 + CW * (i + 0.5), -FISH.TH / 2 + CH * (j + 0.5)];
+export const cellOf = (x, y) => [Math.max(0, Math.min(FISH.NX - 1, Math.floor((x + FISH.TW / 2) / CW))), Math.max(0, Math.min(FISH.NY - 1, Math.floor((y + FISH.TH / 2) / CH)))];
+
+function mulberry(seed) { let s = seed >>> 0; return () => { s += 0x6d2b79f5; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/**
+ * 칸막이 한 판: 미로 + 구멍 + 비탈 + 회전문.
+ * v[i][j] = (i,j)와 (i+1,j) 사이 칸막이, h[i][j] = (i,j)와 (i,j+1) 사이 칸막이.
+ */
+export function makeLayout(seed) {
+  const rng = mulberry(seed), { NX, NY } = FISH;
+  const v = Array.from({ length: NX - 1 }, () => Array(NY).fill(true));
+  const h = Array.from({ length: NX }, () => Array(NY - 1).fill(true));
+  // 미로(되돌아가며 파기) → 모든 칸이 이어짐
+  const seen = new Set(), stack = [[Math.floor(rng() * NX), Math.floor(rng() * NY)]];
+  seen.add(stack[0].join());
+  while (stack.length) {
+    const [i, j] = stack[stack.length - 1];
+    const nb = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < NX && b < NY && !seen.has(`${a},${b}`));
+    if (!nb.length) { stack.pop(); continue; }
+    const [a, b] = nb[Math.floor(rng() * nb.length)];
+    if (a !== i) v[Math.min(a, i)][j] = false; else h[i][Math.min(b, j)] = false;
+    seen.add(`${a},${b}`); stack.push([a, b]);
+  }
+  // 남은 칸막이 몇 개를 더 뚫어서 길을 여러 갈래로
+  for (const row of v) for (let j = 0; j < NY; j++) if (row[j] && rng() < FISH.EXTRA_OPEN) row[j] = false;
+  for (const row of h) for (let j = 0; j < NY - 1; j++) if (row[j] && rng() < FISH.EXTRA_OPEN) row[j] = false;
+  const open = (i, j, a, b) => (a !== i ? !v[Math.min(a, i)][j] : !h[i][Math.min(b, j)]);
+  const nbrs = (i, j) => [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < NX && b < NY && open(i, j, a, b));
+  const bfs = (from) => { const d = new Map([[from.join(), 0]]), q = [from]; while (q.length) { const c = q.shift(); for (const n of nbrs(...c)) if (!d.has(n.join())) { d.set(n.join(), d.get(c.join()) + 1); q.push(n); } } return d; };
+  // 생선 구멍(금 테) 칸, 물고기가 떨어지는 칸(멀리)
+  const gold = [Math.floor(rng() * NX), Math.floor(rng() * NY)];
+  const dg = bfs(gold);
+  const far = [...dg.entries()].filter(([, d]) => d >= 4).map(([k]) => k.split(',').map(Number));
+  const pool = far.length ? far : [...dg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k.split(',').map(Number));
+  const drop = pool[Math.floor(rng() * pool.length)];
+  const used = new Set([gold.join(), drop.join()]);
+  const freeCell = () => { for (let k = 0; k < 200; k++) { const c = [Math.floor(rng() * NX), Math.floor(rng() * NY)]; if (!used.has(c.join())) { used.add(c.join()); return c; } } return null; };
+  // 검은 구멍: 칸 가운데가 아니라 한쪽 귀퉁이 쪽(옆으로 돌아갈 틈이 있게)
+  const holes = [{ ...xy(gold), r: FISH.GOLD_R, gold: true }];
+  for (let n = 0; n < FISH.BLACKS; n++) {
+    const c = freeCell(); if (!c) break;
+    const [cx, cy] = cellCenter(...c), sx = rng() < 0.5 ? -1 : 1, sy = rng() < 0.5 ? -1 : 1;
+    holes.push({ x: cx + sx * (CW / 2 - FISH.BLACK_R - 0.05), y: cy + sy * (CH / 2 - FISH.BLACK_R - 0.05), r: FISH.BLACK_R, cell: c });
+  }
+  // 비탈 칸: 물고기가 한쪽으로 쏠림
+  const rc = freeCell(), dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const ramp = rc ? { cell: rc, dir: dirs[Math.floor(rng() * 4)] } : null;
+  // 톱니 회전문: 뚫린 칸막이 자리 중 하나(떨어지는 칸·생선 구멍 칸 둘레는 피함)
+  const gaps = [];
+  for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NY; j++) if (!v[i][j]) gaps.push({ i, j, a: [i, j], b: [i + 1, j], vert: true });
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NY - 1; j++) if (!h[i][j]) gaps.push({ i, j, a: [i, j], b: [i, j + 1], vert: false });
+  const okGap = gaps.filter((g) => ![g.a, g.b].some((c) => c.join() === gold.join() || c.join() === drop.join()));
+  const gg = okGap.length ? okGap[Math.floor(rng() * okGap.length)] : null;
+  const gear = gg ? { x: gg.vert ? -FISH.TW / 2 + CW * (gg.i + 1) : cellCenter(gg.i, gg.j)[0], y: gg.vert ? cellCenter(gg.i, gg.j)[1] : -FISH.TH / 2 + CH * (gg.j + 1), a: rng() * Math.PI / 2, w: 0, gap: gg } : null;
+  // 칸막이 상자(가운데 + 반폭)
+  const WT = FISH.WT, walls = [
+    { x: 0, y: -FISH.TH / 2, hx: FISH.TW / 2, hy: WT / 2, rim: true }, { x: 0, y: FISH.TH / 2, hx: FISH.TW / 2, hy: WT / 2, rim: true },
+    { x: -FISH.TW / 2, y: 0, hx: WT / 2, hy: FISH.TH / 2, rim: true }, { x: FISH.TW / 2, y: 0, hx: WT / 2, hy: FISH.TH / 2, rim: true },
+  ];
+  for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NY; j++) if (v[i][j]) walls.push({ x: -FISH.TW / 2 + CW * (i + 1), y: cellCenter(i, j)[1], hx: WT / 2, hy: CH / 2 + WT / 2 });
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NY - 1; j++) if (h[i][j]) walls.push({ x: cellCenter(i, j)[0], y: -FISH.TH / 2 + CH * (j + 1), hx: CW / 2 + WT / 2, hy: WT / 2 });
+  return { v, h, walls, holes, gold, drop, ramp, gear, nbrs, bfs, seed };
+  function xy(c) { const [x, y] = cellCenter(...c); return { x, y }; }
+}
+
+/** 물고기가 있는 칸에서 생선 구멍 칸까지 갈 다음 칸(검은 구멍·비탈 칸은 조금 돌아가더라도 피함) */
+export function nextCell(L, from) {
+  const key = (c) => c.join(), goal = key(L.gold);
+  const cost = (c) => 1 + (L.holes.some((hh) => !hh.gold && hh.cell && key(hh.cell) === key(c)) ? 1.5 : 0) + (L.ramp && key(L.ramp.cell) === key(c) ? 0.8 : 0);
+  const dist = new Map([[key(from), 0]]), prev = new Map(), open = [from];
+  while (open.length) {
+    open.sort((a, b) => dist.get(key(a)) - dist.get(key(b)));
+    const c = open.shift(); if (key(c) === goal) break;
+    for (const n of L.nbrs(...c)) { const nd = dist.get(key(c)) + cost(n); if (nd < (dist.get(key(n)) ?? 1e9)) { dist.set(key(n), nd); prev.set(key(n), c); open.push(n); } }
+  }
+  if (!dist.has(goal)) return null;
+  let c = L.gold; const path = [c];
+  while (key(c) !== key(from)) { c = prev.get(key(c)); path.unshift(c); }
+  return path;
+}
+
+/**
+ * @param {string[][]} teams [[a,b],[c,d]] 고양이 이름
+ */
+export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
+  const rng = mulberry(seed);
+  const layouts = [];
+  const layoutAt = (n) => (layouts[n] ??= makeLayout(seed * 31 + n * 7919 + 3));   // n번째 물고기 칸막이(두 팀 같음)
+  const S = { t: 0, dur, over: false, winner: -1, events: [], players: [], trays: [], broken: false };
+  teams.forEach((tm, ti) => {
+    const xFirst = rng() < 0.5;
+    tm.forEach((k, i) => S.players.push({ kind: k, team: ti, axis: (i === 0) === xFirst ? 'x' : 'y', inp: 0, press: -9, good: 0, total: 0, caught: 0 }));
+    const L = layoutAt(0);
+    S.trays.push({ team: ti, tx: 0, ty: 0, score: 0, L, gear: L.gear && { ...L.gear }, fish: null, dropAt: 0.3, fallT: -9, hopT: -9, hopCd: -9, shake: [0, 0] });
+  });
+  const ev = (e) => S.events.push(e);
+  const spawn = (tr) => { const [x, y] = cellCenter(...tr.L.drop); tr.fish = { x, y, vx: 0, vy: 0, landAt: S.t + FISH.DROP_T }; tr.dropAt = -1; ev({ type: 'drop', team: tr.team, x, y }); };
+
+  function collideWalls(b, L, team) {
+    const r = FISH.R;
+    for (const w of L.walls) {
+      const cx = Math.max(w.x - w.hx, Math.min(w.x + w.hx, b.x)), cy = Math.max(w.y - w.hy, Math.min(w.y + w.hy, b.y));
+      let dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy);
+      if (d >= r) continue;
+      if (d < 1e-6) { const ox = w.hx - Math.abs(b.x - w.x), oy = w.hy - Math.abs(b.y - w.y); if (ox < oy) { dx = Math.sign(b.x - w.x) || 1; dy = 0; } else { dx = 0; dy = Math.sign(b.y - w.y) || 1; } d = 0; } else { dx /= d; dy /= d; }
+      b.x += dx * (r - d); b.y += dy * (r - d);
+      const vn = b.vx * dx + b.vy * dy;
+      if (vn < 0) { b.vx -= (1 + FISH.BOUNCE) * vn * dx; b.vy -= (1 + FISH.BOUNCE) * vn * dy; if (vn < -0.4) ev({ type: 'bump', team, v: -vn }); }
+    }
+  }
+  /** 톱니 회전문: 팔 넷(십자). 물고기가 밀면 돌고, 돌면서 물고기를 밀어냄 */
+  function collideGear(b, g, team) {
+    if (!g) return;
+    const r = FISH.R + FISH.GEAR_T;
+    for (let k = 0; k < 4; k++) {
+      const a = g.a + (k * Math.PI) / 2, ux = Math.cos(a), uy = Math.sin(a);
+      const t = Math.max(0, Math.min(FISH.GEAR_L, (b.x - g.x) * ux + (b.y - g.y) * uy));
+      const px = g.x + ux * t, py = g.y + uy * t;
+      let nx = b.x - px, ny = b.y - py; const d = Math.hypot(nx, ny);
+      if (d >= r || d < 1e-6) continue;
+      nx /= d; ny /= d;
+      b.x += nx * (r - d); b.y += ny * (r - d);
+      const rx = px - g.x, ry = py - g.y, rn = rx * ny - ry * nx;
+      const vgx = -g.w * ry, vgy = g.w * rx, vn = (b.vx - vgx) * nx + (b.vy - vgy) * ny;
+      if (vn < 0) {
+        const j = (-(1 + 0.2) * vn) / (1 + (rn * rn) / FISH.GEAR_I);
+        b.vx += j * nx; b.vy += j * ny; g.w -= (j * rn) / FISH.GEAR_I;
+        if (Math.abs(g.w) > 1.5 && (g.clickT ?? -9) < S.t - 0.25) { g.clickT = S.t; ev({ type: 'gear', team }); }
+      }
+    }
+  }
+
+  /** @param {object} inputs {고양이이름: {t: -1~1 내 축 기울기, press: bool}} */
+  function step(dt, inputs) {
+    if (S.over) return;
+    S.t += dt;
+    const breaking = S.t >= FISH.BREAK_AT && S.t < FISH.BREAK_AT + FISH.BREAK_T;
+    if (breaking && !S.broken) { S.broken = true; ev({ type: 'steam' }); }
+    for (const tr of S.trays) {
+      const mates = S.players.filter((p) => p.team === tr.team);
+      for (const p of mates) {
+        const inp = inputs[p.kind] || {};
+        p.inp = Math.max(-1, Math.min(1, inp.t || 0));
+        if (inp.press) {
+          const mate = mates.find((q) => q !== p);
+          ev({ type: 'press', who: p.kind, team: tr.team });
+          if (mate && S.t - mate.press < FISH.HOP_WIN && S.t - tr.hopCd > FISH.HOP_CD && tr.fish && S.t >= tr.fish.landAt) {
+            tr.hopT = S.t; tr.hopCd = S.t; mate.press = -9; p.press = -9; ev({ type: 'hop', team: tr.team });
+          } else p.press = S.t;
+        }
+      }
+      const tgt = { x: 0, y: 0 };
+      for (const p of mates) tgt[p.axis] = p.inp;
+      const mv = FISH.TILT_RATE * dt;
+      tr.tx += Math.max(-mv, Math.min(mv, tgt.x - tr.tx)); tr.ty += Math.max(-mv, Math.min(mv, tgt.y - tr.ty));
+      // 고장 떨림: 0.1초마다 바뀌는 무작위 쏠림
+      if (breaking) { if (Math.floor(S.t * 10) !== tr.shakeN) { tr.shakeN = Math.floor(S.t * 10); tr.shake = [(rng() * 2 - 1) * FISH.SHAKE_A, (rng() * 2 - 1) * FISH.SHAKE_A]; } } else tr.shake = [0, 0];
+      // 회전문은 늘 돌다가 멈춤
+      if (tr.gear) { tr.gear.a += tr.gear.w * dt; tr.gear.w *= Math.max(0, 1 - FISH.GEAR_DAMP * dt); }
+      if (tr.dropAt >= 0) { if (S.t >= tr.dropAt) spawn(tr); continue; }
+      const b = tr.fish;
+      if (tr.fallT >= 0) continue;
+      if (S.t < b.landAt) continue;   // 깔때기에서 떨어지는 중
+      const up = S.t - tr.hopT < FISH.HOP_T;
+      let ax = FISH.ACC * tr.tx + tr.shake[0], ay = FISH.ACC * tr.ty + tr.shake[1];
+      const [ci, cj] = cellOf(b.x, b.y), L = tr.L;
+      if (L.ramp && ci === L.ramp.cell[0] && cj === L.ramp.cell[1] && !up) { ax += FISH.RAMP_A * L.ramp.dir[0]; ay += FISH.RAMP_A * L.ramp.dir[1]; }
+      b.vx += ax * dt; b.vy += ay * dt;
+      const f = Math.max(0, 1 - FISH.FRICTION * dt); b.vx *= f; b.vy *= f;
+      const sp = Math.hypot(b.vx, b.vy); if (sp > FISH.MAX_V) { b.vx *= FISH.MAX_V / sp; b.vy *= FISH.MAX_V / sp; }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      collideWalls(b, L, tr.team); collideGear(b, tr.gear, tr.team); collideWalls(b, L, tr.team);
+      // 정확도(MVP용): 내 축 기울기가 다음 칸 방향과 같은 쪽이면 +
+      const path = nextCell(L, [ci, cj]);
+      if (path) {
+        const [nx, ny] = path.length > 1 ? cellCenter(...path[1]) : [L.holes[0].x, L.holes[0].y];
+        for (const p of mates) { const want = p.axis === 'x' ? nx - b.x : ny - b.y; if (Math.abs(want) > 0.05) { p.total += dt; if (Math.sign(want) === Math.sign(p.inp) && Math.abs(p.inp) > 0.15) p.good += dt; } }
+      }
+      if (up && S.t - tr.hopT + dt >= FISH.HOP_T) ev({ type: 'land', team: tr.team, x: b.x, y: b.y });
+      if (up) continue;
+      for (const hh of L.holes) if (Math.hypot(b.x - hh.x, b.y - hh.y) < hh.r - FISH.R * FISH.HOLE_IN) {
+        tr.fallT = S.t; b.vx = b.vy = 0; b.hx = hh.x; b.hy = hh.y;
+        if (hh.gold) {   // 생선 구멍: 바구니로! 칸막이가 바뀌고 다음 물고기
+          tr.score++; for (const p of mates) p.caught++;
+          ev({ type: 'catch', team: tr.team, x: hh.x, y: hh.y, n: tr.score });
+          setTimeout0(tr, FISH.CATCH_T, () => { tr.L = layoutAt(tr.score); tr.gear = tr.L.gear && { ...tr.L.gear }; ev({ type: 'shuffle', team: tr.team }); });
+        } else { ev({ type: 'fall', team: tr.team, x: hh.x, y: hh.y }); setTimeout0(tr, FISH.LOST_T, () => {}); }
+        break;
+      }
+    }
+    // 정해 둔 때가 된 일(칸막이 바꾸기·다음 물고기)
+    for (const tr of S.trays) if (tr.after && S.t >= tr.after.at) { const fn = tr.after.fn; tr.after = null; fn(); tr.fish = null; tr.fallT = -9; tr.dropAt = S.t + 0.15; }
+    if (!S.over && S.t >= S.dur) {
+      const [a, b] = S.trays;
+      // 같으면 지금 물고기가 생선 구멍에 더 가까운 팀(칸 수)
+      const near = (tr) => { if (!tr.fish || tr.fallT >= 0) return 99; const p = nextCell(tr.L, cellOf(tr.fish.x, tr.fish.y)); return p ? p.length : 99; };
+      S.winner = a.score !== b.score ? (a.score > b.score ? 0 : 1) : near(a) <= near(b) ? 0 : 1;
+      S.over = true;
+    }
+  }
+  function setTimeout0(tr, wait, fn) { tr.after = { at: S.t + wait, fn }; }
+
+  function result() {
+    const acc = (p) => (p.total > 0 ? Math.round((100 * p.good) / p.total) : 0);
+    const goals = Object.fromEntries(S.players.map((p) => [p.kind, acc(p)]));
+    const byAcc = (team) => S.players.filter((p) => p.team === team).sort((a, b) => acc(b) - acc(a)).map((p) => p.kind);
+    const win = byAcc(S.winner), lose = byAcc(1 - S.winner);
+    return { winnerTeam: S.winner, score: [S.trays[0].score, S.trays[1].score], win, lose, mvp: win[0], goals, stat: '정확도', unit: '%',
+      axis: Object.fromEntries(S.players.map((p) => [p.kind, p.axis])) };
+  }
+  return { S, step, result, rng, layoutAt };
+}
+
+/**
+ * 컴퓨터 고양이: 내 축만 움직여 물고기를 다음 칸(마지막이면 생선 구멍)으로 보냄(PD 조종) + 검은 구멍 피하기.
+ * 반응이 늦고 가끔 흔들려서 사람처럼 실수함. 동료가 냥!을 누르면 따라 누르고, 검은 구멍 바로 앞이면 먼저 누름.
+ */
+export const FISH_BOT = { LAG: 0.5, NOISE: 0.8, KP: 4.5, KD: 1.5, AVOID: 0.05, HOP_P: 0.5, FOLLOW: 0.8, HAND: 1.8, WOBBLE: 0.35 };
+export function fishBot(M, kind, mem, B = FISH_BOT) {
+  const S = M.S, p = S.players.find((q) => q.kind === kind), tr = S.trays[p.team], b = tr.fish;
+  const mate = S.players.find((q) => q.team === p.team && q !== p);
+  mem.skill ??= 0.75 + M.rng() * 0.25;
+  mem.hist ??= [];
+  if (!b || tr.fallT >= 0) { mem.hist = []; mem.t = (mem.t ?? 0) * 0.9; return { t: mem.t }; }
+  mem.hist.push([S.t, b.x, b.y, b.vx, b.vy]);
+  while (mem.hist.length > 2 && S.t - mem.hist[1][0] > B.LAG) mem.hist.shift();
+  const [, x, y, vx, vy] = mem.hist[0];
+  const L = tr.L, path = nextCell(L, cellOf(x, y));
+  let gx = x, gy = y;
+  if (path) {
+    if (path.length > 1) {
+      // 다음 칸 가운데로. 다음 칸으로 넘어가는 문턱을 똑바로 지나가게 문턱 점을 먼저 겨눔
+      const [cx, cy] = cellCenter(...path[0]), [nx, ny] = cellCenter(...path[1]);
+      const mx = (cx + nx) / 2, my = (cy + ny) / 2, horiz = path[1][0] !== path[0][0];
+      const off = horiz ? Math.abs(y - my) : Math.abs(x - mx);
+      if (off > 0.07) { gx = horiz ? cx : mx; gy = horiz ? my : cy; } else { gx = nx; gy = ny; }
+    } else { gx = L.holes[0].x; gy = L.holes[0].y; }
+  }
+  for (const h of L.holes) {
+    if (h.gold) continue;
+    const d = Math.hypot(gx - h.x, gy - h.y), lim = h.r + FISH.R + B.AVOID;
+    if (d < lim) { const k = (lim - d) / Math.max(d, 1e-3); gx += (gx - h.x) * k; gy += (gy - h.y) * k; }
+  }
+  const pos = p.axis === 'x' ? x : y, vel = p.axis === 'x' ? vx : vy, goal = p.axis === 'x' ? gx : gy;
+  mem.n ??= 0; if (M.rng() < 0.03) mem.n = (M.rng() - 0.5) * 2 * B.NOISE * (1.2 - mem.skill);
+  let t = B.KP * (goal - pos) - B.KD * vel + mem.n + B.WOBBLE * Math.sin(S.t * (2.3 + mem.skill) + p.team * 3);
+  // 비탈 칸이면 미끄러지는 쪽 반대로 버팀
+  const [ci, cj] = cellOf(x, y);
+  if (L.ramp && ci === L.ramp.cell[0] && cj === L.ramp.cell[1]) t -= (FISH.RAMP_A / FISH.ACC) * L.ramp.dir[p.axis === 'x' ? 0 : 1] * 0.8;
+  t = Math.max(-1, Math.min(1, t));
+  mem.t ??= 0; const dt = S.t - (mem.lt ?? S.t); mem.lt = S.t;
+  mem.t += Math.max(-B.HAND * dt, Math.min(B.HAND * dt, t - mem.t)); t = mem.t;
+  const out = { t };
+  if (mate.press > 0 && S.t - mate.press < FISH.HOP_WIN && S.t - mate.press > 0.06 && !mem.followed && M.rng() < B.FOLLOW * 0.25) { out.press = true; mem.followed = true; }
+  if (mate.press < 0 || S.t - mate.press >= FISH.HOP_WIN) mem.followed = false;
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > 0.15 && S.t - tr.hopCd > FISH.HOP_CD && S.t - p.press > 0.6) {
+    const ax = b.x + b.vx * 0.2, ay = b.y + b.vy * 0.2;
+    if (L.holes.some((h) => !h.gold && Math.hypot(ax - h.x, ay - h.y) < h.r) && M.rng() < B.HOP_P * 0.3) out.press = true;
+  }
+  return out;
+}
