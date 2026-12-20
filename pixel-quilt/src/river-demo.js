@@ -1,9 +1,10 @@
 // 개울 시험 화면 (2026-12-21): 바다 부품(출렁임·물가 거품·배 뒤 자국) + 우리가 새로 짠 흐름 무늬 + 좌우 분할 · 배 뒤 낮은 카메라.
 // 종이배 개울 경주 2판에 쓸 물과 시점을 미리 보고, 그리는 속도를 잼. 배는 지금 규칙(boat-rules.js)의 컴퓨터 고양이가 몲.
-// 주소 옵션: ?water=paint(칠한 무늬, 기본)|flow(선 무늬, 전)|ocean(바다만)  ?layer=1~8(칠한 무늬의 층 확인)  ?fa= ?fs= ?hard= ?warp= ?border= ?soft=  ?split=1|0  ?pr=화면 점 배율  ?t=초(멈춘 사진용)  ?ui=0  ?seed=
+// 주소 옵션: ?water=fall(폭포 무늬, 기본)|layer(층 폭포: 폭포 분해 영상의 층을 물길에 그대로)|creek(개울 부품)|paint(칠한 무늬)|ocean(바다만)  ?lsp=층 폭포 무늬 빠르기(m/s)  ?layer=1~8(칠한 무늬의 층 확인)  ?fa= ?fs= ?hard= ?warp= ?border= ?soft=  ?split=1|0  ?pr=화면 점 배율  ?t=초(멈춘 사진용)  ?ui=0  ?seed=
 import * as THREE from 'three';
 import { createOcean, riverGeometry, WaterTrail, floatOn } from './water/ocean.js';
 import { createCreek } from './water/creek.js';
+import { createLayerStream } from './water/layerfall.js';
 import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boat-rules.js';
 import { makePaperBoat } from './boat-game.js';
 
@@ -55,7 +56,7 @@ const sun = new THREE.DirectionalLight('#fff3da', 2.0); sun.position.copy(sunDir
 }
 
 // ---------- 물 ----------
-const CREEK = water === 'creek';
+const CREEK = water === 'creek', LAYER = water === 'layer';
 // 개울 부품(Water.blend 무늬) + 어두운 바닥(블렌더 원본을 그대로 찍은 모습처럼 바닥이 비치지 않는 짙은 초록 물)
 const creek = CREEK ? createCreek({ path: (t) => [creekX(Y0 + t), -(Y0 + t)], len: Y1 - Y0, halfWidth: (t) => creekHW(Y0 + t),
   speed: (t) => 0.4 + 0.5 * rapid(Y0 + t), rough: (t) => rapid(Y0 + t) * 0.6, refract: false, water: Q.get('bed') || '#21423d', waterAlpha: 1, y: 0 }) : null;
@@ -66,7 +67,13 @@ const DARK = {
   sss: [0.1, 0.26, 0.24], sky: [0.5, 0.62, 0.62], shallowGlow: 0.12, colorPatches: 0.2, darkStrength: 0.4, skyReflection: 0.15, sparkle: 0.15, glint: 0.03,
 };
 let OV = {}; try { OV = JSON.parse(Q.get('ov') || '{}'); } catch (e) { /* 시험용 값 덮어쓰기 ?ov={"glint":0} */ }
-const ocean = CREEK ? null : createOcean({
+// 층 폭포(2026-12-21): 폭포 분해 영상의 층(잡음 → 밀기 → 태우기 → 스크린 → 색 → 닷지 → 노멀 → 변위)을 그대로 쓴 폭포 판을 물길을 따라 길게 눕힌 것.
+// 바다 부품과 섞지 않음: 자기 띠 그물과 자기 셰이더. 판 높이에 해당하는 길이(unit)는 물길 폭 × 판의 세로/가로 비율
+let avgHW = 0; for (let i = 0; i <= 40; i++) avgHW += creekHW((LEN * i) / 40) / 41;
+const stream = LAYER ? createLayerStream({ path: (t) => [creekX(Y0 + t), -(Y0 + t)], len: Y1 - Y0, halfWidth: (t) => creekHW(Y0 + t), unit: avgHW * 2 * (2.5 / 1.6),
+  speed: Number(Q.get('lsp') || 0.7), sunDir: sunDir.toArray() }) : null;
+if (stream) { scene.add(stream.mesh); const c = document.getElementById('credit'); if (c) c.textContent = '층 폭포: jangafx 폭포 분해 영상(vfx_therapy 소개)의 층 순서를 따라 만듦'; }
+const ocean = CREEK || LAYER ? null : createOcean({
   ...DARK, ...OV,
   scale: SC, y: 0,
   geometry: riverGeometry({ t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, step: 0.07, over: 0.25 }),
@@ -88,6 +95,7 @@ let seed = Number(Q.get('seed') || 5), B, mem, rocks = new THREE.Group(); scene.
 const rockM = new THREE.MeshLambertMaterial({ color: '#8e8a83', flatShading: true });
 const boats = [0, 1].map((t) => { const g = makePaperBoat(t); scene.add(g);
   if (CREEK) { creek.addRing({ follow: g, r: 0.22, R: 0.5, k: 0.6 }); return { g, camH: 0 }; }
+  if (LAYER) return { g, camH: 0 };
   return { g, float: floatOn(ocean, g, { radius: 0.2, follow: 9, sink: -0.06 }), trail: water === 'fall' ? null : ocean.addTrail(new WaterTrail(g, { scale: SC, width: 0.9, lifetime: 2.4, spread: 2.0, spacing: 0.6, fullSpeed: 9, slowWidth: 0.5 })), camH: 0 }; });
 function newRace() {
   B = createBoat([[KINDS[0], KINDS[1]], [KINDS[2], KINDS[3]]], { seed: seed++ }); mem = Object.fromEntries(KINDS.map((k) => [k, {}]));
@@ -128,16 +136,17 @@ function follow(dt) {
 // ---------- 화면 ----------
 const ui = document.getElementById('ui');
 const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'fall' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
-if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'fall', '폭포 무늬')}${link('water', 'creek', '개울 부품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
+if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'fall', '폭포 무늬')}${link('water', 'layer', '층 폭포')}${link('water', 'creek', '개울 부품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
 if (split) { document.getElementById('split').style.display = 'block'; for (const i of [0, 1]) document.getElementById('tag' + i).style.display = 'block'; }
 const fpsEl = document.getElementById('fps');
 function fit() { renderer.setSize(innerWidth, innerHeight); }
 addEventListener('resize', fit); fit();
-function water_update(dt) { if (creek) creek.update(dt); else ocean.update(dt, cams[0]); }
+let wt = 0;
+function water_update(dt) { wt += dt; if (creek) creek.update(dt); else if (stream) stream.update(wt); else ocean.update(dt, cams[0]); }
 function drawOne(cam, rect) {
-  if (!creek) return ocean.render(renderer, scene, cam, rect);
+  if (ocean) return ocean.render(renderer, scene, cam, rect);
   if (rect) { renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h); renderer.setScissorTest(true); }
-  creek.render(renderer, scene, cam);
+  if (creek) creek.render(renderer, scene, cam); else renderer.render(scene, cam);
   if (rect) { renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); }
 }
 function draw() {
@@ -161,4 +170,4 @@ if (still) {
   draw(); window.__ready = true;
   window.__time = (n = 5) => { const gl = renderer.getContext(), px = new Uint8Array(4); const one = () => { draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; one(); const t0 = performance.now(); for (let i = 0; i < n; i++) one(); return (performance.now() - t0) / n; };
 } else requestAnimationFrame(frame);
-window.__river = { ocean, creek, boats, cams, renderer };
+window.__river = { ocean, creek, stream, boats, cams, renderer };
