@@ -40,6 +40,7 @@ export const OCEAN_DEFAULTS = {
   sunDir: [0.4, 0.6, 0.7], sunColor: [1, 1, 1], ambSky: [0.78, 0.86, 0.93], ambGround: [0.42, 0.46, 0.48],
 };
 
+const srgbLin = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], THREE.LinearSRGBColorSpace);
 const srgb = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
 
 // ---------- 무늬 그림(원본은 고도 FastNoiseLite 로 만든 NoiseTexture2D) ----------
@@ -155,7 +156,12 @@ export function createOcean(o = {}) {
     U.uFlowTex = { value: ft }; U.uFlow = { value: new THREE.Vector4(F.t0 ?? 0, F.len, N, ref) };
     U.uFlowLook = { value: new THREE.Vector4(F.amount ?? 1, F.lines ?? 0.6, F.comb ?? 0.75, F.unit ?? 1) };
     defines.OCEAN_FLOW = 1;
-    if (F.style === 'paint') {   // 칠한 듯한 무늬: strength(t) = 급류의 흰 정도(0~1)
+    if (F.style === 'fall') {   // 폭포 무늬(지브리풍 폭포 파일의 계산, 수치를 조금 바꿈. 2026-12-21 사용자 결정)
+      defines.OCEAN_FLOW_PAINT = 1; defines.OCEAN_FLOW_FALL = 1;
+      U.uFlowPaint = { value: new THREE.Vector4(F.fallSpeed ?? 0.3, 0, F.cover ?? 0.97, 0) };
+      U.uFlowPaint2 = { value: new THREE.Vector4(0, 0, 0, 0) };
+      U.uFlowRamp = { value: [srgbLin(F.top ?? [0.44, 0.62, 0.27]), srgbLin(F.bottom ?? [0.15, 0.22, 0.1]), new THREE.Color(), new THREE.Color(), new THREE.Color()] };
+    } else if (F.style === 'paint') {   // 칠한 듯한 무늬: strength(t) = 급류의 흰 정도(0~1)
       defines.OCEAN_FLOW_PAINT = 1;
       const R = F.ramp ?? ['#4a55c8', '#6f8fe0', '#8fd0ea', '#c9eef5', '#f6fcfd'];
       U.uFlowPaint = { value: new THREE.Vector4(F.across ?? 15, F.along ?? 1.1, F.cover ?? 0.96, F.debug ?? 0) };

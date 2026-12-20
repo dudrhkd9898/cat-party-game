@@ -69,6 +69,7 @@ void main() {
 }
 `;
 
+import { BLENDER_NOISE, BLENDER_MIX } from './waterfall-shader.js';
 export const OCEAN_FRAG = /* glsl */`
 ${COMMON}
 #define MAX_TRAIL_POINTS ${MAX_TRAIL_POINTS}
@@ -195,6 +196,46 @@ vec2 flowPattern(vec2 p) {
   float k = max(line * uFlowLook.y, comb * uFlowLook.z) * row.z * uFlowLook.x;
   return vec2(clamp(k, 0.0, 1.0) * inside, inside);
 }
+#ifdef OCEAN_FLOW_FALL
+${BLENDER_NOISE}
+${BLENDER_MIX}
+// 폭포 무늬를 물길 위에: 가로 = 물길 옆 방향(원본 판 폭 2 = 무늬 크기), 세로 = 물길 따라(원본 판 길이 4), 무늬는 하류로 흘러감.
+// 원본의 층(큰 물결·가는 줄·그늘)과 4.1 난수를 쓰되 수치를 조금 바꿈. 둥근 자리 반사 층은 뺌. rgb = 색, a = 물길 안쪽
+// 부드러운 보로노이의 가벼운 판(깊이 방향 이웃을 ±1 칸만 봄: 평면 위에서는 거의 같은 그림)
+float fallSmoothF1(vec3 coord) {
+  const float sm = 0.5;
+  vec3 cell = floor(coord), local = coord - cell; float sd = 0.0, h = -1.0;
+  for (int k = -1; k <= 1; k++) for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec3 o = vec3(float(i), float(j), float(k));
+    float d = distance(o + bl_hash33(cell + o), local);
+    h = h == -1.0 ? 1.0 : smoothstep(0.0, 1.0, 0.5 + 0.5 * (sd - d) / sm);
+    sd = mix(sd, d, h) - sm * h * (1.0 - h);
+  }
+  return sd;
+}
+vec4 flowFall(vec2 p) {
+  float t = -p.y;
+  vec4 row = flowRow(t);
+  float across = p.x - row.x, hw = max(row.y, 1e-3);
+  float inside = 1.0 - smoothstep(hw * 0.97, hw * 1.08, abs(across));
+  inside *= step(uFlow.x, t) * step(t, uFlow.x + uFlow.y);
+  if (inside <= 0.0) return vec4(0.0);
+  float u = uFlowLook.w, F = uTime * 30.0 * uFlowPaint.x;
+  vec2 uv = vec2(across / u + 0.5, -t / (2.0 * u));
+  // 바탕: 물가는 연두, 가운데는 짙은 초록
+  vec3 col = mix(uFlowRamp[0], uFlowRamp[1], smoothstep(0.15, 0.95, 1.0 - abs(across) / hw));
+  float d0 = fallSmoothF1(vec3(uv.x, uv.y * 0.055 + F / 420.0, 0.0) * 14.0);
+  float big = bl_voronoi_f1(vec3(d0) * 0.52) >= 0.74 ? 1.0 : 0.0;
+  col = bl_dodge(col, vec3(big), 0.53);
+  float thin = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 17.5, uv.y * 1.3 + F / 32.0, 0.0) * 6.2), 0.3, 0.56);
+  thin *= 1.0 - smoothstep(0.02, 0.06, fwidth(uv.x));   // 멀리서 줄이 한 점보다 가늘어지면 뺌
+  float patch_ = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 0.16, uv.y * 0.85 + F / 52.0, 0.0) * 6.6), 0.0, 0.44);
+  col = bl_dodge(col, vec3(thin), max(patch_, row.z));   // 급류에서는 가는 줄이 어디나
+  float n = bl_noise(vec3(uv.x * 5.0, uv.y * 0.1, F / 32.0) * 5.2);
+  col = bl_burn(col, vec3(n < 0.5 ? 1.0 : 0.0), 0.09);
+  return vec4(bl_agx(col), inside);
+}
+#endif
 #ifdef OCEAN_FLOW_PAINT
 vec3 flowRamp(float v) {
   float w = uFlowPaint2.w;
@@ -325,9 +366,16 @@ void main() {
 
   float paintK = 0.0;
 #ifdef OCEAN_FLOW_PAINT
+#ifdef OCEAN_FLOW_FALL
+  vec4 fall = flowFall(vFlat);
+  vec3 paint = vec3(0.0, fall.a, 0.0);
+  paintK = fall.a * uFlowLook.x;
+  color = mix(color, fall.rgb, paintK);
+#else
   vec3 paint = flowPaint(vFlat);
   paintK = paint.y * uFlowLook.x;
   color = mix(color, flowRamp(paint.x), paintK);
+#endif
 #endif
 
   // 거품
@@ -354,7 +402,11 @@ void main() {
 
   color *= 1.0 - smoothstep(uLen2.x, uLen2.y, camDist) * uDarkStrength;
   float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 4.0);
+  #ifdef OCEAN_FLOW_FALL
+  color = mix(color, uSky, fresnel * uSkyReflection * (1.0 - paintK));
+#else
   color = mix(color, uSky, fresnel * uSkyReflection * (1.0 - 0.75 * paintK));
+#endif
 
   // 물마루를 통과하는 빛
   vec2 look = -viewDir.xz;

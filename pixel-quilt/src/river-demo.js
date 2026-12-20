@@ -4,12 +4,11 @@
 import * as THREE from 'three';
 import { createOcean, riverGeometry, WaterTrail, floatOn } from './water/ocean.js';
 import { createCreek } from './water/creek.js';
-import { createWake } from './water/wake.js';
 import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boat-rules.js';
 import { makePaperBoat } from './boat-game.js';
 
 const Q = new URLSearchParams(location.search);
-const water = Q.get('water') || 'creek', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
+const water = Q.get('water') || 'fall', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
 const LEN = BOAT.LEN, Y0 = -5, Y1 = LEN + 9, SC = 0.125;
 const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const rapid = (y) => (y > 13.5 && y < 18.5 ? 1 : 0);   // 좁아지는 곳 = 급류
@@ -67,7 +66,9 @@ const ocean = CREEK ? null : createOcean({
   sea: [[25, 6.5, 0.13, 0.14], [110, 3.4, 0.08, 0.12], [-35, 1.9, 0.045, 0.1], [70, 1.1, 0.02, 0.08]],
   waveFade: [30, 60], scattered: 0.02, shoreFoam: 0.3, shoreWash: 0.05, contactSize: 0.12, depthFadeDist: 5, depthColorDist: 4, shallowOpacity: 0.18,
   sunDir: sunDir.toArray(),
-  flow: water === 'paint' ? { style: 'paint', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+  flow: water === 'fall' ? { style: 'fall', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+    speed: 0.55, strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), fallSpeed: Number(Q.get('fsp') || 0.3) }
+  : water === 'paint' ? { style: 'paint', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
     speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), debug: Number(Q.get('layer') || 0),
     across: Number(Q.get('fa') || 15), along: Number(Q.get('fs') || 1.1), warp: Number(Q.get('warp') || 1.1), hard: Number(Q.get('hard') || 0.7), border: Number(Q.get('border') || 0.6), soft: Number(Q.get('soft') || 0.08) }
   : water === 'flow' ? { t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
@@ -80,13 +81,13 @@ const KINDS = ['cheese', 'mack', 'berry', 'tux'];
 let seed = Number(Q.get('seed') || 5), B, mem, rocks = new THREE.Group(); scene.add(rocks);
 const rockM = new THREE.MeshLambertMaterial({ color: '#8e8a83', flatShading: true });
 const boats = [0, 1].map((t) => { const g = makePaperBoat(t); scene.add(g);
-  if (CREEK) { const wake = createWake({ y: 0.006 }); scene.add(wake.mesh); creek.addRing({ follow: g, r: 0.22, R: 0.5, k: 0.6 }); return { g, wake, camH: 0 }; }
-  return { g, float: floatOn(ocean, g, { radius: 0.2, follow: 9, sink: -0.06 }), trail: ocean.addTrail(new WaterTrail(g, { scale: SC, width: 0.9, lifetime: 2.4, spread: 2.0, spacing: 0.6, fullSpeed: 9, slowWidth: 0.5 })), camH: 0 }; });
+  if (CREEK) { creek.addRing({ follow: g, r: 0.22, R: 0.5, k: 0.6 }); return { g, camH: 0 }; }
+  return { g, float: floatOn(ocean, g, { radius: 0.2, follow: 9, sink: -0.06 }), trail: water === 'fall' ? null : ocean.addTrail(new WaterTrail(g, { scale: SC, width: 0.9, lifetime: 2.4, spread: 2.0, spacing: 0.6, fullSpeed: 9, slowWidth: 0.5 })), camH: 0 }; });
 function newRace() {
   B = createBoat([[KINDS[0], KINDS[1]], [KINDS[2], KINDS[3]]], { seed: seed++ }); mem = Object.fromEntries(KINDS.map((k) => [k, {}]));
   rocks.clear();
   for (const r of B.S.rocks) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r.r, 0), rockM); m.position.copy(W(r.x, r.y, r.r * 0.15)); m.scale.y = 0.8; m.rotation.y = r.x * 5; rocks.add(m); }
-  boats.forEach((o) => { if (o.trail) { o.trail.points.length = 0; o.trail.last = null; } o.wake?.reset(); });
+  boats.forEach((o) => { if (o.trail) { o.trail.points.length = 0; o.trail.last = null; } });
   if (creek) for (const r of B.S.rocks) creek.addRing({ x: r.x, z: -r.y, r: r.r * 0.9, R: r.r * 1.9 + 0.12, k: 0.8 });
 }
 newRace();
@@ -102,7 +103,7 @@ function sim(dt) {
   for (const b of B.S.boats) {
     const o = boats[b.team]; o.g.position.x = b.x; o.g.position.z = -b.y; o.g.userData.yaw = b.h;
     if (o.float) o.float.update(dt);
-    else { o.bob = (o.bob || b.team * 2) + dt; o.g.position.y = 0.035 + Math.sin(o.bob * 2.3) * 0.008; o.g.rotation.set(Math.sin(o.bob * 1.7) * 0.03, b.h, Math.sin(o.bob * 2.1) * 0.03, 'YXZ'); o.wake.update(dt, b.x, -b.y, b.h); }
+    else { o.bob = (o.bob || b.team * 2) + dt; o.g.position.y = 0.035 + Math.sin(o.bob * 2.3) * 0.008; o.g.rotation.set(Math.sin(o.bob * 1.7) * 0.03, b.h, Math.sin(o.bob * 2.1) * 0.03, 'YXZ'); }
   }
 }
 
@@ -120,8 +121,8 @@ function follow(dt) {
 
 // ---------- 화면 ----------
 const ui = document.getElementById('ui');
-const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'creek' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
-if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'creek', '개울 부품 + 거품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'flow', '선 무늬(전)')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
+const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'fall' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
+if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'fall', '폭포 무늬')}${link('water', 'creek', '개울 부품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'flow', '선 무늬(전)')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
 if (split) { document.getElementById('split').style.display = 'block'; for (const i of [0, 1]) document.getElementById('tag' + i).style.display = 'block'; }
 const fpsEl = document.getElementById('fps');
 function fit() { renderer.setSize(innerWidth, innerHeight); }
