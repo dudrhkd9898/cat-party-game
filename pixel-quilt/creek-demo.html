@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>개울 부품 시험</title>
+    <meta name="claude:search" content="고양이 파티 게임 종이배 미니게임에 쓸 개울 물 셰이더 시험 화면. 돌판 바닥이 비치는 청록 개울, 흐름 줄기, 흰 점, 줄지어 반짝이는 띠, 물가 띠, 돌과 배 둘레 물결 고리, 급류 구간, 떠내려가는 종이배. 시점·바닥 비침·층 보기 버튼." />
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11.woff2') format('woff2'); }
+      html, body { margin: 0; height: 100%; background: #bfe3f2; overflow: hidden; font: 13px/1.4 'Galmuri11', system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+      #view { position: fixed; inset: 0; touch-action: none; }
+      #view canvas { display: block; }
+      #ui { position: fixed; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 5px; color: #1c2b36; }
+      #ui div { background: rgba(255,255,255,.82); border-radius: 8px; padding: 5px 8px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+      #ui a, #ui button { font: inherit; color: #1c2b36; text-decoration: none; background: #fff; border: 2px solid #1c2b36; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+      #ui a.on { background: #1c2b36; color: #fff; }
+      #credit { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #1c2b36; background: rgba(255,255,255,.7); border-radius: 6px; padding: 2px 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="ui"></div>
+    <div id="credit">개울 물: Water.blend(CC0) 재질을 코드로 옮김</div>
+    <script type="module" src="./src/creek-demo.js"></script>
+  </body>
+</html>
