@@ -60,15 +60,22 @@ const CREEK = water === 'creek';
 const creek = CREEK ? createCreek({ path: (t) => [creekX(Y0 + t), -(Y0 + t)], len: Y1 - Y0, halfWidth: (t) => creekHW(Y0 + t),
   speed: (t) => 0.4 + 0.5 * rapid(Y0 + t), rough: (t) => rapid(Y0 + t) * 0.6, refract: false, water: Q.get('bed') || '#21423d', waterAlpha: 1, y: 0 }) : null;
 if (creek) { scene.add(creek.mesh); const c = document.getElementById('credit'); if (c) c.textContent = '개울 물: Water.blend(CC0) 재질을 코드로 옮김'; }
+// 개울 부품의 어두운 물색(#21423d 바탕 + 옅은 청록 무늬)을 바다 부품 쪽 모든 버전에 같이 씀(2026-12-21)
+const DARK = {
+  albedo: [0.13, 0.26, 0.24], deep: [0.09, 0.2, 0.19], shore: [0.2, 0.36, 0.34], shallowTint: [0.17, 0.32, 0.3],
+  sss: [0.1, 0.26, 0.24], sky: [0.5, 0.62, 0.62], shallowGlow: 0.12, colorPatches: 0.2, darkStrength: 0.4, skyReflection: 0.15, sparkle: 0.15, glint: 0.03,
+};
+let OV = {}; try { OV = JSON.parse(Q.get('ov') || '{}'); } catch (e) { /* 시험용 값 덮어쓰기 ?ov={"glint":0} */ }
 const ocean = CREEK ? null : createOcean({
+  ...DARK, ...OV,
   scale: SC, y: 0,
   geometry: riverGeometry({ t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, step: 0.07, over: 0.25 }),
   sea: [[25, 6.5, 0.13, 0.14], [110, 3.4, 0.08, 0.12], [-35, 1.9, 0.045, 0.1], [70, 1.1, 0.02, 0.08]],
   waveFade: [30, 60], scattered: 0.02, shoreFoam: 0.3, shoreWash: 0.05, contactSize: 0.12, depthFadeDist: 5, depthColorDist: 4, shallowOpacity: 0.18,
   sunDir: sunDir.toArray(),
-  flow: water === 'fall' ? { style: 'fall', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+  flow: water === 'fall' ? { style: 'fall', top: [0.075, 0.145, 0.14], bottom: [0.04, 0.085, 0.08], t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
     speed: 0.55, strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), fallSpeed: Number(Q.get('fsp') || 0.3) }
-  : water === 'paint' ? { style: 'paint', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+  : water === 'paint' ? { style: 'paint', ramp: ['#102522', '#1a3834', '#26504a', '#3c6d66', '#8fbab0'], t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
     speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), debug: Number(Q.get('layer') || 0),
     across: Number(Q.get('fa') || 15), along: Number(Q.get('fs') || 1.1), warp: Number(Q.get('warp') || 1.1), hard: Number(Q.get('hard') || 0.7), border: Number(Q.get('border') || 0.6), soft: Number(Q.get('soft') || 0.08) }
   : water === 'flow' ? { t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
