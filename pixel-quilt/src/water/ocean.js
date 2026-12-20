@@ -155,6 +155,13 @@ export function createOcean(o = {}) {
     U.uFlowTex = { value: ft }; U.uFlow = { value: new THREE.Vector4(F.t0 ?? 0, F.len, N, ref) };
     U.uFlowLook = { value: new THREE.Vector4(F.amount ?? 1, F.lines ?? 0.6, F.comb ?? 0.75, F.unit ?? 1) };
     defines.OCEAN_FLOW = 1;
+    if (F.style === 'paint') {   // 칠한 듯한 무늬: strength(t) = 급류의 흰 정도(0~1)
+      defines.OCEAN_FLOW_PAINT = 1;
+      const R = F.ramp ?? ['#4a55c8', '#6f8fe0', '#8fd0ea', '#c9eef5', '#f6fcfd'];
+      U.uFlowPaint = { value: new THREE.Vector4(F.across ?? 15, F.along ?? 1.1, F.cover ?? 0.96, F.debug ?? 0) };
+      U.uFlowPaint2 = { value: new THREE.Vector4(F.warp ?? 1.1, F.hard ?? 0.7, F.border ?? 0.75, F.soft ?? 0.08) };
+      U.uFlowRamp = { value: R.map((c) => new THREE.Color(c)) };
+    }
   }
   const material = new THREE.ShaderMaterial({ vertexShader: OCEAN_VERT, fragmentShader: OCEAN_FRAG, uniforms: U, defines, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, material);

@@ -33,3 +33,4 @@
 - 물길 띠 그물 `riverGeometry`, `createOcean({ geometry })`
 - 흐르는 물 무늬 `flow` 옵션과 셰이더 `OCEAN_FLOW` 갈래(`flowPattern`): 긴 줄기 + 빗살. 우리가 새로 짠 계산
 - 화면을 나눠 그리기 `render(…, rect)`·`uRect`
+- 칠한 듯한 흐름 무늬 `flow.style = 'paint'`·셰이더 `OCEAN_FLOW_PAINT` 갈래(`flowPaint`·`flowRamp`): 공개 강좌 영상(lotthus_art 'Stylized Waterfall')이 보여 주는 순서(길게 늘인 얼룩 두 장 → 밀어 일그러뜨려 곱함 → 뚝 끊은 얼룩 → 물가·급류 밝게 → 색 단계)를 따라 우리 코드로 짬. 남의 파일·그림은 쓰지 않음

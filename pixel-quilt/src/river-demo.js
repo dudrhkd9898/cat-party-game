@@ -1,13 +1,13 @@
 // 개울 시험 화면 (2026-12-21): 바다 부품(출렁임·물가 거품·배 뒤 자국) + 우리가 새로 짠 흐름 무늬 + 좌우 분할 · 배 뒤 낮은 카메라.
 // 종이배 개울 경주 2판에 쓸 물과 시점을 미리 보고, 그리는 속도를 잼. 배는 지금 규칙(boat-rules.js)의 컴퓨터 고양이가 몲.
-// 주소 옵션: ?water=flow|ocean(흐름 무늬 끔)  ?split=1|0  ?pr=화면 점 배율  ?t=초(멈춘 사진용)  ?ui=0  ?seed=
+// 주소 옵션: ?water=paint(칠한 무늬, 기본)|flow(선 무늬, 전)|ocean(바다만)  ?layer=1~8(칠한 무늬의 층 확인)  ?fa= ?fs= ?hard= ?warp= ?border= ?soft=  ?split=1|0  ?pr=화면 점 배율  ?t=초(멈춘 사진용)  ?ui=0  ?seed=
 import * as THREE from 'three';
 import { createOcean, riverGeometry, WaterTrail, floatOn } from './water/ocean.js';
 import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boat-rules.js';
 import { makePaperBoat } from './boat-game.js';
 
 const Q = new URLSearchParams(location.search);
-const water = Q.get('water') || 'flow', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
+const water = Q.get('water') || 'paint', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
 const LEN = BOAT.LEN, Y0 = -5, Y1 = LEN + 9, SC = 0.125;
 const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const rapid = (y) => (y > 13.5 && y < 18.5 ? 1 : 0);   // 좁아지는 곳 = 급류
@@ -60,7 +60,10 @@ const ocean = createOcean({
   sea: [[25, 6.5, 0.13, 0.14], [110, 3.4, 0.08, 0.12], [-35, 1.9, 0.045, 0.1], [70, 1.1, 0.02, 0.08]],
   waveFade: [30, 60], scattered: 0.02, shoreFoam: 0.3, shoreWash: 0.05, contactSize: 0.12, depthFadeDist: 5, depthColorDist: 4, shallowOpacity: 0.18,
   sunDir: sunDir.toArray(),
-  flow: water === 'flow' ? { t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+  flow: water === 'paint' ? { style: 'paint', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+    speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), debug: Number(Q.get('layer') || 0),
+    across: Number(Q.get('fa') || 15), along: Number(Q.get('fs') || 1.1), warp: Number(Q.get('warp') || 1.1), hard: Number(Q.get('hard') || 0.7), border: Number(Q.get('border') || 0.6), soft: Number(Q.get('soft') || 0.08) }
+  : water === 'flow' ? { t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
     speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => 0.75 + 0.5 * rapid(t), amount: Number(Q.get('amount') ?? 1), lines: 0.55, comb: 0.6 } : null,
 });
 scene.add(ocean.mesh);
@@ -103,8 +106,8 @@ function follow(dt) {
 
 // ---------- 화면 ----------
 const ui = document.getElementById('ui');
-const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'flow' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
-if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'flow', '바다 + 흐름 무늬')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
+const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'paint' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
+if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'paint', '칠한 무늬')}${link('water', 'flow', '선 무늬(전)')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
 if (split) { document.getElementById('split').style.display = 'block'; for (const i of [0, 1]) document.getElementById('tag' + i).style.display = 'block'; }
 const fpsEl = document.getElementById('fps');
 function fit() { renderer.setSize(innerWidth, innerHeight); }

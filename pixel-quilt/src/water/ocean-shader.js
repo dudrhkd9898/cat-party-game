@@ -109,6 +109,13 @@ uniform mat4 uProjInv, uViewInv;
 uniform sampler2D uFlowTex;  // 물길 표: 칸마다 (가운데 x, 반폭, 세기, 흐름 시각)
 uniform vec4 uFlow;          // x 물길 시작 t(= -z), y 물길 길이, z 표 칸 수, w 기준 빠르기(m/s)
 uniform vec4 uFlowLook;      // x 전체 세기, y 긴 줄기, z 빗살, w 무늬 크기(m)
+#ifdef OCEAN_FLOW_PAINT
+// 칠한 듯한 흐름 무늬(2026-12-21, 공개 강좌 영상의 순서를 따라 우리 코드로): 길게 늘인 얼룩 두 장 → 밀어 일그러뜨려 곱함
+// → 뚝 끊은 얼룩을 더함 → 물가를 밝게 → 급류를 밝게 → 색 단계로 칠함
+uniform vec4 uFlowPaint;     // x 옆 방향 잦기, y 흐름 방향 잦기, z 바닥을 덮는 정도, w 확인용 층(0 = 끔)
+uniform vec4 uFlowPaint2;    // x 일그러뜨림, y 끊은 얼룩 세기, z 물가 밝기, w 색 경계 부드러움
+uniform vec3 uFlowRamp[5];   // 어두운 것부터 다섯 색(선형)
+#endif
 #endif
 
 const float color_step_softness = 0.25;
@@ -188,6 +195,52 @@ vec2 flowPattern(vec2 p) {
   float k = max(line * uFlowLook.y, comb * uFlowLook.z) * row.z * uFlowLook.x;
   return vec2(clamp(k, 0.0, 1.0) * inside, inside);
 }
+#ifdef OCEAN_FLOW_PAINT
+vec3 flowRamp(float v) {
+  float w = uFlowPaint2.w;
+  vec3 c = uFlowRamp[0];
+  c = mix(c, uFlowRamp[1], smoothstep(0.13 - w, 0.13 + w, v));
+  c = mix(c, uFlowRamp[2], smoothstep(0.33 - w, 0.33 + w, v));
+  c = mix(c, uFlowRamp[3], smoothstep(0.55 - w, 0.55 + w, v));
+  c = mix(c, uFlowRamp[4], smoothstep(0.8 - w, 0.8 + w, v));
+  return c;
+}
+// x = 밝기 값(0 어두운 파랑 ~ 1 흰색), y = 물길 안쪽(0~1), z = 확인용 층 값
+vec3 flowPaint(vec2 p) {
+  float t = -p.y;
+  vec4 row = flowRow(t);
+  float across = p.x - row.x, hw = max(row.y, 1e-3);
+  float inside = 1.0 - smoothstep(hw * 0.97, hw * 1.08, abs(across));
+  inside *= step(uFlow.x, t) * step(t, uFlow.x + uFlow.y);
+  if (inside <= 0.0) return vec3(0.0);
+  float u = uFlowLook.w;
+  float a = across / u * uFlowPaint.x;
+  float s = (row.w - uTime) * uFlow.w / u * uFlowPaint.y;
+  // ① 옅은 얼룩(큼직하고 흐릿함): 다른 얼룩을 미는 데 씀
+  float n2 = noise2(vec2(a * 0.45 + 3.7, s * 0.5 + 1.3));
+  // ② 진한 얼룩(길게 늘어난 줄기, 대비 셈)
+  float n1 = smoothstep(0.18, 0.82, noise2(vec2(a, s)));
+  // ③ 옅은 얼룩으로 자리를 밀어 다시 읽고(일그러뜨림) 진한 얼룩과 곱함
+  vec2 push = (n2 - 0.5) * uFlowPaint2.x * vec2(1.0, 0.45);
+  float adv = smoothstep(0.15, 0.85, noise2(vec2(a * 1.35 + 11.0, s * 0.8 + 5.0) + push));
+  float base = adv * mix(0.35, 1.0, n1);
+  // ④ 뚝 끊은 얼룩(또렷한 덩어리). 조금 더 빨리 흘러 덩어리끼리 엇갈림
+  float n3 = noise2(vec2(a * 0.8 + 21.0, s * 0.62 - uTime * 0.07 + 9.0) + push * 0.7);
+  float hard = smoothstep(0.5, 0.53, n3);
+  float v = max(base * 0.75, hard * uFlowPaint2.y * mix(0.75, 1.0, adv));
+  v = v * 0.8 + base * hard * 0.25;
+  // ⑤ 물가를 밝게(가장자리 선은 얼룩을 따라 들쭉날쭉)
+  float e = abs(across) / hw + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.12;
+  float border = smoothstep(0.4, 1.0, e);
+  v += border * uFlowPaint2.z;
+  // ⑥ 급류(물길 표의 세기)를 밝게: 줄기를 따라 희어짐
+  v += row.z * (0.3 + 0.55 * n1);
+  v = clamp(v, 0.0, 1.0);
+  float dbg = uFlowPaint.w;
+  float layer = dbg < 1.5 ? n1 : dbg < 2.5 ? n2 : dbg < 3.5 ? adv : dbg < 4.5 ? base : dbg < 5.5 ? hard : dbg < 6.5 ? border : v;
+  return vec3(v, inside, layer);
+}
+#endif
 #endif
 // 물결 자국(배가 지나간 자리): x = 거품, y = 휘저어진 정도
 vec2 trailWake(vec2 p, float pattern) {
@@ -270,13 +323,20 @@ void main() {
   vec3 color = mix(uAlbedo, uDeep, deepness);
   color = mix(uShore, color, max(smoothstep(uShoreColorDepth * 0.7, uShoreColorDepth, verticalDepth), 1.0 - flatFloor));
 
+  float paintK = 0.0;
+#ifdef OCEAN_FLOW_PAINT
+  vec3 paint = flowPaint(vFlat);
+  paintK = paint.y * uFlowLook.x;
+  color = mix(color, flowRamp(paint.x), paintK);
+#endif
+
   // 거품
   float crest = 1.0 - smoothstep(uCrestStart, uCrestEnd, squeeze);
   float wash = 1.0 - smoothstep(uShoreWash * 0.6, uShoreWash, verticalDepth);
   float foam = max(foamPattern(crest, pattern), wash);
   specks = sqrt(specks);
   float clumps = smoothstep(0.35, 0.8, noise2(vFlat / uLen2.z + 7.3));
-  float speckAmount = uScattered * clumps * 4.0 * (1.0 - smoothstep(uLen2.w, uLen3.x, camDist));
+  float speckAmount = uScattered * clumps * 4.0 * (1.0 - smoothstep(uLen2.w, uLen3.x, camDist)) * (1.0 - paintK);
   foam = max(foam, foamPattern(speckAmount, specks));
   float reach = uShoreFoam * max(1.0 + rise / max(uLen1.w, 1e-3) * 0.6 * shore_foam_breath, 0.3);
   float band = (1.0 - smoothstep(0.0, max(reach, 1e-3), verticalDepth + (edgeNoise - 0.5) * reach * 0.5)) * step(0.001, uShoreFoam) * flatFloor;
@@ -286,7 +346,7 @@ void main() {
   foam = max(foam, edgeFoam);
   vec2 wake = trailWake(vWorld.xz, pattern);
   foam = max(foam, wake.x);
-#ifdef OCEAN_FLOW
+#if defined(OCEAN_FLOW) && !defined(OCEAN_FLOW_PAINT)
   vec2 flow = flowPattern(vFlat);
   foam = max(foam, flow.x);
 #endif
@@ -294,23 +354,26 @@ void main() {
 
   color *= 1.0 - smoothstep(uLen2.x, uLen2.y, camDist) * uDarkStrength;
   float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 4.0);
-  color = mix(color, uSky, fresnel * uSkyReflection);
+  color = mix(color, uSky, fresnel * uSkyReflection * (1.0 - 0.75 * paintK));
 
   // 물마루를 통과하는 빛
   vec2 look = -viewDir.xz;
   float towardSun = max(dot(normalize(look + vec2(1e-5)), normalize(sun.xz + vec2(1e-5))), 0.0);
   float glow = clamp(rise / uLen1.w, 0.0, 1.0) * mix(sss_base, 1.0, pow(towardSun, sss_power));
-  vec3 sss = uSss * glow * uSssStrength * (1.0 - foam);
+  vec3 sss = uSss * glow * uSssStrength * (1.0 - foam) * (1.0 - 0.7 * paintK);
   // 반짝임
   vec3 sparkleN = normalize(waveN + ripple * sparkle_roughness);
   float sparkle = pow(max(dot(reflect(-viewDir, sparkleN), sun), 0.0), sparkle_sharpness);
   sparkle = smoothstep(0.3, 0.6, sparkle) * uSparkle * (1.0 - foam) * (1.0 - smoothstep(uLen1.z * 0.7, uLen1.z, camDist));
 
   float cover = max(mix(uShallowOpacity, 1.0, depthFactor), foam);
+#ifdef OCEAN_FLOW_PAINT
+  cover = max(cover, paintK * uFlowPaint.z);
+#endif
   vec2 bend = ripple.xz * uLen3.y * near * min(path, 2.0 * uLen1.w / 0.6);
   vec3 below = textureLod(uScreen, clamp(suv + bend, uRect.xy + 0.5 / uRes, uRect.xy + uRect.zw - 0.5 / uRes), 0.0).rgb * mix(uShallowTint, color * 1.4, depthFactor);
   vec3 albedo = mix(color, uFoamColor, foam) * cover;
-  vec3 glowShallow = color * uShallowGlow * (1.0 - deepness) * (1.0 - foam) * cover * flatFloor;
+  vec3 glowShallow = color * uShallowGlow * (1.0 - deepness) * (1.0 - foam) * cover * flatFloor * (1.0 - paintK);
   vec3 emission = below * (1.0 - cover) + uFoamColor * foam * uFoamGlow + sss * cover + vec3(sparkle) + glowShallow;
 
   // 빛: 둘레 빛 + 햇빛(램버트) + 툰 반짝임(원본 specular_toon 흉내)
@@ -319,8 +382,16 @@ void main() {
   vec3 h = normalize(sun + viewDir);
   float mid = (1.0 - uGlintSize) * (1.0 - uGlintSize);
   float spec = smoothstep(mid - uGlintSize * 0.5, mid + uGlintSize * 0.5, max(dot(n, h), 0.0)) * mid;
-  vec3 lit = albedo * (amb + uSunColor * ndl) + uSunColor * spec * uGlint * (1.0 - foam) * 0.5 + emission;
+  vec3 light = amb + uSunColor * ndl;
+#ifdef OCEAN_FLOW_PAINT
+  // 칠한 무늬는 잔잔한 물에서 정한 색 그대로 보이게(파도는 그 둘레로만 밝고 어둡게)
+  light = mix(light, light / (uAmbSky + uSunColor * max(sun.y, 0.0)), paintK * (1.0 - foam));
+#endif
+  vec3 lit = albedo * light + uSunColor * spec * uGlint * (1.0 - foam) * (1.0 - 0.85 * paintK) * 0.5 + emission;
   gl_FragColor = vec4(lit, 1.0);
+#ifdef OCEAN_FLOW_PAINT
+  if (uFlowPaint.w > 0.5 && paint.y > 0.0) gl_FragColor.rgb = uFlowPaint.w > 7.5 ? flowRamp(paint.x) : vec3(pow(paint.z, 2.2));
+#endif
   #include <colorspace_fragment>
 }
 `;
