@@ -33,7 +33,7 @@ export const FISH = {
   GEAR_L: 0.16, GEAR_T: 0.012, GEAR_W: 1.1, GEAR_W_UP: 0.25, GEAR_NEAR: 0.45,   // 톱니 회전문: 팔 길이·두께·저절로 도는 빠르기(rad/s)·단계마다 더함(4단계까지)
   HOLE_W: 0.9, MOVE_W_UP: 0.15, SLIDE_W: 0.8,   // 움직이는 구멍·미닫이 칸막이 빠르기(rad/s), 단계마다 더함
   BREAK_AT: 30, BREAK_T: 3, SHAKE_A: 1.1,   // 30초에 3초 동안 덜덜(물고기에 무작위로 가해지는 가속)
-  STORM_LEFT: 20, STORM_MIN: 2, STORM_MAX: 5, STORM_TILT: 0.8,   // 남은 20초에 폭풍: 2~5초, 끝까지 기울인 것의 0.8배만큼 갑판이 기울어짐
+  STORM_LEFT: 20, STORM_MIN: 2, STORM_MAX: 5, STORM_TILT: 0.8,   // 남은 20초 동안 폭풍: 무작위 방향으로 2~5초씩 방향을 바꿔 가며 끝까지, 끝까지 기울인 것의 0.8배만큼 갑판이 기울어짐
   COLOR_AT: 3, COLOR3_AT: 4,   // 색깔 구멍: stage(맞게 넣은 수) 3 = 4단계부터 2가지, 4 = 5단계부터 3가지
   WT: 0.03,            // 칸막이 두께
 };
@@ -167,12 +167,14 @@ export function nextCell(L, from, kind = 0) {
 export const targetHole = (L, kind = 0) => L.holes.find((hh) => hh.gold && hh.kind === kind) || L.holes[0];
 /** 구멍이 이 물고기에게 나쁜 구멍인가(검은 구멍 또는 다른 색 생선 구멍) */
 export const badHole = (hh, kind = 0) => !hh.gold || hh.kind !== kind;
-/** 폭풍 기울기 [x, y](끝까지 기울인 것 = 1), 들어올 때·나갈 때 0.4초 동안 서서히 */
+/** 폭풍 기울기 [x, y](끝까지 기울인 것 = 1). 남은 20초 동안 무작위 방향의 기울임이 2~5초씩 이어지고,
+ *  방향이 바뀔 때는 0.5초 동안 앞 방향에서 새 방향으로 서서히 넘어감(첫 기울임은 0에서) */
 export function stormTilt(S) {
-  const st = S.storm; if (!st) return [0, 0];
-  const u = S.t - st.at; if (u < 0 || u > st.len) return [0, 0];
-  const e = Math.min(1, u / 0.4, (st.len - u) / 0.4);
-  return [st.dx * e * FISH.STORM_TILT, st.dy * e * FISH.STORM_TILT];
+  const st = S.storm; if (!st || S.t < st.at) return [0, 0];
+  let k = st.gusts.length - 1; while (k > 0 && st.gusts[k].t0 > S.t) k--;
+  const g = st.gusts[k], p = k > 0 ? st.gusts[k - 1] : { dx: 0, dy: 0 };
+  const u = Math.min(1, (S.t - g.t0) / 0.5), e = u * u * (3 - 2 * u);
+  return [(p.dx + (g.dx - p.dx) * e) * FISH.STORM_TILT, (p.dy + (g.dy - p.dy) * e) * FISH.STORM_TILT];
 }
 export const magnetOn = (tile, t) => ((t + tile.ph) % FISH.MAG_EVERY) >= FISH.MAG_EVERY - FISH.MAG_ON;
 
@@ -196,7 +198,11 @@ export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
     const L = layoutAt(0);
     S.trays.push({ team: ti, tx: 0, ty: 0, score: 0, stage: 0, spawns: 0, wrong: 0, L, gear: L.gear && { ...L.gear }, fish: null, dropAt: 0.3, fallT: -9, hopT: -9, hopCd: -9, shake: [0, 0] });
   });
-  { const a = rng() * Math.PI * 2; S.storm = { at: dur - FISH.STORM_LEFT, len: FISH.STORM_MIN + rng() * (FISH.STORM_MAX - FISH.STORM_MIN), dx: Math.cos(a), dy: Math.sin(a) }; }
+  { // 폭풍: 끝날 때까지 기울임을 줄줄이 미리 정함(두 팀 같음). 새 방향은 앞 방향과 60° 넘게 다르게
+    const at = dur - FISH.STORM_LEFT, gusts = []; let t = at, a = rng() * Math.PI * 2;
+    while (t < dur) { gusts.push({ t0: t, len: 0, dx: Math.cos(a), dy: Math.sin(a) }); const len = FISH.STORM_MIN + rng() * (FISH.STORM_MAX - FISH.STORM_MIN); gusts[gusts.length - 1].len = len; t += len; a += Math.PI / 3 + rng() * (Math.PI * 4 / 3); }
+    S.storm = { at, gusts, next: 0 };
+  }
   const ev = (e) => S.events.push(e);
   const spawn = (tr) => { const [x, y] = cellCenter(...tr.L.drop), kind = kindOf(tr.stage, tr.spawns++, tr.L.nK); tr.fish = { x, y, vx: 0, vy: 0, kind, landAt: S.t + FISH.DROP_T }; tr.dropAt = -1; ev({ type: 'drop', team: tr.team, x, y, kind }); };
 
@@ -243,8 +249,9 @@ export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
     // 레버 바꾸기: 덜덜이 끝나는 순간 팀마다 두 고양이의 축이 서로 바뀜
     if (S.broken && !S.swapped && S.t >= FISH.BREAK_AT + FISH.BREAK_T) { S.swapped = true; for (const p of S.players) p.axis = p.axis === 'x' ? 'y' : 'x'; ev({ type: 'swap' }); }
     const [sx, sy] = stormTilt(S);
-    if (S.storm && !S.storm.started && S.t >= S.storm.at) { S.storm.started = true; ev({ type: 'storm', dx: S.storm.dx, dy: S.storm.dy, len: S.storm.len }); }
-    if (S.storm?.started && !S.storm.ended && S.t >= S.storm.at + S.storm.len) { S.storm.ended = true; ev({ type: 'calm' }); }
+    if (S.storm) while (S.storm.next < S.storm.gusts.length && S.t >= S.storm.gusts[S.storm.next].t0) {   // 첫 기울임 = 폭풍 시작, 그 뒤는 방향 바뀜
+      const g = S.storm.gusts[S.storm.next]; ev({ type: S.storm.next ? 'gust' : 'storm', dx: g.dx, dy: g.dy, len: g.len }); S.storm.next++;
+    }
     for (const tr of S.trays) {
       const mates = S.players.filter((p) => p.team === tr.team);
       for (const p of mates) {

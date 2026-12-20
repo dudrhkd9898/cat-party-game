@@ -336,7 +336,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
       : phase === 'go' && t < 0.8 ? `<div class="cbig">레버를 잡아!</div>`
       : t >= FISH.BREAK_AT && t < FISH.BREAK_AT + FISH.BREAK_T ? `<div class="cbig" style="font-size:26px">푸슉! 기계가 덜덜…</div>`
       : nowMs - swapAt < 1600 ? `<div class="cbig" style="font-size:28px">🔁 레버 바꿔!</div>`
-      : stormTilt(M.S)[0] || stormTilt(M.S)[1] ? `<div class="cbig" style="font-size:26px">🌊 폭풍! 갑판이 <span style="display:inline-block;transform:rotate(${(-Math.atan2(M.S.storm.dy, M.S.storm.dx) * 180) / Math.PI}deg)">➜</span> 기울어요</div>` : '';
+      : stormTilt(M.S)[0] || stormTilt(M.S)[1] ? `<div class="cbig" style="font-size:26px">🌊 폭풍! 갑판이 <span style="display:inline-block;transform:rotate(${(-Math.atan2(stormTilt(M.S)[1], stormTilt(M.S)[0]) * 180) / Math.PI}deg)">➜</span> 기울어요</div>` : '';
     const sc = [0, 1].map((ti) => `<span class="mprog" style="border-color:${FISH_TEAM[ti].color};width:auto;padding:0 6px;height:auto">🐟 ${M.S.trays[ti].score} · ${M.S.trays[ti].stage + 1}단계${fishTag(ti)}</span>`).join('');
     const list = [0, 1].map((ti) => `<span style="border-color:${FISH_TEAM[ti].color}">${teams[ti].map((k) => `<i style="background:${COLOR[k]}"></i>${NAMES[k]}${k === human ? '(나)' : ''} <b>${P[k].axis === 'x' ? '←→' : '↑↓'}</b>`).join(' ')}</span>`).join('');
     let end = '';
@@ -381,6 +381,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
               const bf = e.lost && basketFish[e.team].pop(); if (bf) { machines[e.team].basket.remove(bf); burst(machines[e.team].basket, V(0, 0.2, 0), '#ff9a8a', 6, 0.015, 0.2); }
             }
             if (e.type === 'storm') { stormAt = nowMs; toast(0, '🌊 폭풍!', '#9ad8ff'); toast(1, '🌊 폭풍!', '#9ad8ff'); }
+            if (e.type === 'gust') shakeT = M.S.t;   // 방향이 바뀔 때 화면이 한 번 덜컹
             if (e.type === 'drop') ringFx(tray, W(e.x, e.y, 0.01), 0.03, 0.12, '#ffffff', 0.4);
             if (e.type === 'bump') { const b = M.S.trays[e.team].fish; if (b) burst(tray, W(b.x, b.y, 0.04), '#ffffff', 3, 0.01, 0.12); }
             if (e.type === 'steam') { steam(0); steam(1); }
