@@ -206,7 +206,8 @@ void main() {
   float across = vCreek.x, hw = vCreek.w, rough = vRough;
   float along = uVRef > 0.0 ? (vCreek.z - uTime) * uVRef : vCreek.y;
   float x = clamp(across / (2.0 * hw), -0.9, 0.9);   // 물가가 늘 원본의 ±0.5 에 오게
-  float rr = sqrt(0.9326 * 0.9326 - x * x), th = along / (uUnit * 0.9326);
+  // 원본 공의 무늬는 스스로 둘레를 따라 th 가 줄어드는 쪽으로 흘러감(흐름 줄기 F/900 · 흰 점 F/300 돌림) → 하류 = th 가 줄어드는 쪽이 되게 부호를 뒤집음(2026-12-21)
+  float rr = sqrt(0.9326 * 0.9326 - x * x), th = -along / (uUnit * 0.9326);
   vec3 ob = vec3(x, rr * sin(th), rr * cos(th));
   vec2 uvB = vec2(-th / 6.28318530718 + 0.16, 0.3314 * x + 0.5);
   float edgeM = hw - abs(across);
