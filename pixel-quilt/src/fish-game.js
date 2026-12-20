@@ -1,6 +1,7 @@
 // 2대2 미니게임 "물고기 선별 기계" 화면 (첫 판, 2026-12-20: 회색 기본 도형으로 규칙 시험용)
 // 규칙은 game/fish-rules.js. 그림은 일부러 회색 기본 도형뿐: 재미·밸런스가 맞으면 그때 비주얼을 입힘.
 // 기계 = 굵은 기둥 + 둥근 관절 + 쟁반(칸막이·구멍·비탈·톱니 회전문) + 위 깔때기 + 옆 바구니, 레버 둘(옆·앞)과 쇠막대.
+// 넣은 물고기는 쟁반 밑에서 구불구불한 관을 따라 굴러 바구니로(2026-12-20). 움직이는 구멍·미닫이 칸막이는 더 짙은 색 + 오가는 홈.
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
 import * as THREE from 'three';
@@ -12,6 +13,7 @@ const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱�
 const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
 export const FISH_TEAM = [{ name: '파랑 팀', color: '#4f8fe0' }, { name: '빨강 팀', color: '#e0584f' }];
 const AXIS = { x: '←→ 좌우', y: '↑↓ 앞뒤' };
+const STAGE_MSG = { 2: ' · 구멍이 움직여요', 3: ' · 칸막이도 움직여요', 4: ' · 전부 움직여요' };
 const PITCH = THREE.MathUtils.degToRad(56);   // 쟁반 안이 잘 보이게 다른 게임(40°)보다 위에서 내려다봄
 const W = (x, y, h = 0) => V(x, h, -y);
 const TRAY_X = [-1.4, 1.4], TRAY_H = 1.0, MAX_ANG = THREE.MathUtils.degToRad(7);
@@ -20,15 +22,25 @@ const shadowAll = (o) => o.traverse((m) => { if (m.isMesh) { m.castShadow = true
 
 /** 쟁반 안(칸막이·구멍·비탈·회전문): 물고기를 하나 얻을 때마다 새로 만듦 */
 function makeInside(L) {
-  const g = new THREE.Group();
-  const wallM = gray(0.42), rimM = gray(0.35);
-  for (const w of L.walls) { const m = new THREE.Mesh(new THREE.BoxGeometry(w.hx * 2, 0.1, w.hy * 2), w.rim ? rimM : wallM); m.position.copy(W(w.x, w.y, 0.05)); g.add(m); }
+  const g = new THREE.Group(), movers = [];
+  g.userData.movers = movers;
+  const wallM = gray(0.42), rimM = gray(0.35), slideM = gray(0.2), trackM = gray(0.7);
+  for (const w of L.walls) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w.hx * 2, w.slide ? 0.12 : 0.1, w.hy * 2), w.rim ? rimM : w.slide ? slideM : wallM); m.position.copy(W(w.x, w.y, 0.05)); g.add(m);
+    if (w.slide) movers.push({ o: w, meshes: [m], h: 0.05 });
+  }
   const holeM = new THREE.MeshBasicMaterial({ color: '#141414' });
   for (const h of L.holes) {
-    const d = new THREE.Mesh(new THREE.CircleGeometry(h.r, 24), holeM); d.rotation.x = -Math.PI / 2; d.position.copy(W(h.x, h.y, 0.002)); g.add(d);
-    // 생선 구멍 = 굵고 흰 테, 검은 구멍 = 얇은 짙은 테
-    const l = new THREE.Mesh(new THREE.TorusGeometry(h.r + (h.gold ? 0.018 : 0.008), h.gold ? 0.016 : 0.008, 6, 28), h.gold ? gray(0.97) : gray(0.3));
-    l.rotation.x = -Math.PI / 2; l.position.copy(W(h.x, h.y, 0.006)); g.add(l);
+    // 움직이는 구멍: 오가는 길에 옅은 홈을 먼저 깔아 둠
+    if (h.move) {
+      const len = h.move.amp * 2 + h.r * 2, tr = new THREE.Mesh(new THREE.BoxGeometry(h.move.ax === 'x' ? len : h.r * 1.4, 0.003, h.move.ax === 'x' ? h.r * 1.4 : len), trackM);
+      tr.position.copy(W(h.move.ax === 'x' ? h.move.c : h.x, h.move.ax === 'y' ? h.move.c : h.y, 0.0015)); g.add(tr);
+    }
+    const d = new THREE.Mesh(new THREE.CircleGeometry(h.r, 24), holeM); d.rotation.x = -Math.PI / 2; d.position.copy(W(h.x, h.y, 0.003)); g.add(d);
+    // 생선 구멍 = 굵고 흰 테, 검은 구멍 = 얇은 짙은 테(움직이는 구멍은 굵은 검은 테)
+    const l = new THREE.Mesh(new THREE.TorusGeometry(h.r + (h.gold ? 0.018 : 0.008), h.gold ? 0.016 : h.move ? 0.014 : 0.008, 6, 28), h.gold ? gray(0.97) : h.move ? gray(0.12) : gray(0.3));
+    l.rotation.x = -Math.PI / 2; l.position.copy(W(h.x, h.y, 0.007)); g.add(l);
+    if (h.move) movers.push({ o: h, meshes: [d, l], hs: [0.003, 0.007] });
   }
   // 비탈 칸: 한쪽이 높은 쐐기(낮은 쪽 = 물고기가 쏠리는 쪽) + 화살표 셋
   if (L.ramp) {
@@ -78,13 +90,16 @@ function makeMachine(team) {
   const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.18, 16, 1, true), gray(0.5)); bk.material.side = THREE.DoubleSide; bk.position.y = 0.09; basket.add(bk);
   const bb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16), gray(0.45)); bb.position.y = 0.01; basket.add(bb);
   holder.add(basket);
-  // 미끄럼통: 쟁반 앞 모서리에서 바구니로 내려가는 판
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 1.0), gray(0.58));
-  const from = W(side * (FISH.TW / 2 - 0.25), -FISH.TH / 2, TRAY_H - 0.05), to = W(side * (FISH.TW / 2 - 0.25), -FISH.TH / 2 - 0.45, 0.2);
-  chute.position.copy(from).add(to).multiplyScalar(0.5); chute.scale.z = from.distanceTo(to); chute.lookAt(to);   // 아직 장면에 안 넣어서 기계 안 좌표 그대로
-  holder.add(chute);
+  // 물고기 길: 쟁반 밑 앞 모서리에서 구불구불 내려가 바구니 위까지 이어진 관(기계 안 좌표) + 받침대
+  const ox = side * FISH.TW / 2, fy = -FISH.TH / 2;
+  const path = new THREE.CatmullRomCurve3([
+    W(ox - side * 0.2, fy + 0.15, TRAY_H - 0.12), W(ox + side * 0.12, fy - 0.02, 0.8), W(ox - side * 0.32, fy - 0.18, 0.6),
+    W(ox + side * 0.08, fy - 0.32, 0.42), W(ox - side * 0.25, fy - 0.5, 0.26),
+  ]);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 64, 0.028, 8, false), gray(0.58)); holder.add(tube);
+  for (const u of [0.25, 0.5, 0.75]) { const q = path.getPointAt(u), leg = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, q.y, 5), gray(0.45)); leg.position.set(q.x, q.y / 2, q.z); holder.add(leg); }
   shadowAll(holder);
-  return { holder, tray, funnel, basket, side };
+  return { holder, tray, funnel, basket, side, path };
 }
 
 function makeFishMesh() {
@@ -133,7 +148,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.7)); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const machines = [0, 1].map((t) => { const o = makeMachine(t); scene.add(o.holder); return o; });
   const insides = [null, null], gears = [null, null], fishes = [0, 1].map((t) => { const f = makeFishMesh(); machines[t].tray.add(f); f.visible = false; return f; });
-  const basketFish = [[], []];
+  const basketFish = [[], []], rollers = [];
   let builtL = [null, null];
   function rebuild(t) {
     const tr = M.S.trays[t], mc = machines[t];
@@ -279,7 +294,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
     const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
       : phase === 'go' && t < 0.8 ? `<div class="cbig">레버를 잡아!</div>`
       : t >= FISH.BREAK_AT && t < FISH.BREAK_AT + FISH.BREAK_T ? `<div class="cbig" style="font-size:26px">푸슉! 기계가 덜덜…</div>` : '';
-    const sc = [0, 1].map((ti) => `<span class="mprog" style="border-color:${FISH_TEAM[ti].color};width:auto;padding:0 6px;height:auto">🐟 ${M.S.trays[ti].score}</span>`).join('');
+    const sc = [0, 1].map((ti) => `<span class="mprog" style="border-color:${FISH_TEAM[ti].color};width:auto;padding:0 6px;height:auto">🐟 ${M.S.trays[ti].score} · ${M.S.trays[ti].score + 1}단계</span>`).join('');
     const list = [0, 1].map((ti) => `<span style="border-color:${FISH_TEAM[ti].color}">${teams[ti].map((k) => `<i style="background:${COLOR[k]}"></i>${NAMES[k]}${k === human ? '(나)' : ''} <b>${P[k].axis === 'x' ? '←→' : '↑↓'}</b>`).join(' ')}</span>`).join('');
     let end = '';
     if (phase === 'end') {
@@ -312,9 +327,11 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
             if (e.type === 'fall') { burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
             if (e.type === 'catch') {
               burst(tray, W(e.x, e.y, 0.05), '#ffffff', 14, 0.02, 0.4); toast(e.team, `바구니로! 🐟 ${e.n}`, '#ffe27a'); shakeT = M.S.t;
-              const bf = makeFishMesh(); const k = basketFish[e.team].length; bf.position.set((k % 3 - 1) * 0.09, 0.04 + Math.floor(k / 3) * 0.07, ((k * 7) % 3 - 1) * 0.05); bf.rotation.y = k * 1.7; machines[e.team].basket.add(bf); basketFish[e.team].push(bf);
+              // 구멍으로 쏙 → 쟁반 밑 관을 따라 굴러 바구니로
+              const mc = machines[e.team], rf = makeFishMesh(); scene.add(rf);
+              rollers.push({ team: e.team, mesh: rf, t0: nowMs, from: mc.tray.localToWorld(W(e.x, e.y, -0.03)) });
             }
-            if (e.type === 'shuffle') { toast(e.team, '덜컹, 철컥!', '#ffffff'); shuffleAt[e.team] = nowMs; }
+            if (e.type === 'shuffle') { toast(e.team, `덜컹, 철컥! ${e.stage}단계${STAGE_MSG[Math.min(e.stage, 4)] || ''}`, '#ffffff'); shuffleAt[e.team] = nowMs; }
             if (e.type === 'drop') ringFx(tray, W(e.x, e.y, 0.01), 0.03, 0.12, '#ffffff', 0.4);
             if (e.type === 'bump') { const b = M.S.trays[e.team].fish; if (b) burst(tray, W(b.x, b.y, 0.04), '#ffffff', 3, 0.01, 0.12); }
             if (e.type === 'steam') { steam(0); steam(1); }
@@ -331,11 +348,13 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
         mc.tray.rotation.set(-tr.ty * MAX_ANG + (Math.random() - 0.5) * jit, 0, -tr.tx * MAX_ANG + (Math.random() - 0.5) * jit);
         const sq = (nowMs - shuffleAt[t]) / 300; mc.tray.position.y = TRAY_H + (sq >= 0 && sq < 1 ? 0.04 * Math.sin(sq * Math.PI) : 0) + (breaking ? (Math.random() - 0.5) * 0.01 : 0);
         const hf = (nowMs - hopFlash[t]) / 250; mc.holder.position.y = hf >= 0 && hf < 1 ? 0.03 * Math.sin(hf * Math.PI) : 0;
+        for (const mv of insides[t]?.userData.movers || []) mv.meshes.forEach((m, i) => m.position.copy(W(mv.o.x, mv.o.y, mv.hs ? mv.hs[i] : mv.h)));
         if (gears[t] && tr.gear) { gears[t].position.x = tr.gear.x; gears[t].position.z = -tr.gear.y; gears[t].rotation.y = tr.gear.a; }
         const b = tr.fish;
         if (!b) { f.visible = false; continue; }
         f.visible = true;
-        if (tr.fallT >= 0) {
+        if (tr.fallT >= 0 && b.gold) { const q = clamp01((M.S.t - tr.fallT) / 0.12); f.position.copy(W(b.hx, b.hy, -q * 0.08)); f.visible = q < 1; }
+        else if (tr.fallT >= 0) {
           const q = clamp01((M.S.t - tr.fallT) / 0.45);
           f.position.copy(W(b.hx, b.hy, -q * 0.12)); f.scale.setScalar(1 - q * 0.7); f.visible = q < 1;
         } else if (M.S.t < b.landAt) {
@@ -345,6 +364,21 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
           const hq = (M.S.t - tr.hopT) / FISH.HOP_T, lift = hq >= 0 && hq < 1 ? 4 * 0.1 * hq * (1 - hq) : 0;
           f.scale.setScalar(1); f.position.copy(W(b.x, b.y, lift));
           if (Math.hypot(b.vx, b.vy) > 0.03) f.rotation.y = Math.atan2(b.vy, b.vx);
+        }
+      }
+      // 넣은 물고기 굴러가기: 0.3초 = 구멍에서 관 입구로 툭, 1.1초 = 관을 따라 구르며 내려감, 끝나면 바구니에 쌓임
+      for (let i = rollers.length - 1; i >= 0; i--) {
+        const r = rollers[i], mc = machines[r.team], u = (nowMs - r.t0) / 1000;
+        const top = mc.holder.localToWorld(mc.path.getPointAt(0).clone()).add(V(0, 0.03 + FISH.R * 0.2, 0));
+        if (u < 0.3) { const q = u / 0.3; r.mesh.position.lerpVectors(r.from, top, q); r.mesh.position.y += 0.05 * Math.sin(q * Math.PI); }
+        else if (u < 1.4) {
+          const q = (u - 0.3) / 1.1, k = q * q * 0.35 + q * 0.65;   // 내려갈수록 조금 빨라짐
+          const p = mc.holder.localToWorld(mc.path.getPointAt(k).clone()), ahead = mc.holder.localToWorld(mc.path.getPointAt(Math.min(1, k + 0.02)).clone());
+          r.mesh.position.copy(p).add(V(0, 0.03, 0)); r.mesh.rotation.y = Math.atan2(-(ahead.z - p.z), ahead.x - p.x); r.mesh.children[0].rotation.z = -k * 40;
+        } else {
+          scene.remove(r.mesh); rollers.splice(i, 1);
+          const bf = makeFishMesh(); const k = basketFish[r.team].length; bf.position.set((k % 3 - 1) * 0.09, 0.04 + Math.floor(k / 3) * 0.07, ((k * 7) % 3 - 1) * 0.05); bf.rotation.y = k * 1.7; mc.basket.add(bf); basketFish[r.team].push(bf);
+          ringFx(mc.basket, V(0, 0.2, 0), 0.1, 0.3, '#ffffff', 0.35);
         }
       }
       // 고양이: 맡은 레버를 기울이는 쪽으로 몸도 기울임
