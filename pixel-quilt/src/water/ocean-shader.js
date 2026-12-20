@@ -246,45 +246,6 @@ vec3 flowRamp(float v) {
   c = mix(c, uFlowRamp[4], smoothstep(0.8 - w, 0.8 + w, v));
   return c;
 }
-#ifdef OCEAN_FLOW_LAYER
-// 겹쳐 쌓는 무늬(vfx_therapy 가 소개한 jangafx 폭포 분해 영상의 순서를 물길 위에 옮김, 그림·코드는 쓰지 않음):
-// 늘인 UV → 잡음 1 → 잡음 2 → 잡음 2 로 밀어 긴 줄기 → 다른 무늬로 한 번 더 → 잡음 1 로 섞기
-// → 타는 듯 끊은 흰 띠(급류) → 양옆 밝기를 스크린으로 → 밝은 줄 더하기 → 덮는 정도 잡음 × 닷지(물가가 뜯긴 모양)
-vec3 flowPaint(vec2 p) {
-  float t = -p.y;
-  vec4 row = flowRow(t);
-  float across = p.x - row.x, hw = max(row.y, 1e-3);
-  float inside = 1.0 - smoothstep(hw * 0.97, hw * 1.08, abs(across));
-  inside *= step(uFlow.x, t) * step(t, uFlow.x + uFlow.y);
-  if (inside <= 0.0) return vec3(0.0);
-  float u = uFlowLook.w;
-  float a = across / u * uFlowPaint.x;
-  float s = (row.w - uTime) * uFlow.w / u * uFlowPaint.y;
-  float n1 = noise2(vec2(a * 0.5, s * 0.45));                       // 잡음 1: 세로로 늘어난 얼룩
-  float n2 = noise2(vec2(a * 0.8 + 13.0, s * 0.55 + 4.0));           // 잡음 2: 더 가는 얼룩
-  vec2 push = (n2 - 0.5) * uFlowPaint2.x * vec2(1.0, 0.5);
-  float a1 = smoothstep(0.2, 0.85, noise2(vec2(a * 1.25, s * 0.22) + push));           // 밀어서 생긴 긴 줄기
-  float a2 = smoothstep(0.25, 0.8, noise2(vec2(a * 0.42 + 31.0, s * 0.12 + 7.0) + push * 0.6));   // 굵고 어두운 줄기
-  float m = mix(a1, a1 * a2, 0.65) * mix(0.3, 1.25, smoothstep(0.25, 0.75, n1));            // 두 줄기를 잡음 1 로 섞음
-  // 타는 듯 끊은 흰 띠: 급류 세기가 문턱을 넘은 줄기만 뚝 끊겨 하얗게
-  float burn = smoothstep(0.0, 0.06, row.z * 1.5 + a1 * 0.7 + n1 * 0.35 - 1.25);
-  float v = clamp(m * 0.62 + burn * uFlowPaint2.y, 0.0, 1.0);
-  // 양옆이 밝은 밝기 띠를 스크린으로(가운데는 그대로, 물가로 갈수록 밝게)
-  float e = abs(across) / hw;
-  float g = smoothstep(0.45, 1.0, e) * uFlowPaint2.z;
-  // 덮는 정도 잡음 × 닷지: 가운데는 꽉 차고 물가는 줄기 따라 뜯김
-  float op = noise2(vec2(a * 0.3 + 5.0, s * 0.2 + 2.0));
-  float torn = clamp(op / max(1.0 - smoothstep(0.35, 1.0, e) * 0.98, 0.02), 0.0, 1.0);
-  torn = smoothstep(0.55, 0.75, torn * mix(0.6, 1.0, a1));
-  v = 1.0 - (1.0 - v) * (1.0 - g * torn);
-  // 밝은 줄 더하기: 줄기의 꼭대기만 가늘게
-  float hi = smoothstep(0.7, 0.92, a1 * mix(0.7, 1.15, n2)) * mix(0.35, 1.0, op);
-  v = clamp(v + hi * 0.45 + row.z * 0.18 * n1, 0.0, 1.0);
-  float dbg = uFlowPaint.w;
-  float layer = dbg < 1.5 ? n1 : dbg < 2.5 ? n2 : dbg < 3.5 ? a1 : dbg < 4.5 ? m : dbg < 5.5 ? burn : dbg < 6.5 ? g * torn : v;
-  return vec3(v, inside, layer);
-}
-#else
 // x = 밝기 값(0 어두운 파랑 ~ 1 흰색), y = 물길 안쪽(0~1), z = 확인용 층 값
 vec3 flowPaint(vec2 p) {
   float t = -p.y;
@@ -320,7 +281,6 @@ vec3 flowPaint(vec2 p) {
   float layer = dbg < 1.5 ? n1 : dbg < 2.5 ? n2 : dbg < 3.5 ? adv : dbg < 4.5 ? base : dbg < 5.5 ? hard : dbg < 6.5 ? border : v;
   return vec3(v, inside, layer);
 }
-#endif
 #endif
 #endif
 // 물결 자국(배가 지나간 자리): x = 거품, y = 휘저어진 정도
