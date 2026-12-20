@@ -8,7 +8,7 @@ import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boa
 import { makePaperBoat } from './boat-game.js';
 
 const Q = new URLSearchParams(location.search);
-const water = Q.get('water') || 'fall', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
+const water = Q.get('water') || 'layer', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
 const LEN = BOAT.LEN, Y0 = -5, Y1 = LEN + 9, SC = 0.125;
 const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const rapid = (y) => (y > 13.5 && y < 18.5 ? 1 : 0);   // 좁아지는 곳 = 급류
@@ -78,10 +78,12 @@ const ocean = CREEK ? null : createOcean({
   : water === 'paint' ? { style: 'paint', ramp: ['#102522', '#1a3834', '#26504a', '#3c6d66', '#8fbab0'], t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
     speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => rapid(t) * 0.6, amount: Number(Q.get('amount') ?? 1), debug: Number(Q.get('layer') || 0),
     across: Number(Q.get('fa') || 15), along: Number(Q.get('fs') || 1.1), warp: Number(Q.get('warp') || 1.1), hard: Number(Q.get('hard') || 0.7), border: Number(Q.get('border') || 0.6), soft: Number(Q.get('soft') || 0.08) }
-  : water === 'flow' ? { t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
-    speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => 0.75 + 0.5 * rapid(t), amount: Number(Q.get('amount') ?? 1), lines: 0.55, comb: 0.6 } : null,
+  : water === 'layer' ? { style: 'layer', t0: Y0, len: Y1 - Y0, center: creekX, halfWidth: creekHW, unit: 2.2, speedRef: 0.55,
+    speed: (t) => 0.55 + 0.6 * rapid(t), strength: (t) => rapid(t) * 0.7, amount: Number(Q.get('amount') ?? 1), debug: Number(Q.get('layer') || 0),
+    ...(Q.get('tone') === 'video' ? { ramp: ['#1c5a52', '#2f9e90', '#49c9b6', '#a5eee0', '#ffffff'] } : {}),
+    across: Number(Q.get('fa') || 24), along: Number(Q.get('fs') || 9), warp: Number(Q.get('warp') || 1.3) } : null,
 });
-if (ocean) scene.add(ocean.mesh);
+if (ocean) { scene.add(ocean.mesh); const c = document.getElementById('credit'); if (c && water !== 'fall') c.textContent = '바다: BuldiDev "Water for Godot" (CC BY 4.0)을 옮겨 고침'; }
 
 // ---------- 배(지금 규칙의 컴퓨터 고양이가 몲) ----------
 const KINDS = ['cheese', 'mack', 'berry', 'tux'];
@@ -128,8 +130,8 @@ function follow(dt) {
 
 // ---------- 화면 ----------
 const ui = document.getElementById('ui');
-const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'fall' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
-if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'fall', '폭포 무늬')}${link('water', 'creek', '개울 부품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'flow', '선 무늬(전)')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
+const link = (k, v, label) => { const p = new URLSearchParams(Q); p.set(k, v); return `<a class="${(Q.get(k) || (k === 'water' ? 'layer' : '1')) === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
+if (Q.get('ui') !== '0') ui.innerHTML = `<div>물 ${link('water', 'layer', '겹친 무늬(새)')}${link('water', 'fall', '폭포 무늬')}${link('water', 'creek', '개울 부품')}${link('water', 'paint', '칠한 무늬')}${link('water', 'ocean', '바다만')}</div><div>화면 ${link('split', '1', '좌우 분할')}${link('split', '0', '하나')}</div><div id="fps">재는 중…</div>`;
 if (split) { document.getElementById('split').style.display = 'block'; for (const i of [0, 1]) document.getElementById('tag' + i).style.display = 'block'; }
 const fpsEl = document.getElementById('fps');
 function fit() { renderer.setSize(innerWidth, innerHeight); }

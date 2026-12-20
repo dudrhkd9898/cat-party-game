@@ -161,6 +161,12 @@ export function createOcean(o = {}) {
       U.uFlowPaint = { value: new THREE.Vector4(F.fallSpeed ?? 0.3, 0, F.cover ?? 0.97, 0) };
       U.uFlowPaint2 = { value: new THREE.Vector4(0, 0, 0, 0) };
       U.uFlowRamp = { value: [srgbLin(F.top ?? [0.456, 0.604, 0.25]), srgbLin(F.bottom ?? [0.16, 0.209, 0.09]), new THREE.Color(), new THREE.Color(), new THREE.Color()] };
+    } else if (F.style === 'layer') {   // 겹쳐 쌓는 무늬(폭포 분해 영상의 순서): strength(t) = 급류의 흰 띠
+      defines.OCEAN_FLOW_PAINT = 1; defines.OCEAN_FLOW_LAYER = 1;
+      const R = F.ramp ?? ['#12302c', '#1b4a45', '#2c7a71', '#74c9bc', '#f2fffb'];
+      U.uFlowPaint = { value: new THREE.Vector4(F.across ?? 24, F.along ?? 9, F.cover ?? 0.97, F.debug ?? 0) };
+      U.uFlowPaint2 = { value: new THREE.Vector4(F.warp ?? 1.3, F.burn ?? 0.9, F.border ?? 0.8, F.soft ?? 0.12) };
+      U.uFlowRamp = { value: R.map((c) => new THREE.Color(c)) };
     } else if (F.style === 'paint') {   // 칠한 듯한 무늬: strength(t) = 급류의 흰 정도(0~1)
       defines.OCEAN_FLOW_PAINT = 1;
       const R = F.ramp ?? ['#4a55c8', '#6f8fe0', '#8fd0ea', '#c9eef5', '#f6fcfd'];
