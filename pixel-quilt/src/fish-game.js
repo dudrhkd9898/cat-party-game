@@ -110,11 +110,12 @@ function makeMachine(team) {
   const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.18, 16, 1, true), gray(0.5)); bk.material.side = THREE.DoubleSide; bk.position.y = 0.09; basket.add(bk);
   const bb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16), gray(0.45)); bb.position.y = 0.01; basket.add(bb);
   holder.add(basket);
-  // 물고기 길: 쟁반 밑 앞 모서리에서 구불구불 내려가 바구니 위까지 이어진 관(기계 안 좌표) + 받침대
+  // 물고기 길: 쟁반 밑 기둥 옆(쟁반을 크게 기울여도 닿지 않는 곳)에서 시작해 앞으로 나와 구불구불 바구니 위까지 이어진 관(기계 안 좌표) + 받침대
+  // 폭풍까지 더해 가장 크게 기울어도(7° × 1.8) 쟁반 바닥과 5cm 떨어짐
   const ox = side * FISH.TW / 2, fy = -FISH.TH / 2;
   const path = new THREE.CatmullRomCurve3([
-    W(ox - side * 0.2, fy + 0.15, TRAY_H - 0.12), W(ox + side * 0.12, fy - 0.02, 0.8), W(ox - side * 0.32, fy - 0.18, 0.6),
-    W(ox + side * 0.08, fy - 0.32, 0.42), W(ox - side * 0.25, fy - 0.5, 0.26),
+    W(side * 0.17, -0.12, TRAY_H - 0.18), W(side * 0.4, -0.4, 0.6), W(side * 0.8, fy - 0.15, 0.5),
+    W(side * 0.45, fy - 0.32, 0.38), W(ox - side * 0.25, fy - 0.5, 0.26),
   ]);
   const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 64, 0.028, 8, false), gray(0.58)); holder.add(tube);
   for (const u of [0.25, 0.5, 0.75]) { const q = path.getPointAt(u), leg = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, q.y, 5), gray(0.45)); leg.position.set(q.x, q.y / 2, q.z); holder.add(leg); }

@@ -30,7 +30,7 @@ export const FISH = {
   ICE_FRICTION: 0.12, ICE_ACC: 1.3,   // 얼음 칸: 거의 안 멈춤, 기울기에 더 민감
   WEED_FRICTION: 4.5, WEED_V: 0.3,    // 해초 칸: 빨리 멈춤, 최고 빠르기 제한
   MAG_EVERY: 4, MAG_ON: 1, MAG_A: 1.8, MAG_R: 0.6,   // 자석 칸: 4초마다 1초 동안, 0.6m 안의 물고기를 칸 가운데로 끌어당김
-  GEAR_L: 0.16, GEAR_T: 0.012, GEAR_W: 1.1, GEAR_W_UP: 0.25,   // 톱니 회전문: 팔 길이·두께·저절로 도는 빠르기(rad/s)·단계마다 더함(4단계까지)
+  GEAR_L: 0.16, GEAR_T: 0.012, GEAR_W: 1.1, GEAR_W_UP: 0.25, GEAR_NEAR: 0.45,   // 톱니 회전문: 팔 길이·두께·저절로 도는 빠르기(rad/s)·단계마다 더함(4단계까지)
   HOLE_W: 0.9, MOVE_W_UP: 0.15, SLIDE_W: 0.8,   // 움직이는 구멍·미닫이 칸막이 빠르기(rad/s), 단계마다 더함
   BREAK_AT: 30, BREAK_T: 3, SHAKE_A: 1.1,   // 30초에 3초 동안 덜덜(물고기에 무작위로 가해지는 가속)
   STORM_LEFT: 20, STORM_MIN: 2, STORM_MAX: 5, STORM_TILT: 0.8,   // 남은 20초에 폭풍: 2~5초, 끝까지 기울인 것의 0.8배만큼 갑판이 기울어짐
@@ -112,6 +112,18 @@ export function makeLayout(seed, stage = 0) {
   for (const hh of blacks.slice(0, nMove)) {
     const [cx, cy] = cellCenter(...hh.cell), ax = rng() < 0.5 ? 'x' : 'y';
     hh.move = { ax, c: ax === 'x' ? cx : cy, amp: (ax === 'x' ? CW : CH) / 2 - FISH.BLACK_R - 0.05, w: FISH.HOLE_W + FISH.MOVE_W_UP * st, ph: rng() * Math.PI * 2 };
+  }
+  // 회전문 바로 옆에 빠지는 구멍이 있으면 그쪽으로 물고기를 쓸어 넣지 않게 도는 방향을 정함(화면 기준)
+  // 왼쪽 아래 → 시계 방향, 오른쪽 아래 → 반시계, 왼쪽 위 → 반시계, 오른쪽 위 → 시계. w > 0 = 반시계(위에서 볼 때)
+  if (gear) {
+    let near = null, nd = FISH.GEAR_NEAR;
+    for (const hh of holes) if (!hh.gold) {
+      // 움직이는 구멍은 오가는 길에서 회전문에 가장 가까운 자리로 봄
+      let px = hh.x, py = hh.y;
+      if (hh.move) { const lo = hh.move.c - hh.move.amp, hi = hh.move.c + hh.move.amp; if (hh.move.ax === 'x') px = Math.max(lo, Math.min(hi, gear.x)); else py = Math.max(lo, Math.min(hi, gear.y)); }
+      const d = Math.hypot(px - gear.x, py - gear.y); if (d < nd) { nd = d; near = { x: px, y: py }; }
+    }
+    if (near) { const s = (near.x - gear.x) * (near.y - gear.y); if (Math.abs(s) > 1e-6) gear.w = -Math.sign(s) * Math.abs(gear.w); }
   }
   // 칸막이 상자(가운데 + 반폭)
   const WT = FISH.WT, walls = [
