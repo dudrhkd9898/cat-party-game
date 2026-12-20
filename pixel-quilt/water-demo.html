@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>바다 부품 시험</title>
+    <meta name="claude:search" content="고양이 파티 게임에 쓸 바다 물 셰이더 시험 화면. 모래섬 둘레의 얕은 청록 물과 깊은 파랑, 물마루 거품, 물가 거품 띠, 떠 있는 통과 섬을 도는 배의 물결 자국, 상자를 떨어뜨리거나 물을 누르면 물보라. 바다 세기·크기·시점 버튼." />
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11.woff2') format('woff2'); }
+      html, body { margin: 0; height: 100%; background: #9fcbe8; overflow: hidden; font: 13px/1.4 'Galmuri11', system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+      #view { position: fixed; inset: 0; touch-action: none; }
+      #view canvas { display: block; }
+      #ui { position: fixed; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 5px; color: #1c2b36; }
+      #ui div { background: rgba(255,255,255,.82); border-radius: 8px; padding: 5px 8px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+      #ui a, #ui button { font: inherit; color: #1c2b36; text-decoration: none; background: #fff; border: 2px solid #1c2b36; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+      #ui a.on { background: #1c2b36; color: #fff; }
+      #credit { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #1c2b36; background: rgba(255,255,255,.7); border-radius: 6px; padding: 2px 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="ui"></div>
+    <div id="credit">바다: BuldiDev "Water for Godot" (CC BY 4.0)을 옮겨 고침</div>
+    <script type="module" src="./src/water-demo.js"></script>
+  </body>
+</html>
