@@ -222,17 +222,17 @@ vec4 flowFall(vec2 p) {
   if (inside <= 0.0) return vec4(0.0);
   float u = uFlowLook.w, F = uTime * 30.0 * uFlowPaint.x;
   vec2 uv = vec2(across / u + 0.5, -t / (2.0 * u));
-  // 바탕: 물가는 연두, 가운데는 짙은 초록
-  vec3 col = mix(uFlowRamp[0], uFlowRamp[1], smoothstep(0.15, 0.95, 1.0 - abs(across) / hw));
-  float d0 = fallSmoothF1(vec3(uv.x, uv.y * 0.055 + F / 420.0, 0.0) * 14.0);
-  float big = bl_voronoi_f1(vec3(d0) * 0.52) >= 0.74 ? 1.0 : 0.0;
-  col = bl_dodge(col, vec3(big), 0.53);
-  float thin = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 17.5, uv.y * 1.3 + F / 32.0, 0.0) * 6.2), 0.3, 0.56);
+  // 바탕: 원본의 위(연두) ~ 아래(짙은 초록) 사이 한 색(물가 쪽이 조금 밝음)
+  vec3 col = mix(uFlowRamp[0], uFlowRamp[1], 0.35 + 0.3 * smoothstep(0.1, 0.9, 1.0 - abs(across) / hw));
+  float d0 = bl_voronoi_smooth_f1(vec3(uv.x, uv.y * 0.05 + F / 400.0, 0.0) * 15.0);
+  float big = bl_voronoi_f1(vec3(d0) * 0.5) >= 0.75 ? 1.0 : 0.0;
+  col = bl_dodge(col, vec3(big), 0.5583333373069763);
+  float thin = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 18.6, uv.y * 1.2 + F / 30.0, 0.0) * 6.0), 0.2909, 0.5682);
   thin *= 1.0 - smoothstep(0.02, 0.06, fwidth(uv.x));   // 멀리서 줄이 한 점보다 가늘어지면 뺌
-  float patch_ = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 0.16, uv.y * 0.85 + F / 52.0, 0.0) * 6.6), 0.0, 0.44);
+  float patch_ = 1.0 - bl_ramp(bl_voronoi_f1(vec3(uv.x * 0.15, uv.y * 0.9 + F / 50.0, 0.0) * 6.9), 0.0, 0.4273);
   col = bl_dodge(col, vec3(thin), max(patch_, row.z));   // 급류에서는 가는 줄이 어디나
-  float n = bl_noise(vec3(uv.x * 5.0, uv.y * 0.1, F / 32.0) * 5.2);
-  col = bl_burn(col, vec3(n < 0.5 ? 1.0 : 0.0), 0.09);
+  float n = bl_noise(vec3(uv.x * 5.1, uv.y * 0.1, F / 30.0) * 5.0);
+  col = bl_burn(col, vec3(n < 0.5136 ? 1.0 : 0.0), 0.09083302319049835);
   return vec4(bl_agx(col), inside);
 }
 #endif
@@ -440,6 +440,9 @@ void main() {
   light = mix(light, light / (uAmbSky + uSunColor * max(sun.y, 0.0)), paintK * (1.0 - foam));
 #endif
   vec3 lit = albedo * light + uSunColor * spec * uGlint * (1.0 - foam) * (1.0 - 0.85 * paintK) * 0.5 + emission;
+#ifdef OCEAN_FLOW_FALL
+  lit = mix(lit, fall.rgb, paintK * (1.0 - foam));   // 원본처럼 빛을 받지 않는 색 그대로
+#endif
   gl_FragColor = vec4(lit, 1.0);
 #ifdef OCEAN_FLOW_PAINT
   if (uFlowPaint.w > 0.5 && paint.y > 0.0) gl_FragColor.rgb = uFlowPaint.w > 7.5 ? flowRamp(paint.x) : vec3(pow(paint.z, 2.2));

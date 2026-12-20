@@ -160,7 +160,7 @@ export function createOcean(o = {}) {
       defines.OCEAN_FLOW_PAINT = 1; defines.OCEAN_FLOW_FALL = 1;
       U.uFlowPaint = { value: new THREE.Vector4(F.fallSpeed ?? 0.3, 0, F.cover ?? 0.97, 0) };
       U.uFlowPaint2 = { value: new THREE.Vector4(0, 0, 0, 0) };
-      U.uFlowRamp = { value: [srgbLin(F.top ?? [0.44, 0.62, 0.27]), srgbLin(F.bottom ?? [0.15, 0.22, 0.1]), new THREE.Color(), new THREE.Color(), new THREE.Color()] };
+      U.uFlowRamp = { value: [srgbLin(F.top ?? [0.456, 0.604, 0.25]), srgbLin(F.bottom ?? [0.16, 0.209, 0.09]), new THREE.Color(), new THREE.Color(), new THREE.Color()] };
     } else if (F.style === 'paint') {   // 칠한 듯한 무늬: strength(t) = 급류의 흰 정도(0~1)
       defines.OCEAN_FLOW_PAINT = 1;
       const R = F.ramp ?? ['#4a55c8', '#6f8fe0', '#8fd0ea', '#c9eef5', '#f6fcfd'];
