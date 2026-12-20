@@ -102,7 +102,14 @@ uniform float uTime;
 uniform sampler2D uScreen;   // 물을 뺀 장면(선형 색)
 uniform sampler2D uDepth;    // 그 깊이
 uniform vec2 uRes;
+uniform vec4 uRect;          // 화면을 나눠 그릴 때 이 그림이 차지한 자리(0~1: x, y, 폭, 높이). 보통 0,0,1,1
 uniform mat4 uProjInv, uViewInv;
+#ifdef OCEAN_FLOW
+// 흐르는 물 무늬(개울): 물길을 따라 흘러가는 긴 줄기와 잔 빗살. 우리가 새로 짠 무늬(2026-12-21)
+uniform sampler2D uFlowTex;  // 물길 표: 칸마다 (가운데 x, 반폭, 세기, 흐름 시각)
+uniform vec4 uFlow;          // x 물길 시작 t(= -z), y 물길 길이, z 표 칸 수, w 기준 빠르기(m/s)
+uniform vec4 uFlowLook;      // x 전체 세기, y 긴 줄기, z 빗살, w 무늬 크기(m)
+#endif
 
 const float color_step_softness = 0.25;
 const float sss_base = 0.3;
@@ -144,6 +151,44 @@ float noise2(vec2 p) { return valueNoise(p) * 0.65 + valueNoise(p * 2.13 + 17.0)
 float foamPattern(float amount, float pattern) {
   return smoothstep(1.0 - amount, 1.0 - amount + foam_softness, pattern) * step(0.001, amount);
 }
+#ifdef OCEAN_FLOW
+vec4 flowRow(float t) {
+  float f = clamp((t - uFlow.x) / uFlow.y, 0.0, 1.0) * (uFlow.z - 1.0);
+  int i = int(floor(f)); int j = min(i + 1, int(uFlow.z) - 1);
+  return mix(texelFetch(uFlowTex, ivec2(i, 0), 0), texelFetch(uFlowTex, ivec2(j, 0), 0), fract(f));
+}
+float flowHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+// x = 흰 줄기·빗살(0~1), y = 물길 안쪽(0~1)
+vec2 flowPattern(vec2 p) {
+  float t = -p.y;
+  vec4 row = flowRow(t);
+  float across = p.x - row.x, hw = max(row.y, 1e-3);
+  float inside = 1.0 - smoothstep(hw * 0.92, hw * 1.05, abs(across));
+  inside *= step(uFlow.x, t) * step(t, uFlow.x + uFlow.y);
+  if (inside <= 0.0 || row.z <= 0.0) return vec2(0.0, inside);
+  float u = uFlowLook.w;
+  float a = across / u;                       // 물길 옆 방향
+  float s = (row.w - uTime) * uFlow.w / u;    // 물길 따라(흘러감)
+  // 긴 줄기: 길게 늘인 잡음의 등고선 → 나뭇결처럼 굽이치며 갈라지는 가는 선
+  float aw = a + 0.16 * (valueNoise(vec2(s * 0.6, a * 0.8 + 2.0)) - 0.5);
+  float g = noise2(vec2(aw * 2.4, s * 0.5)) + 0.22 * valueNoise(vec2(aw * 6.0 + 3.1, s * 1.3));
+  float gs = g * 2.3;
+  float band = abs(fract(gs) - 0.5);
+  float wline = 0.022 + fwidth(gs) * 0.8;
+  float line = 1.0 - smoothstep(wline * 0.5, wline * 1.5, band);
+  line *= smoothstep(0.47, 0.6, noise2(vec2(a * 1.1 + 9.0, s * 0.3 + 4.0)));   // 군데군데만
+  line *= 1.0 - smoothstep(0.5, 1.5, fwidth(gs));                                 // 멀리서 뭉개지면 뺌
+  // 빗살: 잘게 선 세로 줄 무리. 무리의 위아래 끝이 줄마다 들쭉날쭉
+  float ca = a * 60.0, col = floor(ca), fc = fract(ca);
+  float jag = flowHash(col) - 0.5;
+  float blob = noise2(vec2(a * 2.0 + 5.0, s * 3.2 + jag * 1.6));
+  float comb = smoothstep(0.58, 0.62, blob) * step(0.42, flowHash(col + 17.0));
+  comb *= smoothstep(0.0, 0.3, fc) * (1.0 - smoothstep(0.7, 1.0, fc));
+  comb *= 1.0 - smoothstep(0.35, 0.8, fwidth(ca));                               // 멀리서는 사라짐
+  float k = max(line * uFlowLook.y, comb * uFlowLook.z) * row.z * uFlowLook.x;
+  return vec2(clamp(k, 0.0, 1.0) * inside, inside);
+}
+#endif
 // 물결 자국(배가 지나간 자리): x = 거품, y = 휘저어진 정도
 vec2 trailWake(vec2 p, float pattern) {
   float foam = 0.0, churn = 0.0;
@@ -197,7 +242,7 @@ void main() {
   float specks = texture(uFoamTex, sp + vec2(0.37, 0.71)).r
       * texture(uFoamTex, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * sp * 0.73 + vec2(0.11, 0.53)).r;
   // 물 뒤의 바닥 자리(깊이 그림에서)
-  vec4 viewFloor = uProjInv * vec4(suv * 2.0 - 1.0, depthValue * 2.0 - 1.0, 1.0);
+  vec4 viewFloor = uProjInv * vec4((suv - uRect.xy) / uRect.zw * 2.0 - 1.0, depthValue * 2.0 - 1.0, 1.0);
   viewFloor /= viewFloor.w;
   vec3 worldFloor = (uViewInv * vec4(viewFloor.xyz, 1.0)).xyz;
   vec3 floorN = normalize(cross(dFdx(worldFloor), dFdy(worldFloor)));
@@ -241,6 +286,10 @@ void main() {
   foam = max(foam, edgeFoam);
   vec2 wake = trailWake(vWorld.xz, pattern);
   foam = max(foam, wake.x);
+#ifdef OCEAN_FLOW
+  vec2 flow = flowPattern(vFlat);
+  foam = max(foam, flow.x);
+#endif
   color = mix(color, uShore, wake.y * 0.45);
 
   color *= 1.0 - smoothstep(uLen2.x, uLen2.y, camDist) * uDarkStrength;
@@ -259,7 +308,7 @@ void main() {
 
   float cover = max(mix(uShallowOpacity, 1.0, depthFactor), foam);
   vec2 bend = ripple.xz * uLen3.y * near * min(path, 2.0 * uLen1.w / 0.6);
-  vec3 below = textureLod(uScreen, suv + bend, 0.0).rgb * mix(uShallowTint, color * 1.4, depthFactor);
+  vec3 below = textureLod(uScreen, clamp(suv + bend, uRect.xy + 0.5 / uRes, uRect.xy + uRect.zw - 0.5 / uRes), 0.0).rgb * mix(uShallowTint, color * 1.4, depthFactor);
   vec3 albedo = mix(color, uFoamColor, foam) * cover;
   vec3 glowShallow = color * uShallowGlow * (1.0 - deepness) * (1.0 - foam) * cover * flatFloor;
   vec3 emission = below * (1.0 - cover) + uFoamColor * foam * uFoamGlow + sss * cover + vec3(sparkle) + glowShallow;

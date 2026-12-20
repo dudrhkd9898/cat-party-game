@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>개울 시험: 바다 부품 + 흐름 무늬</title>
+    <meta name="claude:search" content="고양이 파티 게임 종이배 개울 경주에 쓸 물 시험 화면. 출렁이는 바다 부품 위에 물길을 따라 흘러가는 흰 줄기와 빗살 무늬를 얹고, 화면을 좌우로 나눠 종이배 두 척을 배 뒤 낮은 카메라로 따라감. 배 뒤 물결 자국, 물가 거품, 그리는 속도 표시." />
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Galmuri11'; src: url('./fonts/Galmuri11.woff2') format('woff2'); }
+      html, body { margin: 0; height: 100%; background: #9fcbe8; overflow: hidden; font: 13px/1.4 'Galmuri11', system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+      #view { position: fixed; inset: 0; touch-action: none; }
+      #view canvas { display: block; }
+      #ui { position: fixed; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 5px; color: #1c2b36; max-width: calc(100% - 16px); }
+      #ui div { background: rgba(255,255,255,.82); border-radius: 8px; padding: 5px 8px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+      #ui a { color: #1c2b36; text-decoration: none; background: #fff; border: 2px solid #1c2b36; border-radius: 6px; padding: 3px 8px; }
+      #ui a.on { background: #1c2b36; color: #fff; }
+      #split { position: fixed; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: #1c2b36; display: none; }
+      .tag { position: fixed; bottom: 26px; padding: 2px 8px; border-radius: 6px; color: #fff; font-weight: 700; display: none; }
+      #credit { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #1c2b36; background: rgba(255,255,255,.7); border-radius: 6px; padding: 2px 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="split"></div>
+    <div class="tag" id="tag0" style="left:8px;background:#4f8fe0">파랑 팀</div>
+    <div class="tag" id="tag1" style="left:calc(50% + 8px);background:#e0584f">빨강 팀</div>
+    <div id="ui"></div>
+    <div id="credit">바다: BuldiDev "Water for Godot" (CC BY 4.0)을 옮겨 고침</div>
+    <script type="module" src="./src/river-demo.js"></script>
+  </body>
+</html>

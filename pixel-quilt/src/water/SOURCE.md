@@ -28,3 +28,8 @@
 - 무늬 그림(잔잔물결 노멀·거품 칸 무늬)은 고도 FastNoiseLite 대신 같은 성격의 잡음을 자바스크립트로 만듦.
 - 물방울은 고도 GPU 입자 대신 InstancedMesh + 자바스크립트 계산.
 - **아직 안 옮긴 것**: 물속에서 올려다본 면·물속 연출(`underwater/`), 배 안쪽 물 가리기(hull), 물마루 거품 남기기(`crest_foam_memory.gdshader`, `add_foam`), 배 앞머리 물살(bow wave)·계속 튀는 물방울.
+
+## 2026-12-21 더한 것 (원본에 없음, 우리 코드)
+- 물길 띠 그물 `riverGeometry`, `createOcean({ geometry })`
+- 흐르는 물 무늬 `flow` 옵션과 셰이더 `OCEAN_FLOW` 갈래(`flowPattern`): 긴 줄기 + 빗살. 우리가 새로 짠 계산
+- 화면을 나눠 그리기 `render(…, rect)`·`uRect`

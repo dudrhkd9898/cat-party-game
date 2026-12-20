@@ -107,7 +107,7 @@ export function createOcean(o = {}) {
   const P = { ...OCEAN_DEFAULTS, ...o };
   const scale = o.scale ?? 1, size = o.size ?? 120, step = o.step ?? Math.max(0.05, 0.5 * scale);
   const seg = Math.min(1024, Math.round(size / step));
-  const geo = new THREE.PlaneGeometry(size, size, seg, seg); geo.rotateX(-Math.PI / 2);
+  const geo = o.geometry ?? new THREE.PlaneGeometry(size, size, seg, seg); if (!o.geometry) geo.rotateX(-Math.PI / 2);
   const tex = textures();
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   const U = {
@@ -138,9 +138,25 @@ export function createOcean(o = {}) {
     uLen3: { value: new THREE.Vector4(P.scatterFade[1] * scale, P.floorRefraction / scale, P.edgeScale / scale, P.edgeWobble * scale) },
     uSunDir: { value: v3(P.sunDir).normalize() }, uSunColor: { value: srgb(P.sunColor) }, uAmbSky: { value: srgb(P.ambSky) }, uAmbGround: { value: srgb(P.ambGround) },
     uTime: { value: 0 }, uScreen: { value: null }, uDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
-    uProjInv: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() },
+    uProjInv: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
-  const material = new THREE.ShaderMaterial({ vertexShader: OCEAN_VERT, fragmentShader: OCEAN_FRAG, uniforms: U, side: THREE.DoubleSide });
+  // 흐르는 물 무늬(개울): flow = { t0, len, center(t), halfWidth(t), speed(t), strength(t) }, t = -z (물은 t 가 커지는 쪽으로 흐름)
+  const defines = {};
+  if (o.flow) {
+    const F = o.flow, N = 512, fn = (v, d) => (typeof v === 'function' ? v : () => (v ?? d));
+    const cx = fn(F.center, 0), hw = fn(F.halfWidth, 1), sp = fn(F.speed, 0.3), st = fn(F.strength, 1);
+    const data = new Float32Array(N * 4), ref = F.speedRef ?? sp(F.t0 ?? 0); let tau = 0;
+    for (let i = 0; i < N; i++) {
+      const t = (F.t0 ?? 0) + (i / (N - 1)) * F.len;
+      if (i) tau += (F.len / (N - 1)) / Math.max(0.02, sp(t - F.len / (N - 1) / 2));
+      data[i * 4] = cx(t); data[i * 4 + 1] = hw(t); data[i * 4 + 2] = st(t); data[i * 4 + 3] = tau;
+    }
+    const ft = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat, THREE.FloatType); ft.magFilter = ft.minFilter = THREE.NearestFilter; ft.needsUpdate = true;
+    U.uFlowTex = { value: ft }; U.uFlow = { value: new THREE.Vector4(F.t0 ?? 0, F.len, N, ref) };
+    U.uFlowLook = { value: new THREE.Vector4(F.amount ?? 1, F.lines ?? 0.6, F.comb ?? 0.75, F.unit ?? 1) };
+    defines.OCEAN_FLOW = 1;
+  }
+  const material = new THREE.ShaderMaterial({ vertexShader: OCEAN_VERT, fragmentShader: OCEAN_FRAG, uniforms: U, defines, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.set(o.center?.[0] ?? 0, o.y ?? 0, o.center?.[1] ?? 0);
   mesh.frustumCulled = false; mesh.name = 'Ocean'; mesh.userData.noLine = true;
@@ -257,10 +273,17 @@ export function createOcean(o = {}) {
       pushTrails();
     },
     /** 물을 뺀 장면 → 그림, 그다음 물까지 화면에 */
-    render(renderer, scene, camera) {
+    /** rect = 화면을 나눠 그릴 때 이 그림의 자리 { x, y, w, h } (CSS 점, y 는 아래에서부터). 주면 그 자리에만 그림 */
+    render(renderer, scene, camera, rect = null) {
       const r = ensureRT(renderer);
       camera.updateMatrixWorld();
       U.uProjInv.value.copy(camera.projectionMatrixInverse); U.uViewInv.value.copy(camera.matrixWorld);
+      if (rect) {
+        const pr = renderer.getPixelRatio(), x = Math.floor(rect.x * pr), y = Math.floor(rect.y * pr), w = Math.floor(rect.w * pr), h = Math.floor(rect.h * pr);
+        r.viewport.set(x, y, w, h); r.scissor.set(x, y, w, h); r.scissorTest = true;
+        U.uRect.value.set(x / r.width, y / r.height, w / r.width, h / r.height);
+        renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h); renderer.setScissorTest(true);
+      } else { r.viewport.set(0, 0, r.width, r.height); r.scissorTest = false; U.uRect.value.set(0, 0, 1, 1); }
       const vis = mesh.visible; mesh.visible = false;
       renderer.setRenderTarget(r); renderer.render(scene, camera);
       mesh.visible = vis; renderer.setRenderTarget(null); renderer.render(scene, camera);
@@ -268,6 +291,18 @@ export function createOcean(o = {}) {
     dispose() { geo.dispose(); material.dispose(); rt?.dispose(); },
   };
   return api;
+}
+
+/** 물길을 따라가는 띠 그물(개울용): center(t)·halfWidth(t), t = -z. createOcean({ geometry }) 에 넘김 */
+export function riverGeometry({ t0 = 0, len, center, halfWidth, step = 0.08, over = 0.15 }) {
+  const n = Math.ceil(len / step) + 1, pos = [], idx = [];
+  let cols = 0; for (let i = 0; i < n; i++) cols = Math.max(cols, Math.ceil((halfWidth(t0 + (i / (n - 1)) * len) + over) * 2 / step));
+  for (let i = 0; i < n; i++) {
+    const t = t0 + (i / (n - 1)) * len, c = center(t), w = halfWidth(t) + over;
+    for (let j = 0; j <= cols; j++) pos.push(c + (j / cols * 2 - 1) * w, 0, -t);
+    if (i) for (let j = 0; j < cols; j++) { const a = (i - 1) * (cols + 1) + j, b = a + 1, d = a + cols + 1, e = d + 1; idx.push(a, b, d, b, e, d); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 
 /** 물결 자국(원본 water_trail.gd): 움직이는 물체 뒤에 남는 거품 길 */

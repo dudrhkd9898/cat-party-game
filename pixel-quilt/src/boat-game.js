@@ -53,7 +53,7 @@ function ribbon(y0, y1, inner, outer, mat, h) {
 }
 
 /** 종이배: 접은 종이처럼 각진 배 + 뒤에 팀 깃발 */
-function makePaperBoat(team) {
+export function makePaperBoat(team) {
   const g = new THREE.Group();
   const L1 = 0.42, L0 = 0.25, X1 = 0.2, X0 = 0.13, H = 0.13;
   const v = (x, y, z) => [x, y, z];
