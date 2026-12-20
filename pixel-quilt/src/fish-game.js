@@ -5,7 +5,7 @@
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
 import * as THREE from 'three';
-import { createFish, fishBot, FISH, CW, CH, cellCenter } from './game/fish-rules.js';
+import { createFish, fishBot, FISH, CW, CH, cellCenter, magnetOn } from './game/fish-rules.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -41,6 +41,18 @@ function makeInside(L) {
     const l = new THREE.Mesh(new THREE.TorusGeometry(h.r + (h.gold ? 0.018 : 0.008), h.gold ? 0.016 : h.move ? 0.014 : 0.008, 6, 28), h.gold ? gray(0.97) : h.move ? gray(0.12) : gray(0.3));
     l.rotation.x = -Math.PI / 2; l.position.copy(W(h.x, h.y, 0.007)); g.add(l);
     if (h.move) movers.push({ o: h, meshes: [d, l], hs: [0.003, 0.007] });
+  }
+  // 바닥 칸: 얼음 = 아주 밝은 판 + 반짝 금, 해초 = 짙은 판 + 작은 풀 다발, 자석 = 짙은 테 + 가운데 말굽(켜지면 고리가 퍼짐)
+  for (const t of L.tiles || []) {
+    const tw = CW - FISH.WT - 0.01, th = CH - FISH.WT - 0.01;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.004, th), gray(t.kind === 'ice' ? 0.99 : t.kind === 'weed' ? 0.34 : 0.6)); base.position.copy(W(t.x, t.y, 0.002)); g.add(base);
+    if (t.kind === 'ice') for (let k = 0; k < 4; k++) { const ln = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.002, 0.008), gray(0.8)); ln.position.copy(W(t.x + (k % 2 ? 0.08 : -0.1), t.y + (k < 2 ? 0.07 : -0.06), 0.005)); ln.rotation.y = 0.6 + k; g.add(ln); }
+    if (t.kind === 'weed') for (let k = 0; k < 9; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.045, 4), gray(0.22)); c.position.copy(W(t.x + ((k % 3) - 1) * 0.12 + 0.02 * Math.sin(k * 7), t.y + (Math.floor(k / 3) - 1) * 0.1, 0.025)); g.add(c); }
+    if (t.kind === 'mag') {
+      const hs = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 6, 16, Math.PI * 1.3), gray(0.15)); hs.rotation.x = -Math.PI / 2; hs.rotation.z = Math.PI * 0.85; hs.position.copy(W(t.x, t.y, 0.02)); g.add(hs);
+      const ringM = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), new THREE.MeshBasicMaterial({ color: '#202020', transparent: true, depthWrite: false })); ringM.rotation.x = -Math.PI / 2; ringM.position.copy(W(t.x, t.y, 0.01)); ringM.visible = false; g.add(ringM);
+      g.userData.magnets = (g.userData.magnets || []).concat([{ t, ring: ringM, hs }]);
+    }
   }
   // 비탈 칸: 한쪽이 높은 쐐기(낮은 쪽 = 물고기가 쏠리는 쪽) + 화살표 셋
   if (L.ramp) {
@@ -176,31 +188,36 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
     cam.position.copy(tgt).addScaledVector(dir, -15); cam.up.copy(up); cam.lookAt(tgt);
   }
   // ---------- 고양이 + 레버: 좌우 담당은 기계 바깥 옆, 앞뒤 담당은 기계 앞 ----------
-  const cats = {};
-  for (const k of kinds) {
-    const p = P[k], c = makeCat();
-    scene.add(c.g);
-    const side = p.team === 0 ? -1 : 1;
-    const spot = p.axis === 'x' ? { x: TRAY_X[p.team] + side * (FISH.TW / 2 + 0.38), y: 0.05, face: side < 0 ? 0 : Math.PI } : { x: TRAY_X[p.team] - side * 0.35, y: -FISH.TH / 2 - 0.4, face: Math.PI / 2 };
+  // 레버 자리: 좌우 레버는 기계 바깥 옆, 앞뒤 레버는 기계 앞. 30초 레버 바꾸기 때 고양이가 서로 자리를 바꿈
+  const spotOf = (team, axis) => { const side = team === 0 ? -1 : 1; return axis === 'x' ? { x: TRAY_X[team] + side * (FISH.TW / 2 + 0.38), y: 0.05, face: side < 0 ? 0 : Math.PI } : { x: TRAY_X[team] - side * 0.35, y: -FISH.TH / 2 - 0.4, face: Math.PI / 2 }; };
+  const levers = [0, 1].map((team) => Object.fromEntries(['x', 'y'].map((axis) => {
+    const spot = spotOf(team, axis), side = team === 0 ? -1 : 1;
     // 레버: 땅의 받침 + 기우는 손잡이
     const lever = new THREE.Group(); lever.position.copy(W(spot.x + Math.cos(spot.face) * 0.17, spot.y + Math.sin(spot.face) * 0.17, 0));
     const lb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.1), gray(0.4)); lb.position.y = 0.03; lever.add(lb);
     const stick = new THREE.Group(); stick.position.y = 0.06; lever.add(stick);
     const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), gray(0.5)); sm.position.y = 0.15; stick.add(sm);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), gray(0.9)); knob.position.y = 0.3; stick.add(knob);
-    lever.rotation.y = p.axis === 'x' ? 0 : Math.PI / 2;
+    lever.rotation.y = axis === 'x' ? 0 : Math.PI / 2;
     shadowAll(lever); scene.add(lever);
     // 레버에서 쟁반 모서리로 이어진 쇠막대
-    const rodTo = p.axis === 'x' ? W(TRAY_X[p.team] + side * FISH.TW / 2, 0, TRAY_H) : W(spot.x, -FISH.TH / 2, TRAY_H);
+    const rodTo = axis === 'x' ? W(TRAY_X[team] + side * FISH.TW / 2, 0, TRAY_H) : W(spot.x, -FISH.TH / 2, TRAY_H);
     const rodFrom = lever.position.clone().add(V(0, 0.08, 0));
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6), gray(0.45));
     rod.position.copy(rodFrom).add(rodTo).multiplyScalar(0.5); rod.scale.y = rodFrom.distanceTo(rodTo);
     rod.quaternion.setFromUnitVectors(V(0, 1, 0), rodTo.clone().sub(rodFrom).normalize()); scene.add(rod);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.165, 24), new THREE.MeshBasicMaterial({ color: FISH_TEAM[p.team].color, transparent: true, opacity: 0.9, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.165, 24), new THREE.MeshBasicMaterial({ color: FISH_TEAM[team].color, transparent: true, opacity: 0.9, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.copy(W(spot.x, spot.y, 0.006)); scene.add(ring);
+    return [axis, { stick, spot }];
+  })));
+  const cats = {};
+  for (const k of kinds) {
+    const p = P[k], c = makeCat();
+    scene.add(c.g);
     let mark = null;
     if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; scene.add(mark); }
-    cats[k] = { ...c, spot, stick, mark };
+    const sp = spotOf(p.team, p.axis);
+    cats[k] = { ...c, mark, pos: { x: sp.x, y: sp.y }, face: sp.face };
   }
   // ---------- 효과 ----------
   const fx = [];
@@ -240,28 +257,29 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
   const kd = (e) => { if (!e.repeat) onKey(e, true); }, ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const padOld = pad.innerHTML;
-  const vert = me?.axis === 'y';
-  if (human) {
-    const tc = FISH_TEAM[me.team];
-    pad.innerHTML = `<div class="maze-pad">
-      <div class="mrole" style="border-color:${tc.color}"><b>${vert ? '↑↓' : '←→'}</b><span>너는 <b>${vert ? '앞뒤' : '좌우'}</b> 레버<br><small>${NAMES[mate.kind]}(컴퓨터)가 ${vert ? '좌우' : '앞뒤'} 레버</small></span></div>
-      <div class="mbar ${vert ? 'v' : 'h'}"><div class="mknob"></div></div>
-      <div class="mside">
-        <div class="mgauge"><span>나</span><div><i class="me"></i></div><span>${NAMES[mate.kind]}</span><div><i class="mt"></i></div></div>
-        <button class="cpush mpress" style="background:${COLOR[human]}">냥!<small style="color:#fff">같이 누르면 톡!</small></button>
-        <button class="sub mtilt">📱 기울기로 하기</button>
-      </div>
-      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · <b style="color:${tc.color}">${tc.name}</b> · 흰 테 구멍 = 바구니, 검은 구멍 = 바다 · 키보드: ${vert ? '↑↓' : '←→'}, K = 냥!</p></div>`;
-  } else pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 레버를 움직여요</p>`;
-  const bar = pad.querySelector('.mbar'), knob = pad.querySelector('.mknob');
-  const gMe = pad.querySelector('.mgauge .me'), gMt = pad.querySelector('.mgauge .mt');
-  let barId = null;
+  let vert = me?.axis === 'y', bar = null, knob = null, gMe = null, gMt = null, barId = null;
   const barMove = (e) => {
     const r = bar.getBoundingClientRect();
     input.bar = vert ? -(((e.clientY - r.top) / r.height) * 2 - 1) : ((e.clientX - r.left) / r.width) * 2 - 1;
     input.bar = Math.max(-1, Math.min(1, input.bar));
   };
-  if (bar) {
+  /** 휴대폰 화면(레버 바꾸기 때 다시 그림) */
+  function buildPad(swapped = false) {
+    if (!human) { pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 레버를 움직여요</p>`; return; }
+    vert = me.axis === 'y';
+    input.bar = 0; input.beta0 = null; barId = null;
+    const tc = FISH_TEAM[me.team], tiltOn = input.tilt !== null;
+    pad.innerHTML = `<div class="maze-pad">
+      <div class="mrole" style="border-color:${swapped ? '#ffe27a' : tc.color}"><b>${vert ? '↑↓' : '←→'}</b><span>${swapped ? '🔁 레버 바뀜! ' : ''}너는 <b>${vert ? '앞뒤' : '좌우'}</b> 레버<br><small>${NAMES[mate.kind]}(컴퓨터)가 ${vert ? '좌우' : '앞뒤'} 레버</small></span></div>
+      <div class="mbar ${vert ? 'v' : 'h'}"><div class="mknob"></div></div>
+      <div class="mside">
+        <div class="mgauge"><span>나</span><div><i class="me"></i></div><span>${NAMES[mate.kind]}</span><div><i class="mt"></i></div></div>
+        <button class="cpush mpress" style="background:${COLOR[human]}">냥!<small style="color:#fff">같이 누르면 톡!</small></button>
+        <button class="sub mtilt${tiltOn ? ' on' : ''}">${tiltOn ? '📱 기울기 켜짐 (끄기)' : '📱 기울기로 하기'}</button>
+      </div>
+      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · <b style="color:${tc.color}">${tc.name}</b> · 흰 테 구멍 = 바구니, 검은 구멍 = 바다 · 키보드: ${vert ? '↑↓' : '←→'}, K = 냥!</p></div>`;
+    bar = pad.querySelector('.mbar'); knob = pad.querySelector('.mknob');
+    gMe = pad.querySelector('.mgauge .me'); gMt = pad.querySelector('.mgauge .mt');
     bar.addEventListener('pointerdown', (e) => { barId = e.pointerId; try { bar.setPointerCapture(e.pointerId); } catch {} barMove(e); e.preventDefault(); });
     bar.addEventListener('pointermove', (e) => { if (e.pointerId === barId) barMove(e); });
     const end = (e) => { if (e.pointerId === barId) { barId = null; input.bar = 0; } };
@@ -274,6 +292,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
       input.tilt = 0; tb.textContent = '📱 기울기 켜짐 (끄기)'; tb.classList.add('on');
     });
   }
+  buildPad();
   const onOrient = (ev) => {
     if (input.tilt === null || ev.beta == null) return;
     if (vert) { if (input.beta0 === null) input.beta0 = ev.beta; input.tilt = Math.max(-1, Math.min(1, -(ev.beta - input.beta0) / 22)); }
@@ -288,12 +307,13 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
   };
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));
-  let phase = 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0, hopFlash = [-9, -9], shuffleAt = [-9, -9];
+  let swapAt = -1e9, phase = 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0, hopFlash = [-9, -9], shuffleAt = [-9, -9];
   const hudHTML = () => {
     const t = M.S.t, left = Math.max(0, M.S.dur - t), nowMs = performance.now();
     const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
       : phase === 'go' && t < 0.8 ? `<div class="cbig">레버를 잡아!</div>`
-      : t >= FISH.BREAK_AT && t < FISH.BREAK_AT + FISH.BREAK_T ? `<div class="cbig" style="font-size:26px">푸슉! 기계가 덜덜…</div>` : '';
+      : t >= FISH.BREAK_AT && t < FISH.BREAK_AT + FISH.BREAK_T ? `<div class="cbig" style="font-size:26px">푸슉! 기계가 덜덜…</div>`
+      : nowMs - swapAt < 1600 ? `<div class="cbig" style="font-size:28px">🔁 레버 바꿔!</div>` : '';
     const sc = [0, 1].map((ti) => `<span class="mprog" style="border-color:${FISH_TEAM[ti].color};width:auto;padding:0 6px;height:auto">🐟 ${M.S.trays[ti].score} · ${M.S.trays[ti].score + 1}단계</span>`).join('');
     const list = [0, 1].map((ti) => `<span style="border-color:${FISH_TEAM[ti].color}">${teams[ti].map((k) => `<i style="background:${COLOR[k]}"></i>${NAMES[k]}${k === human ? '(나)' : ''} <b>${P[k].axis === 'x' ? '←→' : '↑↓'}</b>`).join(' ')}</span>`).join('');
     let end = '';
@@ -335,6 +355,7 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
             if (e.type === 'drop') ringFx(tray, W(e.x, e.y, 0.01), 0.03, 0.12, '#ffffff', 0.4);
             if (e.type === 'bump') { const b = M.S.trays[e.team].fish; if (b) burst(tray, W(b.x, b.y, 0.04), '#ffffff', 3, 0.01, 0.12); }
             if (e.type === 'steam') { steam(0); steam(1); }
+            if (e.type === 'swap') { toast(0, '🔁 레버 바꿔!', '#ffe27a'); toast(1, '🔁 레버 바꿔!', '#ffe27a'); swapAt = nowMs; buildPad(true); }
           }
           M.S.events.length = 0;
           if (M.S.over) { phase = 'end'; endAt = nowMs; break; }
@@ -348,6 +369,11 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
         mc.tray.rotation.set(-tr.ty * MAX_ANG + (Math.random() - 0.5) * jit, 0, -tr.tx * MAX_ANG + (Math.random() - 0.5) * jit);
         const sq = (nowMs - shuffleAt[t]) / 300; mc.tray.position.y = TRAY_H + (sq >= 0 && sq < 1 ? 0.04 * Math.sin(sq * Math.PI) : 0) + (breaking ? (Math.random() - 0.5) * 0.01 : 0);
         const hf = (nowMs - hopFlash[t]) / 250; mc.holder.position.y = hf >= 0 && hf < 1 ? 0.03 * Math.sin(hf * Math.PI) : 0;
+        for (const mg of insides[t]?.userData.magnets || []) {   // 켜진 자석: 고리가 안으로 줄어들며 끌어당김을 보여 줌
+          const on = magnetOn(mg.t, M.S.t); mg.ring.visible = on;
+          if (on) { const q = (M.S.t * 2.5) % 1; mg.ring.scale.setScalar(FISH.MAG_R * (1 - q) + 0.05); mg.ring.material.opacity = 0.25 + 0.6 * q; }
+          mg.hs.position.y = 0.02 + (on ? 0.01 * Math.sin(M.S.t * 40) : 0);
+        }
         for (const mv of insides[t]?.userData.movers || []) mv.meshes.forEach((m, i) => m.position.copy(W(mv.o.x, mv.o.y, mv.hs ? mv.hs[i] : mv.h)));
         if (gears[t] && tr.gear) { gears[t].position.x = tr.gear.x; gears[t].position.z = -tr.gear.y; gears[t].rotation.y = tr.gear.a; }
         const b = tr.fish;
@@ -383,14 +409,18 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
       }
       // 고양이: 맡은 레버를 기울이는 쪽으로 몸도 기울임
       for (const p of M.S.players) {
-        const c = cats[p.kind], sp = c.spot;
-        c.g.position.copy(W(sp.x, sp.y, 0));
-        c.g.rotation.set(0, sp.face, 0);
+        const c = cats[p.kind], sp = spotOf(p.team, p.axis);
+        // 레버 바꾸기 때 다음 자리로 달려감
+        const dx = sp.x - c.pos.x, dy = sp.y - c.pos.y, d = Math.hypot(dx, dy), run = d > 0.01;
+        if (run) { const st = Math.min(d, 2.2 * dt); c.pos.x += (dx / d) * st; c.pos.y += (dy / d) * st; c.face = Math.atan2(dy, dx); } else c.face = sp.face;
+        c.g.position.copy(W(c.pos.x, c.pos.y, run ? Math.abs(Math.sin(nowMs / 60)) * 0.04 : 0));
+        c.g.rotation.set(0, c.face, 0);
         const pt = (nowMs - (pressFx[p.kind] ?? -1e9)) / 1000;
-        c.body.rotation.set(-p.inp * 0.15 * (p.axis === 'x' ? 0 : 1), 0, (p.axis === 'x' ? -p.inp * Math.sign(Math.cos(sp.face)) : 0) * 0.15);
+        const inp = run ? 0 : p.inp;
+        c.body.rotation.set(-inp * 0.15 * (p.axis === 'x' ? 0 : 1), 0, (p.axis === 'x' ? -inp * Math.sign(Math.cos(sp.face)) : 0) * 0.15);
         c.body.position.y = pt < 0.25 ? 0.05 * Math.sin((pt / 0.25) * Math.PI) : 0;
-        c.stick.rotation.set(0, 0, -p.inp * 0.5);
-        if (c.mark) c.mark.position.copy(W(sp.x, sp.y, 0.62 + 0.02 * Math.sin(nowMs / 150)));
+        levers[p.team][p.axis].stick.rotation.set(0, 0, -p.inp * 0.5);
+        if (c.mark) c.mark.position.copy(W(c.pos.x, c.pos.y, 0.62 + 0.02 * Math.sin(nowMs / 150)));
       }
       if (knob) { const v = myAxis(); knob.style[vert ? 'top' : 'left'] = `${(vert ? (1 - v) : (1 + v)) * 50}%`; }
       if (gMe) { const w = (v) => `left:${50 + Math.min(0, v) * 50}%;width:${Math.abs(v) * 50}%`; gMe.style.cssText = w(me.inp); gMt.style.cssText = w(mate.inp); }

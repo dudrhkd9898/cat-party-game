@@ -8,7 +8,8 @@
 // - 톱니 회전문은 모터로 저절로 돎(2026-12-20): 물고기를 밀어 보내기도, 밀어내기도 함. 단계가 오를수록 빨라짐.
 // - 단계(= 지금까지 넣은 수 + 1, 2026-12-20): 1단계 = 다 멈춤, 2단계 = 검은 구멍 1개가 좌우·앞뒤로 오감,
 //   3단계 = 구멍 2개 + 미닫이 칸막이 1개, 4단계부터 = 검은 구멍 모두 + 미닫이 칸막이 2개.
-// - 30초에 기계가 더 고장남: 3초 동안 덜덜 떨림(두 팀 동시).
+// - 30초에 기계가 더 고장남: 3초 동안 덜덜 떨림(두 팀 동시) → 떨림이 끝나면 팀마다 두 고양이의 좌우/앞뒤 레버가 서로 바뀜(2026-12-20).
+// - 바닥 칸(2026-12-20): 2단계부터 얼음 칸(미끄러움)·해초 칸(끈적, 느려짐), 3단계부터 자석 칸(4초마다 1초 동안 끌어당김).
 // - 냥!: 둘이 0.3초 안에 같이 누르면 쟁반을 톡 쳐서 물고기가 잠깐 뜸(구멍을 건너뜀).
 // - 60초 동안 많이 얻은 팀 승리. 두 팀 모두 n번째 물고기는 같은 칸막이(공평하게).
 // 좌표: 쟁반 가운데가 (0,0), x 오른쪽, y 뒤쪽(화면 위쪽). 단위 m.
@@ -23,6 +24,9 @@ export const FISH = {
   HOLE_IN: 0.5, GOLD_R: 0.1, BLACK_R: 0.075, BLACKS: 4,
   EXTRA_OPEN: 0.5,    // 미로에서 더 뚫는 칸막이 몫(길이 여러 갈래가 되게)
   RAMP_A: 0.5,         // 비탈 칸에서 쏠리는 가속(m/s²), 끝까지 기울인 ACC의 약 0.4배
+  ICE_FRICTION: 0.12, ICE_ACC: 1.3,   // 얼음 칸: 거의 안 멈춤, 기울기에 더 민감
+  WEED_FRICTION: 4.5, WEED_V: 0.3,    // 해초 칸: 빨리 멈춤, 최고 빠르기 제한
+  MAG_EVERY: 4, MAG_ON: 1, MAG_A: 1.8, MAG_R: 0.6,   // 자석 칸: 4초마다 1초 동안, 0.6m 안의 물고기를 칸 가운데로 끌어당김
   GEAR_L: 0.16, GEAR_T: 0.012, GEAR_W: 1.1, GEAR_W_UP: 0.25,   // 톱니 회전문: 팔 길이·두께·저절로 도는 빠르기(rad/s)·단계마다 더함(4단계까지)
   HOLE_W: 0.9, MOVE_W_UP: 0.15, SLIDE_W: 0.8,   // 움직이는 구멍·미닫이 칸막이 빠르기(rad/s), 단계마다 더함
   BREAK_AT: 30, BREAK_T: 3, SHAKE_A: 1.1,   // 30초에 3초 동안 덜덜(물고기에 무작위로 가해지는 가속)
@@ -75,6 +79,9 @@ export function makeLayout(seed, stage = 0) {
     holes.push({ x: cx + sx * (CW / 2 - FISH.BLACK_R - 0.05), y: cy + sy * (CH / 2 - FISH.BLACK_R - 0.05), r: FISH.BLACK_R, cell: c });
   }
   // 비탈 칸: 물고기가 한쪽으로 쏠림
+  // 바닥 칸: 2단계(stage 1)부터 얼음·해초, 3단계부터 자석
+  const tiles = [];
+  for (const kind of [stage >= 1 && 'ice', stage >= 1 && 'weed', stage >= 2 && 'mag'].filter(Boolean)) { const c = freeCell(); if (c) tiles.push({ cell: c, kind, x: cellCenter(...c)[0], y: cellCenter(...c)[1], ph: rng() * FISH.MAG_EVERY }); }
   const rc = freeCell(), dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const ramp = rc ? { cell: rc, dir: dirs[Math.floor(rng() * 4)] } : null;
   // 톱니 회전문: 뚫린 칸막이 자리 중 하나(떨어지는 칸·생선 구멍 칸 둘레는 피함)
@@ -106,14 +113,14 @@ export function makeLayout(seed, stage = 0) {
     const x = g.vert ? -FISH.TW / 2 + CW * (g.i + 1) : cellCenter(g.i, g.j)[0], y = g.vert ? cellCenter(g.i, g.j)[1] : -FISH.TH / 2 + CH * (g.j + 1);
     walls.push({ x, y, hx: g.vert ? WT / 2 : len / 2, hy: g.vert ? len / 2 : WT / 2, slide: { ax: g.vert ? 'y' : 'x', c: g.vert ? y : x, amp: len / 2, w: FISH.SLIDE_W + FISH.MOVE_W_UP * st, ph: rng() * Math.PI * 2 } });
   }
-  return { v, h, walls, holes, gold, drop, ramp, gear, nbrs, bfs, seed, stage };
+  return { v, h, walls, holes, gold, drop, ramp, gear, tiles, nbrs, bfs, seed, stage };
   function xy(c) { const [x, y] = cellCenter(...c); return { x, y }; }
 }
 
 /** 물고기가 있는 칸에서 생선 구멍 칸까지 갈 다음 칸(검은 구멍·비탈 칸은 조금 돌아가더라도 피함) */
 export function nextCell(L, from) {
   const key = (c) => c.join(), goal = key(L.gold);
-  const cost = (c) => 1 + (L.holes.some((hh) => !hh.gold && hh.cell && key(hh.cell) === key(c)) ? 1.5 : 0) + (L.ramp && key(L.ramp.cell) === key(c) ? 0.8 : 0);
+  const cost = (c) => 1 + (L.holes.some((hh) => !hh.gold && hh.cell && key(hh.cell) === key(c)) ? 1.5 : 0) + (L.ramp && key(L.ramp.cell) === key(c) ? 0.8 : 0) + ((L.tiles || []).some((t) => key(t.cell) === key(c)) ? 0.6 : 0);
   const dist = new Map([[key(from), 0]]), prev = new Map(), open = [from];
   while (open.length) {
     open.sort((a, b) => dist.get(key(a)) - dist.get(key(b)));
@@ -127,6 +134,9 @@ export function nextCell(L, from) {
 }
 
 /** 움직이는 구멍·미닫이 칸막이를 시각 t의 자리로(같은 칸막이를 두 팀이 같이 써도 시각만으로 정해지므로 같음) */
+/** 자석이 켜져 있는가(칸마다 시작 시각이 조금씩 다름) */
+export const magnetOn = (tile, t) => ((t + tile.ph) % FISH.MAG_EVERY) >= FISH.MAG_EVERY - FISH.MAG_ON;
+
 export function moveParts(L, t) {
   for (const hh of L.holes) if (hh.move) hh[hh.move.ax] = hh.move.c + hh.move.amp * Math.sin(hh.move.w * t + hh.move.ph);
   for (const w of L.walls) if (w.slide) w[w.slide.ax] = w.slide.c + w.slide.amp * Math.sin(w.slide.w * t + w.slide.ph);
@@ -189,6 +199,8 @@ export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
     S.t += dt;
     const breaking = S.t >= FISH.BREAK_AT && S.t < FISH.BREAK_AT + FISH.BREAK_T;
     if (breaking && !S.broken) { S.broken = true; ev({ type: 'steam' }); }
+    // 레버 바꾸기: 덜덜이 끝나는 순간 팀마다 두 고양이의 축이 서로 바뀜
+    if (S.broken && !S.swapped && S.t >= FISH.BREAK_AT + FISH.BREAK_T) { S.swapped = true; for (const p of S.players) p.axis = p.axis === 'x' ? 'y' : 'x'; ev({ type: 'swap' }); }
     for (const tr of S.trays) {
       const mates = S.players.filter((p) => p.team === tr.team);
       for (const p of mates) {
@@ -219,9 +231,15 @@ export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
       let ax = FISH.ACC * tr.tx + tr.shake[0], ay = FISH.ACC * tr.ty + tr.shake[1];
       const [ci, cj] = cellOf(b.x, b.y), L = tr.L;
       if (L.ramp && ci === L.ramp.cell[0] && cj === L.ramp.cell[1] && !up) { ax += FISH.RAMP_A * L.ramp.dir[0]; ay += FISH.RAMP_A * L.ramp.dir[1]; }
+      // 바닥 칸: 지금 칸의 종류 + 켜진 자석
+      const tile = up ? null : (L.tiles || []).find((t) => t.cell[0] === ci && t.cell[1] === cj);
+      let fric = FISH.FRICTION, vmax = FISH.MAX_V;
+      if (tile?.kind === 'ice') { fric = FISH.ICE_FRICTION; ax *= FISH.ICE_ACC; ay *= FISH.ICE_ACC; }
+      if (tile?.kind === 'weed') { fric = FISH.WEED_FRICTION; vmax = FISH.WEED_V; }
+      if (!up) for (const t of L.tiles || []) if (t.kind === 'mag' && magnetOn(t, S.t)) { const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy); if (d < FISH.MAG_R && d > 0.01) { const k = FISH.MAG_A * (1 - d / FISH.MAG_R * 0.5); ax += (dx / d) * k; ay += (dy / d) * k; } }
       b.vx += ax * dt; b.vy += ay * dt;
-      const f = Math.max(0, 1 - FISH.FRICTION * dt); b.vx *= f; b.vy *= f;
-      const sp = Math.hypot(b.vx, b.vy); if (sp > FISH.MAX_V) { b.vx *= FISH.MAX_V / sp; b.vy *= FISH.MAX_V / sp; }
+      const f = Math.max(0, 1 - fric * dt); b.vx *= f; b.vy *= f;
+      const sp = Math.hypot(b.vx, b.vy); if (sp > vmax) { b.vx *= vmax / sp; b.vy *= vmax / sp; }
       b.x += b.vx * dt; b.y += b.vy * dt;
       collideWalls(b, L, tr.team); collideGear(b, tr.gear, tr.team); collideWalls(b, L, tr.team);
       // 정확도(MVP용): 내 축 기울기가 다음 칸 방향과 같은 쪽이면 +
