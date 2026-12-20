@@ -48,7 +48,7 @@ scene.add(boat);
 const boatFloat = floatOn(ocean, boat, { sink: 0.1 * S, radius: 1.2 * S });
 ocean.addTrail(new WaterTrail(boat, { scale: S }));
 let boatAng = 0;
-const R = 22 * S, V = 5 * Math.sqrt(S);
+const R = 22 * S, V = 5 * S;   // 배도 크기에 맞춰 같은 비율로 느리게
 
 const splasher = createSplasher(ocean, scene);
 // 떨어뜨리는 상자

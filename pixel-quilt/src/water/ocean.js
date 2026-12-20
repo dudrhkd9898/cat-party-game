@@ -100,7 +100,7 @@ const textures = () => (sharedTex ||= { detail: makeDetailNormal(), foam: makeFo
 /**
  * 바다 만들기
  * @param {object} o size 넓이(m, 정사각), step 그물 칸(m), center [x, z], y 바다 높이,
- *   scale 길이 배율, speed 파도 빠르기 배수, sea 'calm'|'lively'|'rough' 또는 [[방향, 파장, 높이, 가파름], …](원본 m 단위),
+ *   scale 길이 배율, speed 파도 빠르기 배수(기본 1 = 크기를 줄여도 원본과 같은 느낌), sea 'calm'|'lively'|'rough' 또는 [[방향, 파장, 높이, 가파름], …](원본 m 단위),
  *   그 밖의 키는 OCEAN_DEFAULTS 를 덮어씀
  */
 export function createOcean(o = {}) {
@@ -146,7 +146,9 @@ export function createOcean(o = {}) {
   mesh.frustumCulled = false; mesh.name = 'Ocean'; mesh.userData.noLine = true;
 
   // ---------- 파도 ----------
-  let shape = [], wsize = [], time = 0, speed = o.speed ?? 1;
+  // 빠르기: 작은 파도는 진짜로는 더 빨리 움직임(√(g·k)). 크기만 줄인 바다는 그 때문에 물살이 빨라 보이므로
+  // 기본으로 √scale 을 곱해 '원본 바다를 멀리서 본 것'과 같은 빠르기로 맞춤. speed 를 주면 그 값을 더 곱함
+  let shape = [], wsize = [], time = 0, speed = Math.sqrt(scale) * (o.speed ?? 1);
   function setWaves(sea) {
     const list = typeof sea === 'string' ? SEA_STATES[sea] : sea;
     shape = []; wsize = [];
