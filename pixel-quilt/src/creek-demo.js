@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCreek } from './water/creek.js';
 
 const Q = new URLSearchParams(location.search);
+if (Q.get('ref')) { const { runCreekRef } = await import('./creek-ref.js'); await runCreekRef(Q); throw new Error('ref'); }
 const camMode = Q.get('cam') || 'game', refract = Q.get('refract') !== '0', layer = Q.get('layer') || 'all';
 const still = Q.has('t'), T0 = Number(Q.get('t') || 0);
 
@@ -32,11 +33,11 @@ sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -6,
 scene.add(sun, sun.target);
 
 // ---- 개울 ----
-const creek = createCreek({ path, len: LEN, halfWidth: hwF, speed: speedF, rough: roughF, refract, sunDir: SUN.toArray(), y: 0 });
+const creek = createCreek({ path, len: LEN, halfWidth: hwF, speed: speedF, rough: roughF, refract, y: 0, hash: Q.get('hash') || 'new' });
 scene.add(creek.mesh);
 { // 층만 따로 보기
   const U = creek.uniforms, only = { streak: 'uStreak', speck: 'uSpeck', lines: 'uLines', edge: 'uEdge', ring: 'uRingK' };
-  if (layer !== 'all') { for (const k of Object.values(only)) U[k].value = 0; U.uEnv.value = 0; U.uSun.value = 0; U.uRim.value = 0; if (only[layer]) U[only[layer]].value = 1; }
+  if (layer !== 'all') { for (const k of Object.values(only)) U[k].value = 0; U.uGlint.value = 0; U.uFoam.value = 0; if (only[layer]) U[only[layer]].value = 1; if (layer === 'glint') U.uGlint.value = 1; }
 }
 
 // ---- 땅: 물길에서 떨어진 거리로 바닥(돌판)과 둑(풀) ----
@@ -188,7 +189,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 const ui = document.getElementById('ui');
 if (Q.get('ui') === '0') ui.style.display = 'none';
 const link = (k, v) => { const q = new URLSearchParams(location.search); q.set(k, v); return '?' + q; };
-const LAYERS = [['all', '모두'], ['glass', '바탕만'], ['streak', '흐름 줄기'], ['speck', '흰 점'], ['lines', '반짝이 띠'], ['edge', '물가 띠'], ['ring', '물결 고리']];
+const LAYERS = [['all', '모두'], ['glass', '바탕만'], ['streak', '흐름 줄기'], ['speck', '흰 점'], ['lines', '반짝이 띠'], ['edge', '물가 띠'], ['ring', '물결 고리'], ['glint', '반사']];
 ui.innerHTML = `
   <div><b>시점</b> ${[['game', '게임 각도'], ['persp', '비스듬히'], ['top', '위에서']].map(([k, n]) => `<a class="${camMode === k ? 'on' : ''}" href="${link('cam', k)}">${n}</a>`).join('')}</div>
   <div><b>바닥 비침</b> <a class="${refract ? 'on' : ''}" href="${link('refract', 1)}">켬</a><a class="${!refract ? 'on' : ''}" href="${link('refract', 0)}">끔(가벼움)</a></div>

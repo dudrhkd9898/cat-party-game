@@ -8,25 +8,79 @@
 //   물 튀김 고리(한 번 퍼짐): creek.splash(x, z, r)
 //
 // path(t) 는 t = 0..len 에서 물길 가운데 [x, z]. 반폭·속도·급류는 같은 t 로 받음.
-// unit = 원본 1 단위가 몇 m 인지(원본 개울 폭 1.112). 기본은 개울 폭에 맞춤.
+// unit = 원본 1 단위가 몇 m 인지(원본 물가 사이 폭 = 1). 기본은 개울 폭에 맞춤.
 import * as THREE from 'three';
 import { CREEK_VERT, CREEK_FRAG, MAX_RINGS } from './creek-shader.js';
+import { CREEK_ENV_B64, CREEK_ENV_W, CREEK_ENV_H, CREEK_ENV_MAX } from './creek-env.js';
 
 const lin = (hex) => { const c = new THREE.Color(); c.setStyle(hex, THREE.SRGBColorSpace); return c; };
 
 export const CREEK_DEFAULTS = {
-  // 색은 원본 영상에서 잰 값 기준(sRGB)
-  tint: '#c2fff6',        // 유리 색: 원본 (0.52, 1.0, 0.93) 선형 → sRGB
-  water: '#5a97ae',       // 바닥 비침을 끈 때의 물색(영상 가운데 밝기)
+  tint: [0.5191, 1.0, 0.9289],   // 원본 유리 색(선형). '#hex' 도 됨
+  water: '#5a97ae',       // 바닥 비침을 끈 때의 물색
   waterAlpha: 0.62,
-  deepA: '#2f6f7c', deepB: '#2a6470',   // 깊은 물색 두 가지(초록 얼룩을 파랑 쪽으로 옮긴 색)
-  edgeGreen: '#0e3a14',   // 물가 쪽에 더해지는 초록
-  skyTop: '#9fd2ee', skyLow: '#e6f6fb', sunDir: [-0.35, 0.8, 0.45], sunCol: '#fff6e0',
-  env: 0.12, sun: 1.2, ior: 0.016, dotBright: 3, depthK: 0.25, deepMul: 0.72,
-  streak: 0.3, speck: 1, lines: 1, edge: 1, rim: 0.35, ringK: 1,
-  step: 0.25, cols: 14, overhang: 0.35, y: 0, flowLook: 1,
+  // 원본의 해 둘(위에서 곧게 내리쬐는 주황 해 세기 4 · 비스듬한 흰 해 세기 1)과 둘레 빛. 방향은 three 좌표(y 가 위)
+  sunDirA: [0, 1, 0], sunColA: [0, 0, 0],   // 곧게 내리쬐는 주황 해(세기 4, 색 1·0.61·0.22)는 기준 그림의 반사에 나타나지 않아 뺌
+  sunDirB: [-0.5076, 0.7643, 0.3978], sunColB: [1, 1, 1], amb: [0.0509, 0.0509, 0.0509],
+  glint: 1, ior: 0.03, dotBright: 50, colorK: 1, depthK: 0, deepMul: 0.72, foam: 0.6,
+  streak: 1, speck: 1, lines: 1, edge: 1, ringK: 1,
+  step: 0.25, cols: 14, overhang: 0.12, y: 0, flowLook: 1, fps: 24,
+  hash: 'new',            // 보로노이 난수: 'new' = 요즘 블렌더(5.x, 기준 그림과 견줌) / 'old' = 4.x
   refract: true, resolution: 1,
 };
+const col = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace) : lin(c));
+let envTex = null;
+function envMap() {
+  if (envTex) return envTex;
+  const bin = atob(CREEK_ENV_B64), data = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+  envTex = new THREE.DataTexture(data, CREEK_ENV_W, CREEK_ENV_H, THREE.RGBAFormat);
+  envTex.wrapS = THREE.RepeatWrapping; envTex.magFilter = envTex.minFilter = THREE.LinearFilter; envTex.needsUpdate = true; return envTex;
+}
+function makeUniforms(o, unit, vRef, rings, ringT) {
+  return {
+    uFrame: { value: 1 }, uTime: { value: 0 }, uUnit: { value: unit }, uVRef: { value: vRef }, uDbg: { value: o.debug || 0 },
+    uScreen: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uRefract: { value: o.refract ? 1 : 0 },
+    uTint: { value: col(o.tint) }, uWater: { value: col(o.water) }, uWaterA: { value: o.waterAlpha },
+    uSunDirA: { value: new THREE.Vector3(...o.sunDirA) }, uSunColA: { value: new THREE.Vector3(...o.sunColA) },
+    uSunDirB: { value: new THREE.Vector3(...o.sunDirB) }, uSunColB: { value: new THREE.Vector3(...o.sunColB) }, uAmb: { value: new THREE.Vector3(...o.amb) },
+    uGlint: { value: o.glint }, uIor: { value: o.ior }, uDotBright: { value: o.dotBright }, uColorK: { value: o.colorK },
+    uDepthK: { value: o.depthK }, uDeepMul: { value: o.deepMul }, uFoam: { value: o.foam },
+    uStreak: { value: o.streak }, uSpeck: { value: o.speck }, uLines: { value: o.lines }, uEdge: { value: o.edge }, uRingK: { value: o.ringK },
+    uRings: { value: rings }, uRingT: { value: ringT }, uEnvMap: { value: envMap() }, uEnvMax: { value: CREEK_ENV_MAX },
+  };
+}
+function screenTarget(o, U) {
+  let rt = null;
+  return {
+    ensure(renderer) {
+      const v = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const w = Math.max(1, Math.round(v.x * o.resolution)), h = Math.max(1, Math.round(v.y * o.resolution));
+      if (!rt || rt.width !== w || rt.height !== h) { rt?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); U.uScreen.value = rt.texture; }
+      U.uRes.value.set(v.x, v.y); return rt;
+    },
+    dispose() { rt?.dispose(); },
+  };
+}
+
+// 원본 물 모양 그대로(블렌더 좌표: z 가 위) — 기준 그림과 견줄 때만 씀. mesh = { pos, uv, nrm } (삼각형마다 점 셋)
+export function createCreekRef(meshData, o = {}) {
+  o = { ...CREEK_DEFAULTS, sunDirA: [0, 0, 1], sunDirB: [-0.5076, -0.3978, 0.7643], ...o };
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(meshData.pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(meshData.nrm, 3));
+  geo.setAttribute('aUvB', new THREE.Float32BufferAttribute(meshData.uv, 2));
+  const none = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
+  const U = makeUniforms(o, 1, 0, none, none.map(() => new THREE.Vector4()));
+  const defines = { CREEK_REF: 1 }; if (o.hash === 'new') defines.BL_HASH_PCG = 1;
+  const material = new THREE.ShaderMaterial({ vertexShader: CREEK_VERT, fragmentShader: CREEK_FRAG, uniforms: U, defines, transparent: true, depthWrite: true, side: THREE.FrontSide });
+  const mesh = new THREE.Mesh(geo, material); mesh.renderOrder = 2;
+  const st = screenTarget(o, U);
+  return { mesh, uniforms: U, setFrame(f) { U.uFrame.value = f; U.uTime.value = f / o.fps; },
+    render(renderer, scene, camera) {
+      if (o.refract && !(U.uDbg.value > 0)) { const rt = st.ensure(renderer); mesh.visible = false; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); mesh.visible = true; }
+      renderer.render(scene, camera);
+    } };
+}
 
 export function createCreek(o = {}) {
   o = { ...CREEK_DEFAULTS, ...o };
@@ -34,7 +88,8 @@ export function createCreek(o = {}) {
   const f = (v, d) => (typeof v === 'function' ? v : () => (v ?? d));
   const path = o.path ?? ((t) => [0, -t]), hwF = f(o.halfWidth, 1.1), spF = f(o.speed, 0.25), roF = f(o.rough, 0);
   const vRef = spF(0) * o.flowLook;
-  const unit = o.unit ?? (hwF(len * 0.5) * 2) / 1.112;
+  let hwSum = 0; for (let i = 0; i <= 20; i++) hwSum += hwF((i / 20) * len);
+  const unit = o.unit ?? (hwSum / 21) * 2;   // 원본 물가 사이 폭 = 1 → 평균 개울 폭
 
   // ---- 가운데 선을 걸음마다 뽑기: 실제 거리 s, 흐름 시각 tau ----
   const n = Math.max(2, Math.ceil(len / o.step) + 1);
@@ -67,26 +122,15 @@ export function createCreek(o = {}) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aCreek', new THREE.BufferAttribute(cr, 4));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   geo.setAttribute('aRough', new THREE.BufferAttribute(ro, 1));
   geo.setIndex(idx); geo.computeBoundingSphere();
 
   const rings = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
   const ringT = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
-  const U = {
-    uTime: { value: 0 }, uUnit: { value: unit }, uVRef: { value: vRef },
-    uScreen: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uRefract: { value: o.refract ? 1 : 0 },
-    uTint: { value: lin(o.tint) }, uWater: { value: lin(o.water) }, uWaterA: { value: o.waterAlpha },
-    uDeepA: { value: lin(o.deepA) }, uDeepB: { value: lin(o.deepB) }, uEdgeGreen: { value: lin(o.edgeGreen) },
-    uSkyTop: { value: lin(o.skyTop) }, uSkyLow: { value: lin(o.skyLow) },
-    uSunDir: { value: new THREE.Vector3(...o.sunDir).normalize() }, uSunCol: { value: lin(o.sunCol) },
-    uEnv: { value: o.env }, uSun: { value: o.sun }, uIor: { value: o.ior }, uDotBright: { value: o.dotBright },
-    uDepthK: { value: o.depthK }, uDeepMul: { value: o.deepMul },
-    uStreak: { value: o.streak }, uSpeck: { value: o.speck }, uLines: { value: o.lines }, uEdge: { value: o.edge },
-    uRim: { value: o.rim }, uRingK: { value: o.ringK },
-    uRings: { value: rings }, uRingT: { value: ringT },
-  };
+  const U = makeUniforms(o, unit, vRef, rings, ringT);
   const material = new THREE.ShaderMaterial({
-    vertexShader: CREEK_VERT, fragmentShader: CREEK_FRAG, uniforms: U,
+    vertexShader: CREEK_VERT, fragmentShader: CREEK_FRAG, uniforms: U, defines: o.hash === 'new' ? { BL_HASH_PCG: 1 } : {},
     transparent: true, depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, material);
@@ -122,7 +166,7 @@ export function createCreek(o = {}) {
     addRing, splash,
     setRefract(on) { o.refract = on; U.uRefract.value = on ? 1 : 0; },
     update(dt) {
-      U.uTime.value += dt;
+      U.uTime.value += dt; U.uFrame.value = 1 + U.uTime.value * o.fps;
       for (let i = live.length - 1; i >= 0; i--) {
         const h = live[i];
         if (h.follow) { h.x = h.follow.position.x; h.z = h.follow.position.z; }
