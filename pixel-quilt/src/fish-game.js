@@ -173,8 +173,12 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.7)); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  const machines = [0, 1].map((t) => { const o = makeMachine(t); scene.add(o.holder); return o; });
+  // 갑판: 바닥·기계·레버·고양이를 한 묶음으로 → 폭풍 때 통째로 기울어짐(빛·카메라는 그대로)
+  const deck = new THREE.Group(); scene.add(deck);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.7)); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; deck.add(floor);
+  // 갑판 널빤지 줄: 기울어진 것이 눈에 보이게(앞뒤로 0.5m마다 가는 홈)
+  for (let z = -5.75; z <= 5.75; z += 0.5) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.03), gray(0.6)); ln.rotation.x = -Math.PI / 2; ln.position.set(0, 0.002, z); ln.receiveShadow = true; deck.add(ln); }
+  const machines = [0, 1].map((t) => { const o = makeMachine(t); deck.add(o.holder); return o; });
   const insides = [null, null], gears = [null, null], fishes = [0, 1].map((t) => { const f = makeFishMesh(); machines[t].tray.add(f); f.visible = false; return f; }), fishLook = ['0n', '0n'];
   const basketFish = [[], []], rollers = [];
   let builtL = [null, null];
@@ -215,23 +219,23 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
     const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), gray(0.5)); sm.position.y = 0.15; stick.add(sm);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), gray(0.9)); knob.position.y = 0.3; stick.add(knob);
     lever.rotation.y = axis === 'x' ? 0 : Math.PI / 2;
-    shadowAll(lever); scene.add(lever);
+    shadowAll(lever); deck.add(lever);
     // 레버에서 쟁반 모서리로 이어진 쇠막대
     const rodTo = axis === 'x' ? W(TRAY_X[team] + side * FISH.TW / 2, 0, TRAY_H) : W(spot.x, -FISH.TH / 2, TRAY_H);
     const rodFrom = lever.position.clone().add(V(0, 0.08, 0));
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6), gray(0.45));
     rod.position.copy(rodFrom).add(rodTo).multiplyScalar(0.5); rod.scale.y = rodFrom.distanceTo(rodTo);
-    rod.quaternion.setFromUnitVectors(V(0, 1, 0), rodTo.clone().sub(rodFrom).normalize()); scene.add(rod);
+    rod.quaternion.setFromUnitVectors(V(0, 1, 0), rodTo.clone().sub(rodFrom).normalize()); deck.add(rod);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.165, 24), new THREE.MeshBasicMaterial({ color: FISH_TEAM[team].color, transparent: true, opacity: 0.9, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.copy(W(spot.x, spot.y, 0.006)); scene.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.copy(W(spot.x, spot.y, 0.006)); deck.add(ring);
     return [axis, { stick, spot }];
   })));
   const cats = {};
   for (const k of kinds) {
     const p = P[k], c = makeCat();
-    scene.add(c.g);
+    deck.add(c.g);
     let mark = null;
-    if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; scene.add(mark); }
+    if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; deck.add(mark); }
     const sp = spotOf(p.team, p.axis);
     cats[k] = { ...c, mark, pos: { x: sp.x, y: sp.y }, face: sp.face };
   }
@@ -387,12 +391,12 @@ export async function runFishGame({ host, pad, teams, human = null, seed = Date.
         }
       }
       const breaking = M.S.t >= FISH.BREAK_AT && M.S.t < FISH.BREAK_AT + FISH.BREAK_T;
+      { const [stx, sty] = stormTilt(M.S); deck.rotation.set(-sty * MAX_ANG, 0, -stx * MAX_ANG); }   // 폭풍: 갑판째 기울어짐(규칙의 기울기와 같은 양)
       for (const tr of M.S.trays) {
         const t = tr.team, mc = machines[t]; let f = fishes[t];
         if (builtL[t] !== tr.L) rebuild(t);
         const jit = breaking ? 0.012 : 0;
-        const [stx, sty] = stormTilt(M.S);   // 폭풍: 갑판째 기울어짐
-        mc.tray.rotation.set(-(tr.ty + sty) * MAX_ANG + (Math.random() - 0.5) * jit, 0, -(tr.tx + stx) * MAX_ANG + (Math.random() - 0.5) * jit);
+        mc.tray.rotation.set(-tr.ty * MAX_ANG + (Math.random() - 0.5) * jit, 0, -tr.tx * MAX_ANG + (Math.random() - 0.5) * jit);   // 폭풍 기울기는 갑판(deck)이 맡음
         const sq = (nowMs - shuffleAt[t]) / 300; mc.tray.position.y = TRAY_H + (sq >= 0 && sq < 1 ? 0.04 * Math.sin(sq * Math.PI) : 0) + (breaking ? (Math.random() - 0.5) * 0.01 : 0);
         const hf = (nowMs - hopFlash[t]) / 250; mc.holder.position.y = hf >= 0 && hf < 1 ? 0.03 * Math.sin(hf * Math.PI) : 0;
         for (const mg of insides[t]?.userData.magnets || []) {   // 켜진 자석: 고리가 안으로 줄어들며 끌어당김을 보여 줌
