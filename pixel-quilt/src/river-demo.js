@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { createOcean, riverGeometry, WaterTrail, floatOn } from './water/ocean.js';
 import { createCreek } from './water/creek.js';
 import { createLayerStream } from './water/layerfall.js';
-import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boat-rules.js';
-import { makePaperBoat } from './boat-game.js';
+import { createBoat, boatBot, BOAT, creekX, creekHW, creekAng } from './game/boat-rules-v1.js';
+import { makePaperBoat } from './boat-game-v1.js';
 
 const Q = new URLSearchParams(location.search);
 const water = Q.get('water') || 'fall', split = Q.get('split') !== '0', still = Q.has('t'), T0 = Number(Q.get('t') || 0);
