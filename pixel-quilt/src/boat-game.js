@@ -1,7 +1,8 @@
 // 2대2 미니게임 "종이배 개울 경주" 화면 2판 (2026-12-21, 회색 기본 도형 시험판: 재미·밸런스가 맞으면 비주얼을 입힘)
 // 규칙은 game/boat-rules.js. 여기서는 그리기(좌우 분할 화면 + 배 뒤 낮은 원근 카메라, 위쪽 작은 코스 지도) + 휴대폰 조작 + 컴퓨터 고양이.
 // - 운전: 휴대폰 화면 왼쪽·오른쪽을 엄지로 아래로 쓸면 그쪽 노를 저음(같이 쓸면 영차). 키보드 A·D(←→), W = 둘 다.
-// - 사수: 조준판을 끌거나 휴대폰을 돌려(기울기 켜면) 조준점을 움직이고 발사 버튼을 누르는 동안 쏨. 가운데 버튼. 키보드 방향키·스페이스·C.
+// - 사수: 조준판을 끌거나 휴대폰을 돌려(기울기 켜면) 조준점을 움직이고 발사 버튼을 누르는 동안 워터볼을 연달아 날림. 가운데 버튼. 키보드 방향키·스페이스·C.
+// - 2판 손질(2026-12-21): 평지 없는 래프팅·코스 2배·속도 2배, 물줄기 → 워터볼(맞으면 경직), 폭포에서 진짜로 날아 떨어짐.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
 import * as THREE from 'three';
@@ -24,7 +25,7 @@ const SKY = '#c9d6dc';
 /** 물: 바탕색(점마다: 잔잔 = 청회색, 급류 = 밝게, 폭포 = 흰색) + 물살 빠르기대로 흘러가는 줄무늬 + 둑 가 거품 */
 function waterMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uFog: { value: new THREE.Color(SKY) }, uNear: { value: 16 }, uFar: { value: 46 } },
+    uniforms: { uTime: { value: 0 }, uFog: { value: new THREE.Color(SKY) }, uNear: { value: 26 }, uFar: { value: 80 } },
     vertexShader: `attribute float aFlow; attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying float vFlow; varying float vDepth;
       void main(){ vUv = uv; vCol = color; vFlow = aFlow; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uFog; uniform float uNear; uniform float uFar; varying vec2 vUv; varying vec3 vCol; varying float vFlow; varying float vDepth;
@@ -96,7 +97,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 16, 46);
+  scene.fog = new THREE.Fog(SKY, 26, 80);
   scene.add(new THREE.HemisphereLight('#f4f8ff', '#7d8270', 1.6));
   const sun = new THREE.DirectionalLight('#fff6e6', 1.6); sun.position.set(-4, 10, 3); scene.add(sun);
 
@@ -290,12 +291,14 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   }
   let CS = 1;
   { const c = cats[kinds[0]], par = c.object.parent; scene.add(c.object); c.object.position.set(0, 0, 0); c.object.rotation.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.32 / h; par.add(c.object); }
-  // 물줄기: 공 여러 개가 뱃머리 → 맞은 곳으로 포물선
-  const streams = [0, 1].map(() => { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#eef8fb' }), balls = []; for (let i = 0; i < 22; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), m); g.add(b); balls.push(b); } scene.add(g); return { g, balls }; });
+  // 워터볼: 규칙의 S.balls 를 그대로 그림(맑은 물방울 공 + 흰 테)
+  const ballM = new THREE.MeshLambertMaterial({ color: '#bfe8f6', emissive: '#3a7a90', transparent: true, opacity: 0.92 });
+  const ballPool = [];
+  const ballMesh = (i) => { while (ballPool.length <= i) { const m = new THREE.Mesh(new THREE.SphereGeometry(BOAT.BALL_R, 12, 9), ballM); const r = new THREE.Mesh(new THREE.SphereGeometry(BOAT.BALL_R * 1.18, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.BackSide })); m.add(r); scene.add(m); ballPool.push(m); } return ballPool[i]; };
 
   // ---------- 카메라(팀마다 배 뒤, 낮게) ----------
-  const cams = [0, 1].map(() => new THREE.PerspectiveCamera(62, 1, 0.08, 60));
-  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0 }));
+  const cams = [0, 1].map(() => new THREE.PerspectiveCamera(68, 1, 0.08, 90));
+  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 3 }));
   const lastBr = [1, 1];
   /** 길 따라 뒤로 d 만큼(갈림길에서는 그 배가 온 길) */
   const backPos = (b, d) => {
@@ -307,17 +310,17 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   function placeCam(ti, dt, snap = false) {
     const b = S.boats[ti], cs = camS[ti], cam = cams[ti];
     if (b.path === 1 || b.path === 2) lastBr[ti] = b.path;
-    const sp = Math.hypot(b.vx, b.vy), back = 2.5 + clamp01((sp - 1) / 2) * 1.0;
+    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (3.0 + clamp01((sp - 2) / 3) * 1.8 - cs.back) * Math.min(1, dt * 2);
     const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.6);
-    const ahead = C.walk(b.path, b.s, 3, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.4);
-    const fallUp = S.t - (b.fallT ?? -9) < 2.2 ? 1.3 : 0, upk = cs.up = cs.up + (fallUp - cs.up) * Math.min(1, dt * 3);
+    const ahead = C.walk(b.path, b.s, 4 + sp * 0.4, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.4);
+    const fallUp = b.fly || S.t - (b.fallT ?? -9) < 1.8 ? 1.6 : 0, upk = cs.up = cs.up + (fallUp - cs.up) * Math.min(1, dt * 3);
     const inCave = C.at(b.path, b.s).sec === 'cave' || C.at(bp.path, bp.s).sec === 'cave';
-    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 0.8 : hi ? 1.7 : 1.15) + upk;
-    const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = W((aq.x + b.x) / 2, (aq.y + b.y) / 2, Math.min(aq.z, b.z) + 0.35 - upk * 0.4);
+    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 0.85 : hi ? 1.9 : 1.35) + upk;
+    const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = b.fly ? W(b.x, b.y, b.z - 0.6) : W((aq.x + b.x) / 2, (aq.y + b.y) / 2, Math.min(aq.z, b.z) + 0.35 - upk * 0.4);
     if (!cs.pos || snap) { cs.pos = pos.clone(); cs.look = look.clone(); }
     const k = Math.min(1, dt * 4);
     cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * 6));
-    const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) + (S.t - b.beeT < 2.5 ? 0.6 : 0), n = performance.now();
+    const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) * (shakeK[ti] ?? 1) + (S.t - b.beeT < 2.5 ? 0.6 : 0) + (S.t - b.stunT < BOAT.STUN ? 0.5 : 0), n = performance.now();
     cam.position.copy(cs.pos).add(V(Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05, 0));
     cam.lookAt(cs.look);
   }
@@ -340,7 +343,8 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   const clock = () => S.t - Math.max(0, S.pre);
   const toasts = [];
   const toast = (team, text, color = '#fff') => { toasts.push({ team, text, color, at: clock() }); if (toasts.length > 30) toasts.shift(); };
-  const shakeT = [-9, -9], strokeAt = {};
+  const shakeT = [-9, -9], shakeK = [1, 1], strokeAt = {};
+  const kick = (t, k = 1) => { shakeT[t] = S.t; shakeK[t] = k; };
 
   // ---------- 조작 ----------
   const input = { L: 0, R: 0, fire: false, center: false, aimD: [0, 0], gyro: null };
@@ -380,7 +384,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       <div class="mrole" style="border-color:${tc.color}"><b>💦</b><span>너는 <b>사수</b> · ${tc.name}<br><small>${NAMES[mate.kind]}(컴퓨터)가 운전 · 노란 물방울 = 쏠 수 있음</small></span></div>
       <div class="aimpad"><span>끌어서 조준<br><small>위 = 멀리 · 옆 = 좌우</small></span></div>
       <div class="gside"><div class="gtank"><i></i><span>수압</span></div>
-        <button class="fire" style="background:${COLOR[human]}">💦 발사<small>누르는 동안</small></button>
+        <button class="fire" style="background:${COLOR[human]}">💦 워터볼<small>누르는 동안 연달아</small></button>
         <button class="sub gc">⊙ 가운데</button><button class="sub gy">📱 기울기 조준</button></div>
       <p class="chint">키보드: 방향키 = 조준, 스페이스 = 발사, C = 가운데</p></div>`;
     const ap = pad.querySelector('.aimpad'); let aid = null, lx = 0, ly = 0;
@@ -441,25 +445,29 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     switch (e.type) {
       case 'stroke': { strokeAt[e.who] = performance.now(); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { toast(e.team, '영차!', '#ffe27a'); ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
       case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); toast(e.team, { balloon: '펑!', log: '통나무 부숨!', branch: '가지 부숨!', hive: '벌집 떨어짐!', stal: '종유석 부숨!' }[e.kind], '#ffe27a'); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
-      case 'soaked': toast(e.team, '흠뻑!', '#9fdcf0'); burst(b.x, b.y, zb + 0.3, '#e6f6fb', 6, 0.04, 0.4, 0.8); break;
+      case 'soaked': toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
+      case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
+      case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
+      case 'splashdown': { const k = e.k ?? 0.6; for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
       case 'dry': toast(e.team, '수압 바닥!', '#ff9a8a'); break;
       case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 14) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
-      case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 6) shakeT[t] = S.t; break;
+      case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 8) kick(t, 1.3); break;
       case 'wave': toast(e.team, '출렁!', '#ffffff'); break;
       case 'stalwarn': for (const t of [0, 1]) if (S.boats[t].path === 1) toast(t, '위를 봐!', '#ff8a7a'); break;
       case 'stalstuck': { const row = S.rows.find((r) => r.s === e.s); for (const st of row.stals) ring(st.x, st.y, row.q.z, 0.1, 0.7, '#ffffff', 0.5); break; }
       case 'bees': toast(e.team, '벌떼다!', '#ffd23f'); break;
-      case 'fall': b.fallT = S.t; toast(e.team, '폭포다!', '#ffffff'); break;
+      case 'fall': b.fallT = S.t; toast(e.team, '으아아 폭포다!', '#ffffff'); break;
       case 'whirl': toast(e.team, '빙글빙글~', '#bfeaf4'); break;
       case 'whirlend': toast(e.team, '휴, 빠져나왔다', '#ffffff'); break;
-      case 'lift': toast(e.team, '펑! 하늘로', '#ffffff'); shakeT[e.team] = S.t; break;
+      case 'lift': toast(e.team, '펑! 하늘로', '#ffffff'); kick(e.team); break;
       case 'land': ring(e.x, e.y, zb, 0.2, 1.0, '#ffffff', 0.6); break;
       case 'geyser': { const g = S.geysers.find((x) => x.x === e.x); burst(e.x, e.y, zAt(e.x, e.y) + 0.3, '#f3f7f8', 8, 0.05, 0.4, 2.2); void g; break; }
-      case 'wheel': toast(e.team, '철퍼덕!', '#ffffff'); shakeT[e.team] = S.t; break;
-      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': toast(e.team, '쿵!'); shakeT[e.team] = S.t; burst(e.x, e.y, zb + 0.1, '#ffffff', 5, 0.035, 0.4); break;
+      case 'wheel': toast(e.team, '철퍼덕!', '#ffffff'); kick(e.team, 1.3); break;
+      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': toast(e.team, ['쿵!', '우당탕!', '쾅!'][Math.floor(Math.random() * 3)]); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
+      case 'bank': kick(e.team, 0.6); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 5, 0.035, 0.4); break;
       case 'duck': toast(e.team, '꽥꽥!', '#ffffff'); break;
       case 'fishhit': toast(e.team, '파닥!', '#f2b07a'); break;
-      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 6, 0.035, 0.4); for (const t of [0, 1]) shakeT[t] = S.t; break;
+      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 8, 0.04, 0.5); toast(0, '쾅!'); toast(1, '쾅!'); for (const t of [0, 1]) kick(t, 1.2); break;
       case 'finish': toast(e.team, '도착!', '#ffe27a'); { const q = C.at(3, C.FIN); burst(q.x, q.y, q.z + 1.2, BOAT_TEAM[e.team].color, 20, 0.05, 1.2); } break;
       case 'go': toast(0, '출발!', '#ffe27a'); toast(1, '출발!', '#ffe27a'); break;
       default:
@@ -473,12 +481,12 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     const [ax, ay] = dirOf(b.h + gunP.aim.yaw), wx = b.x + ax * gunP.aim.dist, wy = b.y + ay * gunP.aim.dist;
     const v = W(wx, wy, C.locate(wx, wy, b.path).q.z + 0.05).project(cam);
     const lock = gunP.lock !== -1, cx = (v.x * 0.5 + 0.5) * 100, cy = (0.5 - v.y * 0.5) * 100;
-    const cross = v.z < 1 ? `<div class="xh${lock ? ' lock' : ''}${gunP.firing ? ' fire' : ''}" style="left:${cx}%;top:${cy}%"></div>` : '';
+    const cross = v.z < 1 ? `<div class="xh${lock ? ' lock' : ''}${gunP.firing ? ' shoot' : ''}" style="left:${cx}%;top:${cy}%"></div>` : '';
     const tank = `<div class="btank${gunP.dry ? ' dry' : ''}"><i style="width:${(gunP.tank / BOAT.TANK) * 100}%"></i><span>💦 수압</span></div>`;
     const crew = S.players.filter((p) => p.team === ti).map((p) => `<i style="background:${COLOR[p.kind]}"></i>${NAMES[p.kind]}${p.kind === human ? '(나)' : ''} ${ROLE[p.role]}`).join(' · ');
     const tl = toasts.filter((o) => o.team === ti && clock() - o.at < 1.1).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${30 + i * 7 - ((clock() - o.at) / 1.1) * 6}%;color:${o.color}">${o.text}</div>`).join('');
     const bees = S.t - b.beeT < 2.5 ? `<div class="bees">${Array.from({ length: 26 }, (_, i) => `<b style="left:${(i * 37 + Math.sin(nowMs / 90 + i) * 6) % 100}%;top:${(i * 53 + Math.cos(nowMs / 70 + i * 2) * 8) % 100}%"></b>`).join('')}</div>` : '';
-    const done = b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : '';
+    const done = b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : S.t - b.stunT < BOAT.STUN ? `<div class="bdone bstun">💫 얼얼… 노가 안 먹혀요</div>` : '';
     return `<div class="bhalf" style="left:${ti * 50}%;border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="background:${BOAT_TEAM[ti].color}">${BOAT_TEAM[ti].name}<small>${crew}</small></div>${tank}${cross}${tl}${bees}${done}</div>`;
   };
   const hudHTML = () => {
@@ -521,7 +529,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       if (!tr.crown.alive) { const sh = (2 * tr.q.hw * tr.short + 0.15) / T.H; T.trunk.scale.y = sh; T.trunk.position.y = (T.H * sh) / 2; }
       const o = tObj.get(tr.crown.id), cp = new THREE.Vector3(); T.crown.getWorldPosition(cp); o.g.position.copy(cp).add(V(0, 0.8, 0)); o.g.userData.p0 = o.g.position.clone();
       if (S.t - tr.crown.hitT < 0.15) T.crown.position.x = (Math.random() - 0.5) * 0.08; else T.crown.position.x = 0;
-      T.crown.children.forEach((c) => c.material.color.copy(o.base[0]).multiplyScalar(1 - (1 - Math.max(0, tr.crown.hp)) * 0.5));
+      T.crown.children.forEach((c) => c.material.color.copy(o.base[0]).multiplyScalar(1 - (1 - Math.max(0, tr.crown.hp) / tr.crown.hpMax) * 0.5));
     }
     damGate.position.y = S.damOpen() ? -0.45 : 0.15;
     beaver.position.y = 0.35 + (S.damOpen() ? 0 : Math.abs(Math.sin(nowMs / 120)) * 0.05);
@@ -546,21 +554,16 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     for (const b of S.boats) {
       const g = boats[b.team], air = b.air > S.t ? Math.sin(clamp01(1 - (b.air - S.t) / BOAT.AIR) * Math.PI) * 1.5 : 0;
       g.position.copy(W(b.x, b.y, b.z + 0.02 + Math.sin(nowMs / 400 + b.team) * 0.01 + air));
-      g.rotation.set(Math.sin(nowMs / 520 + b.team) * 0.04 + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0), b.h, Math.sin(nowMs / 610 + b.team * 2) * 0.05 + b.w * 0.06);
+      const stun = S.t - b.stunT < BOAT.STUN;
+      g.rotation.set(Math.sin(nowMs / 520 + b.team) * 0.04 + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0) + (b.fly ? -0.5 : 0), b.h, Math.sin(nowMs / 610 + b.team * 2) * 0.05 + b.w * 0.06 + (stun ? Math.sin(nowMs / 40) * 0.18 : 0));
       g.userData.flag.rotation.y = Math.sin(nowMs / 160) * 0.4;
       const gp = S.players.find((p) => p.team === b.team && p.role === 'gun');
       g.userData.cannon.rotation.y = gp.aim.yaw;
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 0.6 && Math.random() < dt * (3 + sp * 3)) ring(b.x - Math.sin(b.h) * -0.4, b.y - Math.cos(b.h) * 0.4, b.z, 0.05, 0.35, '#e9f4f6', 0.7);
-      // 물줄기
-      const st = streams[b.team], H = gp.shot;
-      st.g.visible = !!H;
-      if (H) {
-        const z0 = b.z + 0.2, z1 = (H.hit && H.hit.h ? zAt(H.x, H.y) + H.hit.h : C.locate(H.x, H.y, b.path).q.z + 0.05), d = Math.hypot(H.x - H.ox, H.y - H.oy), peak = 0.15 + d * 0.06;
-        st.balls.forEach((m, i) => { const u = ((i / st.balls.length) + nowMs / 250) % 1; m.position.copy(W(H.ox + (H.x - H.ox) * u, H.oy + (H.y - H.oy) * u, z0 + (z1 - z0) * u + 4 * peak * u * (1 - u))); m.scale.setScalar(0.8 + u * 0.7); });
-        if (Math.random() < dt * 14) burst(H.x, H.y, z1, '#f3fafc', 2, 0.04, 0.5, 1.2);
-      }
     }
+    S.balls.forEach((w, i) => { const m = ballMesh(i); m.visible = true; m.position.copy(W(w.x, w.y, w.z)); m.scale.set(1, 1 + Math.min(0.4, Math.abs(w.vz) * 0.04), 1); });
+    for (let i = S.balls.length; i < ballPool.length; i++) ballPool[i].visible = false;
     for (const p of S.players) {
       const c = cats[p.kind], o = c.object, drive = p.role === 'drive';
       o.position.set(0, 0, drive ? 0.13 : -0.15); o.rotation.set(0, Math.PI + (drive ? 0 : p.aim.yaw * 0.6), 0); o.scale.setScalar(CS);
@@ -571,7 +574,8 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
         oar.rotation.set(0, sx * sw, age < 0.25 ? 0 : sx * 0.15);
       }
       const tt = t + kinds.indexOf(p.kind) * 0.3;
-      const mix = drive ? (ts < 0.3 ? [['Punch_Jab', ts * 1.8, 1]] : [['Idle_Loop', tt, 1]]) : (p.firing ? [['Punch_Jab', 0.12, 1]] : [['Idle_Loop', tt, 1]]);
+      const thr = (S.ck || 0) - p.lastBall;
+      const mix = drive ? (ts < 0.3 ? [['Punch_Jab', ts * 1.8, 1]] : [['Idle_Loop', tt, 1]]) : (thr < 0.25 ? [['Punch_Jab', thr * 1.8, 1]] : [['Idle_Loop', tt, 1]]);
       c.poseMix(mix.map(([n, tq, w]) => [n, Math.floor(tq * 12) / 12, w]));
       c.swish?.(Math.max(0, S.t), 1);
       if (c.mark) c.mark.position.set(0, 0.5 + 0.02 * Math.sin(nowMs / 150), drive ? 0.13 : -0.15);
@@ -634,10 +638,11 @@ export const BOAT_CSS = `
 .boat-hud .xh::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%}
 .boat-hud .xh.lock{width:36px;height:36px;margin:-18px 0 0 -18px;border-color:#ffd23f}
 .boat-hud .xh.lock::after{background:#ffd23f}
-.boat-hud .xh.fire{border-style:dashed}
+.boat-hud .xh.shoot{border-style:dashed}
 .boat-hud .mtoast{position:absolute;transform:translate(-50%,-100%);font-size:20px;font-weight:700;white-space:nowrap;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}
 .boat-hud .bees{position:absolute;inset:0;background:rgba(255,210,63,.18)}
 .boat-hud .bees b{position:absolute;width:12px;height:9px;background:#2b2a1e;border:2px solid #ffd23f;border-radius:50%}
+.boat-hud .bdone.bstun{color:#9fdcf0;font-size:18px;top:62%}
 .boat-hud .bdone{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:22px;font-weight:700;color:#ffe27a;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}
 .boat-hud .btop{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:grid;justify-items:center;gap:2px}
 .boat-hud .btop .ctime{font-size:18px;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
