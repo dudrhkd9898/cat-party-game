@@ -1,24 +1,26 @@
-// 2대2 미니게임 "안개 미로"(가제) 규칙 — 첫 판 (2026-12-21, 기획서 9장, 회색 기본 도형 시험판)
+// 2대2 미니게임 "안개 미로"(가제) 규칙 — 2판: 넓은 원형 들판 (2026-12-21, 기획서 9장, 회색 기본 도형 시험판)
+// 1판(사각 나무 미로)은 git 기록에만 있음. 미로에서는 한 번 들키면 따돌릴 수 없어서 들판으로 바꿈(사용자 아이디어).
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험(tools/game/fog_rules_test.mjs)이 같이 씀.
-// - 밤 안개 속 사각 나무 미로(판마다 새로 짬, 막다른 길의 3분의 2를 뚫어 고리 길 + 빈터 2곳 + 표지물).
-// - 탈출 팀 = 탈출 고양이(움직이기: 조이스틱, 살짝 = 살금살금·끝까지 = 달리기) + 시점(휴대폰을 돌려 화면·손전등 방향, 손전등 켜고 끄기).
-//   괴물 팀 = 괴물(움직이기) + 괴물 시점. 조이스틱 방향은 그 팀의 시점이 보는 쪽 기준.
-// - 탈출 팀: 물건 5개 중 3개를 모으면 위·아래 출구 2곳이 열림 → 나가면 승리.
-//   괴물 팀: 0.5m 안에 닿으면 잡음. 2번 잡거나 90초가 지나면 승리. 잡힌 고양이는 물건 하나를 떨어뜨리고 출발 쪽으로(2초 안 잡힘).
-// - 괴물이 찾는 단서: 둘레 3m 밤눈, 켜진 손전등 빛(10m, 벽 너머로 번짐), 달리기 발소리(6m 파문), 물건 줍는 소리(10m).
-// - 괴물이 4m 안이면 탈출 팀 휴대폰이 떨림(near).
+// - 밤 들판(지름 16m)에 나무·돌·덤불. 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
+//   괴물 팀 = 괴물(움직이기) + 괴물 시점(화면 방향 + 잡기 버튼). 조이스틱 방향은 그 팀의 시점이 보는 쪽 기준.
+// - 찾을 물건(노랑·파랑 5개)은 손전등에 비춰져야 보임(lit). 3개를 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
+// - 괴물이 고양이를 아는 단서: 손전등 빛(빛줄기가 닿은 곳이 괴물 눈에 보이면, 나무에 가리면 안 보임),
+//   3m 안에서 고양이가 움직이면 보임, 1m 안이면 멈춰 있어도 보임. 발소리는 없음.
+// - 잡기: 괴물 시점을 고양이 쪽으로 돌려 잡기 표시가 켜졌을 때(가깝고·보이고·그쪽을 봄) 괴물 시점 담당이 누름. 2번 잡으면 괴물 팀 승리, 90초가 지나도 괴물 팀 승리.
+// - 괴물이 4m 안이면 탈출 팀 휴대폰 둘 다 진동(near). 탈출 팀 화면은 고양이가 멈추면 어두워짐(화면 쪽에서 moving 을 읽음).
 export const FOG = {
-  DUR: 90, NX: 12, NY: 8, PITCH: 1.5, WALL_T: 0.3, WALL_H: 2.0,   // 칸 1.5m = 길 1.2m + 나무 벽 0.3m
-  BRAID: 2 / 3, CLEARINGS: 2,
+  DUR: 90, R: 8,
+  TREES: 16, ROCKS: 9, BUSHES: 14, TREE_R: 0.32, ROCK_R: [0.35, 0.7], BUSH_R: [0.35, 0.55], GAP: 0.55,
   CAT_R: 0.15, MON_R: 0.32,
-  SNEAK: 0.6, RUN: 1.6, RUN_AT: 0.75, MON_SPEED: 1.8, ACCEL: 9, TURN: 5.5,
-  LIGHT_ON: 8, LIGHT_OFF: 1.5, LIGHT_CONE: 0.6, LIGHT_SEEN: 10,
-  MON_SEE: 3, STEP_R: 6, STEP_GAP: 0.35, PICK_R: 10, NEAR: 4,
-  ITEMS: 5, NEED: 3, PICK_D: 0.45,
-  CATCH_D: 0.5, CATCHES: 2, SAFE_T: 2, MON_PAUSE: 0.8,
-  YAW_RATE: 6,   // 시점 돌리는 최대 빠르기(라디안/초, 사람 손목 정도)
+  SPEED: 1.6, MON_SPEED: 2.0,   // 자동 시험으로 맞춤(1.8 이면 탈출 팀 69%, 2.0 이면 49%)
+  BUSH_SLOW: 0.75, ACCEL: 9, TURN: 5.5, MOVE_V: 0.2,
+  LIGHT_RANGE: 8, LIGHT_CONE: 0.45, LIGHT_SEEN: 10, MON_FOV: 1.1,   // 괴물은 제 화면에 들어온 빛만 봄(시점 담당이 둘러봐야 함)
+  MON_SEE: 3, MON_NEAR: 1.0, NEAR: 4,
+  ITEMS: 5, NEED: 3, PICK_D: 0.45, EXIT_HALF: 0.16,
+  GRAB_R: 1.3, GRAB_ANG: 0.8, GRAB_MISS: 1.0, CATCHES: 2, SAFE_T: 2.5, MON_PAUSE: 1.0,
+  YAW_RATE: 6,
 };
-export const FOG_ROLE = { run: '탈출 고양이', look: '시점·손전등', mon: '괴물', mlook: '괴물 시점' };
+export const FOG_ROLE = { run: '탈출 고양이', look: '시점·손전등', mon: '괴물', mlook: '괴물 시점·잡기' };
 
 export function mulberry(seed) { let s = seed >>> 0; return () => { s += 0x6d2b79f5; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -26,151 +28,122 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const dirOf = (yaw) => [-Math.sin(yaw), Math.cos(yaw)];   // yaw 0 = +y(화면 안쪽), + = 왼쪽으로 돎
 export const yawOf = (dx, dy) => Math.atan2(-dx, dy);
 
-/** 미로 짜기: vW[i][j] = 세로 선 i의 j번째 칸 벽, hW[i][j] = 가로 선 j의 i번째 칸 벽 */
-export function makeMaze(rng, F = FOG) {
-  const { NX, NY } = F;
-  const vW = Array.from({ length: NX + 1 }, () => Array(NY).fill(true));
-  const hW = Array.from({ length: NX }, () => Array(NY + 1).fill(true));
-  const open = (i, j, di, dj) => { if (di === 1) vW[i + 1][j] = false; else if (di === -1) vW[i][j] = false; else if (dj === 1) hW[i][j + 1] = false; else hW[i][j] = false; };
-  const wallTo = (i, j, di, dj) => (di === 1 ? vW[i + 1][j] : di === -1 ? vW[i][j] : dj === 1 ? hW[i][j + 1] : hW[i][j]);
-  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  // 1) 한 붓 미로(뒤로 물러나며 파기)
-  const seen = Array.from({ length: NX }, () => Array(NY).fill(false));
-  const stack = [[Math.floor(rng() * NX), Math.floor(rng() * NY)]]; seen[stack[0][0]][stack[0][1]] = true;
-  while (stack.length) {
-    const [i, j] = stack.at(-1);
-    const nb = D4.filter(([di, dj]) => { const a = i + di, b = j + dj; return a >= 0 && b >= 0 && a < NX && b < NY && !seen[a][b]; });
-    if (!nb.length) { stack.pop(); continue; }
-    const [di, dj] = nb[Math.floor(rng() * nb.length)]; open(i, j, di, dj); seen[i + di][j + dj] = true; stack.push([i + di, j + dj]);
-  }
-  // 2) 막다른 길의 3분의 2를 뚫어 고리 길
-  const walls = (i, j) => D4.filter(([di, dj]) => wallTo(i, j, di, dj)).length;
-  const cells = []; for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) cells.push([i, j]);
-  for (let k = cells.length - 1; k > 0; k--) { const r = Math.floor(rng() * (k + 1)); [cells[k], cells[r]] = [cells[r], cells[k]]; }
-  for (const [i, j] of cells) {
-    if (walls(i, j) < 3 || rng() > F.BRAID) continue;
-    const nb = D4.filter(([di, dj]) => { const a = i + di, b = j + dj; return a >= 0 && b >= 0 && a < NX && b < NY && wallTo(i, j, di, dj); });
-    nb.sort((p, q) => walls(i + q[0], j + q[1]) - walls(i + p[0], j + p[1]));   // 이웃도 막다른 길이면 먼저
-    if (nb.length) open(i, j, ...nb[0]);
-  }
-  // 3) 빈터 2곳(2×2칸, 가운데 쪽) + 표지물
-  const clear = [];
-  for (let tries = 0; clear.length < F.CLEARINGS && tries < 200; tries++) {
-    const i = 2 + Math.floor(rng() * (NX - 5)), j = 1 + Math.floor(rng() * (NY - 3));
-    if (clear.some((c) => Math.abs(c.i - i) < 4 && Math.abs(c.j - j) < 3)) continue;
-    vW[i + 1][j] = vW[i + 1][j + 1] = hW[i][j + 1] = hW[i + 1][j + 1] = false;
-    clear.push({ i, j, kind: clear.length ? 'lamp' : 'statue' });
-  }
-  return { vW, hW, clear };
+/** 들판 배치: 나무·돌(막힘), 덤불(지나가면 느려짐, 시야는 가림), 표지물, 출구 방향 */
+export function makeField(rng, F = FOG) {
+  const obs = [];
+  const place = (n, kind, r0, r1) => {
+    for (let k = 0, tries = 0; k < n && tries < 2000; tries++) {
+      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.0), x = Math.cos(a) * d, y = Math.sin(a) * d, r = r0 + rng() * (r1 - r0);
+      if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + F.GAP)) continue;
+      obs.push({ x, y, r, kind, solid: kind !== 'bush' }); k++;
+    }
+  };
+  place(F.ROCKS, 'rock', F.ROCK_R[0], F.ROCK_R[1]);
+  place(F.TREES, 'tree', F.TREE_R, F.TREE_R);
+  place(F.BUSHES, 'bush', F.BUSH_R[0], F.BUSH_R[1]);
+  // 표지물(탈출 팀 화면에만 제 색): 가장 큰 바위 하나 + 덤불 셋
+  const rocks = obs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r); if (rocks[0]) rocks[0].mark = 'big';
+  obs.filter((o) => o.kind === 'bush').slice(0, 3).forEach((o, i) => (o.mark = ['red', 'violet', 'orange'][i]));
+  return { obs, exitA: rng() * Math.PI * 2 };
 }
 
 export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG } = {}) {
   const rng = mulberry(seed);
-  const { NX, NY, PITCH: P, WALL_T: T } = F;
-  const W = NX * P, H = NY * P;
-  const M = makeMaze(rng, F);
-  const { vW, hW } = M;
-  const cx = (i) => -W / 2 + P * (i + 0.5), cy = (j) => -H / 2 + P * (j + 0.5);
-  const cellOf = (x, y) => [clamp(Math.floor((x + W / 2) / P), 0, NX - 1), clamp(Math.floor((y + H / 2) / P), 0, NY - 1)];
-  // 출구: 아래(가로 선 0, i = NX/2-1)와 위(가로 선 NY, i = NX/2)
-  const exits = [{ i: NX / 2 - 1, j: 0, line: 0, side: -1 }, { i: NX / 2, j: NY - 1, line: NY, side: 1 }];
-  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const wallTo = (i, j, di, dj) => (di === 1 ? vW[i + 1][j] : di === -1 ? vW[i][j] : dj === 1 ? hW[i][j + 1] : hW[i][j]);
-  const nbrs = (i, j) => D4.filter(([di, dj]) => { const a = i + di, b = j + dj; return a >= 0 && b >= 0 && a < NX && b < NY && !wallTo(i, j, di, dj); }).map(([di, dj]) => [i + di, j + dj]);
-  /** 칸 사이 거리(걸음 수) 지도 */
-  function bfs(i0, j0) {
-    const d = Array.from({ length: NX }, () => Array(NY).fill(1e9)); d[i0][j0] = 0; const q = [[i0, j0]];
-    for (let h = 0; h < q.length; h++) { const [i, j] = q[h]; for (const [a, b] of nbrs(i, j)) if (d[a][b] > d[i][j] + 1) { d[a][b] = d[i][j] + 1; q.push([a, b]); } }
-    return d;
-  }
-  // 벽 직사각형(충돌·보이기 공용)
-  function buildRects() {
-    const R = [], gx = (k) => -W / 2 + k * P, gy = (l) => -H / 2 + l * P;
-    for (let i = 0; i <= NX; i++) for (let j = 0; j < NY; j++) if (vW[i][j]) R.push({ x0: gx(i) - T / 2, x1: gx(i) + T / 2, y0: gy(j), y1: gy(j + 1), v: true, i, j });
-    for (let i = 0; i < NX; i++) for (let j = 0; j <= NY; j++) if (hW[i][j]) R.push({ x0: gx(i), x1: gx(i + 1), y0: gy(j) - T / 2, y1: gy(j) + T / 2, v: false, i, j, gate: exits.find((e) => e.i === i && e.line === j) || null });
-    for (let i = 0; i <= NX; i++) for (let j = 0; j <= NY; j++) {
-      const touch = (i > 0 && hW[i - 1][j]) || (i < NX && hW[i][j]) || (j > 0 && vW[i][j - 1]) || (j < NY && vW[i][j]);
-      if (touch) R.push({ x0: gx(i) - T / 2, x1: gx(i) + T / 2, y0: gy(j) - T / 2, y1: gy(j) + T / 2, post: true, i, j });
-    }
-    return R;
-  }
-  // 칸마다 가까운 벽 목록(빠르게 찾기)
-  let rects, buckets;
-  const bucketOf = (x, y) => buckets[clamp(Math.floor((x + W / 2) / P), 0, NX - 1) * NY + clamp(Math.floor((y + H / 2) / P), 0, NY - 1)];
-  function rebuild() {
-    rects = buildRects(); buckets = Array.from({ length: NX * NY }, () => []);
-    for (const r of rects) {
-      const i0 = clamp(Math.floor((r.x0 - 0.6 + W / 2) / P), 0, NX - 1), i1 = clamp(Math.floor((r.x1 + 0.6 + W / 2) / P), 0, NX - 1);
-      const j0 = clamp(Math.floor((r.y0 - 0.6 + H / 2) / P), 0, NY - 1), j1 = clamp(Math.floor((r.y1 + 0.6 + H / 2) / P), 0, NY - 1);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) buckets[i * NY + j].push(r);
-    }
-  }
-  rebuild();
-  const solidAt = (x, y, pad = 0) => bucketOf(x, y).some((r) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad);
-  /** 두 점 사이가 벽에 안 막혔는지(굵기 pad) */
-  function clearLine(ax, ay, bx, by, pad = 0) {
-    const d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / 0.15));
-    for (let k = 1; k < n; k++) { const f = k / n; if (solidAt(ax + (bx - ax) * f, ay + (by - ay) * f, pad)) return false; }
-    return true;
-  }
-  function collide(p) {
-    for (let it = 0; it < 2; it++) for (const r of bucketOf(p.x, p.y)) {
-      if (p.x < r.x0 - p.r - 0.01 || p.x > r.x1 + p.r + 0.01 || p.y < r.y0 - p.r - 0.01 || p.y > r.y1 + p.r + 0.01) continue;
-      const nx = clamp(p.x, r.x0, r.x1), ny = clamp(p.y, r.y0, r.y1);
-      let dx = p.x - nx, dy = p.y - ny, d = Math.hypot(dx, dy);
-      if (d >= p.r) continue;
-      if (d < 1e-6) { const pushes = [[r.x0 - p.r - p.x, 0], [r.x1 + p.r - p.x, 0], [0, r.y0 - p.r - p.y], [0, r.y1 + p.r - p.y]]; pushes.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); p.x += pushes[0][0]; p.y += pushes[0][1]; continue; }
-      const k = (p.r - d) / d; p.x += dx * k; p.y += dy * k;
-      const vn = (p.vx * dx + p.vy * dy) / d; if (vn < 0) { p.vx -= vn * dx / d; p.vy -= vn * dy / d; }
-    }
+  const field = makeField(rng, F), obs = field.obs, solids = obs.filter((o) => o.solid), sightBlock = obs;
+  // 시작: 탈출 팀은 출구에서 90°쯤 떨어진 가장자리, 괴물은 그 맞은편
+  const ca = field.exitA + (rng() < 0.5 ? 1 : -1) * (Math.PI / 2 + (rng() - 0.5) * 0.6), ma = ca + Math.PI;
+  const edgePt = (a, d) => [Math.cos(a) * d, Math.sin(a) * d];
+  const free = (x, y, r) => !solids.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 0.1);
+  const startAt = (a) => { for (let d = F.R - 0.7; d > 2; d -= 0.3) { const [x, y] = edgePt(a, d); if (free(x, y, 0.4)) return [x, y]; } return edgePt(a, F.R - 1); };
+  const [cx0, cy0] = startAt(ca), [mx0, my0] = startAt(ma);
+  // 물건 5개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
+  const items = [];
+  for (let tries = 0; items.length < F.ITEMS && tries < 3000; tries++) {
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.2), x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (!free(x, y, 0.2) || Math.hypot(x - cx0, y - cy0) < 3 || items.some((it) => Math.hypot(it.x - x, it.y - y) < 3)) continue;
+    items.push({ id: items.length, color: items.length % 2 ? 'blue' : 'yellow', x, y, taken: false, lit: false, litT: -9, seenT: -9 });
   }
 
-  // 시작 자리: 탈출 팀 왼쪽 끝 가운데, 괴물 팀 오른쪽 끝 가운데
-  const catStart = [0, Math.floor(NY / 2)], monStart = [NX - 1, Math.floor(NY / 2) - 1];
-  // 물건 5개: 출발 칸에서 3걸음 넘게, 서로 3걸음 넘게, 출구·괴물 출발 칸은 피함
-  const dCat = bfs(...catStart), items = [];
-  const cand = []; for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) cand.push([i, j]);
-  for (let k = cand.length - 1; k > 0; k--) { const r = Math.floor(rng() * (k + 1)); [cand[k], cand[r]] = [cand[r], cand[k]]; }
-  for (const [i, j] of cand) {
-    if (items.length >= F.ITEMS) break;
-    if (dCat[i][j] < 4 || (i === monStart[0] && j === monStart[1]) || exits.some((e) => e.i === i && e.j === j)) continue;
-    if (items.some((it) => bfs(it.i, it.j)[i][j] < 3)) continue;
-    items.push({ id: items.length, kind: ['cap', 'box', 'band', 'cap', 'box'][items.length], i, j, x: cx(i) + (rng() - 0.5) * 0.3, y: cy(j) + (rng() - 0.5) * 0.3, taken: false });
+  /** 두 점 사이 시야(나무·돌·덤불이 가림). 끝점에 붙은 물체는 무시. pad < 0 이면 좀 더 너그럽게 */
+  function clearLine(ax, ay, bx, by, pad = 0) {
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; if (L2 < 1e-9) return true;
+    for (const o of sightBlock) {
+      const t = clamp(((o.x - ax) * dx + (o.y - ay) * dy) / L2, 0, 1), px = ax + dx * t - o.x, py = ay + dy * t - o.y;
+      const rr = o.r + pad;
+      if (rr > 0 && px * px + py * py < rr * rr && Math.hypot(o.x - ax, o.y - ay) > o.r + 0.05 && Math.hypot(o.x - bx, o.y - by) > o.r + 0.05) return false;
+    }
+    return true;
+  }
+  /** 손전등 빛줄기가 처음 닿는 곳(나무·돌·덤불 또는 끝) */
+  function beamEnd(x, y, yaw) {
+    const [fx, fy] = dirOf(yaw); let best = F.LIGHT_RANGE, hit = null;
+    for (const o of obs) {
+      const ox = o.x - x, oy = o.y - y, t = ox * fx + oy * fy; if (t <= 0) continue;
+      const px = ox - fx * t, py = oy - fy * t, d2 = px * px + py * py; if (d2 > o.r * o.r) continue;
+      const tt = t - Math.sqrt(o.r * o.r - d2); if (tt > 0 && tt < best) { best = tt; hit = o; }
+    }
+    return { x: x + fx * best, y: y + fy * best, d: best, hit };
+  }
+  /** 점이 손전등에 비춰지나 */
+  function litAt(px, py) {
+    if (!S.light) return false;
+    const c = S.cat, dx = px - c.x, dy = py - c.y, d = Math.hypot(dx, dy);
+    if (d < 0.05) return true;
+    if (d > F.LIGHT_RANGE) return false;
+    if (Math.abs(wrapA(yawOf(dx, dy) - S.yaw[0])) > F.LIGHT_CONE) return false;
+    return clearLine(c.x, c.y, px, py);
+  }
+  function collide(b) { for (let it = 0; it < 3; it++) collideOnce(b); }   // 나무와 가장자리 사이에 끼면 서로 밀어 넣지 않게 몇 번
+  function collideOnce(b) {
+    for (const o of solids) {
+      const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy), m = o.r + b.r;
+      if (d >= m || d < 1e-6) continue;
+      const k = (m - d) / d; b.x += dx * k; b.y += dy * k;
+      const vn = (b.vx * dx + b.vy * dy) / d; if (vn < 0) { b.vx -= vn * dx / d; b.vy -= vn * dy / d; }
+    }
+    // 들판 가장자리(출구가 열리면 고양이는 출구 자리로 통과)
+    const r = Math.hypot(b.x, b.y), lim = F.R - b.r;
+    const atExit = S.open && b === S.cat && Math.abs(wrapA(Math.atan2(b.y, b.x) - field.exitA)) < F.EXIT_HALF;
+    if (r > lim && !atExit) { const k = lim / r; b.x *= k; b.y *= k; const vn = (b.vx * b.x + b.vy * b.y) / lim; if (vn > 0) { b.vx -= vn * b.x / lim; b.vy -= vn * b.y / lim; } }
   }
 
   const [catTeam, monTeam] = teams;
   const mk = (kind, team, role) => ({ kind, team, role });
   const players = [mk(catTeam[0], 0, 'run'), mk(catTeam[1], 0, 'look'), mk(monTeam[0], 1, 'mon'), mk(monTeam[1], 1, 'mlook')];
-  // 사람이 맡은 역할로 바꿈(같은 팀 안에서 자리 바꾸기)
   for (const [k, r] of Object.entries(roles)) {
     const p = players.find((q) => q.kind === k); if (!p || p.role === r) continue;
     const other = players.find((q) => q.team === p.team && q.role === r); if (other) { other.role = p.role; p.role = r; }
   }
   const S = {
-    t: 0, over: false, winner: -1, why: '', events: [], dur,
-    W, H, P, maze: M, rects, exits, items, open: false,
-    cat: { x: cx(catStart[0]), y: cy(catStart[1]), vx: 0, vy: 0, r: F.CAT_R, face: yawOf(1, 0), have: 0, caught: 0, safeT: 0, running: false, stepT: 0, picks: 0 },
-    mon: { x: cx(monStart[0]), y: cy(monStart[1]), vx: 0, vy: 0, r: F.MON_R, face: yawOf(-1, 0), pauseT: 0 },
-    yaw: [yawOf(1, 0), yawOf(-1, 0)], light: true, players,
-    noise: [],   // 괴물에게 들린 소리 {x, y, t, big}
-    near: 0, glow: false, sees: false,
+    t: 0, over: false, winner: -1, why: '', events: [], dur, R: F.R,
+    obs, exitA: field.exitA, items, open: false,
+    cat: { x: cx0, y: cy0, vx: 0, vy: 0, r: F.CAT_R, face: yawOf(-cx0, -cy0), have: 0, caught: 0, safeT: 0, moving: false, picks: 0 },
+    mon: { x: mx0, y: my0, vx: 0, vy: 0, r: F.MON_R, face: yawOf(-mx0, -my0), pauseT: 0, missT: 0 },
+    yaw: [yawOf(-cx0, -cy0), yawOf(-mx0, -my0)], light: true, players,
+    beam: null, glow: false, glowAt: null, sees: false, grabOK: false, near: 0,
   };
   const ev = (o) => S.events.push(o);
   const playerOf = (team, role) => players.find((p) => p.team === team && p.role === role);
+  const inBush = (b) => obs.some((o) => o.kind === 'bush' && Math.hypot(o.x - b.x, o.y - b.y) < o.r);
 
   function moveBody(b, inp, yaw, max, dt) {
     let sx = clamp(inp?.sx || 0, -1, 1), sy = clamp(inp?.sy || 0, -1, 1);
-    const m = Math.min(1, Math.hypot(sx, sy)); if (m > 1e-3) { const k = m / Math.hypot(sx, sy); sx *= k; sy *= k; }
+    const m = Math.min(1, Math.hypot(sx, sy));
     const [fx, fy] = dirOf(yaw), rx = Math.cos(yaw), ry = Math.sin(yaw);
-    const wx = rx * sx + fx * sy, wy = ry * sx + fy * sy;
-    const sp = max(m), tvx = m > 0.05 ? wx / m * sp : 0, tvy = m > 0.05 ? wy / m * sp : 0;
+    const wx = rx * sx + fx * sy, wy = ry * sx + fy * sy, n = Math.hypot(wx, wy) || 1;
+    const sp = max * m * (inBush(b) ? F.BUSH_SLOW : 1), tvx = m > 0.05 ? wx / n * sp : 0, tvy = m > 0.05 ? wy / n * sp : 0;
     const a = Math.min(1, F.ACCEL * dt); b.vx += (tvx - b.vx) * a; b.vy += (tvy - b.vy) * a;
     b.x += b.vx * dt; b.y += b.vy * dt;
     collide(b);
-    b.x = clamp(b.x, -W / 2 + b.r, W / 2 - b.r); b.y = clamp(b.y, -H / 2 - 0.6, H / 2 + 0.6);
     const v = Math.hypot(b.vx, b.vy);
     if (v > 0.15) b.face += wrapA(yawOf(b.vx, b.vy) - b.face) * Math.min(1, F.TURN * dt);
-    return m;
+    return v;
+  }
+  /** 괴물이 지금 고양이 몸을 볼 수 있나(손전등 빛 말고) */
+  function monSeesCat() {
+    const c = S.cat, mo = S.mon, d = Math.hypot(mo.x - c.x, mo.y - c.y);
+    if (d <= F.MON_NEAR) return true;
+    return d <= F.MON_SEE && c.moving && clearLine(mo.x, mo.y, c.x, c.y);
   }
 
   function step(dt, inputs) {
@@ -180,170 +153,229 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     // 시점: 돌리기(yawD = 돌린 만큼, yawTo = 그 방향으로), 가운데(center) = 움직이는 쪽이 보는 쪽으로
     for (const team of [0, 1]) {
       const lp = playerOf(team, team ? 'mlook' : 'look'), inp = inputs[lp.kind] || {}, body = team ? mo : c;
-      let d = 0;
-      if (inp.center) d = wrapA(body.face - S.yaw[team]);
-      else if (inp.yawTo != null) d = wrapA(inp.yawTo - S.yaw[team]);
-      else if (inp.yawD) d = inp.yawD;
-      const lim = F.YAW_RATE * dt * (inp.center ? 3 : 1); S.yaw[team] = wrapA(S.yaw[team] + (inp.yawD && inp.yawTo == null && !inp.center ? d : clamp(d, -lim, lim)));
-      if (!team && inp.light != null && inp.light !== S.light) { S.light = !!inp.light; ev({ type: 'light', on: S.light }); }
+      if (inp.center) S.yaw[team] = wrapA(S.yaw[team] + clamp(wrapA(body.face - S.yaw[team]), -F.YAW_RATE * 3 * dt, F.YAW_RATE * 3 * dt));
+      else if (inp.yawTo != null) S.yaw[team] = wrapA(S.yaw[team] + clamp(wrapA(inp.yawTo - S.yaw[team]), -F.YAW_RATE * dt, F.YAW_RATE * dt));
+      else if (inp.yawD) S.yaw[team] = wrapA(S.yaw[team] + inp.yawD);
+      if (!team && inp.light != null && !!inp.light !== S.light) { S.light = !!inp.light; ev({ type: 'light', on: S.light }); }
     }
     // 탈출 고양이
-    const ci = inputs[playerOf(0, 'run').kind] || {};
     c.safeT = Math.max(0, c.safeT - dt);
-    const m = moveBody(c, ci, S.yaw[0], (mm) => (mm >= F.RUN_AT ? F.RUN : F.SNEAK * Math.min(1, mm / 0.5)), dt);
-    c.running = m >= F.RUN_AT && Math.hypot(c.vx, c.vy) > F.SNEAK + 0.15;
-    c.stepT -= dt;
-    if (c.running && c.stepT <= 0) { c.stepT = F.STEP_GAP; if (Math.hypot(mo.x - c.x, mo.y - c.y) <= F.STEP_R) { S.noise.push({ x: c.x, y: c.y, t: S.t, big: false }); ev({ type: 'step', x: c.x, y: c.y }); } }
+    const cv = moveBody(c, inputs[playerOf(0, 'run').kind] || {}, S.yaw[0], F.SPEED, dt);
+    c.moving = cv > F.MOVE_V;
     // 괴물
-    const mi = inputs[playerOf(1, 'mon').kind] || {};
-    mo.pauseT = Math.max(0, mo.pauseT - dt);
-    moveBody(mo, mo.pauseT > 0 ? {} : mi, S.yaw[1], () => F.MON_SPEED, dt);
-    // 물건 줍기
+    mo.pauseT = Math.max(0, mo.pauseT - dt); mo.missT = Math.max(0, mo.missT - dt);
+    moveBody(mo, mo.pauseT > 0 ? {} : inputs[playerOf(1, 'mon').kind] || {}, S.yaw[1], F.MON_SPEED, dt);
+    // 손전등: 빛줄기 끝, 비춰진 물건, 줍기
+    S.beam = S.light ? beamEnd(c.x, c.y, S.yaw[0]) : null;
     for (const it of items) {
-      if (it.taken || Math.hypot(it.x - c.x, it.y - c.y) > F.PICK_D) continue;
-      it.taken = true; c.have++; c.picks++;
-      ev({ type: 'pick', item: it.id, kind: it.kind, have: c.have });
-      if (Math.hypot(mo.x - c.x, mo.y - c.y) <= F.PICK_R) S.noise.push({ x: c.x, y: c.y, t: S.t, big: true });
-      if (!S.open && c.have >= F.NEED) { S.open = true; for (const e of exits) hW[e.i][e.line] = false; rebuild(); S.rects = rects; ev({ type: 'open' }); }
+      if (it.taken) { it.lit = false; continue; }
+      const was = it.lit; it.lit = litAt(it.x, it.y);
+      if (it.lit) { if (!was && S.t - it.seenT > 1.5) ev({ type: 'spot', item: it.id }); it.litT = S.t; it.seenT = S.t; }
+      if (Math.hypot(it.x - c.x, it.y - c.y) <= F.PICK_D) {
+        it.taken = true; it.lit = false; c.have++; c.picks++;
+        ev({ type: 'pick', item: it.id, color: it.color, have: c.have });
+        if (!S.open && c.have >= F.NEED) { S.open = true; ev({ type: 'open' }); }
+      }
     }
-    // 잡기
+    // 괴물에게 보이는 것: 손전등 빛(고양이·빛이 닿은 곳·빛줄기 가운데 중 하나가 괴물 눈에 보이면), 고양이 몸
     const dm = Math.hypot(mo.x - c.x, mo.y - c.y);
-    if (dm < F.CATCH_D && c.safeT <= 0 && mo.pauseT <= 0) {
-      c.caught++; mo.pauseT = F.MON_PAUSE;
-      let drop = null;
-      if (c.have > 0) { const it = items.filter((q) => q.taken).at(-1); it.taken = false; const [ii, jj] = cellOf(c.x, c.y); it.i = ii; it.j = jj; it.x = cx(ii); it.y = cy(jj); c.have--; drop = it.id; }
-      ev({ type: 'catch', n: c.caught, drop, x: c.x, y: c.y });
-      if (c.caught >= F.CATCHES) { S.over = true; S.winner = 1; S.why = 'catch'; ev({ type: 'end', winner: 1, why: 'catch' }); return; }
-      // 왼쪽 끝 줄에서 괴물과 가장 먼 칸으로
-      const [mi0, mj0] = cellOf(mo.x, mo.y), dM = bfs(mi0, mj0); let best = catStart, bd = -1;
-      for (let j = 0; j < NY; j++) for (let i = 0; i < 2; i++) if (dM[i][j] > bd) { bd = dM[i][j]; best = [i, j]; }
-      c.x = cx(best[0]); c.y = cy(best[1]); c.vx = c.vy = 0; c.safeT = F.SAFE_T;
-      if (c.have < F.NEED && S.open) { /* 한 번 열린 출구는 그대로 */ }
+    S.glow = false; S.glowAt = null;
+    if (S.beam && dm <= F.LIGHT_SEEN) {
+      const mx = (c.x + S.beam.x) / 2, my = (c.y + S.beam.y) / 2;
+      const inView = (x, y) => Math.abs(wrapA(yawOf(x - mo.x, y - mo.y) - S.yaw[1])) <= F.MON_FOV;
+      for (const [x, y, pad] of [[c.x, c.y, 0], [S.beam.x, S.beam.y, -0.05], [mx, my, 0]]) {
+        if (Math.hypot(x - mo.x, y - mo.y) <= F.LIGHT_SEEN && inView(x, y) && clearLine(mo.x, mo.y, x, y, pad)) { S.glow = true; S.glowAt = [x, y]; break; }
+      }
     }
-    // 탈출
-    if (S.open && c.have >= F.NEED) for (const e of exits) {
-      const ey = e.side < 0 ? -H / 2 : H / 2;
-      if (Math.abs(c.x - cx(e.i)) < P / 2 && (e.side < 0 ? c.y < ey - 0.05 : c.y > ey + 0.05)) { S.over = true; S.winner = 0; S.why = 'escape'; ev({ type: 'end', winner: 0, why: 'escape' }); return; }
+    S.sees = monSeesCat();
+    // 잡기 표시: 가깝고, (몸이 보이거나 손전등을 켠 채 시야에 있고), 괴물 시점이 그쪽을 봄
+    const lineOk = clearLine(mo.x, mo.y, c.x, c.y);
+    const visible = S.sees || (S.light && lineOk);
+    S.grabOK = c.safeT <= 0 && mo.pauseT <= 0 && dm <= F.GRAB_R && visible && lineOk && Math.abs(wrapA(yawOf(c.x - mo.x, c.y - mo.y) - S.yaw[1])) <= F.GRAB_ANG;
+    const gi = inputs[playerOf(1, 'mlook').kind] || {};
+    if (gi.grab && mo.missT <= 0 && mo.pauseT <= 0) {
+      if (S.grabOK) {
+        c.caught++; mo.pauseT = F.MON_PAUSE;
+        let drop = null;
+        if (c.have > 0) { const it = items.filter((q) => q.taken).at(-1); it.taken = false; it.x = c.x; it.y = c.y; it.litT = -9; c.have--; drop = it.id; }
+        ev({ type: 'catch', n: c.caught, drop, x: c.x, y: c.y });
+        if (c.caught >= F.CATCHES) { S.over = true; S.winner = 1; S.why = 'catch'; ev({ type: 'end', winner: 1, why: 'catch' }); return; }
+        // 괴물과 먼 가장자리 쪽으로
+        const a = Math.atan2(mo.y, mo.x) + Math.PI, [x, y] = startAt(a);
+        c.x = x; c.y = y; c.vx = c.vy = 0; c.safeT = F.SAFE_T; c.face = yawOf(-x, -y); S.yaw[0] = c.face;
+      } else { mo.missT = F.GRAB_MISS; const [fx, fy] = dirOf(S.yaw[1]); ev({ type: 'miss', x: mo.x + fx * 0.8, y: mo.y + fy * 0.8 }); }
     }
-    // 단서·진동
+    // 탈출: 열린 출구 자리로 들판 밖에 나가면
+    if (S.open && c.have >= F.NEED && Math.hypot(c.x, c.y) > F.R + 0.05) { S.over = true; S.winner = 0; S.why = 'escape'; ev({ type: 'end', winner: 0, why: 'escape' }); return; }
     S.near = dm <= F.NEAR ? 1 - dm / F.NEAR : 0;
-    S.glow = S.light && dm <= F.LIGHT_SEEN;
-    S.sees = dm <= F.MON_SEE && clearLine(mo.x, mo.y, c.x, c.y);
-    S.noise = S.noise.filter((n) => S.t - n.t < 1.6);
     if (S.t >= dur) { S.over = true; S.winner = 1; S.why = 'time'; ev({ type: 'end', winner: 1, why: 'time' }); }
   }
 
   function result() {
     const win = players.filter((p) => p.team === S.winner).map((p) => p.kind), lose = players.filter((p) => p.team !== S.winner).map((p) => p.kind);
     const role = Object.fromEntries(players.map((p) => [p.kind, p.role]));
-    // MVP: 이긴 팀에서 움직이는 쪽(탈출 고양이 또는 괴물)
-    const mvp = players.find((p) => p.team === S.winner && (p.role === 'run' || p.role === 'mon')).kind;
+    const mvp = players.find((p) => p.team === S.winner && (S.winner === 0 ? p.role === 'run' : p.role === 'mlook')).kind;
     return { winnerTeam: S.winner, why: S.why, win, lose, role, mvp, have: S.cat.have, picks: S.cat.picks, caught: S.cat.caught, time: S.t };
   }
 
-  return { S, F, cx, cy, cellOf, nbrs, bfs, clearLine, solidAt, playerOf, step, result, get rects() { return rects; } };
+  return { S, F, clearLine, beamEnd, litAt, playerOf, step, result, exitPt: (d = F.R) => [Math.cos(field.exitA) * d, Math.sin(field.exitA) * d] };
 }
 
 // ───────────────────────── 컴퓨터 고양이 ─────────────────────────
-export const FOG_BOT = { LAG: 0.25, LOOK_RATE: 4, MEM: 6, SNEAK_NEAR: 6, LIGHT_OFF_NEAR: 4, FLEE_D: 3.5, FLEE_GOAL: 0.6 };
+// 같은 팀 두 고양이는 기억(mem)을 같이 씀. 사람 손맛에 가깝게: 반응이 늦고, 손전등은 좌우로 훑음.
+export const FOG_BOT = { LOOK_RATE: 4, SWEEP: 0.55, SWEEP_HZ: 0.35, FLEE_D: 1.4, HIDE_D: 4, HIDE_T: 2.2, MEM: 5, GRAB_DELAY: 0.25 };
 
-/** 길을 따라 다음 목표 점: 칸 길(BFS) 위에서 보이는 가장 먼 칸 가운데 */
-function pathPoint(G, body, ti, tj) {
-  const [i, j] = G.cellOf(body.x, body.y), d = G.bfs(ti, tj);
-  const path = [[i, j]];
-  for (let k = 0; k < 40; k++) { const [a, b] = path.at(-1); if (a === ti && b === tj) break; const nb = G.nbrs(a, b).sort((p, q) => d[p[0]][p[1]] - d[q[0]][q[1]])[0]; if (!nb || d[nb[0]][nb[1]] >= d[a][b]) break; path.push(nb); }
-  // 보이는 가장 먼 칸 가운데로. 다음 칸도 안 보이면(모퉁이 기둥에 걸림) 지금 칸 가운데로 먼저
-  let pt = [G.cx(i), G.cy(j)];
-  for (let k = Math.min(path.length - 1, 4); k >= 1; k--) { const q = [G.cx(path[k][0]), G.cy(path[k][1])]; if (G.clearLine(body.x, body.y, q[0], q[1], body.r + 0.04)) { pt = q; break; } }
-  if (path.length === 1) pt = [G.cx(ti), G.cy(tj)];
-  return { pt, steps: path.length - 1 };
+/** 길 찾기: 들판을 0.25m 칸으로 나눠 목표까지 거리 지도(다익스트라)를 만들고, 보이는 가장 먼 칸으로 감.
+ *  몸 반지름마다 막힌 칸이 달라서 따로 만듦. 같은 목표 칸이면 0.4초 동안 다시 안 만듦. */
+const NAV_C = 0.25;
+function navGrid(G, r) {
+  const key = 'nav' + r.toFixed(2); if (G[key]) return G[key];
+  const { S } = G, N = Math.ceil((S.R * 2 + 2) / NAV_C), o0 = -S.R - 1, block = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = o0 + (i + 0.5) * NAV_C, y = o0 + (j + 0.5) * NAV_C;
+    block[j * N + i] = Math.hypot(x, y) > S.R - r - 0.05 || S.obs.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < o.r + r + 0.08) ? 1 : 0;
+  }
+  return (G[key] = { N, o0, block });
 }
-/** 세계 방향 → 그 팀 시점 기준 조이스틱 */
+function distField(G, nav, ti, tj) {
+  const { N, block } = nav, d = new Float32Array(N * N).fill(1e9), q = [];
+  const push = (k, v) => { d[k] = v; q.push(k); };
+  push(tj * N + ti, 0);
+  // 칸이 작아서 단순한 넓이 우선 + 몇 번 고쳐 쓰기로 충분(대각선 1.41)
+  for (let h = 0; h < q.length; h++) {
+    const k = q[h], i = k % N, j = (k / N) | 0, dk = d[k];
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue;
+      const kk = b * N + a; if (block[kk]) continue;
+      if (di && dj && (block[j * N + a] || block[b * N + i])) continue;
+      const v = dk + (di && dj ? 1.414 : 1); if (v < d[kk] - 1e-4) push(kk, v);
+    }
+  }
+  return d;
+}
+function navTo(G, b, tx, ty, mem) {
+  const nav = navGrid(G, b.r), { N, o0, block } = nav;
+  const cell = (x, y) => [Math.max(0, Math.min(N - 1, Math.floor((x - o0) / NAV_C))), Math.max(0, Math.min(N - 1, Math.floor((y - o0) / NAV_C)))];
+  let [ti, tj] = cell(tx, ty);
+  if (block[tj * N + ti]) {   // 목표가 막힌 칸이면 가까운 빈 칸으로
+    let best = null, bd = 1e9; for (let r = 1; r < 8 && !best; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const a = ti + di, c = tj + dj; if (a < 0 || c < 0 || a >= N || c >= N || block[c * N + a]) continue; const dd = di * di + dj * dj; if (dd < bd) { bd = dd; best = [a, c]; } }
+    if (best) [ti, tj] = best;
+  }
+  const key = ti + ',' + tj;
+  if (mem.navKey !== key || G.S.t - mem.navT > 0.4) { mem.navKey = key; mem.navT = G.S.t; mem.navD = distField(G, nav, ti, tj); }
+  const d = mem.navD;
+  let [i, j] = cell(b.x, b.y);
+  // 지금 칸에서 거리가 줄어드는 쪽으로 몇 칸 따라가 보고, 몸이 지나갈 수 있게 보이는 가장 먼 칸을 목표로
+  const path = [[i, j]];
+  for (let s = 0; s < 24; s++) {
+    let bi = i, bj = j, bv = d[j * N + i];
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= N || c >= N) continue; const v = d[c * N + a]; if (v < bv) { bv = v; bi = a; bj = c; } }
+    if (bi === i && bj === j) break; i = bi; j = bj; path.push([i, j]);
+  }
+  const ctr = ([a, c]) => [o0 + (a + 0.5) * NAV_C, o0 + (c + 0.5) * NAV_C];
+  if (path.length <= 1) return [tx, ty];
+  for (let k = path.length - 1; k >= 1; k--) {
+    const [px, py] = ctr(path[k]);
+    if (G.S.obs.every((o) => !o.solid || segDist(b.x, b.y, px, py, o.x, o.y) > o.r + b.r + 0.02)) return k === path.length - 1 && path.length < 24 ? [tx, ty] : [px, py];
+  }
+  return ctr(path[1]);
+}
+function segDist(ax, ay, bx, by, px, py) {
+  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+  return Math.hypot(ax + dx * t - px, ay + dy * t - py);
+}
+/** 막는 것을 피해 가는 방향 = 길 찾기 목표 쪽 */
+function steer(G, b, tx, ty, mem) {
+  // 출구로 나가는 중이면 들판 밖 목표를 그대로(출구 칸은 막힌 칸으로 잡히므로)
+  if (Math.hypot(tx, ty) > G.S.R && Math.hypot(b.x, b.y) > G.S.R - 1.2) return [tx - b.x, ty - b.y];
+  const [wx, wy] = navTo(G, b, tx, ty, mem);
+  return [wx - b.x, wy - b.y];
+}
 function stickFor(yaw, wx, wy, mag) {
   const n = Math.hypot(wx, wy) || 1, [fx, fy] = dirOf(yaw), rx = Math.cos(yaw), ry = Math.sin(yaw);
   return { sx: ((wx * rx + wy * ry) / n) * mag, sy: ((wx * fx + wy * fy) / n) * mag };
 }
 
-/** mem: 같은 팀 두 고양이가 같이 쓰는 기억(팀마다 하나) */
 export function fogBot(G, kind, mem, P = FOG_BOT) {
   const { S, F } = G, p = S.players.find((q) => q.kind === kind), c = S.cat, mo = S.mon;
-  if (p.role === 'look' || p.role === 'mlook') {
-    const team = p.team, want = mem.want, body = team ? mo : c;
-    // 움직이는 짝이 가려는 쪽(컴퓨터 짝) 또는 실제로 가는 쪽(사람 짝)을 조금 늦게 따라 봄
-    let tgt = null;
-    if (want && S.t - want.t < 0.5) tgt = want.yaw;
-    else if (Math.hypot(body.vx, body.vy) > 0.3) tgt = yawOf(body.vx, body.vy);
+  if (!mem.r) mem.r = mulberry(1234 + p.team * 77);
+  // ── 탈출 팀 시점: 가려는 쪽으로 돌리고 손전등을 좌우로 훑음. 숨거나 달아날 때는 끔
+  if (p.role === 'look') {
     const o = {};
-    if (tgt != null) { mem.lookT = (mem.lookT ?? 0); o.yawD = clamp(wrapA(tgt - S.yaw[team]), -P.LOOK_RATE / 60, P.LOOK_RATE / 60); }
-    if (team === 0) {
-      const hide = mem.knowT != null && S.t - mem.knowT < 1 && Math.hypot(mem.mx - c.x, mem.my - c.y) < P.LIGHT_OFF_NEAR && !mem.flee;
-      if (hide) mem.offT = S.t;
-      o.light = !(hide || (mem.offT != null && S.t - mem.offT < 2));
-    }
+    let tgt = mem.want && S.t - mem.want.t < 0.5 ? mem.want.yaw : Math.hypot(c.vx, c.vy) > 0.3 ? yawOf(c.vx, c.vy) : S.yaw[0];
+    if (!mem.goingOut) tgt += Math.sin(S.t * Math.PI * 2 * P.SWEEP_HZ) * P.SWEEP;
+    o.yawD = clamp(wrapA(tgt - S.yaw[0]), -P.LOOK_RATE / 60, P.LOOK_RATE / 60);
+    if (mem.hide || mem.flee) mem.darkT = S.t;
+    o.light = !(mem.darkT != null && S.t - mem.darkT < 1.5);   // 숨거나 달아난 뒤 1.5초는 꺼 둠(깜빡깜빡 안 하게)
     return o;
   }
   if (p.role === 'run') {
-    // 괴물을 아는가: 진동(4m) 또는 손전등에 보임
     const dm = Math.hypot(mo.x - c.x, mo.y - c.y);
-    const lit = S.light ? F.LIGHT_ON : F.LIGHT_OFF;
-    const inCone = Math.abs(wrapA(yawOf(mo.x - c.x, mo.y - c.y) - S.yaw[0])) < F.LIGHT_CONE || dm < F.LIGHT_OFF;
-    if ((dm <= F.NEAR) || (dm <= lit && inCone && G.clearLine(c.x, c.y, mo.x, mo.y))) { mem.knowT = S.t; mem.mx = mo.x; mem.my = mo.y; }
-    const known = mem.knowT != null && S.t - mem.knowT < 2.5;
-    let tx, ty, mag = 1;
-    mem.flee = false;
-    // 목표: 다 모았으면 출구(괴물이 아는 자리에서 먼 쪽), 아니면 고른 물건(주울 때까지 그대로)
-    let goal = null;
-    if (S.open && c.have >= F.NEED) {
-      const score = (e) => Math.hypot(G.cx(e.i) - c.x, G.cy(e.j) - c.y) - (known ? Math.hypot(G.cx(e.i) - mem.mx, G.cy(e.j) - mem.my) : 0);
-      goal = S.exits.slice().sort((a, b) => score(a) - score(b))[0]; goal = { i: goal.i, j: goal.j, out: goal.side };
-    } else {
-      // 고른 물건은 주울 때까지 바꾸지 않음(칸 경계에서 두 물건 사이를 오락가락하지 않게)
-      let it = S.items.find((q) => q.id === mem.goal && !q.taken);
-      if (!it) { const [i, j] = G.cellOf(c.x, c.y), d = G.bfs(i, j); it = S.items.filter((q) => !q.taken).sort((a, b) => d[a.i][a.j] - d[b.i][b.j])[0]; mem.goal = it?.id; }
-      goal = it || null;
-    }
-    const atExit = goal?.out && G.cellOf(c.x, c.y).join() === [goal.i, goal.j].join();   // 출구 칸이면 쫓겨도 그냥 나감
-    if (known && !atExit && Math.hypot(mem.mx - c.x, mem.my - c.y) < P.FLEE_D && c.safeT <= 0) {
-      // 달아나기: 괴물에서 멀어지면서 목표 쪽으로 가는 이웃 칸
-      mem.flee = true;
-      const [mi, mj] = G.cellOf(mem.mx, mem.my), dM = G.bfs(mi, mj), [i, j] = G.cellOf(c.x, c.y), dG = goal ? G.bfs(goal.i, goal.j) : null;
-      const opts = [[i, j], ...G.nbrs(i, j)].map(([a, b]) => ({ a, b, v: dM[a][b] - (dG ? dG[a][b] * P.FLEE_GOAL : 0) + G.nbrs(a, b).length * 0.3 })).sort((x, y) => y.v - x.v);
-      const best = opts[0]; [tx, ty] = [G.cx(best.a), G.cy(best.b)];
-      if (best.a === i && best.b === j) { tx = c.x + (c.x - mem.mx); ty = c.y + (c.y - mem.my); }
-    } else {
-      if (!goal) { tx = c.x; ty = c.y; mag = 0; }
+    if (S.near > 0 || G.litAt(mo.x, mo.y)) { mem.knowT = S.t; mem.mx = mo.x; mem.my = mo.y; }
+    const known = mem.knowT != null && S.t - mem.knowT < 1.5;
+    mem.seen = mem.seen || new Set();
+    for (const it of S.items) if (it.lit) mem.seen.add(it.id);
+    mem.flee = false; mem.goingOut = false;
+    let tx = c.x, ty = c.y;
+    // 목표: 다 모았으면 출구 밖, 아니면 본 물건 중 가까운 것, 없으면 여기저기 찾기
+    let goal;
+    if (S.open && c.have >= F.NEED) { goal = G.exitPt(F.R + 1); mem.goingOut = true; }
+    else {
+      const k2 = S.items.filter((it) => !it.taken && mem.seen.has(it.id)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      if (k2) goal = [k2.x, k2.y];
       else {
-        const pp = pathPoint(G, c, goal.i, goal.j); [tx, ty] = pp.pt;
-        if (pp.steps === 0) { if (goal.out) { tx = G.cx(goal.i); ty = c.y + goal.out * 2; } else if (goal.x != null) { tx = goal.x; ty = goal.y; } }
+        if (!mem.wp || Math.hypot(mem.wp[0] - c.x, mem.wp[1] - c.y) < 1.2 || S.t - mem.wpT > 8) { const a = mem.r() * Math.PI * 2, d = Math.sqrt(mem.r()) * (F.R - 1.5); mem.wp = [Math.cos(a) * d, Math.sin(a) * d]; mem.wpT = S.t; }
+        goal = mem.wp;
       }
-      if (known && Math.hypot(mem.mx - c.x, mem.my - c.y) < P.SNEAK_NEAR) mag = 0.6;   // 괴물이 가까운 걸 알면 살금살금
     }
+    const away = () => {   // 괴물에서 멀고, 나무·돌 뒤로 가려지고, 목표 쪽으로 조금 기운 자리
+      let best = null, bv = -1e9;
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2, x = c.x + Math.cos(a) * 2, y = c.y + Math.sin(a) * 2;
+        if (Math.hypot(x, y) > F.R - 0.6 && !mem.goingOut) continue;
+        const v = Math.hypot(x - mo.x, y - mo.y) + (G.clearLine(mo.x, mo.y, x, y) ? 0 : 1.5) - Math.hypot(x - goal[0], y - goal[1]) * 0.15;
+        if (v > bv) { bv = v; best = [x, y]; }
+      }
+      return best || goal;
+    };
+    mem.hide = false;
+    if (known && c.safeT <= 0 && !(mem.goingOut && Math.hypot(goal[0] - c.x, goal[1] - c.y) < 2.5)) {
+      if (dm < P.FLEE_D) { mem.flee = true; [tx, ty] = away(); }                       // 들켰다: 뛰어 달아남
+      else if (dm < F.MON_SEE + 0.3) {                                                  // 아주 가까움: 멈춰 숨기(움직이면 보임)
+        mem.hide = true; mem.want = null; return { sx: 0, sy: 0 };
+      } else if (dm < P.HIDE_D + 1) { mem.hide = true; [tx, ty] = away(); }             // 다가옴: 손전등 끄고 조용히 멀어짐(3m 밖은 움직여도 안 보임)
+      else [tx, ty] = goal;
+    } else [tx, ty] = goal;
+    const [wx, wy] = steer(G, c, tx, ty, mem.navC || (mem.navC = {}));
     mem.want = { yaw: yawOf(tx - c.x, ty - c.y), t: S.t };
     if (Math.hypot(tx - c.x, ty - c.y) < 0.05) return { sx: 0, sy: 0 };
-    return stickFor(S.yaw[0], tx - c.x, ty - c.y, mag);
+    return stickFor(S.yaw[0], wx, wy, 1);
   }
-  // 괴물: 단서(밤눈·손전등 빛·소리)로 쫓기, 없으면 물건·출구 둘레 돌기
-  const dm = Math.hypot(mo.x - c.x, mo.y - c.y);
-  if (S.sees) { mem.cx = c.x; mem.cy = c.y; mem.clueT = S.t; mem.exact = true; }
-  else if (S.glow && (mem.glowT == null || S.t - mem.glowT > 0.5)) { mem.glowT = S.t; mem.cx = c.x + (mem.rng?.() ?? 0.5) - 0.5; mem.cy = c.y; mem.clueT = S.t; mem.exact = false; }
-  for (const n of S.noise) if (n.t > (mem.noiseT ?? -1)) { mem.noiseT = n.t; mem.cx = n.x; mem.cy = n.y; mem.clueT = S.t; mem.exact = false; }
+  // ── 괴물 시점: 쫓는 쪽을 보고, 잡기 표시가 켜지면 조금 뒤에 누름
+  if (p.role === 'mlook') {
+    const o = {};
+    let tgt = mem.want && S.t - mem.want.t < 0.5 ? mem.want.yaw : Math.hypot(mo.vx, mo.vy) > 0.3 ? yawOf(mo.vx, mo.vy) : S.yaw[1];
+    if (!(mem.clueT != null && S.t - mem.clueT < 1.5)) tgt += Math.sin(S.t * Math.PI * 2 * 0.25) * 1.0;   // 단서가 없으면 둘러봄
+    o.yawD = clamp(wrapA(tgt - S.yaw[1]), -P.LOOK_RATE / 60, P.LOOK_RATE / 60);
+    if (S.grabOK) { mem.okT = mem.okT ?? S.t; if (S.t - mem.okT >= P.GRAB_DELAY) { o.grab = true; mem.okT = null; } } else mem.okT = null;
+    return o;
+  }
+  // ── 괴물: 단서(몸이 보임·손전등 빛)로 쫓고, 없으면 물건·출구 둘레를 돎
+  if (S.sees) { mem.cx = c.x; mem.cy = c.y; mem.clueT = S.t; }
+  else if (S.glow && S.glowAt) { mem.cx = S.glowAt[0]; mem.cy = S.glowAt[1]; mem.clueT = S.t; }
   let tx, ty;
-  if (S.sees && G.clearLine(mo.x, mo.y, c.x, c.y, mo.r)) { tx = c.x; ty = c.y; }
-  else if (mem.clueT != null && S.t - mem.clueT < P.MEM && Math.hypot(mem.cx - mo.x, mem.cy - mo.y) > 0.4) {
-    const [gi, gj] = G.cellOf(mem.cx, mem.cy); [tx, ty] = pathPoint(G, mo, gi, gj).pt;
-    if (G.cellOf(mo.x, mo.y).join() === [gi, gj].join()) { tx = mem.cx; ty = mem.cy; }
-  } else {
-    // 돌기: 남은 물건·(물건 2개 이상이면) 출구 중 하나를 골라 가고, 도착하면 다음
-    if (!mem.patrol || Math.hypot(G.cx(mem.patrol[0]) - mo.x, G.cy(mem.patrol[1]) - mo.y) < 0.6) {
-      const spots = S.items.filter((it) => !it.taken).map((it) => [it.i, it.j]);
-      if (c.have >= F.NEED - 1) for (const e of S.exits) spots.push([e.i, e.j], [e.i, e.j]);
-      if (!mem.r) mem.r = mulberry(7 + S.t * 1000);
-      mem.patrol = spots.length ? spots[Math.floor(mem.r() * spots.length)] : G.cellOf(0, 0);
-      mem.clueT = null;
+  if (mem.clueT != null && S.t - mem.clueT < P.MEM && Math.hypot(mem.cx - mo.x, mem.cy - mo.y) > 0.5) [tx, ty] = [mem.cx, mem.cy];
+  else {
+    if (!mem.patrol || Math.hypot(mem.patrol[0] - mo.x, mem.patrol[1] - mo.y) < 1 || S.t - mem.patrolT > 9) {
+      // 괴물 팀은 물건 자리를 모름: 들판 아무 데나 돌고, 고양이가 물건을 2개 넘게 모았으면 출구 쪽도 자주 들름
+      const a = mem.r() * Math.PI * 2, d = Math.sqrt(mem.r()) * (F.R - 1.5);
+      mem.patrol = c.have >= F.NEED - 1 && mem.r() < 0.5 ? G.exitPt(F.R - 1.5) : [Math.cos(a) * d, Math.sin(a) * d];
+      mem.patrolT = S.t; mem.clueT = null;
     }
-    [tx, ty] = pathPoint(G, mo, mem.patrol[0], mem.patrol[1]).pt;
+    [tx, ty] = mem.patrol;
   }
+  const [wx, wy] = steer(G, mo, tx, ty, mem.navM || (mem.navM = {}));
   mem.want = { yaw: yawOf(tx - mo.x, ty - mo.y), t: S.t };
   if (Math.hypot(tx - mo.x, ty - mo.y) < 0.05) return { sx: 0, sy: 0 };
-  return stickFor(S.yaw[1], tx - mo.x, ty - mo.y, 1);
+  return stickFor(S.yaw[1], wx, wy, 1);
 }

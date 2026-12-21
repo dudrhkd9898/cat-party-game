@@ -31,14 +31,15 @@ if (Q.has('t')) {
 } else {
   let last = null;
   for (;;) {
-    const a = await ask(`<h3>🌫 안개 미로 · 2대2 <small>첫 판 회색 기본 도형</small></h3>
-      <p>밤안개 낀 나무 미로. <b>탈출 팀</b> = 탈출 고양이(조이스틱: 살짝 = 살금살금, 끝까지 = 달리기 → 발소리) + 시점(휴대폰을 돌려 화면·손전등 방향, 손전등 켜고 끄기). 물건 3개(병뚜껑·상자·고무줄)를 모으면 위·아래 출구가 열려요.</p>
-      <p><b>괴물 팀</b> = 괴물(조금 빠름, 둘레 3m만 보임) + 괴물 시점. 켜진 손전등 빛과 발소리 파문을 쫓아 0.5m 안에 닿으면 잡아요. 두 번 잡거나 ${90}초가 지나면 괴물 팀 승리.</p>
-      <p class="note">조이스틱은 짝이 돌린 화면 방향 기준이에요. TV 왼쪽 = 탈출 팀 화면, 오른쪽 = 괴물 팀 화면.</p>
+    const a = await ask(`<h3>🌫 안개 미로 · 2대2 <small>2판 원형 들판 · 회색 기본 도형</small></h3>
+      <p>밤 들판에 나무·돌·덤불. <b>탈출 팀</b> = 탈출 고양이(조이스틱) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기). 노랑·파랑 물건은 손전등으로 비춰야만 보여요. 3개를 모으면 가장자리 출구가 열려요.</p>
+      <p>고양이가 멈추면 괴물 눈에 안 보이지만(아주 가까우면 보임) 내 화면도 바깥부터 어두워져요. 괴물이 가까우면 휴대폰이 떨려요.</p>
+      <p><b>괴물 팀</b> = 괴물(조금 빠름) + 괴물 시점·잡기. 초록 빛줄기와 나무에 닿은 빛, 가까이에서 움직이는 고양이를 쫓아요. 시점을 고양이 쪽으로 돌리면 ✋ 표시가 켜지고, 누르면 잡아요. 두 번 잡거나 90초가 지나면 괴물 팀 승리.</p>
+      <p class="note">조이스틱은 짝이 돌린 화면 방향 기준이에요. TV 왼쪽 = 탈출 팀 화면, 오른쪽 = 괴물 팀 화면(색 빠진 밤눈).</p>
       ${last ? `<div class="list"><span class="chip" style="color:${FOG_TEAM[last.winnerTeam].color}">${FOG_TEAM[last.winnerTeam].name} 승</span>${[...last.win, ...last.lose].map((k) => `<span class="chip">${tag(k)} ${FOG_ROLE[last.role[k]]}${k === last.mvp ? ' ⭐' : ''}</span>`).join('')}</div>` : ''}
       <p>무엇을 맡을까요? (나머지 셋은 컴퓨터)</p>
       <div class="grid"><button class="big" data-act="run">🐾 탈출 고양이</button><button class="big" data-act="look">🔦 시점·손전등</button></div>
-      <div class="grid"><button class="big" data-act="mon">👹 괴물</button><button class="big" data-act="mlook">👁 괴물 시점</button></div>
+      <div class="grid"><button class="big" data-act="mon">👹 괴물</button><button class="big" data-act="mlook">👁 괴물 시점·잡기</button></div>
       <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
     const role = a === 'watch' ? null : a;
     const { teams, human } = lineup(role);
