@@ -316,6 +316,12 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     if ((path === 1 || path === 2) && s < 0) { path = 0; s += C.LA; }
     return { path, s: Math.max(0, s) };
   };
+  // 폭포 연출 층: zoom(1 = 그대로) · off(m, 시선을 아래로) 를 짧은 보간 목록으로 움직임(Godot Tween 대신)
+  const EASE = { cubicOut: (t) => 1 - (1 - t) ** 3, quintOut: (t) => 1 - (1 - t) ** 5, sineInOut: (t) => -(Math.cos(Math.PI * t) - 1) / 2, backOut: (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2; } };
+  const fxS = [0, 1].map(() => ({ zoom: 1, off: 0, cw: 1, tw: [], lip: false, recover: false }));
+  /** 하던 보간은 버리고(_reset_tween) 새로: [속성, 목표, 걸리는 초, 이징, 기다릴 초] */
+  const fxPlay = (ti, list) => { const f = fxS[ti]; f.tw = list.map(([prop, to, dur, ease, wait = 0]) => ({ prop, to, dur, ease, t0: S.t + wait, from: null })); };
+  const fxUpdate = (ti) => { const f = fxS[ti]; f.tw = f.tw.filter((w) => { if (S.t < w.t0) return true; if (w.from == null) w.from = f[w.prop]; const k = Math.min(1, (S.t - w.t0) / w.dur); f[w.prop] = w.from + (w.to - w.from) * EASE[w.ease](k); return k < 1; }); };
   function placeCam(ti, dt, snap = false) {
     const b = S.boats[ti], cs = camS[ti], cam = cams[ti];
     if (b.path === 1 || b.path === 2) lastBr[ti] = b.path;
@@ -336,27 +342,35 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     const inCave = C.at(b.path, b.s).sec === 'cave';
     const hi = C.at(b.path, b.s).high, camH = (inCave ? 0.85 : hi ? 1.2 : 1.0) * (1 + 0.12 * cs.env);
     let pos, look;
+    // ④ 폭포 연출 층(사용자가 준 WaterfallCamera 를 3D 로 옮김): 절벽 끝 → 낙하 → 착수. 폭포 근처에서는 코너 층의 영향을 0.15배로 줄임
+    const fx = fxS[ti]; fxUpdate(ti);
+    { const [f0] = C.secRange(3, 'fall'), toEdge = f0 - (b.sc ?? b.s);
+      if (b.path === 3 && !b.fly && !b.fell && toEdge > 0 && toEdge < 6 && !fx.lip) { fx.lip = true; fxPlay(ti, [['zoom', 0.92, 0.25, 'cubicOut'], ['off', 1.0, 0.25, 'cubicOut']]); }
+      if (b.fly && !fx.recover) { const water = C.locate(b.x, b.y, 3).q.z; if (b.z - water < 1.8) { fx.recover = true; fxPlay(ti, [['zoom', 1.0, 0.4, 'sineInOut'], ['off', 0.35, 0.4, 'sineInOut']]); } }
+      const near = fx.lip && !b.fell ? 1 : b.fly || S.t - (b.splashT ?? -9) < 0.8 ? 1 : 0;
+      fx.cw += ((near ? 0.15 : 1) - fx.cw) * (1 - Math.exp(-(near ? 8 : 2) * dt)); if (snap) fx.cw = near ? 0.15 : 1; }
+    const offC = cs.off * fx.cw;
     const falling = b.fly || S.t - (b.splashT ?? -9) < 0.5;
     if (falling) {
       // ③ 폭포: 카메라가 배를 따라 같이 내려감(배 뒤 조금 위), 땅속으로는 안 들어감
-      const vl = Math.hypot(b.vx, b.vy), [hx, hy] = dirOf(b.h), fx = vl > 0.5 ? b.vx / vl : hx, fy = vl > 0.5 ? b.vy / vl : hy;   // 날아가는 방향 뒤에서
+      const vl = Math.hypot(b.vx, b.vy), [hx, hy] = dirOf(b.h), fdx = vl > 0.5 ? b.vx / vl : hx, fy = vl > 0.5 ? b.vy / vl : hy;   // 날아가는 방향 뒤에서
       const bz = b.fly ? b.z : zI(b.path, b.s) + b.hz;
       // 뒤가 폭포 위(절벽)면 카메라를 배 가까이 당겨 절벽 앞에 둠
-      let back2 = 2.0, cx = b.x - fx * back2, cy = b.y - fy * back2, Lc = C.locate(cx, cy);
-      while (back2 > 1.1 && Lc.q.z > bz + 0.4 && Lc.inside > -0.2) { back2 -= 0.25; cx = b.x - fx * back2; cy = b.y - fy * back2; Lc = C.locate(cx, cy); }
+      let back2 = 2.0 / fx.zoom, cx = b.x - fdx * back2, cy = b.y - fy * back2, Lc = C.locate(cx, cy);
+      while (back2 > 1.1 && Lc.q.z > bz + 0.4 && Lc.inside > -0.2) { back2 -= 0.25; cx = b.x - fdx * back2; cy = b.y - fy * back2; Lc = C.locate(cx, cy); }
       const ground = Lc.q.z;
-      pos = W(cx, cy, Math.max(bz + 0.9, ground + (Lc.inside > -0.2 ? 0.35 : 1.4))); look = W(b.x + fx * 3, b.y + fy * 3, bz - 0.35);
+      pos = W(cx, cy, Math.max(bz + 0.9 + fx.off * 0.3, ground + (Lc.inside > -0.2 ? 0.35 : 1.4))); look = W(b.x + fdx * 3, b.y + fy * 3, bz - 0.35 - fx.off);
     } else {
-      const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.9 + cs.off * 0.35);
-      const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.6 + cs.off);
+      const bp = backPos(b, back / fx.zoom), bq = C.pos(bp.path, bp.s, b.lat * 0.9 + offC * 0.35);
+      const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.6 + offC);
       const bz = zI(b.path, b.s) + Math.min(0.3, b.hz);
-      pos = W(bq.x, bq.y, Math.max(zI(bp.path, bp.s), bz) + camH);
-      look = W(aq.x * 0.85 + b.x * 0.15, aq.y * 0.85 + b.y * 0.15, Math.max(bz - 1.1, Math.min(zI(ahead.path, ahead.s), bz)) + 0.3);   // 폭포 끝 너머를 볼 때 너무 숙이지 않게   // 배가 화면 아래쪽에 오게 조금 앞을 봄
+      pos = W(bq.x, bq.y, Math.max(zI(bp.path, bp.s), bz) + camH + fx.off * 0.3);
+      look = W(aq.x * 0.85 + b.x * 0.15, aq.y * 0.85 + b.y * 0.15, Math.max(bz - 1.1, Math.min(zI(ahead.path, ahead.s), bz)) + 0.3 - fx.off);   // 폭포 끝 너머를 볼 때 너무 숙이지 않게   // 배가 화면 아래쪽에 오게 조금 앞을 봄
     }
     if (!cs.pos || snap) { cs.pos = pos.clone(); cs.look = look.clone(); }
     const k = Math.min(1, dt * (falling ? 10 : 7));
     cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * (falling ? 10 : 8)));
-    cam.fov = 56;
+    cam.fov = (2 * Math.atan(Math.tan((56 * Math.PI) / 360) / fx.zoom) * 180) / Math.PI;   // 폭포 연출의 줌(1보다 크면 당겨 봄)
     const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) * (shakeK[ti] ?? 1) + (S.t - b.beeT < 2.5 ? 0.6 : 0) + (S.t - b.stunT < BOAT.STUN ? 0.5 : 0), n = performance.now();
     cam.position.copy(cs.pos).add(V(Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05, 0));
     cam.lookAt(cs.look);
@@ -519,7 +533,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
       case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
       case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
-      case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
+      case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; { const f = fxS[e.team]; f.lip = false; f.recover = true; kick(e.team, 1.8); fxPlay(e.team, [['zoom', 1.0, 0.2, 'backOut'], ['off', 0, 0.28, 'backOut']]); } bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
       case 'dry': toast(e.team, '수압 바닥!', '#ff9a8a'); break;
       case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 36) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
       case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 8) kick(t, 1.3); break;
@@ -527,7 +541,8 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       case 'stalwarn': for (const t of [0, 1]) if (S.boats[t].path === 1) toast(t, '위를 봐!', '#ff8a7a'); break;
       case 'stalstuck': { const row = S.rows.find((r) => r.s === e.s); for (const st of row.stals) ring(st.x, st.y, row.q.z, 0.1, 0.7, '#ffffff', 0.5); break; }
       case 'bees': toast(e.team, '벌떼다!', '#ffd23f'); break;
-      case 'fall': b.fallT = S.t; toast(e.team, '으아아 폭포다!', '#ffffff'); break;
+      case 'fall': { b.fallT = S.t; const f = fxS[e.team], air = Math.sqrt((2 * 10) / BOAT.G), dropIn = Math.min(0.22, air * 0.25); f.recover = false;
+        fxPlay(e.team, [['zoom', 1.18, dropIn, 'quintOut'], ['off', 1.5, dropIn, 'cubicOut']]); } toast(e.team, '으아아 폭포다!', '#ffffff'); break;
       case 'whirl': toast(e.team, '빙글빙글~', '#bfeaf4'); break;
       case 'whirlend': toast(e.team, '휴, 빠져나왔다', '#ffffff'); break;
       case 'lift': bobKick(e.team, { y: 1, p: 1.5 }); toast(e.team, '펑! 하늘로', '#ffffff'); kick(e.team); break;
@@ -628,7 +643,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     for (const b of S.boats) {
       const g = boats[b.team], air = b.air > S.t ? Math.sin(clamp01(1 - (b.air - S.t) / BOAT.AIR) * Math.PI) * 1.5 : 0;
       const fl = floatBoat(b, Math.min(0.05, dt));
-      g.position.copy(W(b.x, b.y, (b.fly ? b.z : zI(b.path, b.s)) + (b.fly ? 0 : b.hz) + 0.03 + fl.y + air));
+      g.position.copy(W(b.x, b.y, (b.fly ? b.z : zI(b.path, b.s)) + (b.fly ? 0 : b.hz + (b.bk ?? 0)) + 0.03 + fl.y + air));
       const stun = S.t - b.stunT < BOAT.STUN;
       g.rotation.order = 'YXZ';   // 방향을 먼저 돌리고, 그 배 기준으로 앞뒤·좌우 기울임
       g.rotation.set(fl.p + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0), b.h, fl.r + (stun ? Math.sin(nowMs / 40) * 0.18 : 0));
