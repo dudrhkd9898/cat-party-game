@@ -3,12 +3,16 @@
 // - 운전: 휴대폰 화면 왼쪽·오른쪽을 엄지로 아래로 쓸면 그쪽 노를 저음(같이 쓸면 영차). 키보드 A·D(←→), W = 둘 다.
 // - 사수: 조준판을 끌거나 휴대폰을 돌려(기울기 켜면) 조준점을 움직이고 발사 버튼을 누르는 동안 워터볼을 연달아 날림. 가운데 버튼. 키보드 방향키·스페이스·C.
 // - 2판 손질(2026-12-21): 평지 없는 래프팅·코스 2배·속도 2배, 물줄기 → 워터볼(맞으면 경직), 폭포에서 진짜로 날아 떨어짐.
+// - 3판 손질(2026-12-21): 속도 2.5배·코스 2배, 조준점은 물길 방향 기준(배를 돌려도 안 움직임), 큰 동굴, 나무 줄기 세 토막,
+//   넓은 간헐천, 물 = 층 폭포 물길(water/layerfall.js `createLayerStream`, 색·무늬 그대로),
+//   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
 import * as THREE from 'three';
 import { makeFeltDoll } from './felt-doll.js';
 import { makePaperBoat } from './boat-game-v1.js';
 import { createBoat, boatBot, BOAT } from './game/boat-rules.js';
+import { createLayerStream } from './water/layerfall.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -17,29 +21,11 @@ const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3
 export const BOAT_TEAM = [{ name: '파랑 팀', color: '#4f8fe0', paper: '#d6e4fb' }, { name: '빨강 팀', color: '#e0584f', paper: '#fbdcd6' }];
 export const ROLE = { drive: '운전', gun: '사수' };
 const W = (x, y, h = 0) => V(x, h, -y);
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dirOf = (h) => [-Math.sin(h), Math.cos(h)];
 const gray = (v) => new THREE.MeshLambertMaterial({ color: new THREE.Color(v, v, v), flatShading: true });
 const col = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 const SKY = '#c9d6dc';
-
-/** 물: 바탕색(점마다: 잔잔 = 청회색, 급류 = 밝게, 폭포 = 흰색) + 물살 빠르기대로 흘러가는 줄무늬 + 둑 가 거품 */
-function waterMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uFog: { value: new THREE.Color(SKY) }, uNear: { value: 26 }, uFar: { value: 80 } },
-    vertexShader: `attribute float aFlow; attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying float vFlow; varying float vDepth;
-      void main(){ vUv = uv; vCol = color; vFlow = aFlow; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uFog; uniform float uNear; uniform float uFar; varying vec2 vUv; varying vec3 vCol; varying float vFlow; varying float vDepth;
-      float h(float n){ return fract(sin(n * 91.7) * 43758.5); }
-      void main(){
-        float lane = floor(vUv.x * 7.0 + 7.0);
-        float ph = vUv.y * (0.9 + h(lane) * 0.6) - uTime * vFlow * 1.1 + h(lane + 3.0) * 7.0;
-        float streak = smoothstep(0.82, 0.97, sin(ph * 3.1)) * smoothstep(0.15, 0.5, fract(vUv.x * 7.0)) * smoothstep(0.85, 0.5, fract(vUv.x * 7.0));
-        float foam = smoothstep(0.8, 0.98, abs(vUv.x));
-        vec3 c = vCol + streak * (0.08 + vFlow * 0.07) + foam * 0.22;
-        gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vDepth)), 1.0);
-      }`,
-  });
-}
 
 /** 길 따라 띠: 점마다 [가로 위치, 높이] 두 줄 → 삼각형 */
 function strip(pts, a, b, mat, extra) {
@@ -97,30 +83,30 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 26, 80);
+  scene.fog = new THREE.Fog(SKY, 34, 110);
   scene.add(new THREE.HemisphereLight('#f4f8ff', '#7d8270', 1.6));
   const sun = new THREE.DirectionalLight('#fff6e6', 1.6); sun.position.set(-4, 10, 3); scene.add(sun);
 
   // ---------- 코스 ----------
-  const wmat = waterMaterial();
+  const streams = [];   // 물: 길마다 층 폭포 물길 한 띠
   const bankH = (q) => (q.high ? 1.3 : q.sec === 'cave' ? 0.35 : 0.45);
   for (const path of C.paths) {
     const pts = path.pts;
     // 둑 높이는 앞뒤로 고르게(갑자기 솟지 않게)
     const bh = pts.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 8); k <= Math.min(pts.length - 1, i + 8); k++) { s += bankH(pts[k]); n++; } return s / n; });
     // 물
-    const cols = [], flows = [];
-    const water = strip(pts, (q) => [q.hw + 0.02, q.z], (q) => [-q.hw - 0.02, q.z], wmat, (g) => {
-      pts.forEach((q) => { const c = new THREE.Color(q.fall ? '#e8f2f4' : q.fast ? '#8fb3bf' : q.sec === 'cave' ? '#4f6a72' : '#6f97a6'); for (let k = 0; k < 2; k++) { cols.push(c.r, c.g, c.b); flows.push(q.fall ? 3 : q.flow); } });
-      g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flows, 1));
-      // uv.x = 가로 위치 / 반폭 (-1~1): 둑 가 거품용
-      const uv = g.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / pts[i >> 1].hw);
-    });
-    scene.add(water);
+    // 물: 층 폭포 물길(만들어 둔 것 그대로, 내리막을 따라 눕힘). 무늬가 흘러가는 빠르기 = 그 길의 평균 물살
+    { const pi = C.paths.indexOf(path), DSs = pts[1].s - pts[0].s, len = pts.at(-1).s;
+      const at = (t) => { const f = Math.min(pts.length - 1.001, Math.max(0, t / DSs)), i = Math.floor(f), k = f - i, a = pts[i], b = pts[i + 1]; return [a.x + (b.x - a.x) * k, -(a.y + (b.y - a.y) * k), a.z + (b.z - a.z) * k, a.hw + (b.hw - a.hw) * k]; };
+      const flow = pts.reduce((v, q) => v + q.flow, 0) / pts.length, before = [0, C.LA, C.LA, C.LA + C.BR][pi], after = [C.BR + C.LB, C.LB, C.LB, 0][pi];
+      const st = createLayerStream({ path: at, len, halfWidth: (t) => at(t)[3], unit: 2 * 2 * (2.5 / 1.6), step: DSs, cols: 16, speed: flow, t0: before, tail: after, y: 0.03 });
+      scene.add(st.mesh); streams.push(st);
+      // 물 밑 바닥(물이 비치는 가장자리로 보임)
+      scene.add(strip(pts, (q) => [q.hw + 0.05, q.z - 0.3], (q) => [-q.hw - 0.05, q.z - 0.3], gray(0.5))); }
     // 둑(비스듬한 벽) + 둑 위 땅(다른 개울에 닿기 전까지)
     const bankM = gray(0.6), groundM = gray(0.78), highM = gray(0.52);
     for (const sd of [1, -1]) {
-      scene.add(strip(pts, (q) => [sd * q.hw, q.z - 0.05], (q, i) => [sd * (q.hw + 0.28), q.z + bh[i]], pts.some((q) => q.high) ? highM : bankM));
+      scene.add(strip(pts, (q) => [sd * (q.hw - 0.03), q.z - 0.35], (q, i) => [sd * (q.hw + 0.28), q.z + bh[i]], pts.some((q) => q.high) ? highM : bankM));
       const ext = pts.map((q, i) => {
         let d = 0.28;
         while (d < 7) { const lat = sd * (q.hw + d + 0.25), x = q.x - q.ty * lat, y = q.y + q.tx * lat, L = C.locate(x, y); if (L.inside > -0.35) break; d += 0.25; }
@@ -137,25 +123,26 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       m.position.copy(W(q.x - q.ty * lat, q.y + q.tx * lat, q.z + bh[i] + 0.15)); scene.add(m);
     }
   }
-  // 동굴: 짧은 길 동굴 구간 위 반원 지붕
+  // 동굴: 짧은 길 동굴 구간 위 높은 둥근 지붕(너비의 1.1배 + 0.5m)
+  const caveTop = (q) => (q.hw + 0.3) * 1.1 + 0.5;
   { const cave = C.paths[1].pts.filter((q) => q.sec === 'cave'), pos = [], idx = [], N = 12;
     cave.forEach((q, i) => {
       const R = q.hw + 0.3;
-      for (let k = 0; k <= N; k++) { const a = Math.PI * k / N, lat = Math.cos(a) * R; pos.push(q.x - q.ty * lat, q.z + Math.sin(a) * R * 1.05, -(q.y + q.tx * lat)); }
+      for (let k = 0; k <= N; k++) { const a = Math.PI * k / N, lat = Math.cos(a) * R; pos.push(q.x - q.ty * lat, q.z - 0.3 + Math.sin(a) * (caveTop(q) + 0.3), -(q.y + q.tx * lat)); }
       if (i) for (let k = 0; k < N; k++) { const a = (i - 1) * (N + 1) + k, b = i * (N + 1) + k; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#77797c', side: THREE.DoubleSide, flatShading: true })); scene.add(m);
     // 동굴 입구 둘레 바위 덩어리
     const q0 = cave[0];
-    for (const [lat, hgt, r] of [[q0.hw + 0.9, 0.6, 0.9], [-q0.hw - 0.9, 0.7, 1.0], [0, 2.1, 1.0], [q0.hw * 0.6, 1.8, 0.8], [-q0.hw * 0.6, 1.9, 0.8]]) {
+    const T0 = caveTop(q0); for (const [lat, hgt, r] of [[q0.hw + 1.1, 0.8, 1.2], [-q0.hw - 1.1, 0.9, 1.3], [0, T0 + 0.5, 1.3], [q0.hw * 0.75, T0 * 0.82, 1.1], [-q0.hw * 0.75, T0 * 0.85, 1.1], [q0.hw + 0.9, T0 * 0.5, 1.0], [-q0.hw - 0.9, T0 * 0.5, 1.0]]) {
       const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), gray(0.5)); b.position.copy(W(q0.x - q0.ty * lat, q0.y + q0.tx * lat, q0.z + hgt)); scene.add(b);
     }
   }
   // 계단 급류: 짧은 길 급류에 흰 턱
-  for (const f of [0.1, 0.2, 0.3]) { const q = C.at(1, C.paths[1].len * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.06, 0.12), gray(0.95)); m.position.copy(W(q.x, q.y, q.z + 0.02)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
+  for (const f of [0.25, 0.5, 0.75]) { const q = C.at(1, C.paths[1].len * C.CAVE0 * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.3, 0.14), gray(0.95)); m.position.copy(W(q.x, q.y, q.z - 0.02)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
   // 긴 길 계단 웅덩이의 턱(낮은 바위 줄)
-  for (const f of [0.5, 0.95]) { const q = C.at(2, C.paths[2].len * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.08, 0.3), gray(0.9)); m.position.copy(W(q.x, q.y, q.z + 0.01)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
+  for (const f of [0.5, 0.95]) { const q = C.at(2, C.paths[2].len * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.3, 0.3), gray(0.9)); m.position.copy(W(q.x, q.y, q.z - 0.04)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
   // 폭포 아래 물보라 덩어리
   { const [, s1] = C.secRange(3, 'fall'), q = C.at(3, s1); for (let k = -3; k <= 3; k++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 + (k % 2) * 0.1, 0), gray(0.98)); m.position.copy(W(q.x - q.ty * k * 0.6, q.y + q.tx * k * 0.6, q.z + 0.05)); scene.add(m); } }
   // 바다(결승 너머)
@@ -166,7 +153,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   { const q = C.at(3, C.FIN), hw = q.hw + 0.3, rot = Math.atan2(-q.tx, q.ty);
     const ft = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = 16; c.height = 2; const g = c.getContext('2d'); for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#222' : '#fff'; g.fillRect(i, j, 1, 1); } return c; })());
     ft.magFilter = THREE.NearestFilter; ft.colorSpace = THREE.SRGBColorSpace;
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 0.3), new THREE.MeshBasicMaterial({ map: ft })); line.rotation.set(-Math.PI / 2, 0, rot); line.position.copy(W(q.x, q.y, q.z + 0.02)); scene.add(line);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 0.3), new THREE.MeshBasicMaterial({ map: ft })); line.rotation.set(-Math.PI / 2, 0, rot); line.position.copy(W(q.x, q.y, q.z + 0.09)); scene.add(line);
     const ban = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 0.3, 0.05), new THREE.MeshBasicMaterial({ map: ft })); ban.rotation.y = rot; ban.position.copy(W(q.x, q.y, q.z + 1.6)); scene.add(ban);
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), gray(0.4)); p.position.copy(W(q.x - q.ty * s * hw, q.y + q.tx * s * hw, q.z + 0.9)); scene.add(p); }
   }
@@ -202,20 +189,26 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   }
   // 통나무
   for (const lg of S.logs) { const g = new THREE.Group(), m = col('#8a7a66'); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.0, 8), m); c.rotation.z = Math.PI / 2; c.position.y = 0.06; g.add(c); scene.add(g); addTarget(lg, g, [m], 0.5); }
-  // 쓰러지는 나무: 밑동을 축으로 둑 쪽 → 개울 쪽으로 넘어감
+  // 쓰러지는 나무: 밑동을 축으로 둑 쪽 → 개울 쪽으로 넘어감. 줄기는 세 토막(따로 부술 수 있음) + 끝의 가지 뭉치
   const trees = S.trees.map((tr) => {
     const z = tr.q.z + 0.45, pivot = new THREE.Group(); pivot.position.copy(W(tr.base.x, tr.base.y, z));
     // 넘어가는 방향(개울 가로질러)을 바라보게
     const across = Math.atan2(-tr.side * tr.q.ty, -tr.side * tr.q.tx);
     pivot.rotation.y = across; scene.add(pivot);
     const tilt = new THREE.Group(); pivot.add(tilt);
-    const H = 2 * tr.q.hw * tr.full + 0.4;
-    const trunkM = col('#7a6a58'), trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, H, 7), trunkM); trunk.position.y = H / 2; tilt.add(trunk);
-    const crown = new THREE.Group(); crown.position.y = H - 0.35; tilt.add(crown);
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 7), col('#6b5c4c')); tilt.add(stump);
+    const stem = tr.len - 0.9, NP = tr.parts.length;
+    const segs = tr.parts.map((pt, i) => {
+      const d0 = 0.15 + ((stem - 0.15) * i) / NP, d1 = 0.15 + ((stem - 0.15) * (i + 1)) / NP, m = col(['#7a6a58', '#84735f', '#8d7c67'][i % 3]), r0 = 0.17 - i * 0.02;
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r0 - 0.02, r0, d1 - d0 - 0.04, 7), m); mesh.position.y = (d0 + d1) / 2; tilt.add(mesh);
+      const g = new THREE.Group(); g.position.copy(W(pt.x, pt.y, tr.q.z)); scene.add(g); addTarget(pt, g, [m], 0.6);
+      return { pt, mesh, y: (d0 + d1) / 2 };
+    });
+    const crown = new THREE.Group(); crown.position.y = tr.len - 0.45; tilt.add(crown);
     const cm = gray(0.66); for (const [x, y, z, r] of [[0, 0, 0, 0.45], [0.25, 0.2, 0.1, 0.32], [-0.22, 0.15, -0.1, 0.34], [0, 0.4, 0, 0.3]]) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), cm); b.position.set(x, y, z); crown.add(b); }
     const g = new THREE.Group(); scene.add(g); addTarget(tr.crown, g, [cm], 0.0);
     tObj.get(tr.crown.id).drop.position.y = 0;
-    return { tr, pivot, tilt, trunk, crown, H, g };
+    return { tr, pivot, tilt, segs, crown, g };
   });
   // 카메라 바로 앞을 가리는 큰 물건(물레방아·나무): 그 화면에서만 숨김
   const near = [];
@@ -241,11 +234,11 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   // 종유석: 천장에 매달림 → 빨갛게 깜빡 → 떨어짐 → 물에 박힘
   const stals = [];
   for (const row of S.rows) for (const st of row.stals) {
-    const q = row.q, R = q.hw + 0.3, ceil = Math.sqrt(Math.max(0.1, R * R - st.lat * st.lat)) * 1.05;
+    const q = row.q, R = q.hw + 0.3, ceil = Math.sqrt(Math.max(0.05, 1 - (st.lat / R) ** 2)) * (caveTop(q) + 0.3) - 0.3;
     const g = new THREE.Group(); g.position.copy(W(st.x, st.y, q.z)); scene.add(g);
     const m = new THREE.MeshLambertMaterial({ color: '#8f9194', flatShading: true, emissive: '#000000' });
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.75, 7), m); c.rotation.x = Math.PI; g.add(c);
-    addTarget(st, g, [m], 0.62);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.27, 1.1, 7), m); c.rotation.x = Math.PI; g.add(c);
+    addTarget(st, g, [m], 0.85);
     stals.push({ st, row, g, c, m, ceil });
   }
   // 곰(보기만)
@@ -261,15 +254,16 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   // 소용돌이: 어두운 원 + 돌아가는 나선
   const spiral = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
     for (let k = 0; k < 3; k++) { g.beginPath(); for (let a = 0; a < 9; a += 0.1) { const rr = 2 + a * 3.2, t = a + (k * Math.PI * 2) / 3; g.lineTo(32 + Math.cos(t) * rr, 32 + Math.sin(t) * rr); } g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const whirls = S.whirls.map((wh) => { const g = new THREE.Group(), z = zAt(wh.x, wh.y); g.position.copy(W(wh.x, wh.y, z + 0.015));
-    const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshBasicMaterial({ color: '#30454d', transparent: true, opacity: 0.75, depthWrite: false })); d.rotation.x = -Math.PI / 2; g.add(d);
-    const s = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshBasicMaterial({ map: spiral, transparent: true, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.y = 0.005; g.add(s);
+  const whirls = S.whirls.map((wh) => { const g = new THREE.Group(), z = zAt(wh.x, wh.y); g.position.copy(W(wh.x, wh.y, z + 0.08));
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshBasicMaterial({ color: '#30454d', transparent: true, opacity: 0.75, depthWrite: false })); d.rotation.x = -Math.PI / 2; d.renderOrder = 3; g.add(d);
+    const s = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshBasicMaterial({ map: spiral, transparent: true, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.y = 0.005; s.renderOrder = 4; g.add(s);
     scene.add(g); return { g, s }; });
-  // 간헐천
+  // 간헐천(넓게: 반지름 = 규칙의 GEY_R)
+  const GR = BOAT.GEY_R;
   const geysers = S.geysers.map((gy) => { const g = new THREE.Group(), z = zAt(gy.x, gy.y); g.position.copy(W(gy.x, gy.y, z));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 16), new THREE.MeshBasicMaterial({ color: '#dfe8ea', side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; g.add(ring);
-    const bubbles = []; for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), gray(0.97)); g.add(b); bubbles.push(b); }
-    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })); col1.position.y = 0.5; g.add(col1);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(GR * 0.78, GR, 24), new THREE.MeshBasicMaterial({ color: '#dfe8ea', side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+    const bubbles = []; for (let k = 0; k < 12; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), gray(0.97)); g.add(b); bubbles.push(b); }
+    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(GR * 0.5, GR * 0.85, 1, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })); col1.position.y = 0.5; col1.renderOrder = 3; g.add(col1);
     scene.add(g); return { g, ring, bubbles, col: col1 }; });
 
   // ---------- 배와 고양이 ----------
@@ -297,7 +291,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   const ballMesh = (i) => { while (ballPool.length <= i) { const m = new THREE.Mesh(new THREE.SphereGeometry(BOAT.BALL_R, 12, 9), ballM); const r = new THREE.Mesh(new THREE.SphereGeometry(BOAT.BALL_R * 1.18, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.BackSide })); m.add(r); scene.add(m); ballPool.push(m); } return ballPool[i]; };
 
   // ---------- 카메라(팀마다 배 뒤, 낮게) ----------
-  const cams = [0, 1].map(() => new THREE.PerspectiveCamera(68, 1, 0.08, 90));
+  const cams = [0, 1].map(() => new THREE.PerspectiveCamera(68, 1, 0.08, 130));
   const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 3 }));
   const lastBr = [1, 1];
   /** 길 따라 뒤로 d 만큼(갈림길에서는 그 배가 온 길) */
@@ -310,19 +304,54 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   function placeCam(ti, dt, snap = false) {
     const b = S.boats[ti], cs = camS[ti], cam = cams[ti];
     if (b.path === 1 || b.path === 2) lastBr[ti] = b.path;
-    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (3.0 + clamp01((sp - 2) / 3) * 1.8 - cs.back) * Math.min(1, dt * 2);
+    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (2.9 + clamp01((sp - 3) / 8) * 1.5 - cs.back) * Math.min(1, dt * 2);
     const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.6);
-    const ahead = C.walk(b.path, b.s, 4 + sp * 0.4, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.4);
+    const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.4);
     const fallUp = b.fly || S.t - (b.fallT ?? -9) < 1.8 ? 1.6 : 0, upk = cs.up = cs.up + (fallUp - cs.up) * Math.min(1, dt * 3);
     const inCave = C.at(b.path, b.s).sec === 'cave' || C.at(bp.path, bp.s).sec === 'cave';
-    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 0.85 : hi ? 1.9 : 1.35) + upk;
+    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 1.2 : hi ? 1.9 : 1.4) + upk;
     const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = b.fly ? W(b.x, b.y, b.z - 0.6) : W((aq.x + b.x) / 2, (aq.y + b.y) / 2, Math.min(aq.z, b.z) + 0.35 - upk * 0.4);
     if (!cs.pos || snap) { cs.pos = pos.clone(); cs.look = look.clone(); }
-    const k = Math.min(1, dt * 4);
-    cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * 6));
+    const k = Math.min(1, dt * 7);
+    cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * 8));
+    cs.fov = (cs.fov ?? 68) + (68 + clamp01((sp - 4) / 8) * 12 - (cs.fov ?? 68)) * Math.min(1, dt * 2); cam.fov = cs.fov;   // 빠를수록 넓게(속도감)
     const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) * (shakeK[ti] ?? 1) + (S.t - b.beeT < 2.5 ? 0.6 : 0) + (S.t - b.stunT < BOAT.STUN ? 0.5 : 0), n = performance.now();
     cam.position.copy(cs.pos).add(V(Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05, 0));
     cam.lookAt(cs.look);
+  }
+
+  // ---------- 배 무게감(보이는 것만: 규칙의 배는 그대로 2D, 물은 건드리지 않음) ----------
+  // 높이·앞뒤 기울기·좌우 기울기를 스프링에 달아, 물길 기울기·방향 전환·노 젓기·부딪힘·낙하를 한 박자 늦게 따라가고 넘치게 내려앉음
+  const bobS = [0, 1].map(() => ({ y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, init: false, dunk: -9, slam: -9 }));
+  const FL = { KH: 170, CH: 7.5, KP: 105, CP: 5, KR: 75, CR: 4.2, LEN: 0.42 };
+  const bobKick = (ti, { y = 0, p = 0, r = 0, dunk = false } = {}) => { const o = bobS[ti]; o.vy += y; o.vp += p; o.vr += r; if (dunk) o.dunk = S.t; };
+  function floatBoat(b, dt) {
+    const o = bobS[b.team]; let ty = 0, tp = 0, tr = 0;
+    if (b.fly) { tp = Math.max(-0.95, Math.min(0.25, Math.atan2(b.vz, Math.hypot(b.vx, b.vy) + 0.01))); }
+    else {
+      // 뱃머리·꽁무니 자리의 물 높이 차 = 물길 기울기(내리막에서 앞으로 숙임), 돌 때는 도는 쪽으로 기욺
+      const q = C.at(b.path, b.s), along = Math.cos(b.h - Math.atan2(-q.tx, q.ty));
+      tp = Math.atan2((C.at(b.path, b.s + FL.LEN).z - C.at(b.path, b.s - FL.LEN).z) * along, FL.LEN * 2);
+      tr = Math.max(-0.3, Math.min(0.3, b.w * 0.07));
+      // 거친 물살(초속 5m 넘는 곳)에서는 달린 거리에 맞춰 배 바닥이 통통 튐(물은 그대로, 배만): 빠를수록 크게, 최대 3.5cm
+      const rough = clamp01((q.flow - 5) / 5) * clamp01(Math.hypot(b.vx, b.vy) / 6);
+      ty = rough * 0.035 * (0.6 * Math.sin(b.prog * 1.2) + 0.4 * Math.sin(b.prog * 3.1 + 1.3)); tp += rough * 0.06 * Math.cos(b.prog * 1.2);
+    }
+    if (!o.init) { o.init = true; o.y = ty; o.p = tp; o.r = tr; }
+    const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      o.vy += (FL.KH * (ty - o.y) - FL.CH * o.vy) * h; o.y += o.vy * h;
+      o.vp += (FL.KP * (tp - o.p) - FL.CP * o.vp) * h; o.p += o.vp * h;
+      o.vr += (FL.KR * (tr - o.r) - FL.CR * o.vr) * h; o.r += o.vr * h;
+    }
+    if (!b.fly) {
+      // 물 밑으로는 조금만(첨벙 직후에는 더 깊이), 물 위로는 14cm 까지 뜸. 세게 내려앉으면 철썩
+      const lo = ty - (S.t - o.dunk < 0.5 ? 0.2 : 0.07), hi = ty + 0.14;
+      if (o.y < lo) { if (o.vy < -0.7 && S.t - o.slam > 0.35 && b.air < S.t) { o.slam = S.t; ring(b.x - Math.sin(b.h) * 0.3, b.y + Math.cos(b.h) * 0.3, b.z, 0.12, 0.6, '#ffffff', 0.45); o.vp -= 0.8; } o.y = lo; o.vy = Math.max(0, o.vy); }
+      if (o.y > hi) { o.y = hi; o.vy = Math.min(0, o.vy); }
+    } else o.y *= 0.8;
+    o.p = Math.max(-1.0, Math.min(0.6, o.p)); o.r = Math.max(-0.6, Math.min(0.6, o.r));
+    return o;
   }
 
   // ---------- 효과 ----------
@@ -337,7 +366,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   }
   function ring(x, y, z, r0, r1, color = '#ffffff', dur = 0.6) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 24), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, z + 0.02)); scene.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, z + 0.09)); m.renderOrder = 3; scene.add(m);
     fx.push({ mesh: m, t0: clock(), dur, update: (q) => { m.scale.setScalar(r0 + (r1 - r0) * q); m.material.opacity = 0.85 * (1 - q); } });
   }
   const clock = () => S.t - Math.max(0, S.pre);
@@ -389,7 +418,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       <p class="chint">키보드: 방향키 = 조준, 스페이스 = 발사, C = 가운데</p></div>`;
     const ap = pad.querySelector('.aimpad'); let aid = null, lx = 0, ly = 0;
     ap.addEventListener('pointerdown', (e) => { aid = e.pointerId; lx = e.clientX; ly = e.clientY; try { ap.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
-    ap.addEventListener('pointermove', (e) => { if (e.pointerId !== aid) return; input.aimD[0] -= (e.clientX - lx) * 0.006; input.aimD[1] -= (e.clientY - ly) * 0.035; lx = e.clientX; ly = e.clientY; });
+    ap.addEventListener('pointermove', (e) => { if (e.pointerId !== aid) return; input.aimD[0] -= (e.clientX - lx) * 0.006; input.aimD[1] -= (e.clientY - ly) * 0.08; lx = e.clientX; ly = e.clientY; });
     const aend = (e) => { if (e.pointerId === aid) aid = null; }; ap.addEventListener('pointerup', aend); ap.addEventListener('pointercancel', aend);
     const fb = pad.querySelector('.fire');
     fb.addEventListener('pointerdown', (e) => { input.fire = true; try { fb.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
@@ -408,7 +437,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     const G = input.gyro; if (!G || ev.alpha == null) return;
     if (!G.base) { G.base = { a: ev.alpha, b: ev.beta }; return; }
     let da = ev.alpha - G.base.a; da = ((da + 540) % 360) - 180;
-    input.aimD[0] += (da * Math.PI / 180) * 1.1; input.aimD[1] += (ev.beta - G.base.b) * 0.12;
+    input.aimD[0] += (da * Math.PI / 180) * 1.1; input.aimD[1] += (ev.beta - G.base.b) * 0.28;
     G.base = { a: ev.alpha, b: ev.beta };
   };
   addEventListener('deviceorientation', onOrient);
@@ -416,7 +445,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     if (me.role === 'drive') { const o = { strokeL: input.L, strokeR: input.R }; input.L = input.R = 0; return o; }
     const kx = (keys.has('arrowleft') || keys.has('j') ? 1 : 0) - (keys.has('arrowright') || keys.has('l') ? 1 : 0);
     const ky = (keys.has('arrowup') || keys.has('i') ? 1 : 0) - (keys.has('arrowdown') || keys.has('k') ? 1 : 0);
-    const o = { aimD: [input.aimD[0] + kx * 1.4 / 60, input.aimD[1] + ky * 6 / 60], fire: input.fire || keys.has(' '), center: input.center };
+    const o = { aimD: [input.aimD[0] + kx * 1.4 / 60, input.aimD[1] + ky * 14 / 60], fire: input.fire || keys.has(' '), center: input.center };
     input.aimD = [0, 0]; input.center = false; return o;
   }
 
@@ -443,31 +472,32 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     const b = e.team != null ? S.boats[e.team] : null;
     const zb = b ? b.z : 0;
     switch (e.type) {
-      case 'stroke': { strokeAt[e.who] = performance.now(); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { toast(e.team, '영차!', '#ffe27a'); ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
-      case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); toast(e.team, { balloon: '펑!', log: '통나무 부숨!', branch: '가지 부숨!', hive: '벌집 떨어짐!', stal: '종유석 부숨!' }[e.kind], '#ffe27a'); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
-      case 'soaked': toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
+      case 'stroke': { strokeAt[e.who] = performance.now(); bobKick(e.team, e.sync ? { p: 1.4, y: 0.7 } : { r: e.side === 'L' ? 0.9 : -0.9, p: 0.6, y: 0.35 }); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { toast(e.team, '영차!', '#ffe27a'); ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
+      case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', trunk: '#8a7a66', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); toast(e.team, { balloon: '펑!', log: '통나무 부숨!', branch: '가지 부숨!', trunk: '줄기 부숨!', hive: '벌집 떨어짐!', stal: '종유석 부숨!' }[e.kind], '#ffe27a'); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
+      case 'swept': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, e.kind === 'branch' ? '#bfc4b8' : '#8a7a66', 8, 0.05, 0.8, 1.0); break;
+      case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
       case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
       case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
-      case 'splashdown': { const k = e.k ?? 0.6; for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
+      case 'splashdown': { const k = e.k ?? 0.6; bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
       case 'dry': toast(e.team, '수압 바닥!', '#ff9a8a'); break;
-      case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 14) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
+      case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 36) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
       case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 8) kick(t, 1.3); break;
-      case 'wave': toast(e.team, '출렁!', '#ffffff'); break;
+      case 'wave': bobKick(e.team, { y: 1.2, r: Math.random() < 0.5 ? 1.6 : -1.6 }); toast(e.team, '출렁!', '#ffffff'); break;
       case 'stalwarn': for (const t of [0, 1]) if (S.boats[t].path === 1) toast(t, '위를 봐!', '#ff8a7a'); break;
       case 'stalstuck': { const row = S.rows.find((r) => r.s === e.s); for (const st of row.stals) ring(st.x, st.y, row.q.z, 0.1, 0.7, '#ffffff', 0.5); break; }
       case 'bees': toast(e.team, '벌떼다!', '#ffd23f'); break;
       case 'fall': b.fallT = S.t; toast(e.team, '으아아 폭포다!', '#ffffff'); break;
       case 'whirl': toast(e.team, '빙글빙글~', '#bfeaf4'); break;
       case 'whirlend': toast(e.team, '휴, 빠져나왔다', '#ffffff'); break;
-      case 'lift': toast(e.team, '펑! 하늘로', '#ffffff'); kick(e.team); break;
-      case 'land': ring(e.x, e.y, zb, 0.2, 1.0, '#ffffff', 0.6); break;
+      case 'lift': bobKick(e.team, { y: 1, p: 1.5 }); toast(e.team, '펑! 하늘로', '#ffffff'); kick(e.team); break;
+      case 'land': bobKick(e.team, { y: -1.8, p: -1.5, dunk: true }); ring(e.x, e.y, zb, 0.2, 1.0, '#ffffff', 0.6); break;
       case 'geyser': { const g = S.geysers.find((x) => x.x === e.x); burst(e.x, e.y, zAt(e.x, e.y) + 0.3, '#f3f7f8', 8, 0.05, 0.4, 2.2); void g; break; }
-      case 'wheel': toast(e.team, '철퍼덕!', '#ffffff'); kick(e.team, 1.3); break;
-      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': toast(e.team, ['쿵!', '우당탕!', '쾅!'][Math.floor(Math.random() * 3)]); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
-      case 'bank': kick(e.team, 0.6); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 5, 0.035, 0.4); break;
+      case 'wheel': bobKick(e.team, { y: -1.2, r: Math.random() < 0.5 ? 2 : -2, dunk: true }); toast(e.team, '철퍼덕!', '#ffffff'); kick(e.team, 1.3); break;
+      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': bobKick(e.team, { p: -2.2, y: 0.5, r: (Math.random() - 0.5) * 2.6 }); toast(e.team, ['쿵!', '우당탕!', '쾅!'][Math.floor(Math.random() * 3)]); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
+      case 'bank': bobKick(e.team, { r: (b.lat > 0 ? -1 : 1) * 1.1, p: -0.5 }); kick(e.team, 0.6); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 5, 0.035, 0.4); break;
       case 'duck': toast(e.team, '꽥꽥!', '#ffffff'); break;
       case 'fishhit': toast(e.team, '파닥!', '#f2b07a'); break;
-      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 8, 0.04, 0.5); toast(0, '쾅!'); toast(1, '쾅!'); for (const t of [0, 1]) kick(t, 1.2); break;
+      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 8, 0.04, 0.5); toast(0, '쾅!'); toast(1, '쾅!'); for (const t of [0, 1]) { kick(t, 1.2); bobKick(t, { r: t ? 1.6 : -1.6, y: 0.4 }); } break;
       case 'finish': toast(e.team, '도착!', '#ffe27a'); { const q = C.at(3, C.FIN); burst(q.x, q.y, q.z + 1.2, BOAT_TEAM[e.team].color, 20, 0.05, 1.2); } break;
       case 'go': toast(0, '출발!', '#ffe27a'); toast(1, '출발!', '#ffe27a'); break;
       default:
@@ -478,7 +508,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   /** 화면 반쪽마다 글: 팀·수압·조준점·알림·벌떼 */
   const half = (ti, Wd, Hd) => {
     const b = S.boats[ti], gunP = S.players.find((p) => p.team === ti && p.role === 'gun'), cam = cams[ti], nowMs = performance.now();
-    const [ax, ay] = dirOf(b.h + gunP.aim.yaw), wx = b.x + ax * gunP.aim.dist, wy = b.y + ay * gunP.aim.dist;
+    const [ax, ay] = dirOf(b.ah + gunP.aim.yaw), wx = b.x + ax * gunP.aim.dist, wy = b.y + ay * gunP.aim.dist;
     const v = W(wx, wy, C.locate(wx, wy, b.path).q.z + 0.05).project(cam);
     const lock = gunP.lock !== -1, cx = (v.x * 0.5 + 0.5) * 100, cy = (0.5 - v.y * 0.5) * 100;
     const cross = v.z < 1 ? `<div class="xh${lock ? ' lock' : ''}${gunP.firing ? ' shoot' : ''}" style="left:${cx}%;top:${cy}%"></div>` : '';
@@ -505,13 +535,13 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
 
   function draw(dt, snap = false) {
     const nowMs = performance.now(), t = clock();
-    wmat.uniforms.uTime.value = Math.max(0, S.t);
+    for (const st of streams) st.update(Math.max(0, S.t));
     wheel.rotation.z = -WH.a;
     // 표적: 표식 출렁, 조준되면 움찔, 맞으면 흔들리고 어두워짐
     const locks = new Set(S.players.filter((p) => p.role === 'gun').map((p) => p.lock));
     for (const tg of S.targets) {
       const o = tObj.get(tg.id); if (!o) continue;
-      const armed = tg.alive && (tg.kind !== 'branch' || tg.armed) && (tg.kind !== 'stal' || tg.armed);
+      const armed = tg.alive && (!['branch', 'trunk', 'stal'].includes(tg.kind) || tg.armed);
       o.drop.visible = armed; o.drop.position.x = 0; o.drop.rotation.y = nowMs / 600;
       const bob = Math.sin(nowMs / 260 + tg.id) * 0.04; o.drop.userData.y0 ??= o.drop.position.y; o.drop.position.y = o.drop.userData.y0 + bob;
       const hitRecent = S.t - tg.hitT < 0.15, lk = locks.has(tg.id);
@@ -519,14 +549,15 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       o.mats.forEach((m, i) => m.color.copy(o.base[i]).multiplyScalar(1 - dmg * 0.55 + (hitRecent ? 0.25 : 0)));
       const j = (hitRecent ? 0.05 : 0) + (lk ? 0.015 : 0);
       o.g.userData.p0 ??= o.g.position.clone();
-      if (tg.kind !== 'log' && tg.kind !== 'branch') o.g.position.copy(o.g.userData.p0).add(V((Math.random() - 0.5) * j, 0, (Math.random() - 0.5) * j));
+      if (tg.kind !== 'log' && tg.kind !== 'branch' && tg.kind !== 'trunk') o.g.position.copy(o.g.userData.p0).add(V((Math.random() - 0.5) * j, 0, (Math.random() - 0.5) * j));
     }
     for (const lg of S.logs) { const o = tObj.get(lg.id); o.g.visible = lg.alive; o.g.position.copy(W(lg.x, lg.y, zAt(lg.x, lg.y))); o.g.rotation.y = lg.ang + (S.t - lg.hitT < 0.15 ? (Math.random() - 0.5) * 0.2 : 0); }
     for (const T of trees) {
       const { tr } = T, f = tr.state === 'stand' ? 0 : tr.state === 'fall' ? Math.pow(clamp01(tr.t / tr.fallT), 2) : 1;
       T.tilt.rotation.x = -f * (Math.PI / 2 - 0.06) + (tr.state === 'stand' ? Math.sin(nowMs / 700 + tr.s) * 0.02 : 0);
       T.tilt.position.y = f > 0.95 ? -0.38 : 0;
-      if (!tr.crown.alive) { const sh = (2 * tr.q.hw * tr.short + 0.15) / T.H; T.trunk.scale.y = sh; T.trunk.position.y = (T.H * sh) / 2; }
+      for (const sg of T.segs) { sg.mesh.visible = sg.pt.alive; sg.mesh.position.x = S.t - sg.pt.hitT < 0.15 ? (Math.random() - 0.5) * 0.06 : 0; }
+      T.crown.visible = tr.crown.alive;
       const o = tObj.get(tr.crown.id), cp = new THREE.Vector3(); T.crown.getWorldPosition(cp); o.g.position.copy(cp).add(V(0, 0.8, 0)); o.g.userData.p0 = o.g.position.clone();
       if (S.t - tr.crown.hitT < 0.15) T.crown.position.x = (Math.random() - 0.5) * 0.08; else T.crown.position.x = 0;
       T.crown.children.forEach((c) => c.material.color.copy(o.base[0]).multiplyScalar(1 - (1 - Math.max(0, tr.crown.hp) / tr.crown.hpMax) * 0.5));
@@ -535,12 +566,12 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     beaver.position.y = 0.35 + (S.damOpen() ? 0 : Math.abs(Math.sin(nowMs / 120)) * 0.05);
     for (const s of stals) {
       const { st, row } = s, q = row.q;
-      let h = s.ceil - 0.4;
-      if (row.state === 'fall') h = (s.ceil - 0.4) * (1 - Math.pow(clamp01(row.t / 0.45), 2)) + 0.05 * Math.pow(clamp01(row.t / 0.45), 2);
-      if (row.state === 'stuck') h = 0.05;
+      let h = s.ceil - 0.55;
+      if (row.state === 'fall') h = (s.ceil - 0.55) * (1 - Math.pow(clamp01(row.t / 0.45), 2)) + 0.2 * Math.pow(clamp01(row.t / 0.45), 2);
+      if (row.state === 'stuck') h = 0.2;
       s.c.position.y = h; s.g.visible = st.alive;
       s.m.emissive.set(row.state === 'warn' && Math.floor(row.t * (6 + row.t * 6)) % 2 === 0 ? '#c0281c' : '#000000');
-      const o = tObj.get(st.id); o.drop.userData.y0 = h + 0.62;
+      const o = tObj.get(st.id); o.drop.userData.y0 = h + 0.85;
     }
     { const hv = S.hive, act = !hv.alive && S.t - hv.beesT < 7; if (act) { if (!beeFx.length) for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 4), col('#2b2a1e')); scene.add(m); beeFx.push(m); }
         beeFx.forEach((m, i) => m.position.copy(W(hv.x + Math.sin(nowMs / 140 + i * 1.7) * 1.2, hv.y + Math.cos(nowMs / 170 + i * 2.3) * 1.2, zAt(hv.x, hv.y) + 0.5 + Math.sin(nowMs / 90 + i) * 0.3))); }
@@ -548,17 +579,19 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     S.fish.forEach((f, i) => { fishes[i].visible = f.z >= 0; if (f.z >= 0) { fishes[i].position.copy(W(f.x, f.y, f.q.z + f.z)); fishes[i].rotation.y = Math.atan2(f.q.ty, -f.q.tx) + (f.dir > 0 ? 0 : Math.PI); fishes[i].rotation.z = (0.5 - (S.t - f.t) / f.dur) * 1.2 * f.dir; } });
     S.ducks.forEach((d, i) => { ducks[i].position.copy(W(d.x, d.y, d.q.z + 0.03 + (S.t - d.flee < 0.6 ? Math.abs(Math.sin(nowMs / 60)) * 0.08 : 0))); const sg = Math.cos(S.t * 0.22 - d.i * 0.35) > 0 ? 1 : -1; ducks[i].rotation.y = Math.atan2(d.q.ty * sg, d.q.tx * sg); });
     S.whirls.forEach((wh, i) => { const o = whirls[i], on = wh.on; o.g.visible = on || wh.t < 0.4; const sc = on ? (wh.cap ? 1 - clamp01((wh.t - BOAT.WHIRL_HOLD + 0.4) / 0.4) * 0.8 : 1) : 0.2; o.g.scale.setScalar(sc); o.s.rotation.z = nowMs / 220; });
-    S.geysers.forEach((gy, i) => { const o = geysers[i]; o.bubbles.forEach((b, k) => { b.visible = gy.st === 'bubble'; b.position.set(Math.cos(k * 1.1 + nowMs / 200) * 0.22, 0.02 + Math.abs(Math.sin(nowMs / 90 + k)) * 0.08, Math.sin(k * 1.1 + nowMs / 200) * 0.22); });
-      o.col.visible = gy.st === 'blow'; if (gy.st === 'blow') { const h = 1.8 * Math.sin(clamp01(gy.t / 1.0) * Math.PI) + 0.2; o.col.scale.set(1, h, 1); o.col.position.y = h / 2; } o.ring.material.color.set(gy.st === 'bubble' ? '#ffffff' : '#c6d3d6'); });
+    S.geysers.forEach((gy, i) => { const o = geysers[i]; o.bubbles.forEach((b, k) => { b.visible = gy.st === 'bubble'; const rr = GR * (0.25 + 0.5 * ((k * 7) % 5) / 5); b.position.set(Math.cos(k * 1.1 + nowMs / 200) * rr, 0.08 + Math.abs(Math.sin(nowMs / 90 + k)) * 0.12, Math.sin(k * 1.1 + nowMs / 200) * rr); });
+      o.col.visible = gy.st === 'blow'; if (gy.st === 'blow') { const h = 2.4 * Math.sin(clamp01(gy.t / 1.0) * Math.PI) + 0.2; o.col.scale.set(1, h, 1); o.col.position.y = h / 2; } o.ring.material.color.set(gy.st === 'bubble' ? '#ffffff' : '#c6d3d6'); });
     // 배
     for (const b of S.boats) {
       const g = boats[b.team], air = b.air > S.t ? Math.sin(clamp01(1 - (b.air - S.t) / BOAT.AIR) * Math.PI) * 1.5 : 0;
-      g.position.copy(W(b.x, b.y, b.z + 0.02 + Math.sin(nowMs / 400 + b.team) * 0.01 + air));
+      const fl = floatBoat(b, Math.min(0.05, dt));
+      g.position.copy(W(b.x, b.y, b.z + 0.03 + fl.y + air));
       const stun = S.t - b.stunT < BOAT.STUN;
-      g.rotation.set(Math.sin(nowMs / 520 + b.team) * 0.04 + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0) + (b.fly ? -0.5 : 0), b.h, Math.sin(nowMs / 610 + b.team * 2) * 0.05 + b.w * 0.06 + (stun ? Math.sin(nowMs / 40) * 0.18 : 0));
+      g.rotation.order = 'YXZ';   // 방향을 먼저 돌리고, 그 배 기준으로 앞뒤·좌우 기울임
+      g.rotation.set(fl.p + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0), b.h, fl.r + (stun ? Math.sin(nowMs / 40) * 0.18 : 0));
       g.userData.flag.rotation.y = Math.sin(nowMs / 160) * 0.4;
       const gp = S.players.find((p) => p.team === b.team && p.role === 'gun');
-      g.userData.cannon.rotation.y = gp.aim.yaw;
+      g.userData.cannon.rotation.y = gp.aim.yaw + wrapA(b.ah - b.h);
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 0.6 && Math.random() < dt * (3 + sp * 3)) ring(b.x - Math.sin(b.h) * -0.4, b.y - Math.cos(b.h) * 0.4, b.z, 0.05, 0.35, '#e9f4f6', 0.7);
     }
@@ -566,7 +599,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     for (let i = S.balls.length; i < ballPool.length; i++) ballPool[i].visible = false;
     for (const p of S.players) {
       const c = cats[p.kind], o = c.object, drive = p.role === 'drive';
-      o.position.set(0, 0, drive ? 0.13 : -0.15); o.rotation.set(0, Math.PI + (drive ? 0 : p.aim.yaw * 0.6), 0); o.scale.setScalar(CS);
+      o.position.set(0, 0, drive ? 0.13 : -0.15); o.rotation.set(0, Math.PI + (drive ? 0 : wrapA(p.aim.yaw + S.boats[p.team].ah - S.boats[p.team].h) * 0.6), 0); o.scale.setScalar(CS);
       const ts = (nowMs - (strokeAt[p.kind] ?? -1e9)) / 1000;
       if (drive) for (const sd of ['L', 'R']) {
         const age = S.t - (sd === 'L' ? p.lastL : p.lastR), oar = boats[p.team].userData.oars[sd], sx = sd === 'L' ? -1 : 1;
@@ -617,7 +650,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
-    window.__boat = { B, cats, input, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = clock() + sec; while (clock() < t1 && !S.over) stepOnce(); draw(0.016, true); } };
+    window.__boat = { B, cats, input, bob: bobS, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = clock() + sec; while (clock() < t1 && !S.over) stepOnce(); draw(0.016, true); } };
     if (still != null) { draw(0.016, true); draw(0.016); resolve(null); return; }
     raf = requestAnimationFrame(frame);
   });

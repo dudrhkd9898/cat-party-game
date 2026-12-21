@@ -301,7 +301,8 @@ export function createLayerFall(o = {}) {
 }
 
 // 같은 층을 물길 띠에: 폭포 판을 물길을 따라 길게 눕힌 것. 옆 = 물길 폭, 흐르는 쪽 = unit(판 높이에 해당하는 m)마다 한 판
-//   path(t) → [x, z] (t = 물길을 따라 잰 m), halfWidth(t), speed = 무늬가 흘러가는 빠르기(m/s)
+//   path(t) → [x, z] 또는 [x, z, 높이] (t = 물길을 따라 잰 m. 높이를 주면 내리막을 따라 눕음), halfWidth(t), speed = 무늬가 흘러가는 빠르기(m/s)
+//   t0·tail = 이 띠 앞·뒤로 물길이 더 이어진 길이(m): 여러 띠를 이어 붙일 때 띠마다 '꼭대기·바닥' 무늬가 다시 나오지 않게
 export function createLayerStream(o) {
   const { path, len, halfWidth } = o, unit = o.unit ?? 4, step = o.step ?? 0.08, cols = o.cols ?? 28, over = o.over ?? 1.4, y = o.y ?? 0.03;   // over: 뜯긴 가장자리가 물가에 오게 띠를 물길보다 넓게
   const speed = o.speed ?? 0.7, { deep, teal, light, bright } = colors(o);
@@ -309,8 +310,8 @@ export function createLayerStream(o) {
   for (let i = 0; i < n; i++) {
     const t = (i / (n - 1)) * len, p = path(t), a = path(Math.max(0, t - 0.05)), b = path(Math.min(len, t + 0.05));
     let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const w = halfWidth(t) * over;
-    for (let j = 0; j <= cols; j++) { const u = j / cols, s = (u * 2 - 1) * w; pos.push(p[0] - dz * s, y, p[1] + dx * s); nor.push(0, 1, 0); uvs.push(u, t / unit); tb.push(t / unit, 1 - (len - t) / unit); }
+    const w = halfWidth(t) * over, t0 = o.t0 ?? 0, tail = o.tail ?? 0;
+    for (let j = 0; j <= cols; j++) { const u = j / cols, s = (u * 2 - 1) * w; pos.push(p[0] - dz * s, y + (p[2] ?? 0), p[1] + dx * s); nor.push(0, 1, 0); uvs.push(u, (t + t0) / unit); tb.push((t + t0) / unit, 1 - (len - t + tail) / unit); }
     if (i) for (let j = 0; j < cols; j++) { const q = (i - 1) * (cols + 1) + j, r = q + 1, d = q + cols + 1, e = d + 1; idx.push(q, r, d, r, e, d); }
   }
   const g = new THREE.BufferGeometry();

@@ -7,7 +7,9 @@
 // - 평지 없음: 처음부터 끝까지 물살이 배를 끌고 내려감(래프팅). 노는 방향 잡기 + 조금 더 빠르게.
 // - 큰 폭포: 배가 그 속도 그대로 앞으로 날아가며 진짜로 떨어짐(빠를수록 멀리).
 //   돌부리·둑·물레방아·곰에는 반응 없음. 조준점이 표적 가까이 가면 살짝 빨려 감(조준 도움).
-// - 코스(약 320m, 일자 직선 없이 C자·S자): 출발 연못(연습 5초) → 긴 내리막 → 물레방아(살 사이로) → S자 급커브 내리막(통나무)
+// - 3판 손질(2026-12-21): 속도 2.5배·코스 2배(약 630m), 방향 전환 3배 + 뱃머리 쪽으로 물살을 타고 감(carve), 조준점은 물길 방향 기준(배가 돌아도 안 움직임),
+//   노 끝도 둑·장애물에 닿으면 밀려남, 쓰러진 나무 줄기는 세 토막(부수면 그 바깥쪽이 떠내려감), 동굴 크게·일찍, 종유석은 동굴 뒤쪽, 간헐천 넓고 자주.
+// - 코스(약 630m, 일자 직선 없이 C자·S자): 출발 연못(연습 5초) → 긴 내리막 → 물레방아(살 사이로) → S자 급커브 내리막(통나무)
 //   → 쓰러지는 나무 3그루 → 비버 댐 → 갈림길(짧은 길: 계단 급류 → 동굴 종유석 / 긴 길: 계단 웅덩이 곰·물고기·오리) → 합류
 //   → 큰 폭포 → 소용돌이 웅덩이 → 머리핀 내리막 둘 → 간헐천 → 바다 어귀 결승. 돌부리는 곳곳에(부술 수 없음).
 // - 결승선에 먼저 닿는 팀 승리. 시간이 다 되면 더 간 팀. 많이 뒤처진 배는 물살이 더 밀어 줌.
@@ -16,17 +18,19 @@
 export const BOAT = {
   DUR: 160, PRE: 5,                 // 경기 최대 길이(초), 출발 전 연습(초)
   BOAT_R: 0.3,
-  STROKE_V: 0.34, STROKE_TURN: 1.0, STROKE_CD: 0.24,
-  SYNC_WIN: 0.22, SYNC_BONUS: 0.32,
-  DRAG: 0.9, TURN_DRAG: 2.4, SIDE_DRAG: 3.0, MAX_U: 2.2,
-  CATCHUP_GAP: 12, CATCHUP: 0.8,
+  STROKE_V: 0.85, STROKE_TURN: 3.0, STROKE_CD: 0.24,
+  SYNC_WIN: 0.22, SYNC_BONUS: 0.8,
+  DRAG: 0.9, TURN_DRAG: 2.4, SIDE_DRAG: 3.0, MAX_U: 5.5,
+  CARVE: 0.6, ALIGN: 0.7,            // 뱃머리 쪽으로 물살을 타는 정도, 뱃머리가 물길 방향으로 저절로 돌아오는 빠르기
+  OAR: 0.42, OAR_R: 0.07,            // 노 끝: 배 가운데에서 옆으로 떨어진 거리, 닿는 반지름
+  CATCHUP_GAP: 30, CATCHUP: 2.0,
   TANK: 3, REFILL: 0.6, REARM: 1.0,  // 수압 통, 1초에 차는 양, 다 쓴 뒤 다시 쏠 수 있는 양
-  BALL_COST: 0.45, BALL_GAP: 0.3, BALL_V: 10, BALL_R: 0.1, G: 9.8,   // 워터볼: 한 개에 드는 수압, 연사 간격, 날아가는 빠르기
-  STUN: 0.9, STUN_SLOW: 0.35, STUN_PUSH: 1.4,                         // 맞은 배: 경직 시간, 남는 속도, 밀리는 세기
-  AIM_MIN: 1.0, AIM_MAX: 8.5, YAW_MAX: 0.75, AIM_RATE: [2.2, 8],
-  RECOIL: 0.08, ASSIST: 1.6,
+  BALL_COST: 0.45, BALL_GAP: 0.3, BALL_V: 25, BALL_R: 0.12, G: 9.8,   // 워터볼: 한 개에 드는 수압, 연사 간격, 날아가는 빠르기
+  STUN: 0.9, STUN_SLOW: 0.35, STUN_PUSH: 3.5,                         // 맞은 배: 경직 시간, 남는 속도, 밀리는 세기
+  AIM_MIN: 2.0, AIM_MAX: 20, YAW_MAX: 0.75, AIM_RATE: [2.2, 20],
+  RECOIL: 0.2, ASSIST: 1.6,
   WHIRL_R: 0.6, WHIRL_HOLD: 3, WHIRL_BACK: 4,
-  GEY_R: 0.55, AIR: 1.0,
+  GEY_R: 0.95, AIR: 1.0,
 };
 
 /** 0~1 무작위(seed) */
@@ -37,22 +41,22 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // ---------- 코스 ----------
 // shape: ['C', 꺾는 각] = 한 방향으로 고르게 휨, ['S', 흔드는 각] = 갔다가 돌아오는 S자(끝 방향 = 처음 방향)
-const SEC_A = [   // 2판 손질(2026-12-21): 평지 없이 모두 내리막·물살, 길이 2배
-  { id: 'pond', len: 6, shape: ['C', 0.2], hw: [3.0, 2.0], flow: 1.2, dz: -0.3 },
-  { id: 'down', len: 44, shape: ['S', 0.9], hw: [1.7, 1.7], flow: 3.68, dz: -7, fast: true },
-  { id: 'wheel', len: 14, shape: ['C', -0.3], hw: [1.9, 1.9], flow: 2.76, dz: -2 },
-  { id: 'slide', len: 44, shape: ['S', -1.5], hw: [1.6, 1.6], flow: 3.91, dz: -7, fast: true, high: true },
-  { id: 'trees', len: 32, shape: ['S', 0.7], hw: [1.8, 1.8], flow: 2.99, dz: -3 },
-  { id: 'dam', len: 16, shape: ['C', 0.35], hw: [2.3, 2.3], flow: 2.3, dz: -1.5 },
+const SEC_A = [   // 3판 손질(2026-12-21): 평지 없이 모두 내리막·물살, 길이 다시 2배·물살 2.5배
+  { id: 'pond', len: 12, shape: ['C', 0.2], hw: [3.0, 2.0], flow: 3.0, dz: -0.6 },
+  { id: 'down', len: 88, shape: ['S', 0.9], hw: [1.7, 1.7], flow: 9.2, dz: -14, fast: true },
+  { id: 'wheel', len: 28, shape: ['C', -0.3], hw: [1.9, 1.9], flow: 6.9, dz: -4 },
+  { id: 'slide', len: 88, shape: ['S', -1.5], hw: [1.6, 1.6], flow: 9.8, dz: -14, fast: true, high: true },
+  { id: 'trees', len: 64, shape: ['S', 0.7], hw: [2.2, 2.2], flow: 7.5, dz: -6 },
+  { id: 'dam', len: 32, shape: ['C', 0.35], hw: [2.3, 2.3], flow: 5.75, dz: -3 },
 ];
 const SEC_B = [
-  { id: 'merge', len: 10, shape: ['C', 0.2], hw: [2.1, 2.1], flow: 3.22, dz: -1 },
-  { id: 'fall', len: 1, shape: ['C', 0], hw: [2.1, 2.4], flow: 3.45, dz: -4, fall: true },
-  { id: 'whirl', len: 22, shape: ['C', -0.4], hw: [3.0, 2.4], flow: 2.3, dz: -1 },
-  { id: 'pin1', len: 24, shape: ['C', 2.0], hw: [1.7, 1.7], flow: 3.91, dz: -4, fast: true, high: true },
-  { id: 'pin2', len: 24, shape: ['C', -2.0], hw: [1.7, 1.7], flow: 3.91, dz: -4, fast: true, high: true },
-  { id: 'geyser', len: 26, shape: ['S', 0.6], hw: [2.1, 2.1], flow: 2.99, dz: -2 },
-  { id: 'mouth', len: 14, shape: ['C', 0.25], hw: [2.3, 4.5], flow: 2.53, dz: -1 },
+  { id: 'merge', len: 20, shape: ['C', 0.2], hw: [2.1, 2.1], flow: 8.0, dz: -2 },
+  { id: 'fall', len: 1, shape: ['C', 0], hw: [2.1, 2.4], flow: 8.6, dz: -5, fall: true },
+  { id: 'whirl', len: 44, shape: ['C', -0.4], hw: [3.0, 2.4], flow: 5.75, dz: -2 },
+  { id: 'pin1', len: 48, shape: ['C', 2.0], hw: [1.7, 1.7], flow: 9.8, dz: -8, fast: true, high: true },
+  { id: 'pin2', len: 48, shape: ['C', -2.0], hw: [1.7, 1.7], flow: 9.8, dz: -8, fast: true, high: true },
+  { id: 'geyser', len: 52, shape: ['S', 0.6], hw: [2.1, 2.1], flow: 7.5, dz: -4 },
+  { id: 'mouth', len: 28, shape: ['C', 0.25], hw: [2.3, 4.5], flow: 6.3, dz: -2 },
 ];
 const DS = 0.25;   // 표본 간격(m)
 const dirOf = (h) => [-Math.sin(h), Math.cos(h)];
@@ -78,7 +82,7 @@ function turtle(secs, x0, y0, h0, z0) {
 /** 갈림길 한쪽(3차 베지에): attr(u) = 그 자리의 폭·물살·높이 */
 function branch(F, M, h, bulge, attr) {
   const [dx, dy] = dirOf(h), nx = -dy, ny = dx;   // nx,ny = 왼쪽
-  const P = [[F.x, F.y], [F.x + dx * 7 + nx * bulge, F.y + dy * 7 + ny * bulge], [M.x - dx * 7 + nx * bulge, M.y - dy * 7 + ny * bulge], [M.x, M.y]];
+  const P = [[F.x, F.y], [F.x + dx * 14 + nx * bulge, F.y + dy * 14 + ny * bulge], [M.x - dx * 14 + nx * bulge, M.y - dy * 14 + ny * bulge], [M.x, M.y]];
   const bz = (t) => { const a = 1 - t; return [0, 1].map((k) => a * a * a * P[0][k] + 3 * a * a * t * P[1][k] + 3 * a * t * t * P[2][k] + t * t * t * P[3][k]); };
   const fine = []; let acc = 0, prev = bz(0);
   for (let i = 0; i <= 2000; i++) { const p = bz(i / 2000); acc += Math.hypot(p[0] - prev[0], p[1] - prev[1]); fine.push([p[0], p[1], acc]); prev = p; }
@@ -96,16 +100,18 @@ function branch(F, M, h, bulge, attr) {
 export function makeCourse(side = 1) {
   const A = turtle(SEC_A, 0, 0, 0, 0);
   const F = A.end, [dx, dy] = dirOf(F.h);
-  const M = { x: F.x + dx * 40, y: F.y + dy * 40 };
-  const DROP = 6.5;
-  const short = branch(F, M, F.h, side * 6, (u, z0) => {
-    const rap = u < 0.42;
-    return { hw: 1.5, flow: rap ? 4.3 : 3.2, z: z0 - (rap ? 5.0 * u / 0.42 : 5.0 + 1.5 * (u - 0.42) / 0.58), sec: rap ? 'rapids' : 'cave', fast: rap, high: false, fall: false };
+  const M = { x: F.x + dx * 80, y: F.y + dy * 80 };
+  const DROP = 13, CAVE0 = 0.2;   // 짧은 길: 처음 20% = 계단 급류, 나머지 = 동굴
+  const sstep = (a, b, u) => { const t = clamp((u - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const short = branch(F, M, F.h, side * 12, (u, z0) => {
+    const rap = u < CAVE0;
+    // 동굴은 넓게(반폭 2.6m), 끝에서 합류 폭으로 좁아짐
+    return { hw: 1.5 + 1.1 * sstep(CAVE0 - 0.04, CAVE0 + 0.08, u) - 0.5 * sstep(0.93, 1, u), flow: rap ? 10.75 : 8.0, z: z0 - (rap ? 6.0 * u / CAVE0 : 6.0 + 7.0 * (u - CAVE0) / (1 - CAVE0)), sec: rap ? 'rapids' : 'cave', fast: rap, high: false, fall: false };
   });
-  const long = branch(F, M, F.h, -side * 12, (u, z0) => {
+  const long = branch(F, M, F.h, -side * 24, (u, z0) => {
     const step = (a, b) => clamp((u - a) / (b - a), 0, 1);
-    // 계단 웅덩이: 비탈(3.3m) + 턱 둘(1.6m씩), 물살은 짧은 길보다 느리지만 멈추지 않음
-    return { hw: u < 0.06 || u > 0.94 ? 1.9 : 2.4, flow: 2.5, z: z0 - 3.3 * u - 1.6 * step(0.47, 0.53) - 1.6 * step(0.92, 0.98), sec: u < 0.5 ? 'pool1' : 'pool2', fast: false, high: false, fall: false };
+    // 계단 웅덩이: 비탈(6.6m) + 턱 둘(3.2m씩), 물살은 짧은 길보다 느리지만 멈추지 않음
+    return { hw: u < 0.06 || u > 0.94 ? 1.9 : 2.4, flow: 6.25, z: z0 - 6.6 * u - 3.2 * step(0.47, 0.53) - 3.2 * step(0.92, 0.98), sec: u < 0.5 ? 'pool1' : 'pool2', fast: false, high: false, fall: false };
   });
   M.z = F.z - DROP;
   const B = turtle(SEC_B, M.x, M.y, F.h, M.z);
@@ -114,7 +120,7 @@ export function makeCourse(side = 1) {
   const zEnd = B.pts.at(-1).z;
   for (const p of paths) for (const q of p.pts) q.z -= zEnd;
   const LA = A.len, BR = short.len, LB = B.len;
-  const C = { paths, side, LA, BR, LB, LEN: LA + BR + LB - 3, FIN: LB - 3 };
+  const C = { paths, side, LA, BR, LB, LEN: LA + BR + LB - 3, FIN: LB - 3, CAVE0 };
   // 칸 나누기(2m): 가까운 표본만 찾음
   const G = new Map(), key = (i, j) => i * 100003 + j;
   for (const p of paths) p.pts.forEach((q, i) => { const k = key(Math.floor(q.x / 2), Math.floor(q.y / 2)); if (!G.has(k)) G.set(k, []); G.get(k).push(p.id, i); });
@@ -174,22 +180,31 @@ function layout(C, rng) {
   // 떠내려오는 통나무 4개(S자 내리막): 1등이 14m 앞까지 오면 흘러 내려가기 시작
   for (const f of [0.12, 0.3, 0.48, 0.66, 0.84]) { const s = sr(0, 'slide', f), lat = (rng() - 0.5) * 1.2, p = C.pos(0, s, lat); L.logs.push(T({ kind: 'log', x: p.x, y: p.y, r: 0.24, hp: 2, path: 0, s, lat, ang: rng() * 3, moving: false })); }
   // 쓰러지는 나무 3그루: 둑에 서 있다가 배가 다가오면 쓰러짐(좌우 무작위)
+  // 쓰러지면 줄기 세 토막 + 끝의 가지 뭉치가 개울을 62% 막음. 토막을 부수면 그 토막과 바깥쪽(가지까지)이 떠내려감
   for (const f of [0.2, 0.5, 0.8]) {
     const s = sr(0, 'trees', f), q = C.at(0, s), side = rng() < 0.5 ? 1 : -1;
-    const base = C.pos(0, s, side * (q.hw + 0.15));
-    const tr = { s, side, base, state: 'stand', t: 0, fallT: 1.0, full: 0.62, short: 0.32, q };
-    tr.crown = T({ kind: 'branch', x: 0, y: 0, r: 0.42, hp: 3, tree: tr, armed: false });
-    L.trees.push(tr); keep.push([0, s - 1.5, s + 1.5]);
+    const base = C.pos(0, s, side * (q.hw + 0.15)), len = 2 * q.hw * 0.62 + 0.15;
+    const at = (d) => C.pos(0, s, side * (q.hw + 0.15) - side * d);   // 밑동에서 d(m) 나간 자리
+    const tr = { s, side, base, state: 'stand', t: 0, fallT: 1.0, q, len, at, parts: [] };
+    const stem = len - 0.9, NP = 3;
+    for (let i = 0; i < NP; i++) { const d0 = 0.15 + ((stem - 0.15) * i) / NP, d1 = 0.15 + ((stem - 0.15) * (i + 1)) / NP, c = at((d0 + d1) / 2), a = at(d0), b = at(d1);
+      tr.parts.push(T({ kind: 'trunk', x: c.x, y: c.y, r: (d1 - d0) / 2 + 0.05, hp: 2, h: 0.1, tree: tr, i, ax: a.x, ay: a.y, bx: b.x, by: b.y, armed: false })); }
+    const cp = at(len - 0.5);
+    tr.crown = T({ kind: 'branch', x: cp.x, y: cp.y, r: 0.42, hp: 3, h: 0.1, tree: tr, i: NP, armed: false });
+    L.trees.push(tr); keep.push([0, s - 2, s + 2]);
   }
   // 비버 댐: 개울을 가로막은 통나무 댐 + 문(비버가 열었다 닫았다)
   { const s = sr(0, 'dam', 0.5), q = C.at(0, s), gate = (rng() - 0.5) * 2 * (q.hw * 0.4); L.dam = { s, q, gate, gw: 1.8, open: 3.0, shut: 1.2, ph: rng() * 4 }; keep.push([0, s - 2.5, s + 2.5]); }
-  // 짧은 길: 동굴 입구 벌집 + 종유석 세 줄(한 줄 4칸 중 1칸이 뚫림)
+  // 짧은 길: 동굴 입구 벌집 + 종유석 세 줄(동굴 뒤쪽, 한 줄 5칸 중 1칸이 뚫림)
   const sp = C.paths[1].len;
-  { const s = sp * 0.42, lat = (rng() < 0.5 ? 1 : -1) * 0.75, p = C.pos(1, s, lat); L.hive = T({ kind: 'hive', x: p.x, y: p.y, r: 0.3, hp: 1, h: 1.15, path: 1, s, beesT: -99 }); }
-  for (const f of [0.56, 0.72, 0.88]) {
-    const s = sp * f, q = C.at(1, s), gap = Math.floor(rng() * 4), row = { s, q, state: 'idle', t: 0, stals: [] };
-    for (let k = 0; k < 4; k++) if (k !== gap) { const lat = (k - 1.5) * 0.7, p = C.pos(1, s, lat); row.stals.push(T({ kind: 'stal', x: p.x, y: p.y, r: 0.2, hp: 2, row, lat, armed: false })); }
-    row.gap = (gap - 1.5) * 0.7; L.rows.push(row); keep.push([1, s - 1.2, s + 1.2]);
+  { const s = sp * (C.CAVE0 + 0.05), lat = (rng() < 0.5 ? 1 : -1) * 1.0, p = C.pos(1, s, lat); L.hive = T({ kind: 'hive', x: p.x, y: p.y, r: 0.3, hp: 1, h: 1.15, path: 1, s, beesT: -99 }); }
+  let gapPrev = -1;
+  for (const f of [0.52, 0.71, 0.9]) {
+    // 뚫린 칸은 앞 줄에서 두 칸 안쪽(빠른 물살에서 옮겨 갈 수 있게)
+    const NS = 5, GAP = 0.95, s = sp * f, q = C.at(1, s), gap = gapPrev < 0 ? Math.floor(rng() * NS) : clamp(gapPrev + Math.floor(rng() * 5) - 2, 0, NS - 1), row = { s, q, state: 'idle', t: 0, stals: [] };
+    gapPrev = gap;
+    for (let k = 0; k < NS; k++) if (k !== gap) { const lat = (k - (NS - 1) / 2) * GAP, p = C.pos(1, s, lat); row.stals.push(T({ kind: 'stal', x: p.x, y: p.y, r: 0.22, hp: 2, row, lat, armed: false })); }
+    row.gap = (gap - (NS - 1) / 2) * GAP; L.rows.push(row); keep.push([1, s - 12, s + 3]);
   }
   // 긴 길: 곰(물가, 보기만), 낮게 튀는 물고기 4마리, 오리 가족
   const lp = C.paths[2].len;
@@ -201,12 +216,12 @@ function layout(C, rng) {
   { const lats = rng() < 0.5 ? [-0.45, 0.4, -0.1] : [0.45, -0.4, 0.1];
     [0.3, 0.55, 0.8].forEach((f, i) => { const s = sr(3, 'whirl', f), q = C.at(3, s), p = C.pos(3, s, lats[i] * q.hw); L.whirls.push({ x: p.x, y: p.y, s, on: true, cap: null, t: 0 }); keep.push([3, s - 1.6, s + 1.6]); }); }
   // 간헐천 3개: 보글보글(예고) → 솟구침
-  for (const f of [0.25, 0.5, 0.75]) { const s = sr(3, 'geyser', f), q = C.at(3, s), p = C.pos(3, s, (rng() - 0.5) * 0.8 * q.hw); L.geysers.push({ x: p.x, y: p.y, s, st: 'idle', t: 0, idle: 1.5 + rng() * 1.5 }); keep.push([3, s - 1, s + 1]); }
-  { const [a] = C.secRange(3, 'fall'); keep.push([3, a - 2, a + 6]); }
-  keep.push([3, C.LB - 7, C.LB + 1]);
+  for (const f of [0.25, 0.5, 0.75]) { const s = sr(3, 'geyser', f), q = C.at(3, s), p = C.pos(3, s, (rng() - 0.5) * 0.8 * q.hw); L.geysers.push({ x: p.x, y: p.y, s, st: 'idle', t: 0, idle: 0.4 + rng() * 1.0 }); keep.push([3, s - 1.6, s + 1.6]); }
+  { const [a] = C.secRange(3, 'fall'); keep.push([3, a - 3, a + 14]); }
+  keep.push([3, C.LB - 10, C.LB + 1]);
   // 돌부리(부술 수 없음): 곳곳에 몇 개씩
   for (const p of C.paths) {
-    for (let s = 10 + rng() * 3; s < p.len - 2; s += 5 + rng() * 3.5) {
+    for (let s = 14 + rng() * 4; s < p.len - 3; s += 8 + rng() * 6) {
       if (keep.some(([kp, a, b]) => kp === p.id && s > a && s < b)) continue;
       const q = C.at(p.id, s), lat = (rng() - 0.5) * 2 * Math.max(0, q.hw - 0.7), r = 0.12 + rng() * 0.06, w = C.pos(p.id, s, lat);
       L.rocks.push({ x: w.x, y: w.y, r, path: p.id, s });
@@ -229,9 +244,9 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
   teams.forEach((tm, ti) => {
     let r0 = roles[tm[0]] ?? (roles[tm[1]] ? (roles[tm[1]] === 'drive' ? 'gun' : 'drive') : rng() < 0.5 ? 'drive' : 'gun');
     tm.forEach((k, i) => S.players.push({ kind: k, team: ti, role: i === 0 ? r0 : r0 === 'drive' ? 'gun' : 'drive',
-      strokes: 0, sync: 0, lastL: -9, lastR: -9, aim: { yaw: 0, dist: 5 }, tank: BOAT.TANK, dry: false, lock: -1, firing: false, lastBall: -9, broken: 0, boatHit: 0, pops: 0 }));
+      strokes: 0, sync: 0, lastL: -9, lastR: -9, aim: { yaw: 0, dist: 9 }, tank: BOAT.TANK, dry: false, lock: -1, firing: false, lastBall: -9, broken: 0, boatHit: 0, pops: 0 }));
     const p = C.pos(0, 2.6, ti === 0 ? 0.7 : -0.7);
-    S.boats.push({ team: ti, x: p.x, y: p.y, z: p.z, h: 0, u: 0, w: 0, vx: 0, vy: 0, path: 0, s: 2.6, prog: 2.6, lat: 0, done: -1, air: -9, whirl: null, beeT: -9, slowT: -9, stunT: -9, fly: false, vz: 0, evT: {}, stk: null, fell: false, sec: 'pond' });
+    S.boats.push({ team: ti, x: p.x, y: p.y, z: p.z, h: 0, u: 0, w: 0, vx: 0, vy: 0, path: 0, s: 2.6, prog: 2.6, lat: 0, done: -1, air: -9, whirl: null, beeT: -9, slowT: -9, stunT: -9, fly: false, vz: 0, ah: 0, evT: {}, stk: null, fell: false, sec: 'pond' });
   });
   const ev = (e) => S.events.push(e);
   const evb = (b, e, gap = 0.5) => { const k = e.type; if (S.t - (b.evT[k] ?? -9) > gap) { b.evT[k] = S.t; ev(e); } };
@@ -248,13 +263,6 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     return out;
   }
   S.wheelSpokes = wheelSpokes;
-  /** 나무 줄기(둑 → 끝) 현재 모양: 쓰러진 뒤만 막음 */
-  function trunk(tr) {
-    const q = tr.q, len = 2 * q.hw * (tr.crown.alive ? tr.full : tr.short) + 0.15;
-    const tip = C.pos(0, tr.s, tr.side * (q.hw + 0.15) - tr.side * len);
-    return { ax: tr.base.x, ay: tr.base.y, bx: tip.x, by: tip.y, len };
-  }
-  S.trunk = trunk;
   const damOpen = () => { const D = S.dam, c = D.open + D.shut; return ((S.t + D.ph) % c) < D.open; };
   S.damOpen = damOpen;
   /** 부딪히는 것: 원 {x,y,r,kind,ref} 과 선분 {ax,ay,bx,by,r,kind} */
@@ -264,7 +272,12 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     for (const sp of wheelSpokes()) cs.push({ x: sp.x, y: sp.y, r: 0.09, kind: 'spoke' });
     for (const p of S.wheel.posts) cs.push({ x: p.x, y: p.y, r: p.r, kind: 'post' });
     for (const lg of S.logs) if (lg.alive) cs.push({ x: lg.x, y: lg.y, r: lg.r, kind: 'log', ref: lg });
-    for (const tr of S.trees) if (tr.state === 'down') { const T = trunk(tr), l = Math.hypot(T.bx - T.ax, T.by - T.ay) || 1, sl = [(T.bx - T.ax) / l, (T.by - T.ay) / l]; ss.push({ ...T, r: 0.12, kind: 'trunk', slide: sl }); if (tr.crown.alive) cs.push({ x: tr.crown.x, y: tr.crown.y, r: tr.crown.r, kind: 'crown', slide: sl }); }
+    for (const tr of S.trees) if (tr.state === 'down') {
+      const e = tr.at(tr.len), l = Math.hypot(e.x - tr.base.x, e.y - tr.base.y) || 1, sl = [(e.x - tr.base.x) / l, (e.y - tr.base.y) / l];   // 틈(나무 끝) 쪽
+      // 줄기 토막과 가지 뭉치를 같은 굵기의 한 줄로 막음(모퉁이에 배가 끼지 않게)
+      for (const pt of tr.parts) if (pt.alive) ss.push({ ax: pt.ax, ay: pt.ay, bx: pt.bx, by: pt.by, r: 0.2, kind: 'trunk', slide: sl });
+      if (tr.crown.alive) { const a = tr.at(tr.len - 0.9), b = tr.at(tr.len - 0.2); ss.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, r: 0.2, kind: 'crown', slide: sl }); }
+    }
     { const D = S.dam, q = D.q, hw = q.hw + 0.3, g0 = D.gate - D.gw / 2, g1 = D.gate + D.gw / 2;
       const nl = [-q.ty, q.tx];   // 왼쪽(가로 위치 +) 방향
       const seg = (l0, l1, sd) => { const a = C.pos(0, D.s, l0), b = C.pos(0, D.s, l1); ss.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, r: 0.13, kind: 'dam', slide: sd ? [nl[0] * sd, nl[1] * sd] : null }); };
@@ -282,20 +295,19 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     const [, slEnd] = C.secRange(0, 'slide');
     for (const lg of S.logs) {
       if (!lg.alive) continue;
-      if (!lg.moving && leadProg > lg.s - 30) lg.moving = true;
+      if (!lg.moving && leadProg > lg.s - 75) lg.moving = true;
       if (lg.moving) { lg.s += C.at(0, lg.s).flow * 0.45 * dt; lg.ang += dt * 0.4; const p = C.pos(0, lg.s, lg.lat); lg.x = p.x; lg.y = p.y; if (lg.s > slEnd + 2) { lg.alive = false; ev({ type: 'sink', id: lg.id }); } }
     }
-    // 나무: 6.5m 앞까지 오면 쓰러지기 시작(1초), 다 쓰러지면 가까운 배를 물살로 밀어냄
+    // 나무: 1등이 32m 앞까지 오면 쓰러지기 시작(1초), 다 쓰러지면 가까운 배를 물살로 밀어냄
     for (const tr of S.trees) {
-      if (tr.state === 'stand' && leadProg > tr.s - 13) { tr.state = 'fall'; tr.t = 0; ev({ type: 'treefall', s: tr.s, side: tr.side }); }
-      if (tr.state === 'fall') { tr.t += dt; if (tr.t >= tr.fallT) { tr.state = 'down'; tr.crown.armed = true; ev({ type: 'treedown', x: tr.base.x, y: tr.base.y });
-        const T = trunk(tr), mx = (T.ax + T.bx) / 2, my = (T.ay + T.by) / 2;
-        for (const b of S.boats) { const d = Math.hypot(b.x - mx, b.y - my); if (d < 3.2 && b.done < 0) { const k = (3.2 - d) / 3.2; b.vx += ((b.x - mx) / (d || 1)) * 2.4 * k; b.vy += ((b.y - my) / (d || 1)) * 2.4 * k - 0.8 * k; b.w += (rng() - 0.5) * 2 * k; ev({ type: 'wave', team: b.team }); } } } }
-      if (tr.state === 'down') { const T = trunk(tr), f = Math.max(0, 1 - 0.55 / Math.max(0.6, T.len)); tr.crown.x = lerp(T.ax, T.bx, f); tr.crown.y = lerp(T.ay, T.by, f); }
+      if (tr.state === 'stand' && leadProg > tr.s - 32) { tr.state = 'fall'; tr.t = 0; ev({ type: 'treefall', s: tr.s, side: tr.side }); }
+      if (tr.state === 'fall') { tr.t += dt; if (tr.t >= tr.fallT) { tr.state = 'down'; tr.crown.armed = true; tr.parts.forEach((pt) => (pt.armed = true)); ev({ type: 'treedown', x: tr.base.x, y: tr.base.y });
+        const m = tr.at(tr.len / 2), mx = m.x, my = m.y;
+        for (const b of S.boats) { const d = Math.hypot(b.x - mx, b.y - my); if (d < 3.6 && b.done < 0 && !b.fly) { const k = (3.6 - d) / 3.6; b.vx += ((b.x - mx) / (d || 1)) * 4 * k; b.vy += ((b.y - my) / (d || 1)) * 4 * k - 1.5 * k; b.w += (rng() - 0.5) * 3 * k; ev({ type: 'wave', team: b.team }); } } } }
     }
     // 종유석: 짧은 길에서 배가 10m 앞까지 오면 빨갛게 깜빡(1.2초) → 떨어짐(0.45초) → 물에 박힘
     for (const row of S.rows) {
-      if (row.state === 'idle' && S.boats.some((b) => b.path === 1 && b.s > row.s - 20 && b.s < row.s)) { row.state = 'warn'; row.t = 0; ev({ type: 'stalwarn', s: row.s }); }
+      if (row.state === 'idle' && S.boats.some((b) => b.path === 1 && b.s < row.s && row.s - b.s < Math.max(36, Math.hypot(b.vx, b.vy) * 4.4))) { row.state = 'warn'; row.t = 0; ev({ type: 'stalwarn', s: row.s }); }
       if (row.state === 'warn') { row.t += dt; if (row.t > 1.2) { row.state = 'fall'; row.t = 0; row.stals.forEach((st) => (st.armed = true)); ev({ type: 'stalfall', s: row.s }); } }
       if (row.state === 'fall') { row.t += dt; if (row.t > 0.45) { row.state = 'stuck'; ev({ type: 'stalstuck', s: row.s, x: row.q.x, y: row.q.y }); } }
     }
@@ -323,7 +335,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       g.t += dt;
       if (g.st === 'idle' && g.t > g.idle) { g.st = 'bubble'; g.t = 0; }
       else if (g.st === 'bubble' && g.t > 1.2) { g.st = 'blow'; g.t = 0; ev({ type: 'geyser', x: g.x, y: g.y }); }
-      else if (g.st === 'blow' && g.t > 1.0) { g.st = 'idle'; g.t = 0; g.idle = 1.5 + rng() * 1.5; }
+      else if (g.st === 'blow' && g.t > 1.0) { g.st = 'idle'; g.t = 0; g.idle = 0.6 + rng() * 0.8; }
     }
   }
 
@@ -347,7 +359,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     const out = [];
     for (const t of S.targets) {
       if (!t.alive) continue;
-      if (t.kind === 'branch' && !t.armed) continue;
+      if ((t.kind === 'branch' || t.kind === 'trunk') && !t.armed) continue;
       if (t.kind === 'stal' && !t.armed) continue;
       out.push(t);
     }
@@ -357,7 +369,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
   /** 조준선(뱃머리 → 조준점) 위에서 처음 닿는 것: 조준점 반응·조준 도움용 */
   function streamHit(p, b) {
     const [fx, fy] = dirOf(b.h), ox = b.x + fx * 0.42, oy = b.y + fy * 0.42;
-    const [ax, ay] = dirOf(b.h + p.aim.yaw), tx = b.x + ax * p.aim.dist, ty = b.y + ay * p.aim.dist;
+    const [ax, ay] = dirOf(b.ah + p.aim.yaw), tx = b.x + ax * p.aim.dist, ty = b.y + ay * p.aim.dist;
     const dx = tx - ox, dy = ty - oy, len = Math.hypot(dx, dy) || 1;
     let best = null, bt = 1e9;
     const test = (x, y, r, ref) => {
@@ -374,7 +386,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
 
   function gun(p, b, inp, dt) {
     const A = p.aim;
-    if (inp.center) { A.yaw = 0; A.dist = 5; }
+    if (inp.center) { A.yaw = 0; A.dist = 9; }
     if (inp.aimD) { A.yaw += inp.aimD[0]; A.dist += inp.aimD[1]; }
     if (inp.aimTo) { const [ry, rd] = BOAT.AIM_RATE; A.yaw += clamp(inp.aimTo[0] - A.yaw, -ry * dt, ry * dt); A.dist += clamp(inp.aimTo[1] - A.dist, -rd * dt, rd * dt); }
     A.yaw = clamp(A.yaw, -BOAT.YAW_MAX, BOAT.YAW_MAX); A.dist = clamp(A.dist, BOAT.AIM_MIN, BOAT.AIM_MAX);
@@ -384,10 +396,10 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       let near = null, nd = 1e9;
       for (const t of liveTargets()) {
         const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy); if (d < 0.8 || d > BOAT.AIM_MAX + 0.5) continue;
-        const ya = wrapA(Math.atan2(-dx, dy) - b.h);
+        const ya = wrapA(Math.atan2(-dx, dy) - b.ah);
         if (Math.abs(ya) > BOAT.YAW_MAX + 0.1) continue;
         const e = Math.abs(wrapA(ya - A.yaw)) * 3 + Math.abs(d - A.dist) * 0.5;
-        if (Math.abs(wrapA(ya - A.yaw)) < 0.16 && Math.abs(d - A.dist) < 1.8 && e < nd) { nd = e; near = { ya, d }; }
+        if (Math.abs(wrapA(ya - A.yaw)) < 0.14 && Math.abs(d - A.dist) < 3.5 && e < nd) { nd = e; near = { ya, d }; }
       }
       if (near) { const k = Math.min(1, BOAT.ASSIST * dt); A.yaw += (near.ya - A.yaw) * k; A.dist += (near.d - A.dist) * k; H = streamHit(p, b); }
     }
@@ -408,40 +420,46 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
   }
   /** 워터볼: 배의 빠르기 + 조준 방향으로 던짐 → 조준 거리쯤에 떨어짐(포물선) */
   function throwBall(p, b) {
-    const [fx, fy] = dirOf(b.h), [ax, ay] = dirOf(b.h + p.aim.yaw);
+    const [fx, fy] = dirOf(b.h), [ax, ay] = dirOf(b.ah + p.aim.yaw);
     const x = b.x + fx * 0.42, y = b.y + fy * 0.42, z = b.z + 0.25;
     const T = Math.max(0.12, p.aim.dist / BOAT.BALL_V), zEnd = b.z;
     const vz = (zEnd - z + 0.5 * BOAT.G * T * T) / T;
     S.balls.push({ x, y, z, vx: b.vx + ax * BOAT.BALL_V, vy: b.vy + ay * BOAT.BALL_V, vz, t: 0, team: p.team, who: p.kind, id: (S.ballN = (S.ballN || 0) + 1) });
     ev({ type: 'throw', team: p.team, who: p.kind });
   }
-  function updateBalls(dt) {
+  function breakTarget(hit, p, team) {
+    hit.alive = false; p.broken++; if (hit.kind === 'balloon') p.pops++;
+    ev({ type: 'break', kind: hit.kind, id: hit.id, x: hit.x, y: hit.y, who: p.kind, team });
+    if (hit.kind === 'hive') hit.beesT = S.t;
+    // 나무 줄기 토막: 그 바깥쪽 토막과 가지 뭉치는 붙들 데가 없어 떠내려감
+    if (hit.kind === 'trunk') for (const o of [...hit.tree.parts, hit.tree.crown]) if (o.alive && o.i > hit.i) { o.alive = false; ev({ type: 'swept', id: o.id, x: o.x, y: o.y, kind: o.kind }); }
+  }
+  function updateBalls(dt0) {
+    const N = 4, dt = dt0 / N;   // 빠른 공이 표적을 건너뛰지 않게 잘게 나눠 움직임
     for (let i = S.balls.length - 1; i >= 0; i--) {
-      const w = S.balls[i];
-      w.t += dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt; w.vz -= BOAT.G * dt;
-      let hit = null;
-      for (const t of liveTargets()) { const top = C.locate(t.x, t.y).q.z + (t.h ?? 0) + 0.6; if (Math.hypot(w.x - t.x, w.y - t.y) < t.r + BOAT.BALL_R && w.z < top) { hit = t; break; } }
-      const o = S.boats[1 - w.team], me = S.boats[w.team];
-      if (!hit && o.done < 0 && !o.fly && Math.hypot(w.x - o.x, w.y - o.y) < 0.38 && w.z < o.z + 0.7 && w.z > o.z - 0.3) hit = o;
-      const p = S.players.find((q) => q.kind === w.who);
-      if (hit === o) {
-        // 맞은 배: 경직(노 안 먹힘) + 크게 느려짐 + 공이 날아간 쪽으로 밀리고 빙글
-        const rx = w.vx - me.vx, ry = w.vy - me.vy, l = Math.hypot(rx, ry) || 1;
-        o.stunT = S.t; o.u *= BOAT.STUN_SLOW;
-        o.vx = o.vx * BOAT.STUN_SLOW + (rx / l) * BOAT.STUN_PUSH; o.vy = o.vy * BOAT.STUN_SLOW + (ry / l) * BOAT.STUN_PUSH;
-        o.w += (rng() < 0.5 ? -1 : 1) * (2.5 + rng() * 1.5);
-        p.boatHit += 1; ev({ type: 'soaked', team: o.team, by: w.who, x: w.x, y: w.y, z: w.z });
-        S.balls.splice(i, 1); continue;
+      const w = S.balls[i], o = S.boats[1 - w.team], me = S.boats[w.team], p = S.players.find((q) => q.kind === w.who);
+      for (let k = 0; k < N; k++) {
+        w.t += dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt; w.vz -= BOAT.G * dt;
+        let hit = null;
+        for (const t of liveTargets()) { const top = C.locate(t.x, t.y).q.z + (t.h ?? 0) + 0.7; if (Math.hypot(w.x - t.x, w.y - t.y) < t.r + BOAT.BALL_R && w.z < top) { hit = t; break; } }
+        if (!hit && o.done < 0 && !o.fly && Math.hypot(w.x - o.x, w.y - o.y) < 0.4 && w.z < o.z + 0.7 && w.z > o.z - 0.3) hit = o;
+        if (hit === o) {
+          // 맞은 배: 경직(노 안 먹힘) + 크게 느려짐 + 공이 날아간 쪽으로 밀리고 빙글
+          const rx = w.vx - me.vx, ry = w.vy - me.vy, l = Math.hypot(rx, ry) || 1;
+          o.stunT = S.t; o.u *= BOAT.STUN_SLOW;
+          o.vx = o.vx * BOAT.STUN_SLOW + (rx / l) * BOAT.STUN_PUSH; o.vy = o.vy * BOAT.STUN_SLOW + (ry / l) * BOAT.STUN_PUSH;
+          o.w += (rng() < 0.5 ? -1 : 1) * (2.5 + rng() * 1.5);
+          p.boatHit += 1; ev({ type: 'soaked', team: o.team, by: w.who, x: w.x, y: w.y, z: w.z });
+          S.balls.splice(i, 1); break;
+        }
+        if (hit) {
+          hit.hp -= 1; hit.hitT = S.t; ev({ type: 'ballhit', x: w.x, y: w.y, z: w.z, team: w.team });
+          if (hit.hp <= 0) breakTarget(hit, p, w.team);
+          S.balls.splice(i, 1); break;
+        }
+        const wz = C.locate(w.x, w.y).q.z;
+        if (w.z <= wz || w.t > 2) { ev({ type: 'plop', x: w.x, y: w.y, z: wz }); S.balls.splice(i, 1); break; }
       }
-      if (hit) {
-        hit.hp -= 1; hit.hitT = S.t; ev({ type: 'ballhit', x: w.x, y: w.y, z: w.z, team: w.team });
-        if (hit.hp <= 0) { hit.alive = false; p.broken++; if (hit.kind === 'balloon') p.pops++;
-          ev({ type: 'break', kind: hit.kind, id: hit.id, x: hit.x, y: hit.y, who: w.who, team: w.team });
-          if (hit.kind === 'hive') hit.beesT = S.t; }
-        S.balls.splice(i, 1); continue;
-      }
-      const wz = C.locate(w.x, w.y).q.z;
-      if (w.z <= wz || w.t > 2) { ev({ type: 'plop', x: w.x, y: w.y, z: wz }); S.balls.splice(i, 1); }
     }
   }
 
@@ -462,14 +480,19 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       else if (!practice && b.air < S.t && !b.whirl && !b.fly) { if (inp.strokeL) stroke(p, b, 'L', inp.strokeL === true ? 0.85 : inp.strokeL); if (inp.strokeR) stroke(p, b, 'R', inp.strokeR === true ? 0.85 : inp.strokeR); }
     }
     updateBalls(dt);
-    if (practice) return;
+    if (practice) { for (const b of S.boats) { const q = C.locate(b.x, b.y, b.path).q; b.ah += wrapA(Math.atan2(-q.tx, q.ty) - b.ah) * Math.min(1, 6 * dt); } return; }
     const { cs, ss } = solids();
     for (const b of S.boats) {
       if (b.done >= 0) { b.u *= Math.max(0, 1 - 2 * dt); const [fx, fy] = dirOf(b.h); b.x += fx * b.u * dt; b.y += fy * b.u * dt; continue; }
       // 폭포에서 날아가는 중: 그 속도 그대로 앞으로 + 중력. 물에 닿으면 첨벙
       if (b.fly) {
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= BOAT.G * dt; b.h += b.w * dt * 0.3;
-        const Lf = C.locate(b.x, b.y, 3);
+        let Lf = C.locate(b.x, b.y, 3);
+        if (Lf.inside < BOAT.BOAT_R) {   // 양옆은 절벽: 물길 밖으로는 못 나감
+          const sg = Math.sign(Lf.lat) || 1, nx = -Lf.q.ty * sg, ny = Lf.q.tx * sg, pen = BOAT.BOAT_R - Lf.inside;
+          b.x -= nx * pen; b.y -= ny * pen; const vn = b.vx * nx + b.vy * ny; if (vn > 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
+          Lf = C.locate(b.x, b.y, 3);
+        }
         if ((b.z <= Lf.q.z && !Lf.q.fall) || S.t - b.flyT > 3) {
           b.fly = false; const imp = Math.min(1, -b.vz / 9); b.z = Lf.q.z; b.u *= 0.55; b.vx *= 0.7; b.vy *= 0.7; b.w += (rng() - 0.5) * 2 * imp;
           b.path = Lf.path; b.s = Lf.q.s; b.prog = Math.max(b.prog, C.prog(Lf));
@@ -484,7 +507,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       if (b.whirl) { const wh = b.whirl; b.wa = (b.wa ?? 0) + 4 * dt; b.x = wh.x + Math.cos(b.wa) * 0.35; b.y = wh.y + Math.sin(b.wa) * 0.35; b.h += 5 * dt; b.u = 0; b.vx = b.vy = 0; continue; }
       const Lc = C.locate(b.x, b.y, b.path);
       const q = Lc.q, behind = lead - b.prog > BOAT.CATCHUP_GAP ? BOAT.CATCHUP : 0;
-      const flow = q.flow + behind;
+      const flow = q.flow + behind; b.flow = flow;
       if (q.fall && !b.fell) {   // 폭포 끝에 닿음 → 날아감(지금 속도 그대로 + 물살 조금)
         b.fell = true; b.fly = true; b.flyT = S.t; b.vz = 0.6; b.vx += q.tx * 0.8; b.vy += q.ty * 0.8;
         ev({ type: 'fall', team: b.team, x: b.x, y: b.y, v: Math.hypot(b.vx, b.vy) }); continue;
@@ -495,8 +518,14 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       b.w *= Math.max(0, 1 - BOAT.TURN_DRAG * dt);
       if (bees) b.w += Math.sin(S.t * 9 + b.team) * 3 * dt;
       b.h += b.w * dt;
+      const ph0 = Math.atan2(-q.tx, q.ty);   // 물길 방향
+      b.h += wrapA(ph0 - b.h) * Math.min(1, BOAT.ALIGN * dt);
+      b.ah += wrapA(ph0 - b.ah) * Math.min(1, 6 * dt);
       const [fx, fy] = dirOf(b.h);
-      const gx = fx * b.u + q.tx * flow, gy = fy * b.u + q.ty * flow;
+      // 물살은 물길 방향으로 흐르지만 배는 뱃머리 쪽으로 비스듬히 타고 감(빠를수록 옆으로도 잘 감)
+      const cv = BOAT.CARVE * Math.max(0, fx * q.tx + fy * q.ty);
+      let cx = q.tx * (1 - cv) + fx * cv, cy = q.ty * (1 - cv) + fy * cv; { const l = Math.hypot(cx, cy) || 1; cx /= l; cy /= l; }
+      const gx = fx * b.u + cx * flow, gy = fy * b.u + cy * flow;
       const k = Math.min(1, BOAT.SIDE_DRAG * dt);
       b.vx += (gx - b.vx) * k; b.vy += (gy - b.vy) * k;
       b.x += b.vx * dt; b.y += b.vy * dt;
@@ -516,6 +545,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       // 부딪힘
       for (const c of cs) collideCircle(b, c);
       for (const sg of ss) collideSeg(b, sg);
+      oars(b, cs, ss);
       // 벌떼
       const hv = S.hive;
       if (!hv.alive && S.t - hv.beesT < 7 && Math.hypot(b.x - hv.x, b.y - hv.y) < 1.6 && S.t - b.beeT > 2.5) { b.beeT = S.t; ev({ type: 'bees', team: b.team }); }
@@ -528,7 +558,9 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
       b.path = L3.path; b.s = L3.q.s; b.lat = L3.lat; b.z = L3.q.z; b.sec = L3.q.sec;
       b.prog = Math.max(b.prog - 0.5, C.prog(L3));
       // 끼임 방지: 2초 동안 0.3m도 못 나가면 가운데 앞쪽으로 빼 줌
-      if (!b.stk || S.t - b.stk.t > 2) { if (b.stk && b.prog - b.stk.p < 0.3) { const w = C.walk(b.path, b.s, 0.6, b.path === 2 ? 2 : 1), p = C.pos(w.path, w.s, 0); b.x = lerp(b.x, p.x, 0.6); b.y = lerp(b.y, p.y, 0.6); b.h = Math.atan2(-p.q.tx, p.q.ty); b.w = 0; ev({ type: 'unstick', team: b.team }); } b.stk = { t: S.t, p: b.prog }; }
+      if (!b.stk || S.t - b.stk.t > 1.3) { if (b.stk && b.prog - b.stk.p < 0.3) { const w = C.walk(b.path, b.s, 0.6, b.path === 2 ? 2 : 1), p = C.pos(w.path, w.s, 0);
+        // 막힌 것에 눌려 있었으면 틈 쪽으로 옆으로 비켜 줌, 아니면 물길 가운데 쪽으로
+        if (b.sl && S.t - b.sl[2] < 0.6) { b.x += b.sl[0] * 0.55; b.y += b.sl[1] * 0.55; b.vx += b.sl[0] * 2; b.vy += b.sl[1] * 2; } else { b.x = lerp(b.x, p.x, 0.6); b.y = lerp(b.y, p.y, 0.6); } b.h = Math.atan2(-p.q.tx, p.q.ty); b.w = 0; ev({ type: 'unstick', team: b.team }); } b.stk = { t: S.t, p: b.prog }; }
       if (b.path === 3 && b.s >= C.FIN) { b.done = S.t; ev({ type: 'finish', team: b.team }); if (S.winner < 0) S.winner = b.team; }
     }
     // 배끼리 부딪힘
@@ -541,7 +573,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
   function hit(b, nx, ny, pen, kind, ref, x, y, slide) {
     b.x += nx * pen; b.y += ny * pen;
     // 막힌 곳에서는 물이 틈 쪽으로 돌아 흐름: 배를 틈 쪽으로 밀어 줌(물살에 눌려 꼼짝 못 하지 않게)
-    if (slide) { b.vx += slide[0] * 0.14; b.vy += slide[1] * 0.14; b.x += slide[0] * 0.01; b.y += slide[1] * 0.01; }
+    if (slide) { b.sl = [slide[0], slide[1], S.t]; const k = 0.06 + 0.02 * (b.flow || 3); b.vx += slide[0] * k; b.vy += slide[1] * k; b.x += slide[0] * 0.012; b.y += slide[1] * 0.012; }
     const vn = b.vx * nx + b.vy * ny;
     if (vn < 0) { b.vx -= vn * nx * 1.4; b.vy -= vn * ny * 1.4; }
     const hard = -vn > 0.35;
@@ -549,6 +581,23 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     if (kind === 'duck') { b.u *= 0.6; ref.flee = S.t; ref.fx = -nx * 0.8; ref.fy = -ny * 0.8; evb(b, { type: 'duck', team: b.team, x, y }, 1); return; }
     if (kind === 'spoke') { const W = S.wheel; b.vx -= W.tx * 0.9; b.vy -= W.ty * 0.9; b.u *= 0.4; evb(b, { type: 'wheel', team: b.team, x, y }, 0.8); return; }
     if (hard) { b.u *= 0.55; b.w += (rng() - 0.5) * 1.6; evb(b, { type: kind === 'rock' || kind === 'post' ? 'rock' : kind, team: b.team, x, y }, 0.6); }
+  }
+  /** 노 끝(양옆)도 둑·장애물에 닿으면 배가 밀려남: 노가 벽을 뚫고 지나가지 않게 */
+  function oars(b, cs, ss) {
+    const rx = Math.cos(b.h), ry = Math.sin(b.h), R0 = BOAT.OAR_R;
+    for (const sg of [-1, 1]) {
+      const ox = rx * sg * BOAT.OAR, oy = ry * sg * BOAT.OAR;
+      const push = (nx, ny, pen) => {   // (nx, ny) = 밀려나는 방향
+        b.x += nx * pen; b.y += ny * pen;
+        const vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
+        b.w += clamp((ox * ny - oy * nx) * pen * 8, -0.12, 0.12);   // 닿은 노 쪽이 밀리며 배가 돎
+      };
+      const Lo = C.locate(b.x + ox, b.y + oy, b.path);
+      if (Lo.inside < R0) { const s = Math.sign(Lo.lat) || 1; push(Lo.q.ty * s, -Lo.q.tx * s, R0 - Lo.inside); }
+      const tx = b.x + ox, ty = b.y + oy;
+      for (const c of cs) { if (c.kind === 'fish' || c.kind === 'duck') continue; const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy), m = c.r + R0; if (d < m && d > 1e-6) push(dx / d, dy / d, m - d); }
+      for (const s of ss) { const ex = s.bx - s.ax, ey = s.by - s.ay, l2 = ex * ex + ey * ey || 1, t = clamp(((tx - s.ax) * ex + (ty - s.ay) * ey) / l2, 0, 1), dx = tx - (s.ax + ex * t), dy = ty - (s.ay + ey * t), d = Math.hypot(dx, dy), m = s.r + R0; if (d < m && d > 1e-6) push(dx / d, dy / d, m - d); }
+    }
   }
   function collideCircle(b, c) {
     const dx = b.x - c.x, dy = b.y - c.y, d = Math.hypot(dx, dy), m = c.r + BOAT.BOAT_R;
@@ -576,7 +625,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
 }
 
 // ---------- 컴퓨터 고양이 ----------
-export const BOAT_BOT = { PERIOD: 0.5, JITTER: 0.25, LOOK: 2.4, TOL: 0.1, SYNC_P: 0.85, MISS: 0.06, FIRE_P: 0.9 };
+export const BOAT_BOT = { PERIOD: 0.36, JITTER: 0.25, LOOK: 2.4, SWERVE: 0.22, TOL: 0.1, SYNC_P: 0.85, MISS: 0.06, FIRE_P: 0.9 };
 /** 운전: 앞쪽 길(장애물 피한 가로 자리)을 향해 뱃머리를 맞춤. 사수: 길을 막는 것 → 상대 배 순서로 쏨 */
 export function boatBot(B, kind, mem, P = BOAT_BOT) {
   const S = B.S, C = B.C, p = S.players.find((q) => q.kind === kind), b = S.boats[p.team];
@@ -597,17 +646,19 @@ export function boatBot(B, kind, mem, P = BOAT_BOT) {
     const look = P.LOOK + spd * 0.55;
     const W = onWrong ? { path: br, s: Math.min(C.paths[br].len, b.s + look) } : C.walk(b.path, b.s, look * (fast ? 1.15 : 1), br), q = C.at(W.path, W.s);
     // 가로 자리 고르기: 앞 구간의 장애물·소용돌이·간헐천을 피하고 가운데 쪽
-    const lim = Math.max(0, q.hw - 0.42), cands = [];
-    for (let i = 0; i <= 10; i++) cands.push(-lim + (2 * lim * i) / 10);
+    const lim = Math.max(0, q.hw - 0.62), cands = [];
+    for (let i = 0; i <= 16; i++) cands.push(-lim + (2 * lim * i) / 16);
     const ahead = (x, y) => { const L = C.locate(x, y, W.path); const pr = C.prog(L) - b.prog; return pr > -0.3 && pr < look * 1.5 + 1.2 ? L : null; };
     const obs = [];
-    for (const c of cs) { if (c.kind === 'duck' || c.kind === 'fish') continue; const L = ahead(c.x, c.y); if (L) obs.push([L.lat, c.r + 0.42]); }
-    for (const sg of ss) { for (let t = 0; t <= 1; t += 0.1) { const L = ahead(lerp(sg.ax, sg.bx, t), lerp(sg.ay, sg.by, t)); if (L) obs.push([L.lat, 0.5]); } }
+    for (const c of cs) { if (c.kind === 'duck' || c.kind === 'fish') continue; const L = ahead(c.x, c.y); if (L) obs.push([L.lat, c.r + (c.kind === 'stal' ? 0.45 : 0.6)]); }
+    for (const sg of ss) { for (let t = 0; t <= 1; t += 0.1) { const L = ahead(lerp(sg.ax, sg.bx, t), lerp(sg.ay, sg.by, t)); if (L) obs.push([L.lat, 0.65]); } }
     for (const wh of S.whirls) if (wh.on) { const L = ahead(wh.x, wh.y); if (L) obs.push([L.lat, 1.0]); }
-    for (const g of S.geysers) if (g.st !== 'idle' || g.t > g.idle - 1.5) { const L = ahead(g.x, g.y); if (L) obs.push([L.lat, 0.85]); }
-    for (const row of S.rows) if (row.state === 'warn' || row.state === 'fall') { const L = ahead(row.q.x, row.q.y); if (L) for (const st of row.stals) obs.push([st.lat, 0.62]); }
+    for (const g of S.geysers) if (g.st !== 'idle' || g.t > g.idle - 1.5) { const L = ahead(g.x, g.y); if (L) obs.push([L.lat, BOAT.GEY_R + 0.45]); }
+    for (const row of S.rows) if (row.state === 'warn' || row.state === 'fall') { const L = ahead(row.q.x, row.q.y); if (L) for (const st of row.stals) obs.push([st.lat, 0.67]); }
     let wantLat = 0;
-    if (S.dam && Math.abs(C.prog(C.locate(S.dam.q.x, S.dam.q.y, 0)) - b.prog - 3) < 6) wantLat = S.dam.gate;
+    // 종유석 줄이 앞에 있으면 뚫린 칸을 노림
+    if (b.path === 1) for (const row of S.rows) if (row.state !== 'idle' && row.s > b.s - 0.3 && row.s - b.s < look * 2 + 2 && row.stals.some((st) => st.alive)) { wantLat = row.gap; cands.push(row.gap); break; }
+    if (S.dam && Math.abs(C.prog(C.locate(S.dam.q.x, S.dam.q.y, 0)) - b.prog - 6) < 12) wantLat = S.dam.gate;
     const W0 = S.wheel, dW = C.prog(C.locate(W0.x, W0.y, 0)) - b.prog;
     let best = 0, bc = 1e9;
     for (const lat of cands) {
@@ -615,8 +666,11 @@ export function boatBot(B, kind, mem, P = BOAT_BOT) {
       for (const [ol, r] of obs) { const d = Math.abs(lat - ol); if (d < r) c += 6 + (r - d) * 8; }
       if (c < bc) { bc = c; best = lat; }
     }
+    mem.plan = [best, wantLat, look, obs.length];   // (살펴보기용)
     const T = C.pos(W.path, W.s, best);
-    const want = Math.atan2(-(T.x - b.x), T.y - b.y);
+    // 빠른 물살에서는 멀리 겨누는 것만으로는 옆으로 못 감 → 옆으로 벗어난 만큼 뱃머리를 더 틂
+    // 빠른 물살에서는 멀리 겨누는 것만으로는 옆으로 못 감 → 옆으로 벗어난 만큼 뱃머리를 더 틂
+    const want = Math.atan2(-(T.x - b.x), T.y - b.y) + clamp((best - b.lat) * P.SWERVE, -0.55, 0.55);
     const err = wrapA(want - b.h) - b.w * 0.3;   // + = 왼쪽으로 돌아야 함 → 오른쪽 노
     // 기다릴 때: 댐 문이 닫혀 있고 가까움 / 물레방아 살이 바로 앞
     let wait = false;
@@ -631,9 +685,11 @@ export function boatBot(B, kind, mem, P = BOAT_BOT) {
       mem.next = t + P.PERIOD * (1 + (B.rng() - 0.5) * P.JITTER * 2) / mem.skill;
       if (!wait && B.rng() > P.MISS) {
         const pw = 0.7 + 0.3 * mem.skill;
-        if (err > P.TOL * 2.5) out.strokeR = pw;
-        else if (err < -P.TOL * 2.5) out.strokeL = pw;
-        else if (B.rng() < P.SYNC_P * mem.skill) { out.strokeL = pw; out.strokeR = pw; if (err > P.TOL) out.strokeL *= 0.6; if (err < -P.TOL) out.strokeR *= 0.6; }
+        // 한쪽 노: 돌아야 하는 만큼만 세게(한 번에 최대 1.25rad 돎)
+        const tp = clamp(Math.abs(err) / 1.25, 0.2, 1);
+        if (err > P.TOL * 2.5) out.strokeR = tp;
+        else if (err < -P.TOL * 2.5) out.strokeL = tp;
+        else if (B.rng() < P.SYNC_P * mem.skill) { out.strokeL = pw; out.strokeR = pw; if (err > P.TOL) out.strokeL *= 0.85; if (err < -P.TOL) out.strokeR *= 0.85; }
         else out[err > 0 ? 'strokeR' : 'strokeL'] = pw;
       }
     }
@@ -644,29 +700,29 @@ export function boatBot(B, kind, mem, P = BOAT_BOT) {
     let best = null, bs = -1e9;
     const o = S.boats[1 - b.team];
     for (const t of S.liveTargets()) {
-      const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy); if (d < 1.5 || d > 8.5) continue;
-      const ya = wrapA(Math.atan2(-dx, dy) - b.h); if (Math.abs(ya) > 0.7) continue;
-      let sc = -d * 0.3 - Math.abs(ya);
+      const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy); if (d < 2.5 || d > 19) continue;
+      const ya = wrapA(Math.atan2(-dx, dy) - b.ah); if (Math.abs(ya) > 0.7) continue;
+      let sc = -d * 0.12 - Math.abs(ya);
       if (t.kind === 'balloon') sc += S.pre > 0 ? 5 : 1;
-      if (t.kind === 'stal' || t.kind === 'branch' || t.kind === 'log') { const L = C.locate(t.x, t.y, b.path); sc += Math.abs(L.lat - b.lat) < 0.9 ? 4 : 1; }
-      if (t.kind === 'hive') sc += Math.hypot(o.x - t.x, o.y - t.y) < 2.5 && o.prog > b.prog ? 6 : -9;
+      if (t.kind === 'stal' || t.kind === 'branch' || t.kind === 'log' || t.kind === 'trunk') { const L = C.locate(t.x, t.y, b.path); sc += Math.abs(L.lat - b.lat) < 0.9 ? 4 : 1; }
+      if (t.kind === 'hive') sc += Math.hypot(o.x - t.x, o.y - t.y) < 6 && o.prog > b.prog ? 6 : -9;
       if (sc > bs) { bs = sc; best = { ya, d, sc }; }
     }
-    if (o.done < 0) { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy), ya = wrapA(Math.atan2(-dx, dy) - b.h);
-      if (d > 1 && d < 7 && Math.abs(ya) < 0.7 && o.prog > b.prog - 0.3) { const sc = 2.5 - d * 0.3; if (sc > bs) { bs = sc; best = { ya, d, sc }; } } }
+    if (o.done < 0) { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy), ya = wrapA(Math.atan2(-dx, dy) - b.ah);
+      if (d > 2 && d < 16 && Math.abs(ya) < 0.7 && o.prog > b.prog - 0.3) { const sc = 2.5 - d * 0.12; if (sc > bs) { bs = sc; best = { ya, d, sc }; } } }
     return best;
   };
   const clk = S.pre > 0 ? -S.pre : S.t;
   mem.re ??= -99;
-  if (clk >= mem.re) { mem.tg = pick(); mem.re = clk + 0.4; }
+  if (clk >= mem.re) { mem.tg = pick(); mem.re = clk + 0.15; }
   const tg = mem.tg;
   if (tg) {
     out.aimTo = [tg.ya, tg.d];
-    const ok = Math.abs(wrapA(tg.ya - p.aim.yaw)) < 0.12 && Math.abs(tg.d - p.aim.dist) < 0.8;
+    const ok = Math.abs(wrapA(tg.ya - p.aim.yaw)) < 0.1 && Math.abs(tg.d - p.aim.dist) < 1.5;
     mem.hold ??= false;
     if (p.dry) mem.hold = false;
     else if (ok && (p.tank > 0.8 || mem.hold) && B.rng() < P.FIRE_P) mem.hold = true;
     out.fire = mem.hold && p.lock !== -1;
-  } else { out.aimTo = [0, 5]; mem.hold = false; }
+  } else { out.aimTo = [0, 9]; mem.hold = false; }
   return out;
 }

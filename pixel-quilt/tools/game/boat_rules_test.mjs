@@ -27,7 +27,7 @@ for (let g = 0; g < GAMES; g++) {
     for (const b of B.S.boats) {
       if (![b.x, b.y, b.vx, b.vy, b.h].every(Number.isFinite)) { errs++; if (errs < 5) console.log('✗ 숫자', g); B.S.over = true; }
       if (b.path === 1 || b.path === 2) { fr[b.team][b.path]++; took[b.team] = fr[b.team][1] > fr[b.team][2] ? 1 : 2; }
-      const L = B.C.locate(b.x, b.y, b.path); if (L.inside < -0.2 && b.air < B.S.t) { errs++; if (errs < 8) console.log('✗ 둑 밖', g, b.team, L.inside.toFixed(2), L.q.sec); }
+      const L = B.C.locate(b.x, b.y, b.path); if (L.inside < -0.2 && b.air < B.S.t && !b.fly) { errs++; if (errs < 8) console.log('✗ 둑 밖', g, b.team, L.inside.toFixed(2), L.q.sec); }
     }
     if (B.S.t > BOAT.DUR + 1) { errs++; break; }
   }
