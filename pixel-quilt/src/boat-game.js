@@ -292,7 +292,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
 
   // ---------- 카메라(팀마다 배 뒤, 낮게) ----------
   const cams = [0, 1].map(() => new THREE.PerspectiveCamera(68, 1, 0.08, 130));
-  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 3 }));
+  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 1.8 }));
   const lastBr = [1, 1];
   /** 길 따라 뒤로 d 만큼(갈림길에서는 그 배가 온 길) */
   const backPos = (b, d) => {
@@ -304,17 +304,17 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   function placeCam(ti, dt, snap = false) {
     const b = S.boats[ti], cs = camS[ti], cam = cams[ti];
     if (b.path === 1 || b.path === 2) lastBr[ti] = b.path;
-    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (2.9 + clamp01((sp - 3) / 8) * 1.5 - cs.back) * Math.min(1, dt * 2);
-    const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.6);
-    const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.4);
+    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (1.75 + clamp01((sp - 3) / 8) * 0.25 - cs.back) * Math.min(1, dt * 2);
+    const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.9);
+    const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.6);
     const fallUp = b.fly || S.t - (b.fallT ?? -9) < 1.8 ? 1.6 : 0, upk = cs.up = cs.up + (fallUp - cs.up) * Math.min(1, dt * 3);
     const inCave = C.at(b.path, b.s).sec === 'cave' || C.at(bp.path, bp.s).sec === 'cave';
-    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 1.2 : hi ? 1.9 : 1.4) + upk;
-    const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = b.fly ? W(b.x, b.y, b.z - 0.6) : W((aq.x + b.x) / 2, (aq.y + b.y) / 2, Math.min(aq.z, b.z) + 0.35 - upk * 0.4);
+    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 0.85 : hi ? 1.25 : 1.0) + upk;
+    const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = b.fly ? W(b.x, b.y, b.z - 0.6) : W(aq.x * 0.85 + b.x * 0.15, aq.y * 0.85 + b.y * 0.15, Math.min(aq.z, b.z) + 0.3 - upk * 0.4);   // 배가 화면 아래쪽에 오게 조금 앞을 봄
     if (!cs.pos || snap) { cs.pos = pos.clone(); cs.look = look.clone(); }
     const k = Math.min(1, dt * 7);
     cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * 8));
-    cs.fov = (cs.fov ?? 68) + (68 + clamp01((sp - 4) / 8) * 12 - (cs.fov ?? 68)) * Math.min(1, dt * 2); cam.fov = cs.fov;   // 빠를수록 넓게(속도감)
+    cam.fov = 56;   // 2026-12-21 사용자: 더 확대, 배 뒤 공간은 적게
     const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) * (shakeK[ti] ?? 1) + (S.t - b.beeT < 2.5 ? 0.6 : 0) + (S.t - b.stunT < BOAT.STUN ? 0.5 : 0), n = performance.now();
     cam.position.copy(cs.pos).add(V(Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05, 0));
     cam.lookAt(cs.look);
