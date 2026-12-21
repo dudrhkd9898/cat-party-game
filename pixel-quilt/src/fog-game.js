@@ -129,7 +129,8 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const ripples = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 9; scene.add(m); return m; });
 
   const cams = [new THREE.PerspectiveCamera(66, 1, 0.05, 60), new THREE.PerspectiveCamera(62, 1, 0.05, 60)];
-  const camS = [null, null];
+  const camS = [null, null], pitchS = [0, 0];
+  const myLookTeam = me && (me.role === 'look' || me.role === 'mlook') ? me.team : -1;
   /** 어깨너머 카메라. 벽에 가리면 몸 쪽으로 당김 */
   function placeCam(ti, snap) {
     const b = ti ? S.mon : S.cat, yaw = S.yaw[ti], [fx, fy] = dirOf(yaw), rx = Math.cos(yaw), ry = Math.sin(yaw);
@@ -140,14 +141,16 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     const c = camS[ti] || (camS[ti] = { ...want });
     const a = snap ? 1 : 0.35; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
     cams[ti].position.copy(W(c.x, c.y, c.h));
-    cams[ti].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, lookH));
+    // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
+    pitchS[ti] += ((myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
+    cams[ti].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, lookH + Math.tan(pitchS[ti]) * ahead));
   }
 
   // ---------- 효과 ----------
   const toasts = [], toast = (team, text, color = '#fff') => toasts.push({ team, text, color, at: S.t });
   let shakeT = [-9, -9];
   // ---------- 조작 ----------
-  const input = { sx: 0, sy: 0, yawD: 0, center: false, light: null, gyro: null };
+  const input = { sx: 0, sy: 0, yawD: 0, center: false, light: null, gyro: null, pitch: 0 };
   const keys = new Set();
   const onKey = (e, down) => {
     const k = e.key.toLowerCase();
@@ -157,7 +160,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   };
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
-  let stickEl = null, knob = null, stickId = null, lightBtn = null, nearBar = null;
+  let stickEl = null, knob = null, stickId = null, lightBtn = null, nearBar = null, gyBtn = null, sensEl = null;
   if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 미로를 헤매고 쫓아요</p>`;
   else if (me.role === 'run' || me.role === 'mon') {
     const run = me.role === 'run', tc = FOG_TEAM[me.team], mate = S.players.find((q) => q.team === me.team && q !== me);
@@ -180,30 +183,45 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     const cat = me.role === 'look', tc = FOG_TEAM[me.team], mate = S.players.find((q) => q.team === me.team && q !== me);
     pad.innerHTML = `<div class="bpad gun fpad">
       <div class="mrole" style="border-color:${tc.color}"><b>${cat ? '🔦' : '👁'}</b><span>너는 <b>${FOG_ROLE[me.role]}</b> · ${tc.name}<br><small>${NAMES[mate.kind]}(컴퓨터)가 움직여요 · 짝은 내가 보는 쪽 기준으로 걸어요</small></span></div>
-      <div class="aimpad"><span>좌우로 끌어 화면 돌리기<br><small>또는 📱 기울기를 켜고 휴대폰 돌리기</small></span></div>
+      <div class="aimpad"><span>📱 휴대폰을 가로로 세워 들고<br>보고 싶은 쪽으로 돌리기(위·아래도)<br><small>여기를 누르면 센서가 켜져요 · 끌어서 돌려도 돼요</small></span></div>
       <div class="gside">${cat ? `<button class="fire flight" style="background:#e8c25a">🔦 손전등<small>켜짐</small></button>${'<div class="fnear" title="괴물이 가까움"><div></div><span>괴물</span></div>'}` : ''}
-        <button class="sub gc">⊙ 짝이 보는 쪽</button><button class="sub gy">📱 기울기</button></div>
+        <button class="sub gc">⊙ 짝이 보는 쪽</button><button class="sub gy">📱 센서 켜기</button><div class="fsens">센서 꺼짐</div></div>
       <p class="chint">키보드: Q·E(←→) = 돌리기, C = 짝이 보는 쪽${cat ? ', F = 손전등' : ''}</p></div>`;
     const ap = pad.querySelector('.aimpad'); let aid = null, lx = 0;
-    ap.addEventListener('pointerdown', (e) => { aid = e.pointerId; lx = e.clientX; try { ap.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
+    ap.addEventListener('pointerdown', (e) => { aid = e.pointerId; lx = e.clientX; try { ap.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); if (!input.gyro) sensorOn(); });
     ap.addEventListener('pointermove', (e) => { if (e.pointerId !== aid) return; input.yawD += (e.clientX - lx) * 0.012; lx = e.clientX; });
     const aend = (e) => { if (e.pointerId === aid) aid = null; }; ap.addEventListener('pointerup', aend); ap.addEventListener('pointercancel', aend);
-    pad.querySelector('.gc').addEventListener('click', () => { input.center = true; if (input.gyro) input.gyro.base = null; });
+    pad.querySelector('.gc').addEventListener('click', () => { input.center = true; if (input.gyro) input.gyro.prev = null; });
     lightBtn = pad.querySelector('.flight'); nearBar = pad.querySelector('.fnear div');
     if (lightBtn) lightBtn.addEventListener('click', () => { input.light = !S.light; });
-    const gy = pad.querySelector('.gy');
-    gy.addEventListener('click', async () => {
-      if (input.gyro) { input.gyro = null; gy.textContent = '📱 기울기'; gy.classList.remove('on'); return; }
-      try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw 0; } } catch { gy.textContent = '기울기를 못 켰어요'; return; }
-      input.gyro = { base: null }; gy.textContent = '📱 기울기 켜짐'; gy.classList.add('on');
-    });
+    gyBtn = pad.querySelector('.gy'); sensEl = pad.querySelector('.fsens');
+    gyBtn.addEventListener('click', () => { if (input.gyro) { input.gyro = null; input.pitch = 0; gyBtn.textContent = '📱 센서 켜기'; gyBtn.classList.remove('on'); } else sensorOn(); });
   }
-  // 휴대폰 돌리기 = 화면 돌리기(돌린 각도만큼 그대로)
+  // ---------- 휴대폰 = VR 창 (2026-12-21 사용자: 가로로 세워 들고 보고 싶은 쪽으로 돌리면 화면도 그쪽) ----------
+  // 휴대폰 뒷면이 향하는 방향(지구 기준)을 매번 계산해서, 좌우로 돈 만큼 시점을 돌리고 위아래로 든 만큼 고개를 듦.
+  // 방위 값(alpha·beta·gamma)을 하나씩 쓰지 않고 셋을 합친 방향을 써서, 세워 들어도 눕혀 들어도 같게 돎.
+  async function sensorOn() {
+    // 아이폰은 허락을 물어야 센서가 옴. 허락이 '아니오'로 와도 안드로이드는 그냥 오는 경우가 있어서 듣기는 켜 둠
+    let asked = 'none';
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) asked = await DeviceOrientationEvent.requestPermission(); } catch { asked = 'error'; }
+    input.gyro = { prev: null, n: 0, at: performance.now(), asked };
+    if (gyBtn) { gyBtn.textContent = '📱 센서 끄기'; gyBtn.classList.add('on'); }
+  }
+  /** 휴대폰 뒷면 방향 → [방위(오른쪽으로 돌면 +, 라디안), 고개(위 +, 라디안)] */
+  function backDir(a, b, g) {
+    const ra = a * Math.PI / 180, rb = b * Math.PI / 180, rg = g * Math.PI / 180;
+    const cA = Math.cos(ra), sA = Math.sin(ra), cB = Math.cos(rb), sB = Math.sin(rb), cG = Math.cos(rg), sG = Math.sin(rg);
+    // R = Rz(alpha)·Rx(beta)·Ry(gamma) 의 세 번째 열(휴대폰 z축)을 뒤집은 것 = 뒷면 방향(동·북·위)
+    const zx = cA * sG + sA * sB * cG, zy = sA * sG - cA * sB * cG, zz = cB * cG;
+    const vx = -zx, vy = -zy, vz = -zz;
+    return [Math.atan2(vx, vy), Math.asin(Math.max(-1, Math.min(1, vz)))];
+  }
   const onOrient = (ev) => {
-    const Gy = input.gyro; if (!Gy || ev.alpha == null) return;
-    if (Gy.base == null) { Gy.base = ev.alpha; return; }
-    let da = ev.alpha - Gy.base; da = ((da + 540) % 360) - 180;
-    input.yawD -= da * Math.PI / 180; Gy.base = ev.alpha;   // 왼쪽으로 돌리면 화면도 왼쪽
+    const Gy = input.gyro; if (!Gy || ev.alpha == null || ev.beta == null || ev.gamma == null) return;
+    const [hd, el] = backDir(ev.alpha, ev.beta, ev.gamma);
+    Gy.n++;
+    if (Gy.prev != null && Math.cos(el) > 0.15) { let d = hd - Gy.prev; d = Math.atan2(Math.sin(d), Math.cos(d)); input.yawD += d; }   // 똑바로 위·아래를 볼 때는 방위가 흔들려서 안 씀
+    Gy.prev = hd; input.pitch = Math.max(-1.0, Math.min(0.9, el));
   };
   addEventListener('deviceorientation', onOrient);
   function humanInput() {
@@ -276,7 +294,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     monG.rotation.y = mo.face;
     // 손전등: 시점이 보는 쪽
     const [fx, fy] = dirOf(S.yaw[0]);
-    torch.position.copy(W(c.x, c.y, 0.45)); torch.target.position.copy(W(c.x + fx * 4, c.y + fy * 4, 0.15));
+    torch.position.copy(W(c.x, c.y, 0.45)); torch.target.position.copy(W(c.x + fx * 4, c.y + fy * 4, 0.15 + Math.tan(pitchS[0]) * 4));
     torch.intensity = S.light ? 5 : 0; dim.position.copy(W(c.x, c.y, 0.5)); dim.intensity = S.light ? 0.25 : 0.7;
     nightEye.position.copy(W(mo.x, mo.y, 1.1));
     // 물건·문
@@ -301,6 +319,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     }
     // 휴대폰: 괴물 가까움 막대 + 진동(탈출 팀)
     if (nearBar) nearBar.style.width = `${Math.round(S.near * 100)}%`;
+    if (sensEl && input.gyro) sensEl.textContent = input.gyro.n ? `센서 받는 중 · 고개 ${Math.round(input.pitch * 57)}°` : (nowMs - input.gyro.at > 1500 ? `센서 신호 없음${input.gyro.asked === 'denied' || input.gyro.asked === 'error' ? '(허락 안 됨)' : '(이 화면에서 막혔을 수 있어요)'}` : '센서 기다리는 중…');
     if (lightBtn) { lightBtn.classList.toggle('off', !S.light); lightBtn.querySelector('small').textContent = S.light ? '켜짐' : '꺼짐'; }
     if (myTeam === 0 && S.near > 0 && nowMs - lastBuzz > 900 - S.near * 600) { lastBuzz = nowMs; navigator.vibrate?.(40 + S.near * 60); }
     hud.innerHTML = hudHTML();
@@ -340,6 +359,7 @@ export const FOG_CSS = `
 .fog-hud .finfo span{background:rgba(10,12,20,.75);padding:2px 6px;border:2px solid rgba(255,255,255,.35)}
 .fog-hud .finfo .fopen{border-color:#9ff7e0;color:#9ff7e0}
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
+.fpad .fsens{font-size:10px;color:#b9b4c6;max-width:124px}
 .fpad .fnear{position:relative;height:14px;background:#11131a;border:2px solid #fff;width:110px}
 .fpad .fnear div{position:absolute;left:0;top:0;bottom:0;width:0;background:#e0584f}
 .fpad .fnear span{position:absolute;left:4px;top:-1px;font-size:10px}
