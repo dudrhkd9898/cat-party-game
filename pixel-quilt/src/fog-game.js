@@ -75,15 +75,18 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const tints = [];
   const mat = (catCol) => { const m = new THREE.MeshLambertMaterial({ color: catCol, flatShading: true }); tints.push({ m, cat: new THREE.Color(catCol), mon: new THREE.Color(SIL) }); return m; };
   const ground = new THREE.Mesh(new THREE.CircleGeometry(F.R + 9, 48), mat('#4b5148')); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const bushes = [];   // 고양이가 든 덤불은 탈출 팀 화면에서 반쯤 비쳐 보이게
   for (const o of S.obs) {
     const g = new THREE.Group(); g.position.copy(W(o.x, o.y));
     if (o.kind === 'tree') {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(o.r * 0.7, o.r * 0.95, 2.2, 7), mat('#5a5148')); trunk.position.y = 1.1; g.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.9, 7), mat('#48584a')); crown.position.y = 2.95; g.add(crown);
+      const k = o.r / 0.32;   // 나무 크기는 줄기 굵기에 맞춰 키움(1.5배 들판)
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(o.r * 0.7, o.r * 0.95, 2.2 * k, 7), mat('#5a5148')); trunk.position.y = 1.1 * k; g.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.0 * k, 1.9 * k, 7), mat('#48584a')); crown.position.y = 2.95 * k; g.add(crown);
     } else if (o.kind === 'rock') {
       const r = new THREE.Mesh(new THREE.IcosahedronGeometry(o.r * 1.08, 0), mat(o.mark ? MARK_COL[o.mark] : '#6b6d70')); r.scale.y = o.mark ? 1.5 : 0.85; r.position.y = o.r * (o.mark ? 0.9 : 0.5); r.rotation.y = o.x * 3; g.add(r);
     } else {
       const b = new THREE.Mesh(new THREE.IcosahedronGeometry(o.r, 1), mat(o.mark ? MARK_COL[o.mark] : '#4f6650')); b.scale.y = 0.62; b.position.y = o.r * 0.42; g.add(b);
+      b.material.transparent = true; bushes.push({ o, m: b.material });
     }
     scene.add(g);
   }
@@ -94,12 +97,12 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     posts.forEach((a, k) => { q.setFromAxisAngle(V(0, 1, 0), a); mtx.compose(W(Math.cos(a) * (F.R + 0.1), Math.sin(a) * (F.R + 0.1), 0.35 + (k % 3) * 0.04), q, V(1, 1 + (k % 4) * 0.08, 1)); inst.setMatrixAt(k, mtx); });
     scene.add(inst); }
   const [ex, ey] = G.exitPt(F.R + 0.1);
-  const gate = new THREE.Group(); gate.position.copy(W(ex, ey)); gate.rotation.y = S.exitA + Math.PI / 2;
+  const gate = new THREE.Group(); gate.position.copy(W(ex, ey)); gate.rotation.y = S.exitA + Math.PI / 2; gate.scale.set(F.R / 8, 1, 1);
   for (let k = -3; k <= 3; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), mat('#8a8f98')); b.position.set(k * 0.38, 0.6, 0); gate.add(b); }
   { const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.07), mat('#8a8f98')); t.position.y = 1.2; gate.add(t); }
   scene.add(gate);
   const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.6), new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-  { const [gx, gy] = G.exitPt(F.R + 0.6); exitGlow.position.copy(W(gx, gy, 1.3)); exitGlow.rotation.y = S.exitA + Math.PI / 2; } scene.add(exitGlow);
+  { const [gx, gy] = G.exitPt(F.R + 0.6); exitGlow.position.copy(W(gx, gy, 1.3)); exitGlow.rotation.y = S.exitA + Math.PI / 2; exitGlow.scale.x = F.R / 8; } scene.add(exitGlow);
 
   // 찾을 물건: 손전등에 비춰져야 보임(탈출 팀 화면에만)
   const items = S.items.map((it) => {
@@ -111,7 +114,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
 
   // ---------- 고양이·괴물·손전등 ----------
   const catRun = roleOf(0, 'run');
-  const catG = makeCat(catRun.kind); scene.add(catG);
+  const catG = makeCat(catRun.kind); catG.scale.setScalar(F.CAT_R / 0.15); scene.add(catG);   // 2026-12-21 사용자: 탈출 고양이 절반 크기
   const monG = makeMonster(); scene.add(monG);
   const torch = new THREE.SpotLight(GREEN, 7, F.LIGHT_RANGE + 1, F.LIGHT_CONE, 0.6, 1.3); scene.add(torch); scene.add(torch.target);
   const selfLamp = new THREE.PointLight('#dfe8f5', 1.6, 2.4, 1.2); scene.add(selfLamp);   // 고양이 제 몸은 늘 보이게
@@ -128,7 +131,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   /** 어깨너머 카메라. 나무·돌 안에 들어가면 몸 쪽으로 당김 */
   function placeCam(ti, snap) {
     const b = ti ? S.mon : S.cat, yaw = S.yaw[ti], [fx, fy] = dirOf(yaw), rx = Math.cos(yaw), ry = Math.sin(yaw);
-    const back = ti ? 2.3 : 1.25, side = ti ? 0.5 : 0.24, hgt = ti ? 1.7 : 0.72, lookH = ti ? 0.5 : 0.36, ahead = 3.2;
+    const back = ti ? 2.3 : 0.85, side = ti ? 0.5 : 0.16, hgt = ti ? 1.7 : 0.48, lookH = ti ? 0.5 : 0.24, ahead = 3.2;   // 탈출 고양이 카메라는 작아진 몸에 맞춰 낮고 가깝게
     let k = 1;
     // 몸과 카메라 사이에 나무·돌이 끼지 않는 가장 먼 자리
     const blocked = (f) => { for (const q of [1, 0.75, 0.5]) if (inSolid(b.x + (-fx * back + rx * side) * f * q, b.y + (-fy * back + ry * side) * f * q)) return true; return false; };
@@ -266,11 +269,11 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     const tl = toasts.filter((o) => o.team === ti && S.t - o.at < 1.6).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${28 + i * 8 - ((S.t - o.at) / 1.6) * 5}%;color:${o.color}">${o.text}</div>`).join('');
     let info = '', over = '';
     if (ti === 0) {
-      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span>${S.light ? '🔦' : '🌑'}</span>${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
+      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span>${S.light ? '🔦' : '🌑'}</span>${S.cat.hidden ? '<span>🌿 숨음</span>' : ''}${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
       // 멈추면 바깥부터 어두워져 고양이만 보임
       if (dark > 0.01 && !top) {
-        proj.copy(W(S.cat.x, S.cat.y, 0.22)).project(cams[0]);
-        const cx = (proj.x * 0.5 + 0.5) * hw2, cy = (0.5 - proj.y * 0.5) * h, big = Math.hypot(hw2, h) * 1.1, small = h * 0.12;
+        proj.copy(W(S.cat.x, S.cat.y, 0.11)).project(cams[0]);
+        const cx = (proj.x * 0.5 + 0.5) * hw2, cy = (0.5 - proj.y * 0.5) * h, big = Math.hypot(hw2, h) * 1.1, small = h * 0.1;
         const r = big + (small - big) * (1 - Math.pow(1 - dark, 2.2));
         over += `<div class="fdark" style="background:radial-gradient(circle at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent ${r.toFixed(0)}px, rgba(3,5,8,.985) ${(r + h * 0.07).toFixed(0)}px)"></div>`;
       }
@@ -279,7 +282,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       info = `<div class="finfo"><span>✋ ${S.cat.caught}/${F.CATCHES}</span>${S.open ? '<span class="fopen">🚪 출구가 열렸다</span>' : ''}</div>`;
       // 잡기 표시: 고양이 자리에 버튼이 켜짐(괴물 시점 담당이 누름)
       if (S.grabOK && !top) {
-        proj.copy(W(S.cat.x, S.cat.y, 0.25)).project(cams[1]);
+        proj.copy(W(S.cat.x, S.cat.y, 0.12)).project(cams[1]);
         if (proj.z < 1) over += `<div class="fgrabmark" style="left:${((proj.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - proj.y * 0.5) * 100).toFixed(1)}%">✋</div>`;
       }
     }
@@ -309,13 +312,13 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     placeCam(0, snap); placeCam(1, snap);
     // 손전등: 시점이 보는 쪽
     const [fx, fy] = dirOf(S.yaw[0]), up = Math.tan(pitchS[0]);
-    torch.position.copy(W(c.x, c.y, 0.42)); torch.target.position.copy(W(c.x + fx * 4, c.y + fy * 4, 0.2 + up * 4));
-    torch.intensity = S.light ? 7 : 0; selfLamp.position.copy(W(c.x, c.y, 0.7));
+    torch.position.copy(W(c.x, c.y, 0.24)); torch.target.position.copy(W(c.x + fx * 4, c.y + fy * 4, 0.15 + up * 4));
+    torch.intensity = S.light ? 7 : 0; selfLamp.position.copy(W(c.x, c.y, 0.45));
     nightEye.position.copy(W(mo.x, mo.y, 1.1));
     beam.visible = !!S.beam; hitGlow.visible = !!(S.beam && S.beam.hit);
     if (S.beam) {
       const len = Math.max(0.3, S.beam.d), rad = Math.tan(F.LIGHT_CONE * 0.45) * len;
-      beam.position.copy(W(c.x, c.y, 0.42)); beam.lookAt(W(c.x + fx * 4, c.y + fy * 4, 0.42 + up * 4 - 0.22)); beam.scale.set(rad, rad, len);
+      beam.position.copy(W(c.x, c.y, 0.24)); beam.lookAt(W(c.x + fx * 4, c.y + fy * 4, 0.24 + up * 4 - 0.12)); beam.scale.set(rad, rad, len);
       beam.material.opacity = 0.07 + 0.015 * Math.sin(nowMs / 130);
       if (S.beam.hit) { const hh = S.beam.hit.kind === 'tree' ? 0.9 : 0.35; hitGlow.position.copy(W(S.beam.x - fx * 0.1, S.beam.y - fy * 0.1, hh)); hitGlow.scale.setScalar(Math.min(1.1, 0.35 + S.beam.d * 0.09)); }
     }
@@ -341,7 +344,9 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       for (const o of items) o.g.visible = !monPass;
       exitGlow.visible = !monPass; exitGlow.material.opacity = S.open ? 0.5 + Math.sin(nowMs / 300) * 0.15 : 0;
       // 괴물 화면의 고양이: 가까이에서 움직일 때(또는 아주 가까울 때), 또는 손전등을 켜고 있을 때만
-      catG.visible = monPass ? (S.sees || S.light) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);
+      catG.visible = monPass ? (!c.hidden && (S.sees || S.light)) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);   // 덤불 안이면 괴물 화면에서 사라짐
+      monG.visible = monPass || S.light;
+      for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 괴물은 손전등을 켰을 때만 보임
       monG.traverse((o) => { if (o.isMesh) o.material.opacity = monPass ? 0.4 : 1; });   // 괴물 화면에서는 제 몸이 앞을 가리지 않게 반투명
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
       if (top && monPass) {   // 시험용: 오른쪽에 들판 전체(물건도 보임)

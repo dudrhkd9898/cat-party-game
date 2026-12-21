@@ -1,22 +1,23 @@
 // 2대2 미니게임 "안개 미로"(가제) 규칙 — 2판: 넓은 원형 들판 (2026-12-21, 기획서 9장, 회색 기본 도형 시험판)
 // 1판(사각 나무 미로)은 git 기록에만 있음. 미로에서는 한 번 들키면 따돌릴 수 없어서 들판으로 바꿈(사용자 아이디어).
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험(tools/game/fog_rules_test.mjs)이 같이 씀.
-// - 밤 들판(지름 16m)에 나무·돌·덤불. 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
+// - 밤 들판(지름 24m)에 나무·돌·덤불. 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
 //   괴물 팀 = 괴물(움직이기) + 괴물 시점(화면 방향 + 잡기 버튼). 조이스틱 방향은 그 팀의 시점이 보는 쪽 기준.
-// - 찾을 물건(노랑·파랑 5개)은 손전등에 비춰져야 보임(lit). 3개를 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
+// - 찾을 물건(노랑·파랑 7개)은 손전등에 비춰져야 보임(lit). 5개를 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
 // - 괴물이 고양이를 아는 단서: 손전등 빛(빛줄기가 닿은 곳이 괴물 눈에 보이면, 나무에 가리면 안 보임),
 //   3m 안에서 고양이가 움직이면 보임, 1m 안이면 멈춰 있어도 보임. 발소리는 없음.
 // - 잡기: 괴물 시점을 고양이 쪽으로 돌려 잡기 표시가 켜졌을 때(가깝고·보이고·그쪽을 봄) 괴물 시점 담당이 누름. 2번 잡으면 괴물 팀 승리, 90초가 지나도 괴물 팀 승리.
 // - 괴물이 4m 안이면 탈출 팀 휴대폰 둘 다 진동(near). 탈출 팀 화면은 고양이가 멈추면 어두워짐(화면 쪽에서 moving 을 읽음).
 export const FOG = {
-  DUR: 90, R: 8,
-  TREES: 16, ROCKS: 9, BUSHES: 14, TREE_R: 0.32, ROCK_R: [0.35, 0.7], BUSH_R: [0.35, 0.55], GAP: 0.55,
-  CAT_R: 0.15, MON_R: 0.32,
+  DUR: 90, R: 12,   // 2026-12-21 사용자: 들판·물체 1.5배(반지름 8 → 12, 물체 크기·사이 1.5배, 개수는 그대로), 탈출 고양이 절반
+  TREES: 16, ROCKS: 9, BUSHES: 14, TREE_R: 0.48, ROCK_R: [0.525, 1.05], BUSH_R: [0.525, 0.825], GAP: 0.825,
+  CAT_R: 0.075, MON_R: 0.32,
   SPEED: 1.6, MON_SPEED: 2.0,   // 자동 시험으로 맞춤(1.8 이면 탈출 팀 69%, 2.0 이면 49%)
   BUSH_SLOW: 0.75, ACCEL: 9, TURN: 5.5, MOVE_V: 0.2,
   LIGHT_RANGE: 8, LIGHT_CONE: 0.45, LIGHT_SEEN: 10, MON_FOV: 1.1,   // 괴물은 제 화면에 들어온 빛만 봄(시점 담당이 둘러봐야 함)
   MON_SEE: 3, MON_NEAR: 1.0, NEAR: 4,
-  ITEMS: 5, NEED: 3, PICK_D: 0.45, EXIT_HALF: 0.16,
+  ITEMS: 7, NEED: 5,   // 2026-12-21 사용자: 찾아야 할 물건 3 → 5(놓는 수는 2개 여유를 두어 7)
+  PICK_D: 0.45, EXIT_HALF: 0.16,
   GRAB_R: 1.3, GRAB_ANG: 0.8, GRAB_MISS: 1.0, CATCHES: 2, SAFE_T: 2.5, MON_PAUSE: 1.0,
   YAW_RATE: 6,
 };
@@ -34,6 +35,7 @@ export function makeField(rng, F = FOG) {
   const place = (n, kind, r0, r1) => {
     for (let k = 0, tries = 0; k < n && tries < 2000; tries++) {
       const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.0), x = Math.cos(a) * d, y = Math.sin(a) * d, r = r0 + rng() * (r1 - r0);
+      if (d + r > F.R - 0.9) continue;   // 가장자리와 사이에 괴물이 지나갈 틈(끼임 방지)
       if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + F.GAP)) continue;
       obs.push({ x, y, r, kind, solid: kind !== 'bush' }); k++;
     }
@@ -56,7 +58,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
   const free = (x, y, r) => !solids.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 0.1);
   const startAt = (a) => { for (let d = F.R - 0.7; d > 2; d -= 0.3) { const [x, y] = edgePt(a, d); if (free(x, y, 0.4)) return [x, y]; } return edgePt(a, F.R - 1); };
   const [cx0, cy0] = startAt(ca), [mx0, my0] = startAt(ma);
-  // 물건 5개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
+  // 물건 7개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
   const items = [];
   for (let tries = 0; items.length < F.ITEMS && tries < 3000; tries++) {
     const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.2), x = Math.cos(a) * d, y = Math.sin(a) * d;
@@ -142,6 +144,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
   /** 괴물이 지금 고양이 몸을 볼 수 있나(손전등 빛 말고) */
   function monSeesCat() {
     const c = S.cat, mo = S.mon, d = Math.hypot(mo.x - c.x, mo.y - c.y);
+    if (c.hidden) return false;   // 덤불 안이면 몸이 안 보임(아주 가까워도)
     if (d <= F.MON_NEAR) return true;
     return d <= F.MON_SEE && c.moving && clearLine(mo.x, mo.y, c.x, c.y);
   }
@@ -162,6 +165,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     c.safeT = Math.max(0, c.safeT - dt);
     const cv = moveBody(c, inputs[playerOf(0, 'run').kind] || {}, S.yaw[0], F.SPEED, dt);
     c.moving = cv > F.MOVE_V;
+    c.hidden = inBush(c);   // 2026-12-21 사용자: 덤불에 들어가면 괴물에게 안 보임
     // 괴물
     mo.pauseT = Math.max(0, mo.pauseT - dt); mo.missT = Math.max(0, mo.missT - dt);
     moveBody(mo, mo.pauseT > 0 ? {} : inputs[playerOf(1, 'mon').kind] || {}, S.yaw[1], F.MON_SPEED, dt);
@@ -183,14 +187,15 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     if (S.beam && dm <= F.LIGHT_SEEN) {
       const mx = (c.x + S.beam.x) / 2, my = (c.y + S.beam.y) / 2;
       const inView = (x, y) => Math.abs(wrapA(yawOf(x - mo.x, y - mo.y) - S.yaw[1])) <= F.MON_FOV;
-      for (const [x, y, pad] of [[c.x, c.y, 0], [S.beam.x, S.beam.y, -0.05], [mx, my, 0]]) {
+      const pts = [[S.beam.x, S.beam.y, -0.05], [mx, my, 0]]; if (!c.hidden) pts.unshift([c.x, c.y, 0]);   // 덤불 안이면 손전등 든 고양이 자리는 가려짐(빛줄기는 보임)
+      for (const [x, y, pad] of pts) {
         if (Math.hypot(x - mo.x, y - mo.y) <= F.LIGHT_SEEN && inView(x, y) && clearLine(mo.x, mo.y, x, y, pad)) { S.glow = true; S.glowAt = [x, y]; break; }
       }
     }
     S.sees = monSeesCat();
     // 잡기 표시: 가깝고, (몸이 보이거나 손전등을 켠 채 시야에 있고), 괴물 시점이 그쪽을 봄
     const lineOk = clearLine(mo.x, mo.y, c.x, c.y);
-    const visible = S.sees || (S.light && lineOk);
+    const visible = !c.hidden && (S.sees || (S.light && lineOk));
     S.grabOK = c.safeT <= 0 && mo.pauseT <= 0 && dm <= F.GRAB_R && visible && lineOk && Math.abs(wrapA(yawOf(c.x - mo.x, c.y - mo.y) - S.yaw[1])) <= F.GRAB_ANG;
     const gi = inputs[playerOf(1, 'mlook').kind] || {};
     if (gi.grab && mo.missT <= 0 && mo.pauseT <= 0) {
@@ -223,7 +228,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
 
 // ───────────────────────── 컴퓨터 고양이 ─────────────────────────
 // 같은 팀 두 고양이는 기억(mem)을 같이 씀. 사람 손맛에 가깝게: 반응이 늦고, 손전등은 좌우로 훑음.
-export const FOG_BOT = { LOOK_RATE: 4, SWEEP: 0.55, SWEEP_HZ: 0.35, FLEE_D: 1.4, HIDE_D: 4, HIDE_T: 2.2, MEM: 5, GRAB_DELAY: 0.25 };
+export const FOG_BOT = { LOOK_RATE: 4, SWEEP: 0.55, SWEEP_HZ: 0.35, FLEE_D: 1.4, HIDE_D: 4, BUSH_D: 2.5, HIDE_T: 2.2, MEM: 5, GRAB_DELAY: 0.25 };
 
 /** 길 찾기: 들판을 0.25m 칸으로 나눠 목표까지 거리 지도(다익스트라)를 만들고, 보이는 가장 먼 칸으로 감.
  *  몸 반지름마다 막힌 칸이 달라서 따로 만듦. 같은 목표 칸이면 0.4초 동안 다시 안 만듦. */
@@ -340,7 +345,12 @@ export function fogBot(G, kind, mem, P = FOG_BOT) {
     };
     mem.hide = false;
     if (known && c.safeT <= 0 && !(mem.goingOut && Math.hypot(goal[0] - c.x, goal[1] - c.y) < 2.5)) {
-      if (dm < P.FLEE_D) { mem.flee = true; [tx, ty] = away(); }                       // 들켰다: 뛰어 달아남
+      // 덤불 안은 괴물에게 안 보임: 가까운 덤불(괴물 쪽이 아닌)로 숨어 들어가 가만히
+      const bush = S.obs.filter((o) => o.kind === 'bush' && Math.hypot(o.x - c.x, o.y - c.y) < P.BUSH_D && Math.hypot(o.x - mo.x, o.y - mo.y) > 1.2)
+        .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      if (c.hidden && dm < P.HIDE_D + 1) { mem.hide = true; mem.want = null; return { sx: 0, sy: 0 }; }
+      if (bush && dm < P.HIDE_D + 1) { mem.hide = true; [tx, ty] = [bush.x, bush.y]; }
+      else if (dm < P.FLEE_D) { mem.flee = true; [tx, ty] = away(); }                       // 들켰다: 뛰어 달아남
       else if (dm < F.MON_SEE + 0.3) {                                                  // 아주 가까움: 멈춰 숨기(움직이면 보임)
         mem.hide = true; mem.want = null; return { sx: 0, sy: 0 };
       } else if (dm < P.HIDE_D + 1) { mem.hide = true; [tx, ty] = away(); }             // 다가옴: 손전등 끄고 조용히 멀어짐(3m 밖은 움직여도 안 보임)
