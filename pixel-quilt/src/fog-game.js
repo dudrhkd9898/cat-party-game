@@ -66,7 +66,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud fog-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   const bgCat = new THREE.Color(NIGHT), bgMon = new THREE.Color(MON_NIGHT);
-  const fogCat = new THREE.FogExp2(NIGHT, 0.11), fogMon = new THREE.FogExp2(MON_NIGHT, 0.2);
+  const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.3);   // 2026-12-21 사용자: 시야 좁히기
   const hemi = new THREE.HemisphereLight('#7f93b8', '#20242a', 0.5); scene.add(hemi);
   const moon = new THREE.DirectionalLight('#9fb0d0', 0.25); moon.position.set(-3, 10, 4); scene.add(moon);
 
@@ -75,6 +75,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const tints = [];
   const mat = (catCol) => { const m = new THREE.MeshLambertMaterial({ color: catCol, flatShading: true }); tints.push({ m, cat: new THREE.Color(catCol), mon: new THREE.Color(SIL) }); return m; };
   const ground = new THREE.Mesh(new THREE.CircleGeometry(F.R + 9, 48), mat('#4b5148')); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const blockers = [];   // 나무·돌: 카메라와 몸 사이에 끼면 반쯤 비치게(빽빽한 들판에서 화면이 막히지 않게)
   const bushes = [];   // 고양이가 든 덤불은 탈출 팀 화면에서 반쯤 비쳐 보이게
   for (const o of S.obs) {
     const g = new THREE.Group(); g.position.copy(W(o.x, o.y));
@@ -89,6 +90,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       b.material.transparent = true; bushes.push({ o, m: b.material });
     }
     scene.add(g);
+    if (o.solid) { const ms = []; g.traverse((m) => { if (m.isMesh) { m.material.transparent = true; ms.push(m.material); } }); blockers.push({ o, ms }); }
   }
   // 가장자리 울타리(낮은 말뚝) + 출구 문
   { const n = Math.round((Math.PI * 2 * F.R) / 0.45), posts = [];
@@ -320,7 +322,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       const len = Math.max(0.3, S.beam.d), rad = Math.tan(F.LIGHT_CONE * 0.45) * len;
       beam.position.copy(W(c.x, c.y, 0.24)); beam.lookAt(W(c.x + fx * 4, c.y + fy * 4, 0.24 + up * 4 - 0.12)); beam.scale.set(rad, rad, len);
       beam.material.opacity = 0.07 + 0.015 * Math.sin(nowMs / 130);
-      if (S.beam.hit) { const hh = S.beam.hit.kind === 'tree' ? 0.9 : 0.35; hitGlow.position.copy(W(S.beam.x - fx * 0.1, S.beam.y - fy * 0.1, hh)); hitGlow.scale.setScalar(Math.min(1.1, 0.35 + S.beam.d * 0.09)); }
+      if (S.beam.hit) { const hh = S.beam.hit.kind === 'tree' ? 0.9 : 0.35; hitGlow.position.copy(W(S.beam.x - fx * 0.1, S.beam.y - fy * 0.1, hh)); hitGlow.scale.setScalar(Math.min(0.9, 0.08 + S.beam.d * 0.12)); }   // 가까이 닿으면 작게(화면을 덮지 않게)
     }
     // 물건: 비춰지면 나타나고(찾는 순간 외곽선 반짝), 빛이 떠나면 스르륵 사라짐
     S.items.forEach((it, k) => {
@@ -346,6 +348,12 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       // 괴물 화면의 고양이: 가까이에서 움직일 때(또는 아주 가까울 때), 또는 손전등을 켜고 있을 때만
       catG.visible = monPass ? (!c.hidden && (S.sees || S.light)) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);   // 덤불 안이면 괴물 화면에서 사라짐
       monG.visible = monPass || S.light;
+      { const cp = cam.position, cx = cp.x, cy = -cp.z, b = monPass ? S.mon : c, dx = b.x - cx, dy = b.y - cy, L2 = dx * dx + dy * dy || 1;
+        for (const q of blockers) {
+          const t = Math.max(0, Math.min(1, ((q.o.x - cx) * dx + (q.o.y - cy) * dy) / L2)), px = cx + dx * t - q.o.x, py = cy + dy * t - q.o.y;
+          const block = Math.hypot(px, py) < q.o.r + 0.15 || Math.hypot(q.o.x - cx, q.o.y - cy) < q.o.r + 0.5;
+          for (const m of q.ms) m.opacity = block ? 0.3 : 1;
+        } }
       for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 괴물은 손전등을 켰을 때만 보임
       monG.traverse((o) => { if (o.isMesh) o.material.opacity = monPass ? 0.4 : 1; });   // 괴물 화면에서는 제 몸이 앞을 가리지 않게 반투명
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);

@@ -3,20 +3,23 @@
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험(tools/game/fog_rules_test.mjs)이 같이 씀.
 // - 밤 들판(지름 24m)에 나무·돌·덤불. 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
 //   괴물 팀 = 괴물(움직이기) + 괴물 시점(화면 방향 + 잡기 버튼). 조이스틱 방향은 그 팀의 시점이 보는 쪽 기준.
-// - 찾을 물건(노랑·파랑 7개)은 손전등에 비춰져야 보임(lit). 5개를 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
+// - 찾을 물건(노랑·파랑 5개)은 손전등에 비춰져야 보임(lit). 3개를 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
 // - 괴물이 고양이를 아는 단서: 손전등 빛(빛줄기가 닿은 곳이 괴물 눈에 보이면, 나무에 가리면 안 보임),
 //   3m 안에서 고양이가 움직이면 보임, 1m 안이면 멈춰 있어도 보임. 발소리는 없음.
 // - 잡기: 괴물 시점을 고양이 쪽으로 돌려 잡기 표시가 켜졌을 때(가깝고·보이고·그쪽을 봄) 괴물 시점 담당이 누름. 2번 잡으면 괴물 팀 승리, 90초가 지나도 괴물 팀 승리.
 // - 괴물이 4m 안이면 탈출 팀 휴대폰 둘 다 진동(near). 탈출 팀 화면은 고양이가 멈추면 어두워짐(화면 쪽에서 moving 을 읽음).
 export const FOG = {
   DUR: 90, R: 12,   // 2026-12-21 사용자: 들판·물체 1.5배(반지름 8 → 12, 물체 크기·사이 1.5배, 개수는 그대로), 탈출 고양이 절반
-  TREES: 16, ROCKS: 9, BUSHES: 14, TREE_R: 0.48, ROCK_R: [0.525, 1.05], BUSH_R: [0.525, 0.825], GAP: 0.825,
+  TREES: 48, ROCKS: 27, BUSHES: 14,   // 2026-12-21 사용자: 나무·돌 3배, 덤불 그대로
+  TREE_R: 0.48, ROCK_R: [0.525, 1.05], BUSH_R: [0.525, 0.825], GAP: 0.7, BUSH_GAP: 0.3,   // 나무·돌 사이 0.7m(괴물 몸 0.64m가 겨우 지나감)
   CAT_R: 0.075, MON_R: 0.32,
   SPEED: 1.6, MON_SPEED: 2.0,   // 자동 시험으로 맞춤(1.8 이면 탈출 팀 69%, 2.0 이면 49%)
   BUSH_SLOW: 0.75, ACCEL: 9, TURN: 5.5, MOVE_V: 0.2,
-  LIGHT_RANGE: 8, LIGHT_CONE: 0.45, LIGHT_SEEN: 10, MON_FOV: 1.1,   // 괴물은 제 화면에 들어온 빛만 봄(시점 담당이 둘러봐야 함)
-  MON_SEE: 3, MON_NEAR: 1.0, NEAR: 4,
-  ITEMS: 7, NEED: 5,   // 2026-12-21 사용자: 찾아야 할 물건 3 → 5(놓는 수는 2개 여유를 두어 7)
+  LIGHT_RANGE: 6, LIGHT_CONE: 0.45, LIGHT_SEEN: 7,   // 2026-12-21 사용자: 시야 좁히기(손전등 8 → 6m, 괴물이 빛을 보는 거리 10 → 7m)
+  MON_FOV: 1.1,   // 괴물은 제 화면에 들어온 빛만 봄(시점 담당이 둘러봐야 함)
+  MON_SEE: 2.2, MON_NEAR: 1.0,   // 움직이는 고양이를 보는 거리 3 → 2.2m
+  NEAR: 4,
+  ITEMS: 5, NEED: 3,   // 2026-12-21 사용자: 목표 다시 3개(놓는 수도 처음처럼 5)
   PICK_D: 0.45, EXIT_HALF: 0.16,
   GRAB_R: 1.3, GRAB_ANG: 0.8, GRAB_MISS: 1.0, CATCHES: 2, SAFE_T: 2.5, MON_PAUSE: 1.0,
   YAW_RATE: 6,
@@ -33,10 +36,11 @@ export const yawOf = (dx, dy) => Math.atan2(-dx, dy);
 export function makeField(rng, F = FOG) {
   const obs = [];
   const place = (n, kind, r0, r1) => {
-    for (let k = 0, tries = 0; k < n && tries < 2000; tries++) {
+    for (let k = 0, tries = 0; k < n && tries < 8000; tries++) {
       const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.0), x = Math.cos(a) * d, y = Math.sin(a) * d, r = r0 + rng() * (r1 - r0);
       if (d + r > F.R - 0.9) continue;   // 가장자리와 사이에 괴물이 지나갈 틈(끼임 방지)
-      if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + F.GAP)) continue;
+      const gap = kind === 'bush' ? F.BUSH_GAP : F.GAP;   // 덤불은 지나갈 수 있어서 나무·돌 곁에 더 붙어도 됨
+      if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + gap)) continue;
       obs.push({ x, y, r, kind, solid: kind !== 'bush' }); k++;
     }
   };
@@ -58,7 +62,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
   const free = (x, y, r) => !solids.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 0.1);
   const startAt = (a) => { for (let d = F.R - 0.7; d > 2; d -= 0.3) { const [x, y] = edgePt(a, d); if (free(x, y, 0.4)) return [x, y]; } return edgePt(a, F.R - 1); };
   const [cx0, cy0] = startAt(ca), [mx0, my0] = startAt(ma);
-  // 물건 7개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
+  // 물건 5개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
   const items = [];
   for (let tries = 0; items.length < F.ITEMS && tries < 3000; tries++) {
     const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.2), x = Math.cos(a) * d, y = Math.sin(a) * d;
