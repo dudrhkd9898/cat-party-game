@@ -5,6 +5,7 @@
 // - 2판 손질(2026-12-21): 평지 없는 래프팅·코스 2배·속도 2배, 물줄기 → 워터볼(맞으면 경직), 폭포에서 진짜로 날아 떨어짐.
 // - 3판 손질(2026-12-21): 속도 2.5배·코스 2배, 조준점은 물길 방향 기준(배를 돌려도 안 움직임), 큰 동굴, 나무 줄기 세 토막,
 //   넓은 간헐천, 물 = 층 폭포 물길(water/layerfall.js `createLayerStream`, 색·무늬 그대로),
+//   4판: 물 띠 모양 = 규칙의 C.surf(울퉁불퉁·계단 낙차), 비스듬한 둑, 낮은 턱, 배 높이 = 규칙의 hz(통통 튐), 카메라는 빠를수록 가깝게 + 코너 시점 보정.
 //   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
@@ -89,7 +90,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
 
   // ---------- 코스 ----------
   const streams = [];   // 물: 길마다 층 폭포 물길 한 띠
-  const bankH = (q) => (q.high ? 1.3 : q.sec === 'cave' ? 0.35 : 0.45);
+  const bankH = (q) => (q.high ? 1.3 : q.sec === 'cave' ? 0.45 : 0.6);   // 4판: 둑을 높게
   for (const path of C.paths) {
     const pts = path.pts;
     // 둑 높이는 앞뒤로 고르게(갑자기 솟지 않게)
@@ -100,19 +101,25 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       const at = (t) => { const f = Math.min(pts.length - 1.001, Math.max(0, t / DSs)), i = Math.floor(f), k = f - i, a = pts[i], b = pts[i + 1]; return [a.x + (b.x - a.x) * k, -(a.y + (b.y - a.y) * k), a.z + (b.z - a.z) * k, a.hw + (b.hw - a.hw) * k]; };
       const flow = pts.reduce((v, q) => v + q.flow, 0) / pts.length, before = [0, C.LA, C.LA, C.LA + C.BR][pi], after = [C.BR + C.LB, C.LB, C.LB, 0][pi];
       const st = createLayerStream({ path: at, len, halfWidth: (t) => at(t)[3], unit: 2 * 2 * (2.5 / 1.6), step: DSs, cols: 16, speed: flow, t0: before, tail: after, y: 0.03 });
+      // 4판: 물 띠를 규칙과 같은 물 위 높이(C.surf: 울퉁불퉁·계단 낙차)로 올리고 내림. 무늬·색은 그대로
+      { const g = st.mesh.geometry, P = g.getAttribute('position'), cols = 16, rows = P.count / (cols + 1);
+        for (let r = 0; r < rows; r++) { const t = (r / (rows - 1)) * len, hw = at(t)[3] * 1.4;
+          for (let j = 0; j <= cols; j++) { const lat = -((j / cols) * 2 - 1) * hw, k = r * (cols + 1) + j; P.setY(k, P.getY(k) + C.surf(pi, t, Math.max(-hw / 1.4, Math.min(hw / 1.4, lat)))); } }
+        P.needsUpdate = true; g.computeBoundingSphere(); }
       scene.add(st.mesh); streams.push(st);
       // 물 밑 바닥(물이 비치는 가장자리로 보임)
       scene.add(strip(pts, (q) => [q.hw + 0.05, q.z - 0.3], (q) => [-q.hw - 0.05, q.z - 0.3], gray(0.5))); }
     // 둑(비스듬한 벽) + 둑 위 땅(다른 개울에 닿기 전까지)
     const bankM = gray(0.6), groundM = gray(0.78), highM = gray(0.52);
     for (const sd of [1, -1]) {
-      scene.add(strip(pts, (q) => [sd * (q.hw - 0.03), q.z - 0.35], (q, i) => [sd * (q.hw + 0.28), q.z + bh[i]], pts.some((q) => q.high) ? highM : bankM));
+      scene.add(strip(pts, (q) => [sd * (q.hw - 0.6), q.z - 0.3], (q, i) => [sd * (q.hw + 0.3), q.z + bh[i]],   // 4판: 비스듬한 둑(배가 살짝 타고 오름)
+        pts.some((q) => q.high) ? highM : bankM));
       const ext = pts.map((q, i) => {
         let d = 0.28;
         while (d < 7) { const lat = sd * (q.hw + d + 0.25), x = q.x - q.ty * lat, y = q.y + q.tx * lat, L = C.locate(x, y); if (L.inside > -0.35) break; d += 0.25; }
         return d;
       });
-      scene.add(strip(pts, (q, i) => [sd * (q.hw + 0.27), q.z + bh[i]], (q, i) => [sd * (q.hw + ext[i]), q.z + bh[i]], groundM));
+      scene.add(strip(pts, (q, i) => [sd * (q.hw + 0.29), q.z + bh[i]], (q, i) => [sd * (q.hw + ext[i]), q.z + bh[i]], groundM));
     }
     // 둑 위 띄엄띄엄 덤불(속도감)
     const bushM = gray(0.68);
@@ -140,7 +147,9 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     }
   }
   // 계단 급류: 짧은 길 급류에 흰 턱
-  for (const f of [0.25, 0.5, 0.75]) { const q = C.at(1, C.paths[1].len * C.CAVE0 * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.3, 0.14), gray(0.95)); m.position.copy(W(q.x, q.y, q.z - 0.02)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
+  // 4판: 낮은 계단 낙차(규칙 C.steps)마다 턱 끝에 흰 물거품 줄
+  C.steps.forEach((list, pid) => { for (const s0 of list) { const q = C.at(pid, s0 - 0.12), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.1, 0.16), gray(0.97)); m.position.copy(W(q.x, q.y, q.z + C.surf(pid, s0 - 0.12, 0) + 0.01)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.06, 0.7), gray(1)); const q2 = C.at(pid, s0 + 0.4); f.position.copy(W(q2.x, q2.y, q2.z + C.surf(pid, s0 + 0.4, 0) + 0.04)); f.rotation.y = Math.atan2(-q2.tx, q2.ty); f.material.transparent = true; f.material.opacity = 0.7; f.renderOrder = 3; scene.add(f); } });
   // 긴 길 계단 웅덩이의 턱(낮은 바위 줄)
   for (const f of [0.5, 0.95]) { const q = C.at(2, C.paths[2].len * f), m = new THREE.Mesh(new THREE.BoxGeometry(q.hw * 2, 0.3, 0.3), gray(0.9)); m.position.copy(W(q.x, q.y, q.z - 0.04)); m.rotation.y = Math.atan2(-q.tx, q.ty); scene.add(m); }
   // 폭포 아래 물보라 덩어리
@@ -162,7 +171,13 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   const tObj = new Map();   // 표적 id → {g(흔들 묶음), body(어둡게 할 재질), drop(표식), base(색)}
   const addTarget = (t, g, mats, dropH) => { const drop = makeDrop(); drop.position.y = dropH; g.add(drop); tObj.set(t.id, { g, mats, drop, base: mats.map((m) => m.color.clone()), jit: 0 }); };
   const zAt = (x, y) => C.locate(x, y).q.z;
-  for (const r of S.rocks) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r.r * 1.25, 0), gray(0.42)); m.position.copy(W(r.x, r.y, zAt(r.x, r.y) + r.r * 0.3)); m.scale.y = 0.8; m.rotation.y = r.x * 3; scene.add(m); }
+  /** 길 높이를 표본 사이에서 고르게 이음 */
+  const zI = (path, s) => { const P = C.paths[path].pts, DSs = P[1].s - P[0].s, f = Math.max(0, Math.min(P.length - 1.001, s / DSs)), i = Math.floor(f); return P[i].z + (P[i + 1].z - P[i].z) * (f - i); };
+  /** 물 위 높이(길 높이 + 울퉁불퉁 + 둑 비탈) */
+  const hAt = (path, s, lat) => { const q = C.at(path, s), out = Math.abs(lat) - (q.hw - BOAT.BANK_IN); return zI(path, s) + C.surf(path, s, lat) + (out > 0 ? out * BOAT.BANK_K : 0); };
+  // 4판: 낮고 넓은 턱(납작한 바위). 높이 = 규칙 LEDGE_H, 빠르면 타고 넘음
+  for (const r of S.rocks) { const L = C.locate(r.x, r.y, r.path), g = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, r.hl * 2, 4, 8), gray(0.42));
+    g.rotation.z = Math.PI / 2; const w = new THREE.Group(); w.add(g); g.scale.set(1, 1, 0.75); w.position.copy(W(r.x, r.y, L.q.z + C.surf(L.path, L.q.s, L.lat) + BOAT.LEDGE_H - 0.15)); w.rotation.y = Math.atan2(-(r.by - r.ay), r.bx - r.ax) + Math.PI / 2; w.scale.y = 1; scene.add(w); }
   const balloonCol = ['#e0584f', '#f2c84b', '#9a7be0'];
   S.balloons.forEach((t, i) => {
     const g = new THREE.Group(), m = col(balloonCol[i]); g.position.copy(W(t.x, t.y, zAt(t.x, t.y)));
@@ -292,7 +307,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
 
   // ---------- 카메라(팀마다 배 뒤, 낮게) ----------
   const cams = [0, 1].map(() => new THREE.PerspectiveCamera(68, 1, 0.08, 130));
-  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 1.8 }));
+  const camS = [0, 1].map(() => ({ pos: null, look: null, up: 0, back: 2.0 }));
   const lastBr = [1, 1];
   /** 길 따라 뒤로 d 만큼(갈림길에서는 그 배가 온 길) */
   const backPos = (b, d) => {
@@ -304,17 +319,44 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
   function placeCam(ti, dt, snap = false) {
     const b = S.boats[ti], cs = camS[ti], cam = cams[ti];
     if (b.path === 1 || b.path === 2) lastBr[ti] = b.path;
-    const sp = Math.hypot(b.vx, b.vy), back = cs.back = cs.back + (1.75 + clamp01((sp - 3) / 8) * 0.25 - cs.back) * Math.min(1, dt * 2);
-    const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.9);
-    const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.6);
-    const fallUp = b.fly || S.t - (b.fallT ?? -9) < 1.8 ? 1.6 : 0, upk = cs.up = cs.up + (fallUp - cs.up) * Math.min(1, dt * 3);
-    const inCave = C.at(b.path, b.s).sec === 'cave' || C.at(bp.path, bp.s).sec === 'cave';
-    const hi = C.at(b.path, b.s).high || C.at(bp.path, bp.s).high, camH = (inCave ? 0.85 : hi ? 1.25 : 1.0) + upk;
-    const pos = W(bq.x, bq.y, Math.max(bq.z, b.z) + camH), look = b.fly ? W(b.x, b.y, b.z - 0.6) : W(aq.x * 0.85 + b.x * 0.15, aq.y * 0.85 + b.y * 0.15, Math.min(aq.z, b.z) + 0.3 - upk * 0.4);   // 배가 화면 아래쪽에 오게 조금 앞을 봄
+    // 4판 카메라(2026-12-21 사용자: 빨라질수록 오히려 가깝게, 내리막일 땐 조금 덜 + 코너 시점 보정 정리 문서)
+    // ① 기본: 빠를수록 배 뒤 거리를 줄임(내리막에서는 덜 줄임)
+    const sp = Math.hypot(b.vx, b.vy), slope = Math.max(0, (zI(b.path, Math.max(0, b.s - 3)) - zI(b.path, b.s + 3)) / 6), down = clamp01(slope / 0.14);
+    const baseBack = 2.05 - 0.6 * clamp01((sp - 4) / 6) * (1 - 0.5 * down);
+    // ② 코너 층: 진행 거리 기준으로 앞의 굽이(8·12·16·20m 앞 물길 방향 차이)를 읽음 → 진입부터 살짝 넓게 + 나가는 쪽으로 시선을 당김
+    //    S자 연속 코너는 넓힌 정도를 이어 붙잡고(빨리 오르고 천천히 내림), 좌우가 바뀔 때는 더 천천히 넘어감. 당기는 양은 물길 폭의 22%까지
+    const h0 = (() => { const q = C.at(b.path, b.s); return Math.atan2(-q.tx, q.ty); })();
+    let turn = 0, amt = 0;
+    for (const d of [8, 12, 16, 20]) { const w = C.walk(b.path, b.s, d + sp * 0.3, lastBr[ti]), q = C.at(w.path, w.s), dH = wrapA(Math.atan2(-q.tx, q.ty) - h0); amt = Math.max(amt, Math.abs(dH)); if (d === 12) turn = dH; }
+    const hwNow = C.at(b.path, b.s).hw, offT = Math.max(-0.44 * hwNow, Math.min(0.44 * hwNow, turn * 1.1 * hwNow));
+    const envT = clamp01(amt / 0.9); cs.env = (cs.env ?? 0) + (envT - (cs.env ?? 0)) * (1 - Math.exp(-(envT > (cs.env ?? 0) ? 4 : 1.2) * dt));
+    const flip = offT * (cs.off ?? 0) < 0; cs.off = (cs.off ?? 0) + (offT - (cs.off ?? 0)) * (1 - Math.exp(-(flip ? 2.5 : 5) * dt));
+    if (snap) { cs.env = envT; cs.off = offT; }
+    const tgtBack = baseBack * (1 + 0.18 * cs.env), back = cs.back = snap ? tgtBack : cs.back + (tgtBack - cs.back) * (1 - Math.exp(-2.5 * dt));
+    const inCave = C.at(b.path, b.s).sec === 'cave';
+    const hi = C.at(b.path, b.s).high, camH = (inCave ? 0.85 : hi ? 1.2 : 1.0) * (1 + 0.12 * cs.env);
+    let pos, look;
+    const falling = b.fly || S.t - (b.splashT ?? -9) < 0.5;
+    if (falling) {
+      // ③ 폭포: 카메라가 배를 따라 같이 내려감(배 뒤 조금 위), 땅속으로는 안 들어감
+      const vl = Math.hypot(b.vx, b.vy), [hx, hy] = dirOf(b.h), fx = vl > 0.5 ? b.vx / vl : hx, fy = vl > 0.5 ? b.vy / vl : hy;   // 날아가는 방향 뒤에서
+      const bz = b.fly ? b.z : zI(b.path, b.s) + b.hz;
+      // 뒤가 폭포 위(절벽)면 카메라를 배 가까이 당겨 절벽 앞에 둠
+      let back2 = 2.0, cx = b.x - fx * back2, cy = b.y - fy * back2, Lc = C.locate(cx, cy);
+      while (back2 > 1.1 && Lc.q.z > bz + 0.4 && Lc.inside > -0.2) { back2 -= 0.25; cx = b.x - fx * back2; cy = b.y - fy * back2; Lc = C.locate(cx, cy); }
+      const ground = Lc.q.z;
+      pos = W(cx, cy, Math.max(bz + 0.9, ground + (Lc.inside > -0.2 ? 0.35 : 1.4))); look = W(b.x + fx * 3, b.y + fy * 3, bz - 0.35);
+    } else {
+      const bp = backPos(b, back), bq = C.pos(bp.path, bp.s, b.lat * 0.9 + cs.off * 0.35);
+      const ahead = C.walk(b.path, b.s, 4 + sp * 0.45, lastBr[ti]), aq = C.pos(ahead.path, ahead.s, b.lat * 0.6 + cs.off);
+      const bz = zI(b.path, b.s) + Math.min(0.3, b.hz);
+      pos = W(bq.x, bq.y, Math.max(zI(bp.path, bp.s), bz) + camH);
+      look = W(aq.x * 0.85 + b.x * 0.15, aq.y * 0.85 + b.y * 0.15, Math.max(bz - 1.1, Math.min(zI(ahead.path, ahead.s), bz)) + 0.3);   // 폭포 끝 너머를 볼 때 너무 숙이지 않게   // 배가 화면 아래쪽에 오게 조금 앞을 봄
+    }
     if (!cs.pos || snap) { cs.pos = pos.clone(); cs.look = look.clone(); }
-    const k = Math.min(1, dt * 7);
-    cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * 8));
-    cam.fov = 56;   // 2026-12-21 사용자: 더 확대, 배 뒤 공간은 적게
+    const k = Math.min(1, dt * (falling ? 10 : 7));
+    cs.pos.lerp(pos, k); cs.look.lerp(look, Math.min(1, dt * (falling ? 10 : 8)));
+    cam.fov = 56;
     const shake = Math.max(0, 1 - (S.t - (shakeT[ti] ?? -9)) / 0.35) * (shakeK[ti] ?? 1) + (S.t - b.beeT < 2.5 ? 0.6 : 0) + (S.t - b.stunT < BOAT.STUN ? 0.5 : 0), n = performance.now();
     cam.position.copy(cs.pos).add(V(Math.sin(n / 23) * shake * 0.05, Math.sin(n / 17) * shake * 0.05, 0));
     cam.lookAt(cs.look);
@@ -330,12 +372,11 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     if (b.fly) { tp = Math.max(-0.95, Math.min(0.25, Math.atan2(b.vz, Math.hypot(b.vx, b.vy) + 0.01))); }
     else {
       // 뱃머리·꽁무니 자리의 물 높이 차 = 물길 기울기(내리막에서 앞으로 숙임), 돌 때는 도는 쪽으로 기욺
-      const q = C.at(b.path, b.s), along = Math.cos(b.h - Math.atan2(-q.tx, q.ty));
-      tp = Math.atan2((C.at(b.path, b.s + FL.LEN).z - C.at(b.path, b.s - FL.LEN).z) * along, FL.LEN * 2);
-      tr = Math.max(-0.3, Math.min(0.3, b.w * 0.07));
-      // 거친 물살(초속 5m 넘는 곳)에서는 달린 거리에 맞춰 배 바닥이 통통 튐(물은 그대로, 배만): 빠를수록 크게, 최대 3.5cm
-      const rough = clamp01((q.flow - 5) / 5) * clamp01(Math.hypot(b.vx, b.vy) / 6);
-      ty = rough * 0.035 * (0.6 * Math.sin(b.prog * 1.2) + 0.4 * Math.sin(b.prog * 3.1 + 1.3)); tp += rough * 0.06 * Math.cos(b.prog * 1.2);
+      // 4판: 뱃머리·꽁무니·양옆 자리의 물 위 높이(울퉁불퉁·둑 비탈 포함)로 기울기. 떠 있으면 날아가는 방향으로 숙임
+      const q = C.at(b.path, b.s), along = Math.cos(b.h - Math.atan2(-q.tx, q.ty)), sp = Math.hypot(b.vx, b.vy);
+      if (b.up) tp = Math.max(-0.7, Math.min(0.5, Math.atan2(b.hv, sp + 0.5) + Math.atan2(zI(b.path, b.s + 1) - zI(b.path, b.s - 1), 2)));
+      else tp = Math.atan2((hAt(b.path, b.s + FL.LEN, b.lat) - hAt(b.path, b.s - FL.LEN, b.lat)) * along, FL.LEN * 2);
+      tr = Math.max(-0.45, Math.min(0.45, b.w * 0.07 + Math.atan2(hAt(b.path, b.s, b.lat - 0.2) - hAt(b.path, b.s, b.lat + 0.2), 0.4) * along * 0.5));
     }
     if (!o.init) { o.init = true; o.y = ty; o.p = tp; o.r = tr; }
     const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
@@ -346,7 +387,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     }
     if (!b.fly) {
       // 물 밑으로는 조금만(첨벙 직후에는 더 깊이), 물 위로는 14cm 까지 뜸. 세게 내려앉으면 철썩
-      const lo = ty - (S.t - o.dunk < 0.5 ? 0.2 : 0.07), hi = ty + 0.14;
+      const lo = ty - (S.t - o.dunk < 0.5 ? 0.2 : 0.07), hi = ty + 0.06;
       if (o.y < lo) { if (o.vy < -0.7 && S.t - o.slam > 0.35 && b.air < S.t) { o.slam = S.t; ring(b.x - Math.sin(b.h) * 0.3, b.y + Math.cos(b.h) * 0.3, b.z, 0.12, 0.6, '#ffffff', 0.45); o.vp -= 0.8; } o.y = lo; o.vy = Math.max(0, o.vy); }
       if (o.y > hi) { o.y = hi; o.vy = Math.min(0, o.vy); }
     } else o.y *= 0.8;
@@ -478,7 +519,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
       case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
       case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
-      case 'splashdown': { const k = e.k ?? 0.6; bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
+      case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
       case 'dry': toast(e.team, '수압 바닥!', '#ff9a8a'); break;
       case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 36) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
       case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 8) kick(t, 1.3); break;
@@ -494,6 +535,8 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       case 'geyser': { const g = S.geysers.find((x) => x.x === e.x); burst(e.x, e.y, zAt(e.x, e.y) + 0.3, '#f3f7f8', 8, 0.05, 0.4, 2.2); void g; break; }
       case 'wheel': bobKick(e.team, { y: -1.2, r: Math.random() < 0.5 ? 2 : -2, dunk: true }); toast(e.team, '철퍼덕!', '#ffffff'); kick(e.team, 1.3); break;
       case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': bobKick(e.team, { p: -2.2, y: 0.5, r: (Math.random() - 0.5) * 2.6 }); toast(e.team, ['쿵!', '우당탕!', '쾅!'][Math.floor(Math.random() * 3)]); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
+      case 'hop': bobKick(e.team, { p: 1.8, y: 0.4 }); toast(e.team, ['통!', '훌쩍!', '붕!'][Math.floor(Math.random() * 3)]); burst(e.x, e.y, zb + 0.15, '#e8f1f3', 6, 0.04, 0.5); break;
+      case 'thud': { const k = e.k ?? 0.5; bobKick(e.team, { y: -0.8 - k * 1.5, p: -1 - k * 2, r: (Math.random() - 0.5) * 2 * k, dunk: k > 0.4 }); if (k > 0.35) { kick(e.team, 0.3 + k * 0.5); ring(e.x, e.y, zb, 0.15, 0.9, '#ffffff', 0.5); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 4 + Math.round(k * 6), 0.035, 0.5); } break; }
       case 'bank': bobKick(e.team, { r: (b.lat > 0 ? -1 : 1) * 1.1, p: -0.5 }); kick(e.team, 0.6); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 5, 0.035, 0.4); break;
       case 'duck': toast(e.team, '꽥꽥!', '#ffffff'); break;
       case 'fishhit': toast(e.team, '파닥!', '#f2b07a'); break;
@@ -585,7 +628,7 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
     for (const b of S.boats) {
       const g = boats[b.team], air = b.air > S.t ? Math.sin(clamp01(1 - (b.air - S.t) / BOAT.AIR) * Math.PI) * 1.5 : 0;
       const fl = floatBoat(b, Math.min(0.05, dt));
-      g.position.copy(W(b.x, b.y, b.z + 0.03 + fl.y + air));
+      g.position.copy(W(b.x, b.y, (b.fly ? b.z : zI(b.path, b.s)) + (b.fly ? 0 : b.hz) + 0.03 + fl.y + air));
       const stun = S.t - b.stunT < BOAT.STUN;
       g.rotation.order = 'YXZ';   // 방향을 먼저 돌리고, 그 배 기준으로 앞뒤·좌우 기울임
       g.rotation.set(fl.p + (b.air > S.t ? Math.sin(nowMs / 90) * 0.2 : 0), b.h, fl.r + (stun ? Math.sin(nowMs / 40) * 0.18 : 0));
@@ -650,8 +693,9 @@ export async function runBoatGame({ host, pad, teams, human = null, role = null,
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       pad.innerHTML = padOld;
     }
-    window.__boat = { B, cats, input, bob: bobS, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = clock() + sec; while (clock() < t1 && !S.over) stepOnce(); draw(0.016, true); } };
-    if (still != null) { draw(0.016, true); draw(0.016); resolve(null); return; }
+    window.__boat = { B, cats, input, bob: bobS, cams, boats, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = clock() + sec; while (clock() < t1 && !S.over) stepOnce(); draw(0.016, true); } };
+    if (still != null) { for (const o of bobS) Object.assign(o, { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, init: false });   // 사진용: 건너뛴 동안 쌓인 흔들림은 버림
+      draw(0.016, true); draw(0.016); resolve(null); return; }
     raf = requestAnimationFrame(frame);
   });
 }
