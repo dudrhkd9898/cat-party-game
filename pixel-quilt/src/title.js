@@ -7,6 +7,7 @@ import { makeUniforms } from './camp-scene.js';
 import { clayMaterial, makeSky, makeSea } from './clay-look.js';
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
@@ -48,8 +49,8 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 tv.prepend(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 400), U = makeUniforms();
 const setC = (k, h) => U[k].value.set(h);
-setC('uSkyTL', '#6cc3ea'); setC('uSkyTR', '#7fccec'); setC('uSkyHL', '#d5f1ee'); setC('uSkyHR', '#fff0cf'); setC('uSunGlow', '#2a2010');
-setC('uSeaNear', '#35b3bd'); setC('uSeaMid', '#4fc3c9'); setC('uSeaFar', '#a5e2df'); setC('uFoam', '#ffffff');
+setC('uSkyTL', '#b4d8ea'); setC('uSkyTR', '#c3dfec'); setC('uSkyHL', '#f3efe0'); setC('uSkyHR', '#fbf0dc'); setC('uSunGlow', '#1c160c');
+setC('uSeaNear', '#5fb0bc'); setC('uSeaMid', '#7cc2c9'); setC('uSeaFar', '#b2dbdd'); setC('uFoam', '#fdfaf2');
 U.uOrtho.value = 0; U.uSunUV.value.set(0.86, 0.86); U.uGlitter.value.set(0.8, 0.12);
 const CAM = new THREE.Vector3(0, 1.12, 10.1), LOOK = new THREE.Vector3(0, 0.98, 0);
 const touch = navigator.maxTouchPoints > 0;
@@ -66,7 +67,7 @@ scene.add(makeSea(U, info.sea_z));
 gltf.scene.traverse((m) => {
   if (!m.isMesh) return;
   const kind = (m.name || m.parent.name).replace(/^K_/, '');
-  m.material = kind === 'water' ? fallMaterial() : clayMaterial(kind, U);
+  m.material = kind === 'water' ? fallMaterial() : kind === 'dark' ? new THREE.MeshBasicMaterial({ color: '#33272a', side: THREE.DoubleSide }) : kind === 'rock' ? rockStrata(clayMaterial(kind, U), 0.142) : clayMaterial(kind, U);
   if (kind === 'grassblade') m.material.side = THREE.DoubleSide;
   m.castShadow = kind !== 'water'; m.receiveShadow = kind !== 'water';
 });
@@ -74,8 +75,8 @@ scene.add(gltf.scene);
 /** 멀리 보이는 폭포: 아래로 흐르는 밝은 줄 */
 function fallMaterial() {
   return new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'varying vec3 p; void main(){ p = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
-    fragmentShader: `varying vec3 p; uniform float uT; void main(){ float a = sin(p.x * 95.0 + sin(p.y * 5.0) * 0.8) * 0.5 + 0.5; float b = sin(p.y * 16.0 + uT * 5.0 + p.x * 38.0) * 0.5 + 0.5;
-      gl_FragColor = vec4(mix(vec3(0.42, 0.80, 0.88), vec3(1.0), smoothstep(0.35, 0.75, a * 0.55 + b * 0.45)), 1.0);
+    fragmentShader: `varying vec3 p; uniform float uT; void main(){ float q = p.y - p.z * 0.8; float w = p.x * 40.0; float a = sin(w + sin(q * 3.0) * 0.7) * 0.5 + 0.5; float b = sin(q * 5.0 + uT * 4.2 + sin(w * 1.7) * 1.6) * 0.5 + 0.5;
+      gl_FragColor = vec4(mix(vec3(0.33, 0.60, 0.66), vec3(0.93, 0.98, 0.96), smoothstep(0.35, 1.0, a * 0.68 + b * 0.32) * 0.85), 1.0);
       #include <colorspace_fragment>
     }` });
 }
@@ -96,7 +97,7 @@ const YAW = +(Q.get('yaw') || 0);
 const SPOT = [[-0.9, 6.48], [-0.31, 6.6], [0.29, 6.64], [0.86, 6.5]], FALL = 0.62, DROP = 2.3, H = 0.56;
 const fabrics = createFabrics(), clipNames = Object.keys(rig.clips), clip = (n) => (clipNames.includes(n) ? n : 'Idle_Loop');
 let S = 0; const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 8, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.7, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const ray = new THREE.Raycaster(), sand = []; gltf.scene.traverse((m) => { if (m.isMesh && /sand/.test(m.name + m.parent.name)) sand.push(m); }); scene.updateMatrixWorld(true);
+const ray = new THREE.Raycaster(), sand = []; gltf.scene.traverse((m) => { if (m.isMesh && /stage/.test(m.name + m.parent.name)) sand.push(m); }); scene.updateMatrixWorld(true);
 const cats = CATS.map(([kind, name, col], i) => {
   const c = makeFeltDoll(fabrics, rig, kind), [x, z] = SPOT[i], color = getComputedStyle(document.documentElement).getPropertyValue(col).trim();
   c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true);
