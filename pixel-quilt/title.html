@@ -61,8 +61,24 @@
       #bsay { position: absolute; left: 50%; bottom: 4.5cqh; padding: .9cqw 2.4cqw .75cqw; border-radius: 9cqw; background: var(--ink); color: var(--cream); font-size: 2.4cqw; line-height: 1.2; white-space: nowrap; transform: translateX(-50%); visibility: hidden; }
       #bsay.on { visibility: visible; animation: say .3s cubic-bezier(.3, 1.6, .5, 1); }
       @keyframes say { from { transform: translateX(-50%) scale(.7); } }
-      #bdie { position: absolute; right: 3.6cqw; top: 21cqh; width: 8cqw; height: 8cqw; perspective: 40cqw; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+      #bdie { position: absolute; right: 3.6cqw; top: 21cqh; width: 8cqw; height: 8cqw; perspective: 40cqw; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .3s cubic-bezier(.3, 1.7, .5, 1); transform-origin: 100% 0; }
       #bdie.on { opacity: 1; transform: none; }
+      #bdie.two { width: 17.5cqw; }
+      .dw { position: absolute; right: 0; top: 0; width: 8cqw; height: 8cqw; perspective: 40cqw; }
+      .dw + .dw { right: 9.5cqw; opacity: 0; }
+      #bdie.two .dw + .dw { opacity: 1; }
+      .bcard small { grid-column: 1 / -1; font-size: 1.25cqw; line-height: 1.3; opacity: .85; }
+      #bitem { --r: 0deg; position: absolute; left: 57.5%; top: 16cqh; min-width: 24cqw; padding: 1.6cqw 2.6cqw 1.4cqw; border-radius: 2.4cqw; background: var(--cream); box-shadow: 0 .55cqw 0 #d9a765; text-align: center; opacity: 0; transform: translateX(-50%) scale(.6) rotate(var(--r)); transition: opacity .15s, transform .22s cubic-bezier(.3, 1.8, .5, 1); }
+      #bitem.on { opacity: 1; transform: translateX(-50%) rotate(var(--r)); }
+      #bitem b { display: block; font-weight: 400; font-size: 3.4cqw; line-height: 1.2; }
+      #bitem span { font: 1.9cqw/1.3 'Jua', sans-serif; }
+      #bduel { position: absolute; left: 50%; bottom: 5cqh; width: 72cqw; display: none; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.4cqw; transform: translateX(-50%); font-size: 2.2cqw; line-height: 1; }
+      #bduel.on { display: grid; }
+      #bduel b { padding: .8cqw 1.4cqw .7cqw; border-radius: 9cqw; background: var(--a); color: #fff; font-weight: 400; }
+      #bduel i + b { background: var(--b); }
+      #bduel i { display: block; height: 3.4cqw; border: .35cqw solid var(--ink); border-radius: 9cqw; background: var(--b); overflow: hidden; }
+      #bduel u { display: block; width: 50%; height: 100%; background: var(--a); }
+      #bduel em { position: absolute; left: 50%; bottom: 5cqw; transform: translateX(-50%); font-size: 5cqw; font-style: normal; color: #fff; -webkit-text-stroke: 1cqw var(--ink); paint-order: stroke; }
       .cube { position: absolute; inset: 0; transform-style: preserve-3d; }
       .face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; padding: 1cqw; border-radius: 1.3cqw; background: #fffaf0; box-shadow: inset 0 0 0 .22cqw #e6cfa6; }
       .face i { width: 1.5cqw; height: 1.5cqw; border-radius: 50%; }
@@ -100,7 +116,7 @@
       <div id="tags"></div>
       <svg id="route" viewBox="0 0 640 360" aria-hidden="true"></svg>
       <section id="lens" aria-label="판 길이 고르기"><div class="len" id="len20"></div><div class="len" id="len30"></div><div id="who"></div></section>
-      <section id="board" aria-label="말판"><div id="bpins"></div><div id="bmarks"></div><div id="bcards"></div><div id="bround"></div><div id="bdie"></div><div id="bsay" role="status"></div></section>
+      <section id="board" aria-label="말판"><div id="bpins"></div><div id="bmarks"></div><div id="bcards"></div><div id="bround"></div><div id="bdie"></div><div id="bduel"></div><div id="bitem"></div><div id="bsay" role="status"></div></section>
       <section id="join" aria-label="참가 안내">
         <svg id="qr" role="img" aria-label="참가 QR"></svg>
         <div id="scan">scan to join</div>

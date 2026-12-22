@@ -10,7 +10,7 @@ async def main():
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         errs = []; bad = []
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&speed=6&q=1&lay=0&seed=5")
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&speed=3&q=1&lay=0&seed=5")
         await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         code = await tv.evaluate("window.__room.code"); url = f"http://127.0.0.1:8080/game/join.html?room={code}&{Q}"
         here = lambda: tv.evaluate("window.__title.cats.map(c => c.t0 != null ? 1 : 0).join('')")
@@ -51,29 +51,46 @@ async def main():
         await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
         check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
         now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("document.querySelectorAll('#pad button').length")
-        async def turn_to(kind):   # 원하는 질문(roll = 주사위, pick = 고르기)이 나올 때까지 진행
-            for _ in range(60):
+        SHAKE = "(async () => { for (let k = 0; k < 7; k++) { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); await new Promise((r) => setTimeout(r, 130)); } })()"
+        async def step(g):   # 지금 묻는 것에 아무거나 답함
+            if await g.evaluate("!!document.querySelector('#pad .shake')"): await g.evaluate(SHAKE)
+            else:
+                if await g.evaluate("!!document.querySelector('#pad .opts [aria-pressed]')"): await g.click("#pad .opts button")
+                await g.click("#pad .go")
+        async def turn_to(sel):   # 원하는 단추(sel)가 나올 때까지 진행
+            for _ in range(80):
                 await tv.wait_for_function("window.__board.pending", timeout=60000); i = await now(); await ph[i].wait_for_function("document.querySelector('#pad button')", timeout=20000)
-                got = "roll" if await ph[i].evaluate("!!document.querySelector('#pad [data-v=roll]')") else "pick"
-                if got == kind: return i
-                if got == "pick": await ph[i].click("#pad .opts button")
-                await ph[i].click("#pad .go"); await tv.wait_for_timeout(700)
-        i = await turn_to("roll"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
-        i = await turn_to("pick"); await ph[i].wait_for_timeout(800); await ph[i].click("#pad .opts button"); await tv.wait_for_timeout(2500)
+                if await ph[i].evaluate("(q) => !!document.querySelector('#pad ' + q)", sel): return i
+                await step(ph[i]); await tv.wait_for_timeout(900)
+        i = await turn_to(".shake"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await step(ph[i])
+        await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); check("흔들어서 상자 열기", True, True)
+        i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
+        i = await turn_to("[data-v='1'][aria-pressed]"); await ph[i].wait_for_timeout(800); await ph[i].click("#pad .opts button"); await tv.wait_for_timeout(2500)
         check("고르면 TV에 표시", await tv.evaluate("document.querySelectorAll('.bmark.on').length > 0"), True)
         await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))
-        await ph[i].reload(); await ph[i].wait_for_function("document.querySelectorAll('#pad button').length > 1", timeout=20000); check("새로고침해도 고르던 화면", await now(), i)
+        was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await ph[i].reload()
+        try: await ph[i].wait_for_function("document.querySelectorAll('#pad button').length > 1", timeout=20000)
+        except Exception: print("멈춘 자리", i, was, await tv.evaluate("JSON.stringify([window.__board.pending, document.getElementById('bsay').textContent, window.__board.g.S.phase])"), await ph[i].evaluate("[window.__join.state, document.getElementById('pad').innerText]")); raise
+        check("새로고침해도 고르던 화면", await now(), i)
         ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate("window.__join.drop()"); await ph[i].context.set_offline(True)
         await ph[i].goto("about:blank"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
         await ph[i].context.set_offline(False); await ph[i].goto(url); await ph[i].wait_for_function("document.querySelector('#pad h2')", timeout=30000); check("다시 들어오면 말판 화면", await ph[i].evaluate("document.body.classList.contains('play')"), True)
+        # 아이템 냥펀치 → 두 휴대폰 흔들기: 더 많이 흔든 쪽이 이기고 왕관을 빼앗음
+        i = await turn_to("[data-v=roll]"); j = (i + 1) % 4
+        await tv.evaluate(f"(() => {{ const B = window.__board, S = B.g.S, L = B.route.main.L; for (const p of S.players) {{ p.items = []; p.cushion = false; }} S.players[{i}].items = ['punch']; S.players[{i}].pos = L[1]; S.players[{j}].pos = L[3]; S.players[{j}].crowns = 1; S.players[{j}].trail = [L[0], L[1], L[2]]; }})()")
+        await ph[i].reload(); await ph[i].wait_for_function("document.querySelector('#pad [data-v=roll]')", timeout=20000)
+        ask = await tv.evaluate(f"(() => {{ const B = window.__board, q = B.pending; q.opts.unshift({{ v: 0, b: '냥펀치' }}); q.ok(0); return q.id; }})()")
+        await ph[i].wait_for_function("document.querySelector('#pad [data-v=back]')", timeout=30000); await ph[i].click(f"#pad [data-v=p{j}]"); await ph[i].click("#pad .go")
+        for k in (i, j): await ph[k].wait_for_function("document.querySelector('#pad .shake')", timeout=60000)
+        await ph[i].evaluate(SHAKE)
+        await tv.wait_for_function(f"window.__board.g.S.players[{j}].crowns === 0", timeout=60000)
+        check("더 흔든 쪽이 왕관을 빼앗음", await tv.evaluate(f"(() => {{ const S = window.__board.g.S, L = window.__board.route.main.L; return [S.players[{i}].crowns >= 1, S.players[{j}].pos === L[1], S.players[{i}].pos === L[1]]; }})()"), [True, True, True])
         # 왕관 3개로 제단 앞에 둔 고양이가 제 차례에 이김 → 고양이 고르기로
         await tv.evaluate("(() => { const S = window.__board.g.S; for (const p of S.players) { p.crowns = 3; p.pos = window.__board.route.front; } })()")
         for _ in range(12):
             if await tv.evaluate("window.__board.g.S.phase === 'over'"): break
             i = await now()
-            if i >= 0 and await btns(ph[i]):
-                if await ph[i].evaluate("!!document.querySelector('#pad .opts [aria-pressed]')"): await ph[i].click("#pad .opts button")
-                await ph[i].click("#pad .go")
+            if i >= 0 and await btns(ph[i]): await step(ph[i])
             await tv.wait_for_timeout(2500)
         check("왕관 3개로 제단", await tv.evaluate("window.__board.g.S.phase"), "over")
         await tv.wait_for_function("!document.getElementById('tv').classList.contains('board')", timeout=60000); await tv.wait_for_timeout(1500)

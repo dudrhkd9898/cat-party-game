@@ -84,6 +84,12 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const addCrown = (id) => { if (crowns[id]) return; const m = new THREE.Mesh(crownGeo, gold); m.position.copy(stands[id]).add(V(0, 0.3, 0)); m.castShadow = true; scene.add(m); crowns[id] = m; };
   const takeCrown = (id) => { if (crowns[id]) scene.remove(crowns[id]); delete crowns[id]; };
 
+  // 상자 칸 표시·오이·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c }), boxGeo = new THREE.BoxGeometry(0.24, 0.2, 0.24), boxMat = lam('#c08a4e');
+  for (const n of N) if (n.special === 'box' && stands[n.id]) { const m = new THREE.Mesh(boxGeo, boxMat); m.position.copy(stands[n.id]).add(V(0.3, 0.1, 0)); m.castShadow = true; scene.add(m); }
+  const traps = {}, trapGeo = new THREE.CapsuleGeometry(0.05, 0.22, 4, 10).rotateZ(Math.PI / 2), trapMat = lam('#4f8a3a'), yarn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), lam('#d9534f')); yarn.visible = false; scene.add(yarn);
+  function setTraps(ids) { for (const id in traps) if (!ids.has(+id)) { scene.remove(traps[id]); delete traps[id]; } for (const id of ids) if (!traps[id]) { const m = traps[id] = new THREE.Mesh(trapGeo, trapMat); m.position.copy(stands[id]).add(V(0, 0.06, 0.14)); m.castShadow = true; scene.add(m); } }
+
   // ───────── 움직임 시계: 시간이 흐르며 fn(0→1) ─────────
   const jobs = new Set(); let t = clock();
   const run = (d, fn) => new Promise((ok) => jobs.add({ t0: t, d, fn, ok })), wait = (d) => run(d, () => {});
@@ -114,19 +120,27 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(0.17, (u) => { c.mix = [['Jump_Land', 0.05 + u * 0.24, 1 - u], ['Idle_Loop', t, u]]; c.yaw = turn * 0.4 * (1 - u); }); c.mix = null; c.yaw = 0; c.busy = false;
   }
   /** 칸까지 못 미쳐 매달렸다가 아래 칸으로 떨어짐. at = 매달리는 칸, to = 떨어지는 칸, hang = 매달리는 시간(놀라서 떨어지면 0) */
-  async function fall(i, at, to, { hang = 1.1 } = {}) {
+  async function fall(i, at, to, { hang = 1.1 } = {}) {   // hang null = 바로 떨어짐(대결에서 진 고양이)
     const c = C[i], a = c.pos.clone(), g = stand(at).add(V(0, -CAT_H * 0.95, 0.16)); c.busy = true;
     if (hang) {
       await run(0.12, (u) => { c.q = 0.25 * u; });
       await run(0.45, (u) => { c.pos.lerpVectors(a, g, u); c.pos.y += 0.25 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; c.arms = smooth(u * 1.4); c.q = -0.1; });
       await run(hang, (u, s) => { c.arms = 1; c.tilt = 0.28 * Math.exp(-1.8 * s) * Math.sin(s * 8) + 0.05 * Math.sin(s * 14) * u; c.pos.copy(g).y -= 0.08 * smooth((u - 0.75) * 4); c.mix = [['Swim_Idle_Loop', s * 1.4, 1]]; });
-    } else await run(0.5, (u) => { c.pos.copy(a).y += u < 0.4 ? 0 : 0.5 * Math.sin((u - 0.4) / 0.6 * Math.PI / 2); c.mix = u < 0.4 ? [['Idle_Loop', 0.4, 1]] : [['Jump_Loop', u * 0.5, 1]]; c.arms = u < 0.4 ? 0 : 1; });
+    } else if (hang === 0) await run(0.5, (u) => { c.pos.copy(a).y += u < 0.4 ? 0 : 0.5 * Math.sin((u - 0.4) / 0.6 * Math.PI / 2); c.mix = u < 0.4 ? [['Idle_Loop', 0.4, 1]] : [['Jump_Loop', u * 0.5, 1]]; c.arms = u < 0.4 ? 0 : 1; });
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
     await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
     c.arms = c.tilt = 0; land(c, 0.5); puff(c.pos, 10, 0.5); shakeT = t; settle();
     await run(1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
     c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false;
+  }
+  /** 털뭉치 던지기 */
+  async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; land(c, 0.4); puff(c.pos); }
+  /** 두 고양이가 한 칸에서 치고받음(먼지 구름). 반환한 함수를 부르면 끝 */
+  function brawl(i, j, id) {
+    const two = [C[i], C[j]], p = stand(id); let on = true; two.forEach((c) => { c.busy = true; });
+    (async () => { while (on) await run(0.16, (u) => { if (!on) return; two.forEach((c, k) => { const s = k ? 1 : -1; c.pos.copy(p).add(v1.set(s * (0.2 - 0.05 * Math.sin(u * 6.28 + k * 3)), 0, 0)); c.yaw = -s * 1.3; c.mix = [[k ? 'Punch_Cross' : 'Punch_Jab', t * 1.6, 1]]; }); }).then(() => { if (on) puff(p.clone().add(V((Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.25, 0.15)), 4, 0.42); }); })();
+    return () => { on = false; two.forEach((c) => { c.busy = false; c.mix = null; c.yaw = 0; }); };
   }
   const cheer = (i, on = true) => { C[i].dance = on; };
   const stars = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(crownGeo, gold); m.scale.setScalar(0.28); m.visible = false; scene.add(m); return m; });
@@ -196,5 +210,5 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, addCrown, takeCrown, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, addCrown, takeCrown, setTraps, throwYarn, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

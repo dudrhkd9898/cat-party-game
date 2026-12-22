@@ -1,5 +1,5 @@
 // 타이틀 화면의 방(TV 쪽): 휴대폰이 QR로 들어오면 빈자리 1P~4P를 하나씩 준다. (2026-12-22)
-// 휴대폰 → TV: join {id}, pick {d: ±1}(고양이 넘기기), ready {on}, len {v: 20|30}(판 길이), start, act·sel {id, v}(말판에서 고르기: pad-view.js), ping {ts}
+// 휴대폰 → TV: join {id}, pick {d: ±1}(고양이 넘기기), ready {on}, len {v: 20|30}(판 길이), start, act·sel {id, v}·shk {id, n}(말판에서 고르기·흔들기: pad-view.js), ping {ts}
 // TV → 휴대폰: state {slot, cat, ready, n, readyN, stage, len, boss}(바뀔 때마다 모두에게), view {v}(말판 하는 동안의 휴대폰 화면), full, busy(이미 시작함), pong {ts}
 // 고양이는 겹치지 않는다(남이 고른 고양이는 건너뜀). 준비하면 못 바꾼다. 모두 준비되고 2명 이상이면 GO_WAIT 뒤 출발.
 // 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → play(말판: 끊긴 자리를 비우지 않고, 모두 끊긴 채 1분이면 끝냄)
@@ -64,7 +64,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
         } else if (m.t === 'ready' && me && stage === 'pick' && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready); sync(); }
         else if (m.t === 'len' && me && stage === 'len' && i === boss() && (m.v === 20 || m.v === 30)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
         else if (m.t === 'start' && me && stage === 'len' && i === boss() && len === 20) { stage = 'play'; views = {}; sync(); on.start(len); }
-        else if ((m.t === 'act' || m.t === 'sel') && me && stage === 'play') on.act(i, m);
+        else if ((m.t === 'act' || m.t === 'sel' || m.t === 'shk') && me && stage === 'play') on.act(i, m);
         else if (m.t === 'ping') { if (seats[i] && seats[i].conn === conn) seats[i].seen = Date.now(); conn.send({ t: 'pong', ts: m.ts }); }
       });
       conn.on('close', () => { if (seats[i] && seats[i].conn === conn) unlink(i); });

@@ -1,5 +1,6 @@
 // 말판을 하는 동안의 휴대폰 화면: TV가 보낸 view 를 그대로 그린다(join.js, 연결 없이 해 보는 title.html?mock=1 이 함께 씀)
-// view = {id, slot, name, color, stam, crowns, head, sub, opts:[{v, b, s, bad}], pick(고르고 나서 확인), go(확인 단추 글), sel}
+// view = {id, slot, name, color, stam, crowns, head, sub, opts:[{v, b, s, bad}], pick(고르고 나서 확인), go(확인 단추 글), sel}   opts 의 main = 주된 단추, off = 못 누름
+// 흔들기 화면 = {…, shake: 단추 글, need(이만큼 흔들면 끝, 없으면 시간이 끝날 때까지)}: 흔들거나 누른 횟수를 {t:'shk', id, n} 으로 보냄
 import { en } from './en-glyph.js';
 /** 숫자·영어는 OK Mallang 글자 그림으로, 나머지는 그대로 */
 export const mix = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace(/(?<![&#])\b[0-9A-Z]+(?![a-z;])|[0-9]+/g, (m) => en(m));
@@ -19,18 +20,35 @@ export const PAD_CSS = `
 .pad button.on { background: #ef8f35; color: #fff; box-shadow: 0 5px 0 #b9611b; }
 .pad button.on small { color: #fff; }
 .pad button.go { width: 100%; margin-top: 16px; min-height: 68px; border-radius: 34px; background: var(--me); color: #fff; box-shadow: 0 5px 0 #0003; font-size: 27px; }
-.pad button.go:disabled { opacity: .45; }
+.pad button:disabled { opacity: .45; }
+.pad button.shake { position: relative; overflow: hidden; width: 100%; min-height: 190px; margin-top: 16px; border-radius: 34px; background: var(--me); color: #fff; box-shadow: 0 5px 0 #0003; font-size: 30px; }
+.pad button.shake i { position: absolute; inset: auto 0 0; height: 0; background: #ffffff55; transition: height .12s; }
+.pad button.shake span { position: relative; }
 .pad button:active { transform: translateY(3px); }
 .pad button:focus-visible { outline: 3px solid #5a3427; outline-offset: 3px; }`;
+// 흔들기 세기: 말판 혼자 시험(board-game.js)과 같은 문턱. 한 번 세게 흔들 때마다 1
+let onShake = [], lastHit = 0;
+if (typeof addEventListener === 'function') addEventListener('devicemotion', (e) => {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null || !onShake.length) return; const n = performance.now();
+  if (Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8) > 9 && n - lastHit > 90) { lastHit = n; onShake = onShake.filter((f) => f()); }
+});
+function drawShake(el, v, send) {
+  const b = document.createElement('button'), bar = document.createElement('i'), txt = document.createElement('span'); let n = 0, sent = 0, timer = 0;
+  b.className = 'shake'; txt.innerHTML = mix(v.shake); b.append(bar, txt); el.append(b);
+  const flush = () => { timer = 0; if (n !== sent) { sent = n; send({ t: 'shk', id: v.id, n }); } };
+  const hit = () => { if (!b.isConnected) return false; n++; if (v.need) bar.style.height = `${Math.min(100, n / v.need * 100)}%`; navigator.vibrate?.(15); if (!timer) timer = setTimeout(flush, 80); return true; };
+  onShake.push(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };
+}
 export function drawPad(el, v, send) {
   el.className = 'pad'; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
   const opts = v.opts || [], many = v.pick && opts.length > 2;
   el.innerHTML = `<div class="top"><span class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</span><span><span class="stat">체력 ${mix(v.stam)}</span><span class="stat">왕관 ${mix(v.crowns)}</span></span></div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}`;
+  if (v.shake) { drawShake(el, v, send); return; }
   const box = document.createElement('div'); box.className = 'opts' + (many ? ' two' : ''); let go = null;
   for (const o of opts) {
     const b = document.createElement('button'); b.dataset.v = o.v;
-    if (!v.pick) { b.className = 'go'; b.style.marginTop = '0'; } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
-    if (o.bad) b.classList.add('bad'); b.innerHTML = mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
+    if (!v.pick) { if (o.main || opts.length === 1) { b.className = 'go'; b.style.marginTop = '0'; } } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
+    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
     b.onclick = () => { if (!v.pick) { send({ t: 'act', id: v.id, v: o.v }); return; } sel = o.v; for (const q of box.children) { const on = q.dataset.v === String(sel); q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } go.disabled = false; send({ t: 'sel', id: v.id, v: sel }); };
     box.append(b);
   }

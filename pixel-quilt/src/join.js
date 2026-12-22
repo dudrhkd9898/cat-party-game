@@ -31,7 +31,7 @@ function pick(m) {
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
 let padId = 0;
-function pad(v) { if (v.opts && v.id !== padId) { padId = v.id; navigator.vibrate?.(60); } drawPad($('pad'), v, send); }
+function pad(v) { if ((v.opts || v.shake) && v.id !== padId) { padId = v.id; navigator.vibrate?.(60); } drawPad($('pad'), v, send); }
 $('start').onclick = () => send({ t: 'start' });
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
