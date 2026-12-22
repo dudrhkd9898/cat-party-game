@@ -275,9 +275,9 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       // 멈추면 바깥부터 어두워져 고양이만 보임
       if (dark > 0.01 && !top) {
         proj.copy(W(S.cat.x, S.cat.y, 0.11)).project(cams[0]);
-        const cx = (proj.x * 0.5 + 0.5) * hw2, cy = (0.5 - proj.y * 0.5) * h, big = Math.hypot(hw2, h) * 1.1, small = h * 0.1;
+        const cx = (proj.x * 0.5 + 0.5) * hw2, cy = (0.5 - proj.y * 0.5) * h, big = Math.hypot(hw2, h) * 1.1, small = 0;   // 2026-12-22 사용자: 멈추면 완전히 어두워짐(고양이도 안 보임)
         const r = big + (small - big) * (1 - Math.pow(1 - dark, 2.2));
-        over += `<div class="fdark" style="background:radial-gradient(circle at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent ${r.toFixed(0)}px, rgba(3,5,8,.985) ${(r + h * 0.07).toFixed(0)}px)"></div>`;
+        over += `<div class="fdark" style="background:radial-gradient(circle at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent ${r.toFixed(0)}px, rgba(0,0,0,${(0.985 + 0.015 * dark).toFixed(3)}) ${(r + h * 0.07 * (1 - dark) + 1).toFixed(0)}px)"></div>`;
       }
       if (S.near > 0) over += `<div class="fvig" style="opacity:${(S.near * 0.8).toFixed(2)}"></div>`;
     } else {
