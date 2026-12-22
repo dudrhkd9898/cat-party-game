@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'maps'))
 import clay
 from clay import Geo, lin, mixc, fbm, pillow, rock_poly, tube, Rnd, T, Rz, Rx, S, solid, arc, loop_noise, rounded
 OUT = os.path.join(ROOT, 'pixel-quilt', 'public', 'title'); os.makedirs(OUT, exist_ok=True)
-K = 0.1; SEA = 0.012; BIG = 1.42; SHIFT = (1.75, 4.6)      # 섬은 원래 m 로 만들고 마지막에 K, BIG 배
+K = 0.1; SEA = 0.012; BIG = 1.42; SHIFT = (1.85, 2.9)      # 섬은 원래 m 로 만들고 마지막에 K, BIG 배
 PAL = dict(rock='#ac9091', rockTop='#bfa39d', grass='#bdb653', grassTop='#c9c263', grassLow='#a39b45', lush='#9da64c', cream='#f0e6d8', creamLow='#ddccb8',
            sand='#f6dfb6', wet='#e6c795', pine='#86a561', pine2='#5f8a5a', coral='#e5886a', yellow='#f2c85f', orange='#eeab5a', creamT='#f3e4c8',
            trunk='#8f5f47', gold='#f7ca5c', ruin='#dccab6', nose='#ccb1ad', dark='#1d1416')
@@ -220,34 +220,8 @@ put(tu, 'grassblade')
 from mathutils import Matrix
 for o in objs: o.data.transform(Matrix.Translation((*SHIFT, 0)) @ Matrix.Scale(BIG * K, 4))
 
-# ── 앞쪽 모래톱(고양이 무대). 좌표: x 오른쪽, y 뒤 ──
-STAGE = dict(cx=0.0, cy=-6.55, rx=1.75, ry=0.62, h=0.15)
-sg_ = Geo(); NR, NA = 26, 120; vs = [(STAGE['cx'], STAGE['cy'], STAGE['h'])]; 
-def edge(t): return 1 + 0.07 * math.sin(3 * t + 1) + 0.05 * math.sin(5 * t + 2.2) + 0.025 * math.sin(9 * t)
-for j in range(1, NR + 1):
-    u = j / NR * 1.18
-    for i in range(NA):
-        t = 2 * math.pi * i / NA; x = STAGE['cx'] + math.cos(t) * STAGE['rx'] * edge(t) * u; y = STAGE['cy'] + math.sin(t) * STAGE['ry'] * edge(t) * u
-        s = max(0.0, (u - 0.62) / 0.56); s = min(1, s); h = STAGE['h'] * (1 - s * s * (3 - 2 * s)) - 0.05 * s
-        h += 0.010 * (fbm(np.array([[x * 3, y * 3, 0]]), 2, 4)[0] - 0.5) * 2 * (1 - s); vs.append((x, y, h))
-fs = [(0, 1 + i, 1 + (i + 1) % NA) for i in range(NA)] + [(1 + (j - 1) * NA + i, 1 + j * NA + i, 1 + j * NA + (i + 1) % NA, 1 + (j - 1) * NA + (i + 1) % NA) for j in range(1, NR) for i in range(NA)]
-vs = np.array(vs); wetk = np.clip(1 - (vs[:, 2] - SEA) / 0.045, 0, 1); sg_.add(vs, fs, mixc(C['sand'], C['wet'], wetk)); put(sg_, 'stage')
-def tinted(b, col_):
-    zz = b.verts()[:, 2]; k = (zz - zz.min()) / max(np.ptp(zz), 1e-6); b.tint(lambda V, c: mixc(C[col_] * 0.8, np.minimum(C[col_] * 1.12, 1), k)); return b
-dec = Geo(); R = Rnd(5)
-for x, y, s in ((-1.66, -6.42, .34), (-1.42, -6.2, .2), (-1.78, -6.72, .17), (1.72, -6.35, .3), (1.5, -6.16, .17), (1.2, -6.13, .1)):
-    b = pillow((s, s * .85, s * .8), 2.7, 8, cuts=[((R.u(-1, 1), R.u(-1, 1), .6), .8, .7), ((R.u(-1, 1), -1, .3), .85, .7)], bump=.03, seed=int(s * 99)); dec.merge(tinted(b, 'rock'), T(x, y, .05 + s * .2) @ Rz(x * 5))
-put(dec, 'stone')
-grass = Geo()
-def tuft(x, y, z, n, h):
-    for i in range(n):
-        a = R.u(0, 6.28); l = R.u(.35, .9) * h; H = h * R.u(.7, 1.1); w = h * .12; ox, oy = math.cos(a), math.sin(a); px, py = -oy, ox; P = []
-        for t in (0, .4, .75, 1):
-            c = np.array([x + ox * l * t * t * .8, y + oy * l * t * t * .8, z + H * t * (1 - .25 * t)]); ww = w * (1 - t) ** .7 + .001; P += [c - np.array([px, py, 0]) * ww, c + np.array([px, py, 0]) * ww]
-        cs = [mixc(C['lush'] * .85, C['grassTop'] * 1.05, np.array(t)) for t in (0, 0, .4, .4, .75, .75, 1, 1)]
-        fs = [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 7, 6)]; grass.add(np.array(P), fs, np.minimum(np.array(cs), 1))
-for x, y, n, h in ((-1.5, -6.42, 12, .2), (-1.28, -6.22, 9, .13), (1.52, -6.3, 12, .19), (1.33, -6.24, 8, .12), (-.75, -6.12, 7, .1), (.8, -6.1, 6, .09)): tuft(x, y, .1, n, h)
-put(grass, 'grassblade')
+# ── 앞쪽 뗏목은 make_raft.py 가 따로 만듦. 여기서는 물가 거품 지도에 자리만 넣음 ──
+RAFT = json.load(open(os.path.join(OUT, 'raft.json')))
 
 # ── 구석 그늘 → 내보내기 ──
 sol = [o for o in objs if o['kind'] not in ('water', 'grassblade', 'foam')]
@@ -259,11 +233,15 @@ for o in objs:
 from scipy.ndimage import distance_transform_edt as edt
 from PIL import Image
 BOX = [-5.2, -8.0, 8.8, 9.4]; PPM = 110; MAX = 1.0; W = int((BOX[2] - BOX[0]) * PPM); H = int((BOX[3] - BOX[1]) * PPM)
-lb = clay.scene_bvh([o for o in objs if o['kind'] in ('rock', 'sand', 'stage', 'stone')]); land = np.zeros((H, W), bool); dn = Vector((0, 0, -1))
+lb = clay.scene_bvh([o for o in objs if o['kind'] in ('rock', 'sand', 'stone')]); land = np.zeros((H, W), bool); dn = Vector((0, 0, -1))
 for j in range(H):
     for i in range(W):
         h = lb.ray_cast(Vector((BOX[0] + (i + .5) / PPM, BOX[1] + (j + .5) / PPM, 9)), dn, 20); land[j, i] = h[0] is not None and h[0].z > SEA
-Image.fromarray((np.clip(edt(~land) / PPM / MAX, 0, 1) * 255).astype(np.uint8)[::-1]).save(os.path.join(OUT, 'title-shore.png'))
+cx, cy = RAFT['pos'][0], -RAFT['pos'][1]; ca, sa = math.cos(RAFT['yaw']), math.sin(RAFT['yaw'])      # 뗏목 자리(살짝 돌려 놓음)
+gx, gy = np.meshgrid(BOX[0] + (np.arange(W) + .5) / PPM - cx, BOX[1] + (np.arange(H) + .5) / PPM - cy); lx, ly = gx * ca + gy * sa, -gx * sa + gy * ca; rb = RAFT['box']
+raftm = (lx > rb[0] + .02) & (lx < rb[2] - .02) & (ly > rb[1] + .02) & (ly < rb[3] - .02)
+dist = np.minimum(edt(~land), np.where(raftm, edt(raftm), edt(~raftm)) + 3.0)      # 뗏목은 둘레에만 가는 거품(아래가 하얗게 비치지 않게)
+Image.fromarray((np.clip(dist / PPM / MAX, 0, 1) * 255).astype(np.uint8)[::-1]).save(os.path.join(OUT, 'title-shore.png'))
 kinds = {}
 for o in objs: kinds.setdefault(o['kind'], []).append(o)
 bpy.ops.object.select_all(action='DESELECT'); keep = []
@@ -277,5 +255,5 @@ glb = '/tmp/title-raw.glb'      # 다음: npx @gltf-transform/cli@4 quantize 로
 bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_yup=True, export_apply=False, export_normals=True, export_texcoords=False,
                           export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True,
                           export_animations=False, export_cameras=False, export_lights=False, export_extras=False)
-json.dump(dict(sea_z=SEA, shore=dict(box=BOX, max=MAX, file='title-shore.png'), stage=STAGE), open(os.path.join(OUT, 'title-island.json'), 'w'), indent=1)
+json.dump(dict(sea_z=SEA, shore=dict(box=BOX, max=MAX, file='title-shore.png')), open(os.path.join(OUT, 'title-island.json'), 'w'), indent=1)
 print('glb %.2f MB' % (os.path.getsize(glb) / 1e6), {k: len(L[0].data.polygons) for k, L in kinds.items()})

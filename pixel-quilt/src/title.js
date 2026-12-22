@@ -1,4 +1,4 @@
-// TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 모래톱으로 내려온다.
+// TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰 연결은 아직 없음(시험 버튼).
 // 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림)
 import * as THREE from 'three';
@@ -60,7 +60,8 @@ Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6.5, bottom: -5.5, n
 scene.add(sun, sun.target, new THREE.HemisphereLight('#dcf1ff', '#e9cfa0', 1.55), makeSky(U));
 
 const base = './title/', info = await (await fetch(base + 'title-island.json')).json();
-const [gltf, shore, rig] = await Promise.all([loadGLB(window.TITLE_GLB || base + 'title-island.glb'),
+const raftInfo = await (await fetch(base + 'raft.json')).json();
+const [gltf, raftGltf, shore, rig] = await Promise.all([loadGLB(window.TITLE_GLB || base + 'title-island.glb'), loadGLB(window.TITLE_RAFT || base + 'raft.glb'),
   new THREE.TextureLoader().loadAsync(base + info.shore.file), loadDollRig(undefined, ...(CAT_FILE ? [CAT_FILE, { all: true }] : [null]))]);
 U.uShore.value = shore; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max; U.uAoMap.value = shore;
 scene.add(makeSea(U, info.sea_z));
@@ -72,6 +73,9 @@ gltf.scene.traverse((m) => {
   m.castShadow = kind !== 'water'; m.receiveShadow = kind !== 'water';
 });
 scene.add(gltf.scene);
+// 뗏목: 고양이·고리·먼지는 모두 뗏목에 태워 함께 출렁임
+const deck = new THREE.Group(), tilt = new THREE.Group(); tilt.position.set(raftInfo.pos[0], info.sea_z - raftInfo.water, raftInfo.pos[1]); deck.rotation.y = raftInfo.yaw; tilt.add(deck); scene.add(tilt);
+raftGltf.scene.traverse((m) => { if (m.isMesh) { m.material = clayMaterial((m.name || m.parent.name).replace(/^K_/, ''), U); m.castShadow = m.receiveShadow = true; } }); deck.add(raftGltf.scene);
 /** 멀리 보이는 폭포: 아래로 흐르는 밝은 줄 */
 function fallMaterial() {
   return new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'varying vec3 p; void main(){ p = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
@@ -94,22 +98,23 @@ const clouds = [];
 // ───────── 고양이 ─────────
 const CATS = [['cheese', '치즈', '--c1'], ['mack', '고등어', '--c2'], ['berry', '딸기', '--c3'], ['tux', '턱시도', '--c4']];
 const YAW = +(Q.get('yaw') || 0);
-const SPOT = [[-0.9, 6.48], [-0.31, 6.6], [0.29, 6.64], [0.86, 6.5]], FALL = 0.62, DROP = 2.3, H = 0.56;
+const SPOT = [[-0.72, 0.1], [-0.24, 0.12], [0.24, 0.12], [0.72, 0.1]], FALL = 0.62, DROP = 2.3, H = 0.66;
 const fabrics = createFabrics(), clipNames = Object.keys(rig.clips), clip = (n) => (clipNames.includes(n) ? n : 'Idle_Loop');
 let S = 0; const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 8, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.7, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const ray = new THREE.Raycaster(), sand = []; gltf.scene.traverse((m) => { if (m.isMesh && /stage/.test(m.name + m.parent.name)) sand.push(m); }); scene.updateMatrixWorld(true);
+scene.updateMatrixWorld(true);
 const cats = CATS.map(([kind, name, col], i) => {
   const c = makeFeltDoll(fabrics, rig, kind), [x, z] = SPOT[i], color = getComputedStyle(document.documentElement).getPropertyValue(col).trim();
   c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true);
   S ||= H / new THREE.Box3().setFromObject(c.object, true).getSize(new THREE.Vector3()).y;
-  ray.set(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0)); const y = ray.intersectObjects(sand)[0]?.point.y ?? 0.15;
-  const root = new THREE.Group(); root.add(c.object); c.object.scale.setScalar(S); root.position.set(x, y, z); root.rotation.y = YAW - x * 0.22; root.visible = false; scene.add(root);
+  const y = raftInfo.deck;   // SPOT 은 화면에서 본 방향 기준이라 뗏목이 돌아간 만큼 되돌려 놓음
+  const aa = raftInfo.yaw - raftInfo.face, lx = x * Math.cos(aa) - z * Math.sin(aa), lz = x * Math.sin(aa) + z * Math.cos(aa);
+  const root = new THREE.Group(); root.add(c.object); c.object.scale.setScalar(S); root.position.set(lx, y, lz); root.rotation.y = YAW - x * 0.2 - raftInfo.yaw; root.visible = false; deck.add(root);
   c.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   // 빈자리 표시: 모래 위 고리(고양이 색)
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.012, z); scene.add(ring);
-  const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; scene.add(p); return p; });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
+  const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; deck.add(p); return p; });
   const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.textContent = `${i + 1}P ${name}`; $('tags').append(tag);
-  return { ...c, root, ring, puffs, tag, x, y, z, t0: null, hop: -9, i };
+  return { ...c, root, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, hop: -9, i };
 });
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
 let joined = 0;
@@ -128,10 +133,10 @@ function updateCat(c, now) {
     if (hop >= 0 && hop < 0.42) { h = 0.13 * Math.sin(Math.PI * hop / 0.42); sy *= 1 + 0.06 * Math.sin(Math.PI * hop / 0.42); }
     const cheer = joined === 4 && cats[3].t0 != null ? cl((now - cats[3].t0 - 1.2) / 0.4) : 0;   // 넷이 다 모이면 신나서 춤
     c.poseMix(w > 0 ? [[clip('Jump_Land'), Math.min(b * 0.9, 0.5), w], ['Idle_Loop', now + c.i * 0.7, 1 - w]] : cheer > 0 ? [['Idle_Loop', now + c.i * 0.7, 1 - cheer], [clip('Dance_Loop'), now + c.i * 0.13, cheer]] : [['Idle_Loop', now + c.i * 0.7, 1]]);
-    if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.x - c.x) * 0.05; }); }
+    if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.sx - c.sx) * 0.05; }); }
   }
   c.root.position.y = c.y + h; c.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-  v.set(c.x, c.y + h + H * sy + 0.05, c.z).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
+  v.set(c.x, c.y + h + H * sy + 0.05, c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
 // ───────── 화면 ─────────
 function fit() {
@@ -143,6 +148,9 @@ function draw(t) {
   cam.position.set(CAM.x + m * 0.12 * Math.sin(t * 0.16), CAM.y + m * 0.02 * Math.sin(t * 0.23), CAM.z); cam.lookAt(LOOK); cam.updateMatrixWorld();
   v.set(0, CAM.y, -390).project(cam); U.uHorizon.value = v.y * 0.5 + 0.5;
   clouds.forEach((g, i) => { g.position.x = g.userData.x + m * ((t * (0.03 + i * 0.006)) % 6); });
+  // 출렁임 + 고양이가 내려앉을 때마다 한 번씩 꾹 눌림
+  let dip = 0, roll = 0; for (const c of cats) if (c.t0 != null) { const b = t - c.t0 - FALL; if (b > 0) { const k = Math.exp(-b * 2.6) * Math.sin(b * 8); dip += k * 0.05; roll += k * c.sx * 0.045; } }
+  tilt.position.y = info.sea_z - raftInfo.water + 0.012 * Math.sin(t * 1.1) - dip; tilt.rotation.set(0.008 * Math.sin(t * 0.95), 0, 0.010 * Math.sin(t * 0.8 + 1) - roll); tilt.updateMatrixWorld();
   cats.forEach((c) => updateCat(c, t)); renderer.render(scene, cam);
 }
 hud(); fit(); addEventListener('resize', () => { fit(); if (STILL) draw(T0); });
