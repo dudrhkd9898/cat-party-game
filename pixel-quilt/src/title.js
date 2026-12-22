@@ -1,0 +1,153 @@
+// TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 모래톱으로 내려온다.
+// 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰 연결은 아직 없음(시험 버튼).
+// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림)
+import * as THREE from 'three';
+import { loadGLB } from './load-glb.js';
+import { makeUniforms } from './camp-scene.js';
+import { clayMaterial, makeSky, makeSea } from './clay-look.js';
+import { createFabrics } from './from-quilt/fabric.js';
+import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { GLYPH } from './title-logo.js';
+
+const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (Q.get('ui') === '0') document.body.classList.add('bare');
+const tv = $('tv');
+const CAT_FILE = { user: './figure/cat-user.glb', manul: './figure/manul-cat.glb' }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
+
+// ───────── 로고 ─────────
+{
+  const line = (text, size, cx, top, gap, arc, delay) => {
+    const g = [...text].map((c) => GLYPH[c]), k = size / 88, W = g.reduce((a, x) => a + x.w * k, 0) + gap * (g.length - 1);
+    let x = cx - W / 2;
+    return g.map((q, i) => { const w = q.w * k, mx = x + w / 2, u = (mx - cx) / (W / 2 || 1); x += w + gap;
+      return { d: q.d, k, x: mx, y: top + arc * u * u + (88 - q.h) * k * 0.5, r: u * arc * 0.16, delay: delay + i * 0.07, w }; });
+  };
+  const A = line('냥봉섬', 236, 450, 16, 6, 16, 0.05), B = line('왕좌쟁탈전', 118, 450, 282, 5, -12, 0.35);
+  const at = (q) => `transform="translate(${q.x} ${q.y}) rotate(${q.r}) scale(${q.k})"`;
+  // 봉의 ㅂ 위 두 기둥에 뾰족한 귀, 섬 위에 기울어진 왕관
+  const EARS = '<path d="M-31 15 L-33 -9 Q-32 -14 -27 -11 L-9 5 Z M31 15 L33 -9 Q32 -14 27 -11 L9 5 Z"/>';
+  const layer = (L, cls, extra = '') => `<g ${cls}>${L.map((q, i) => `<g ${at(q)}><g class="ch" style="animation-delay:${q.delay}s"><path d="${q.d}"/>${L === A && i === 1 ? EARS : ''}</g></g>`).join('')}${extra}</g>`;
+  const st = (c, w) => `fill="${c}" stroke="${c}" stroke-linejoin="round" vector-effect="none" stroke-width="${w}"`;
+  const crown = `<g transform="translate(${A[2].x + 78} ${A[2].y - 2}) rotate(20)"><g class="ch" style="animation-delay:.75s"><path d="M-40 6 L-47 -40 L-22 -21 L0 -53 L22 -21 L47 -40 L40 6 Q0 16 -40 6 Z" fill="#ffd23f" stroke="#5a3427" stroke-width="9" stroke-linejoin="round"/><circle cy="-11" r="7.5" fill="#e5506f"/></g></g>`;
+  $('logo').innerHTML = `<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="-5" x2="0" y2="86"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#f47a2c"/></linearGradient></defs>
+    <g transform="translate(0 9)">${layer(A, st('#3d2119', 19))}${layer(B, st('#3d2119', 27))}</g>
+    ${layer(A, st('#5a3427', 19))}${layer(B, st('#5a3427', 27))}
+    ${layer(A, st('#fff4da', 8.5))}${layer(A, 'fill="url(#lg)"')}${layer(B, 'fill="#fff4da"')}${crown}`;
+}
+// ───────── QR(모양만) ─────────
+{
+  const q = window.qrcode(3, 'M'); q.addData('냥봉섬 타이틀 초안'); q.make(); const n = q.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  $('qr').setAttribute('viewBox', `-1 -1 ${n + 2} ${n + 2}`); $('qr').innerHTML = `<rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" rx="1.6" fill="#fff"/><path d="${d}" fill="#3d2119" shape-rendering="crispEdges"/>`;
+}
+
+// ───────── 장면 ─────────
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping;
+tv.prepend(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 400), U = makeUniforms();
+const setC = (k, h) => U[k].value.set(h);
+setC('uSkyTL', '#6cc3ea'); setC('uSkyTR', '#7fccec'); setC('uSkyHL', '#d5f1ee'); setC('uSkyHR', '#fff0cf'); setC('uSunGlow', '#2a2010');
+setC('uSeaNear', '#35b3bd'); setC('uSeaMid', '#4fc3c9'); setC('uSeaFar', '#a5e2df'); setC('uFoam', '#ffffff');
+U.uOrtho.value = 0; U.uSunUV.value.set(0.86, 0.86); U.uGlitter.value.set(0.8, 0.12);
+const CAM = new THREE.Vector3(0, 1.12, 10.1), LOOK = new THREE.Vector3(0, 0.98, 0);
+const touch = navigator.maxTouchPoints > 0;
+const sun = new THREE.DirectionalLight('#fff1cc', 2.55); sun.position.set(-7, 8.5, 9.5); sun.target.position.set(0, 0.5, 1); sun.castShadow = true;
+sun.shadow.mapSize.setScalar(touch ? 2048 : 4096); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6.5, bottom: -5.5, near: 1, far: 30 });
+scene.add(sun, sun.target, new THREE.HemisphereLight('#dcf1ff', '#e9cfa0', 1.55), makeSky(U));
+
+const base = './title/', info = await (await fetch(base + 'title-island.json')).json();
+const [gltf, shore, rig] = await Promise.all([loadGLB(window.TITLE_GLB || base + 'title-island.glb'),
+  new THREE.TextureLoader().loadAsync(base + info.shore.file), loadDollRig(undefined, ...(CAT_FILE ? [CAT_FILE, { all: true }] : [null]))]);
+U.uShore.value = shore; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max; U.uAoMap.value = shore;
+scene.add(makeSea(U, info.sea_z));
+gltf.scene.traverse((m) => {
+  if (!m.isMesh) return;
+  const kind = (m.name || m.parent.name).replace(/^K_/, '');
+  m.material = kind === 'water' ? fallMaterial() : clayMaterial(kind, U);
+  if (kind === 'grassblade') m.material.side = THREE.DoubleSide;
+  m.castShadow = kind !== 'water'; m.receiveShadow = kind !== 'water';
+});
+scene.add(gltf.scene);
+/** 멀리 보이는 폭포: 아래로 흐르는 밝은 줄 */
+function fallMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'varying vec3 p; void main(){ p = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    fragmentShader: `varying vec3 p; uniform float uT; void main(){ float a = sin(p.x * 95.0 + sin(p.y * 5.0) * 0.8) * 0.5 + 0.5; float b = sin(p.y * 16.0 + uT * 5.0 + p.x * 38.0) * 0.5 + 0.5;
+      gl_FragColor = vec4(mix(vec3(0.42, 0.80, 0.88), vec3(1.0), smoothstep(0.35, 0.75, a * 0.55 + b * 0.45)), 1.0);
+      #include <colorspace_fragment>
+    }` });
+}
+// 뭉게구름: 둥근 덩어리를 겹쳐 만들고 아주 천천히 흐름
+const clouds = [];
+{
+  const g0 = new THREE.SphereGeometry(1, 20, 14), mat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#a9c9dc', emissiveIntensity: 0.42 });
+  for (const [x, y, z, s] of [[-10.5, 4.4, -13, 1.15], [9.8, 3.7, -15, 1.0], [-13, 2.1, -20, 0.95], [14.5, 6.3, -18, 1.25], [4.5, 1.7, -24, 0.8]]) {
+    const g = new THREE.Group();
+    for (const [a, b, r] of [[0, 0, 0.8], [-0.95, -0.2, 0.55], [0.95, -0.17, 0.6], [-1.65, -0.38, 0.34], [1.7, -0.36, 0.38], [0.42, 0.3, 0.55]]) { const m = new THREE.Mesh(g0, mat); m.position.set(a, b, 0); m.scale.set(r, r * 0.82, r * 0.7); g.add(m); }
+    g.position.set(x, y, z); g.scale.setScalar(s); g.userData.x = x; scene.add(g); clouds.push(g);
+  }
+}
+
+// ───────── 고양이 ─────────
+const CATS = [['cheese', '치즈', '--c1'], ['mack', '고등어', '--c2'], ['berry', '딸기', '--c3'], ['tux', '턱시도', '--c4']];
+const YAW = +(Q.get('yaw') || 0);
+const SPOT = [[-0.9, 6.48], [-0.31, 6.6], [0.29, 6.64], [0.86, 6.5]], FALL = 0.62, DROP = 2.3, H = 0.56;
+const fabrics = createFabrics(), clipNames = Object.keys(rig.clips), clip = (n) => (clipNames.includes(n) ? n : 'Idle_Loop');
+let S = 0; const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 8, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.7, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const ray = new THREE.Raycaster(), sand = []; gltf.scene.traverse((m) => { if (m.isMesh && /sand/.test(m.name + m.parent.name)) sand.push(m); }); scene.updateMatrixWorld(true);
+const cats = CATS.map(([kind, name, col], i) => {
+  const c = makeFeltDoll(fabrics, rig, kind), [x, z] = SPOT[i], color = getComputedStyle(document.documentElement).getPropertyValue(col).trim();
+  c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true);
+  S ||= H / new THREE.Box3().setFromObject(c.object, true).getSize(new THREE.Vector3()).y;
+  ray.set(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0)); const y = ray.intersectObjects(sand)[0]?.point.y ?? 0.15;
+  const root = new THREE.Group(); root.add(c.object); c.object.scale.setScalar(S); root.position.set(x, y, z); root.rotation.y = YAW - x * 0.22; root.visible = false; scene.add(root);
+  c.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  // 빈자리 표시: 모래 위 고리(고양이 색)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.012, z); scene.add(ring);
+  const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; scene.add(p); return p; });
+  const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.textContent = `${i + 1}P ${name}`; $('tags').append(tag);
+  return { ...c, root, ring, puffs, tag, x, y, z, t0: null, hop: -9, i };
+});
+const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
+let joined = 0;
+function join(now) { if (joined >= 4) return; cats[joined++].t0 = now; hud(); }
+function hud() { $('count').textContent = joined ? (joined < 4 ? `${joined}마리 도착!` : '모두 모였어요!') : '네 마리까지'; $('add').disabled = joined >= 4; }
+function updateCat(c, now) {
+  const on = c.t0 != null && now >= c.t0, a = now - c.t0; c.root.visible = on; c.tag.classList.toggle('on', on && a > FALL + 0.12);
+  c.ring.visible = !on || a < FALL; c.ring.scale.setScalar(CALM ? 1 : 1 + 0.06 * Math.sin(now * 2.4 + c.i));
+  const b = a - FALL; c.puffs.forEach((p) => { p.visible = on && b > 0 && b < 0.55; if (!p.visible) return; const u = b / 0.55, r = 0.12 + 0.3 * (1 - (1 - u) ** 3); p.position.set(c.x + Math.cos(p.userData.a) * r, c.y + 0.05 + 0.08 * u, c.z + Math.sin(p.userData.a) * r * 0.6 + 0.05); p.scale.setScalar(0.10 + 0.12 * u); p.material.opacity = 0.9 * (1 - u) ** 1.2; });
+  if (!on) return;
+  let h = 0, sy = 1;
+  if (a < FALL) { const u = a / FALL; h = DROP * (1 - u * u); sy = 1 + 0.16 * u; c.poseMix([[clip('Jump_Loop'), now % 1, 1]]); }
+  else {
+    sy = 1 - 0.36 * Math.exp(-b * 7.5) * Math.cos(b * 19);                          // 착지: 납작 → 통통
+    const w = cl(1 - (b - 0.25) / 0.35), hop = now - c.hop;
+    if (hop >= 0 && hop < 0.42) { h = 0.13 * Math.sin(Math.PI * hop / 0.42); sy *= 1 + 0.06 * Math.sin(Math.PI * hop / 0.42); }
+    const cheer = joined === 4 && cats[3].t0 != null ? cl((now - cats[3].t0 - 1.2) / 0.4) : 0;   // 넷이 다 모이면 신나서 춤
+    c.poseMix(w > 0 ? [[clip('Jump_Land'), Math.min(b * 0.9, 0.5), w], ['Idle_Loop', now + c.i * 0.7, 1 - w]] : cheer > 0 ? [['Idle_Loop', now + c.i * 0.7, 1 - cheer], [clip('Dance_Loop'), now + c.i * 0.13, cheer]] : [['Idle_Loop', now + c.i * 0.7, 1]]);
+    if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.x - c.x) * 0.05; }); }
+  }
+  c.root.position.y = c.y + h; c.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
+  v.set(c.x, c.y + h + H * sy + 0.05, c.z).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
+}
+// ───────── 화면 ─────────
+function fit() {
+  const w = tv.clientWidth, h = tv.clientHeight, pr = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix();
+}
+const clock = { t0: performance.now(), getElapsedTime() { return (performance.now() - this.t0) / 1000; } };
+function draw(t) {
+  U.uT.value = t; const m = CALM || STILL ? 0 : 1;
+  cam.position.set(CAM.x + m * 0.12 * Math.sin(t * 0.16), CAM.y + m * 0.02 * Math.sin(t * 0.23), CAM.z); cam.lookAt(LOOK); cam.updateMatrixWorld();
+  v.set(0, CAM.y, -390).project(cam); U.uHorizon.value = v.y * 0.5 + 0.5;
+  clouds.forEach((g, i) => { g.position.x = g.userData.x + m * ((t * (0.03 + i * 0.006)) % 6); });
+  cats.forEach((c) => updateCat(c, t)); renderer.render(scene, cam);
+}
+hud(); fit(); addEventListener('resize', () => { fit(); if (STILL) draw(T0); });
+const T0 = +(Q.get('t') || 0), N = +(Q.get('n') || 0);
+for (let i = 0; i < N; i++) join(STILL ? 0 : 0.2 + i * 0.3);
+$('add').onclick = () => join(clock.getElapsedTime());
+$('reset').onclick = () => { joined = 0; cats.forEach((c) => { c.t0 = null; c.hit = false; c.hop = -9; }); hud(); };
+$('loading').remove(); window.__title = { draw, cam, scene, sun, U, cats, join, CAM, LOOK };
+if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { draw(clock.getElapsedTime()); window.__ready = true; });

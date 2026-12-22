@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>냥봉섬 타이틀 초안</title>
+    <meta name="claude:search" content="고양이 파티 게임 냥봉섬 왕좌쟁탈전의 TV 타이틀 화면 초안. 고양이 얼굴 모양 산이 있는 3D 섬과 바다가 배경이고, 위에 큰 글자 로고, 구석에 QR과 방 코드 카드가 있다. 버튼을 누르면 고양이가 하늘에서 앞쪽 모래톱으로 한 마리씩 내려온다." />
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
+      :root { --cream: #fff4da; --ink: #5a3427; --c1: #ef8f35; --c2: #5f7fb5; --c3: #e5709a; --c4: #4a4a5c; color-scheme: light; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #2f6f86; color: var(--cream); font: 17px/1.4 'Jua', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+      #tv { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #9fd8ea; container-type: size; }
+      #tv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      #logo { position: absolute; left: 2.2cqw; top: 9cqh; width: 43cqw; overflow: visible; }
+      #logo .ch { transform-box: fill-box; transform-origin: 50% 100%; animation: pop .62s cubic-bezier(.3, 1.7, .5, 1) backwards; }
+      @keyframes pop { from { transform: translateY(-60px) scale(.2); opacity: 0; } 45% { opacity: 1; } to { transform: none; } }
+      #join { position: absolute; right: 2.4cqw; bottom: 4.2cqh; width: 14.6cqw; padding: 1.1cqw 1.1cqw 1cqw; background: var(--cream); color: var(--ink); border-radius: 2cqw; box-shadow: 0 .55cqw 0 #d9a765; text-align: center; word-break: keep-all; animation: rise .5s .75s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+      @keyframes rise { from { transform: translateY(120%); } }
+      #join h2 { margin: 0 0 .6cqw; font-weight: 400; font-size: 1.75cqw; line-height: 1.15; }
+      #qr { display: block; width: 100%; aspect-ratio: 1; }
+      #code { margin-top: .5cqw; font-size: 2.7cqw; line-height: 1; letter-spacing: .12em; padding-left: .12em; }
+      #count { margin-top: .5cqw; font-size: 1.6cqw; line-height: 1.2; color: #8a5a3c; }
+      .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-size: 1.75cqw; line-height: 1; padding: .55cqw 1cqw .5cqw; border-radius: 9cqw; border: .22cqw solid #fff; opacity: 0; transition: opacity .2s; will-change: transform; }
+      .tag.on { opacity: 1; }
+      #test { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 16px 14px 6px; }
+      #test button { font: inherit; font-size: 18px; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 24px; background: var(--cream); color: var(--ink); box-shadow: 0 4px 0 #d9a765; cursor: pointer; }
+      #test button:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9a765; }
+      #test button:disabled { opacity: .5; }
+      #test button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+      #note { margin: 0 auto; padding: 6px 18px 22px; max-width: 640px; text-align: center; font-size: 15px; word-break: keep-all; text-wrap: balance; }
+      #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #9fd8ea; color: var(--ink); font-size: 3cqw; z-index: 5; }
+      body.bare #test, body.bare #note { display: none; }
+      @media (prefers-reduced-motion: reduce) { #logo .ch, #join { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <main id="tv">
+      <svg id="logo" viewBox="0 0 900 420" role="img" aria-label="냥봉섬 왕좌쟁탈전"></svg>
+      <div id="tags"></div>
+      <section id="join" aria-label="참가 안내">
+        <h2>휴대폰으로 찍어요</h2>
+        <svg id="qr" role="img" aria-label="참가 QR(모양만)"></svg>
+        <div id="code">7K2M</div>
+        <div id="count"></div>
+      </section>
+      <div id="loading">섬으로 가는 중…</div>
+    </main>
+    <div id="test"><button id="add">고양이 참가</button><button id="reset">처음부터</button></div>
+    <p id="note">위가 TV에 나올 화면이에요. QR과 방 코드는 아직 모양만 있어요.</p>
+    <script src="./vendor/qrcode.js"></script>
+    <script type="module" src="./src/title.js"></script>
+  </body>
+</html>
