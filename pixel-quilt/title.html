@@ -29,6 +29,18 @@
       .tag.off { opacity: .45; }
       .tag.ready::after { content: '준비'; position: absolute; left: 50%; bottom: calc(100% + .5cqw); transform: translateX(-50%); padding: .4cqw .9cqw .35cqw; font-size: 1.5cqw; border-radius: 9cqw; background: #fff; color: #5a3427; }
       #logo, #tags, #join { transition: opacity .35s; }
+      #route { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .dot { transform-box: fill-box; transform-origin: 50% 60%; animation: dot .32s cubic-bezier(.3, 1.8, .5, 1) backwards; }
+      @keyframes dot { from { transform: scale(0); } }
+      #lens { position: absolute; left: 3cqw; top: 6cqh; width: 25cqw; opacity: 0; transform: translateX(-4cqw); transition: opacity .3s, transform .4s cubic-bezier(.3, 1.4, .5, 1); pointer-events: none; }
+      #tv.len #lens { opacity: 1; transform: none; }
+      .len { margin-bottom: 1.5cqw; padding: 1.3cqw 1.8cqw 1.1cqw; border-radius: 2cqw; background: #fff4dacc; color: #5a3427; transform-origin: 0 50%; transition: transform .25s cubic-bezier(.3, 1.7, .5, 1), background .2s, color .2s; }
+      .len b { display: block; font: 3cqw/1.15 'Kedu', 'Jua', sans-serif; }
+      .len span { font-size: 1.75cqw; line-height: 1.3; }
+      .len.on { background: #ef8f35; color: #fff; transform: scale(1.1); box-shadow: 0 .5cqw 0 #b9611b; }
+      #tv.picked .len:not(.on), #tv.picked #who { opacity: 0; }
+      #tv.picked .len.on { transform: scale(1.22); }
+      #who { display: inline-block; margin-top: .6cqw; padding: .5cqw 1.1cqw .45cqw; border-radius: 9cqw; background: #5a3427; color: #fff4da; font: 1.6cqw/1.2 'Kedu', 'Jua', sans-serif; }
       #tv.go #logo, #tv.go #tags, #tv.go #join { opacity: 0; }
       #tv::after { content: ''; position: absolute; left: 50%; top: 50%; width: 220cqw; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, transparent var(--hole), var(--cream) calc(var(--hole) + .2%)); --hole: 100%; transform: translate(-50%, -50%); transition: --hole .5s ease-in-out; pointer-events: none; }
       #tv.wipe::after { --hole: 0%; }
@@ -41,13 +53,15 @@
       #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #9fd8ea; color: var(--ink); font-size: 3cqw; z-index: 5; }
       body.bare { min-height: 100vh; display: grid; place-items: center; }
       body.bare #test, body.bare #note { display: none; }
-      @media (prefers-reduced-motion: reduce) { #logo .ch, #join { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { #logo .ch, #join, .dot { animation: none; } }
     </style>
   </head>
   <body>
     <main id="tv">
       <svg id="logo" viewBox="0 0 900 420" role="img" aria-label="냥봉섬 왕좌쟁탈전"></svg>
       <div id="tags"></div>
+      <svg id="route" viewBox="0 0 640 360" aria-hidden="true"></svg>
+      <section id="lens" aria-label="판 길이 고르기"><div class="len" id="len20"></div><div class="len" id="len30"></div><div id="who"></div></section>
       <section id="join" aria-label="참가 안내">
         <svg id="qr" role="img" aria-label="참가 QR"></svg>
         <div id="scan">scan to join</div>

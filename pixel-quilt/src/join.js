@@ -3,6 +3,7 @@ import { peerOptions } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
 import { CATS } from './title-cats.js';
+import { LENGTHS, lengthText } from './title-route.js';
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }
@@ -10,18 +11,22 @@ if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); t
 let peer = null, conn = null, retry = 0, pong = 0, since = performance.now(), state = '';
 const TEXT = {
   wait: ['연결하는 중', '잠깐만 기다려 주세요'], lost: ['TV를 못 찾았어요', 'TV와 같은 와이파이인지 확인해 주세요'],
+  busy: ['이미 시작했어요', '이번 판이 끝나면 다시 들어와 주세요'],
   full: ['자리가 다 찼어요', '한 번에 네 명까지 할 수 있어요'], noroom: ['방 코드가 없어요', 'TV 화면의 QR을 다시 찍어 주세요'],
 };
-function show(kind) { state = kind; document.body.className = kind; $('again').hidden = !['lost', 'full'].includes(kind); [$('big').textContent, $('msg').textContent] = TEXT[kind]; }
+function show(kind) { state = kind; document.body.className = kind; $('again').hidden = !['lost', 'full', 'busy'].includes(kind); [$('big').textContent, $('msg').textContent] = TEXT[kind]; }
 /** TV가 알려 준 상태 그대로 그림 */
 let me = null;
 function pick(m) {
   const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true;
-  document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.go ? ' go' : ''); document.body.style.setProperty('--me', c[2]);
+  document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
-  $('msg').textContent = m.go ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
+  for (const k of [20, 30]) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
+  $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '판 길이를 골라 주세요' : `${m.boss + 1}P가 판 길이를 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
 }
+for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
+$('start').onclick = () => send({ t: 'start' });
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
 $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
@@ -35,7 +40,7 @@ $('ready').onclick = () => {
   send({ t: 'ready', on: !me.ready });
 };
 function lost() {
-  if (state === 'full') return;
+  if (state === 'full' || state === 'busy') return;
   if (state === 'in') { since = performance.now(); show('wait'); }
   if (performance.now() - since > 12000) show('lost');
   clearTimeout(retry); retry = setTimeout(connect, 1200);
@@ -54,11 +59,11 @@ function dial() {
   const c = conn = peer.connect(titleHostId(room), { reliable: true });
   setTimeout(() => { if (c === conn && !c.open) lost(); }, 10000);
   c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id }); });
-  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'full') show('full'); });
+  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
   c.on('close', () => { if (c === conn) lost(); });
 }
 setInterval(() => {
-  if (!conn || !conn.open || state === 'full') return;
+  if (!conn || !conn.open || state === 'full' || state === 'busy') return;
   if (performance.now() - pong > 5000) { try { conn.close(); } catch { /* 닫힘 */ } lost(); } else conn.send({ t: 'ping', ts: performance.now() });
 }, 1000);
 const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };   // 화면 안 꺼지게

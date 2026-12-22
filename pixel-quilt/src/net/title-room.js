@@ -1,14 +1,15 @@
 // 타이틀 화면의 방(TV 쪽): 휴대폰이 QR로 들어오면 빈자리 1P~4P를 하나씩 준다. (2026-12-22)
-// 휴대폰 → TV: join {id}, pick {d: ±1}(고양이 넘기기), ready {on}, ping {ts}
-// TV → 휴대폰: state {slot, cat, ready, n, readyN, go}(바뀔 때마다 모두에게), full, pong {ts}
+// 휴대폰 → TV: join {id}, pick {d: ±1}(고양이 넘기기), ready {on}, len {v: 20|30}(판 길이), start, ping {ts}
+// TV → 휴대폰: state {slot, cat, ready, n, readyN, stage, len, boss}(바뀔 때마다 모두에게), full, busy(이미 시작함), pong {ts}
 // 고양이는 겹치지 않는다(남이 고른 고양이는 건너뜀). 준비하면 못 바꾼다. 모두 준비되고 2명 이상이면 GO_WAIT 뒤 출발.
+// 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → start(시작)
 // 같은 휴대폰(id)은 다시 들어와도 원래 자리. 끊긴 자리는 30초 동안 비워 두고 기다린다.
 import { peerOptions, randomCode } from './remote-pad.js';
 import { CATS } from '../title-cats.js';
 export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
-/** on.room(코드) · on.join(자리, 고양이) · on.cat(자리, 고양이, 방향) · on.ready(자리, 준비) · on.link(자리, 이어짐) · on.leave(자리) · on.go() */
+/** on.room(코드) · on.join(자리, 고양이) · on.cat(자리, 고양이, 방향) · on.ready(자리, 준비) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(시작한 뒤 모두 나감) */
 export function openTitleRoom(on, { min = 2 } = {}) {
   let code = sessionStorage.getItem(ROOM) || randomCode(), peer = null, tries = 0;
   const seats = [null, null, null, null];   // {id, cat, ready, conn, seen, lost}
@@ -22,13 +23,14 @@ export function openTitleRoom(on, { min = 2 } = {}) {
   };
   const free = (k) => !seats.some((s) => s && s.cat === k);
   const firstCat = (i, id) => { const was = old[i] && old[i][0] === id ? old[i][1] : i; if (free(was)) return was; return CATS.findIndex((_, k) => free(k)); };
-  let going = false, goT = 0;
+  let stage = 'pick', len = 20, goT = 0;
+  const boss = () => seats.findIndex((s) => s && s.conn);
   /** 바뀐 것을 모두에게 알리고, 다 준비됐는지 본다 */
   function sync() {
     save(); const all = seats.filter(Boolean), readyN = all.filter((s) => s.ready).length;
-    seats.forEach((s, slot) => { if (s && s.conn && s.conn.open) s.conn.send({ t: 'state', slot, cat: s.cat, ready: s.ready, n: all.length, readyN, go: going }); });
-    if (going) return;
-    clearTimeout(goT); if (all.length >= min && all.every((s) => s.ready && s.conn)) goT = setTimeout(() => { going = true; sync(); on.go(); }, GO_WAIT);
+    seats.forEach((s, slot) => { if (s && s.conn && s.conn.open) s.conn.send({ t: 'state', slot, cat: s.cat, ready: s.ready, n: all.length, readyN, stage, len, boss: boss() }); });
+    if (stage !== 'pick') { if (!all.length) on.empty(); return; }
+    clearTimeout(goT); if (all.length >= min && all.every((s) => s.ready && s.conn)) goT = setTimeout(() => { stage = 'go'; len = 20; sync(); on.go(); }, GO_WAIT);
   }
   const unlink = (i) => { const s = seats[i]; if (!s || !s.conn) return; const c = s.conn; s.conn = null; s.lost = Date.now(); try { c.close(); } catch { /* 이미 닫힘 */ } on.link(i, false); sync(); };
   setTimeout(() => { old.length = 0; }, HOLD);
@@ -47,6 +49,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
       conn.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
         if (m.t === 'join' && typeof m.id === 'string') {
+          if (stage !== 'pick' && !seats.some((s) => s && s.id === m.id)) { conn.send({ t: 'busy' }); return; }
           i = seatFor(m.id); if (i < 0) { conn.send({ t: 'full' }); return; }
           const s = seats[i], isNew = !s, before = s && s.conn, cat = s ? s.cat : firstCat(i, m.id);
           seats[i] = { id: m.id, cat, ready: !!s && s.ready, conn, seen: Date.now(), lost: 0 };
@@ -55,10 +58,13 @@ export function openTitleRoom(on, { min = 2 } = {}) {
           sync(); return;
         }
         const me = seats[i] && seats[i].conn === conn ? seats[i] : null;
-        if (m.t === 'pick' && me && !me.ready && !going) {
+        if (m.t === 'pick' && me && !me.ready && stage === 'pick') {
           const d = m.d < 0 ? -1 : 1, N = CATS.length; let k = me.cat; do k = (k + d + N) % N; while (k !== me.cat && !free(k));
           if (k !== me.cat) { me.cat = k; on.cat(i, k, d); sync(); }
-        } else if (m.t === 'ready' && me && !going && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready); sync(); } else if (m.t === 'ping') { if (seats[i] && seats[i].conn === conn) seats[i].seen = Date.now(); conn.send({ t: 'pong', ts: m.ts }); }
+        } else if (m.t === 'ready' && me && stage === 'pick' && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready); sync(); }
+        else if (m.t === 'len' && me && stage === 'len' && i === boss() && (m.v === 20 || m.v === 30)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
+        else if (m.t === 'start' && me && stage === 'len' && i === boss()) { stage = 'start'; sync(); on.start(len); }
+        else if (m.t === 'ping') { if (seats[i] && seats[i].conn === conn) seats[i].seen = Date.now(); conn.send({ t: 'pong', ts: m.ts }); }
       });
       conn.on('close', () => { if (seats[i] && seats[i].conn === conn) unlink(i); });
     });
@@ -70,6 +76,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
   }), 1000);
   open();
   /** 다시 고르기로(다음 화면이 생기면 게임이 끝난 뒤 돌아올 때 씀) */
-  const back = () => { going = false; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };
-  return { get code() { return code; }, seats, back };
+  const arrive = () => { if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
+  const back = () => { stage = 'pick'; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };
+  return { get code() { return code; }, seats, arrive, back, get boss() { return boss(); } };
 }

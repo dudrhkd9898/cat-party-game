@@ -1,5 +1,5 @@
 """타이틀 화면 참가 시험: 빌드된 game/title.html(TV) + 가상 휴대폰 5대(game/join.html).
-참가 순서, 고양이 고르기, 준비와 출발, 다섯째 거절, 휴대폰 새로고침·끊김·TV 새로고침 뒤 같은 자리, 30초 뒤 자리 비움을 확인한다.
+참가 순서, 고양이 고르기, 준비와 출발, 판 길이 고르기, 다섯째 거절, 휴대폰 새로고침·끊김·TV 새로고침 뒤 같은 자리, 30초 뒤 자리 비움을 확인한다.
 실행(저장소 맨 위): python tests/title_join_test.py   (먼저 pixel-quilt/tools/build-tv.sh)"""
 import asyncio, pathlib, subprocess, time
 from playwright.async_api import async_playwright
@@ -18,7 +18,7 @@ async def main():
             print(("통과" if got == want else "실패"), name, got); bad.extend([] if got == want else [name])
         async def phone():
             g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e)))
-            await g.goto(url); await g.wait_for_function("['in','full'].includes(window.__join.state)", timeout=30000); return g
+            await g.goto(url); await g.wait_for_function("['in','full','busy'].includes(window.__join.state)", timeout=30000); return g
         name = lambda g: g.evaluate("(document.querySelector('#p svg')?.getAttribute('aria-label') || '') + ' ' + document.getElementById('big').textContent")
         ph = []
         for i in range(4): ph.append(await phone())
@@ -35,7 +35,20 @@ async def main():
         for g in ph: await tap(g, "#ready")
         await tv.wait_for_function("document.getElementById('tv').classList.contains('go')", timeout=15000); await ph[0].wait_for_timeout(300)
         check("모두 준비되면 출발", await ph[0].evaluate("document.body.classList.contains('go')"), True)
+        # 판 길이 고르기: 1P 휴대폰에서만
+        await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=20000); await tv.wait_for_timeout(3000)
+        lens = lambda g: g.evaluate("getComputedStyle(document.getElementById('lens')).display"); msg = lambda g: g.evaluate("document.getElementById('msg').textContent")
+        dots = lambda: tv.evaluate("document.querySelectorAll('#route .dot').length - 1"); on = lambda: tv.evaluate("document.querySelector('.len.on').id")
+        check("1P만 고름", [await lens(g) for g in ph], ["grid", "none", "none", "none"]); check("다른 휴대폰 안내", await msg(ph[1]), "1P가 판 길이를 고르는 중")
+        check("처음은 짧은 판", [await on(), await dots()], ["len20", 20])
+        await tap(ph[0], "#l30"); check("긴 판", [await on(), await dots()], ["len30", 30])
+        await tv.screenshot(path=str(OUT / "title_len.png")); await ph[0].screenshot(path=str(OUT / "join_len.png")); await ph[1].screenshot(path=str(OUT / "join_len_wait.png"))
+        late = await phone(); check("시작한 뒤 새 휴대폰", await late.evaluate("window.__join.state"), "busy"); await late.screenshot(path=str(OUT / "join_busy.png")); await late.context.close()
+        await ph[0].reload(); await ph[0].wait_for_function("window.__join && window.__join.state === 'in'", timeout=20000); await ph[0].wait_for_timeout(1500)
+        check("고르는 중 새로고침해도 이어짐", [await lens(ph[0]), await ph[0].evaluate("document.getElementById('l30').className")], ["grid", "on"])
+        await tap(ph[0], "#start")
         await tv.wait_for_function("!document.getElementById('tv').classList.contains('go')", timeout=15000); await tv.wait_for_timeout(1500)
+        check("길 그림이 지워짐", await tv.evaluate("document.querySelectorAll('#route .dot').length"), 0)
         check("돌아오면 준비 풀림", await tv.evaluate("document.querySelectorAll('.tag.ready').length"), 0)
         await tap(ph[0], "#prev"); await tap(ph[1], "#prev"); await tap(ph[1], "#prev")
         NOW = [await name(g) for g in ph]; print("지금 고양이", NOW)

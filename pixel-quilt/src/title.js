@@ -13,6 +13,7 @@ import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
 import { passQuery } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
+import { LENGTHS, routeSvg, lengthText } from './title-route.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,6 +40,7 @@ function drawJoin(code, url) {
   $('code').innerHTML = en(code);
 }
 $('scan').innerHTML = en('scan to join');
+for (const k of [20, 30]) $('len' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`;
 if (LIVE) $('join').hidden = true; else drawJoin('7K2M', '냥봉섬 타이틀 초안');   // 방이 열리면 보여 줌
 
 // ───────── 장면 ─────────
@@ -154,12 +156,23 @@ function fit() {
 const clock = { t0: performance.now(), getElapsedTime() { return (performance.now() - this.t0) / 1000; } };
 // ───────── 출발 ─────────
 const SAIL = 2.6, GO_CAM = new THREE.Vector3(1.0, 2.35, 4.6), GO_LOOK = new THREE.Vector3(1.85, 1.75, -2.9), look = new THREE.Vector3(); let goT = null;
-/** 다음 화면(판 길이 고르기)이 아직 없어서, 섬으로 다가간 뒤 다시 고르기 화면으로 돌아온다 */
-function go(back) {
+/** 섬으로 다가간 뒤 판 길이 고르기 */
+function go(arrive) {
   const now = clock.getElapsedTime(); goT = now; tv.classList.add('go'); cats.forEach((c, i) => { if (c.t0 != null) c.hop = now + i * 0.08; });
-  setTimeout(() => tv.classList.add('wipe'), SAIL * 1000 - 500);
-  setTimeout(() => { goT = null; tv.classList.remove('go'); back(); }, SAIL * 1000 + 900); setTimeout(() => tv.classList.remove('wipe'), SAIL * 1000 + 1300);
+  return setTimeout(arrive, SAIL * 1000);
 }
+let shown = 0;
+function showLen(n, slot) {
+  tv.classList.add('len'); if (shown !== n) { shown = n; $('route').innerHTML = routeSvg(n); }
+  for (const k of [20, 30]) $('len' + k).classList.toggle('on', k === n);
+  const name = cats[slot] && CATS[cats[slot].k][1]; if (name) $('who').innerHTML = `${en(`${slot + 1}P`)} ${name}${(name.charCodeAt(name.length - 1) - 44032) % 28 ? '이' : '가'} 고르는 중`;
+}
+/** 고른 길이로 시작. 다음 화면(첫 판 시연·말판)이 아직 없어서 화면을 닫았다가 고양이 고르기로 돌아온다 */
+function start(back) {
+  tv.classList.add('picked'); setTimeout(() => tv.classList.add('wipe'), 900);
+  setTimeout(() => { home(); back(); }, 2300); setTimeout(() => tv.classList.remove('wipe'), 2700);
+}
+function home() { goT = null; shown = 0; $('route').innerHTML = ''; tv.classList.remove('go', 'len', 'picked'); }
 function draw(t) {
   U.uT.value = t; const m = CALM || STILL ? 0 : 1;
   // 출발하면 카메라가 고양이들 머리 위를 지나 섬으로 다가감
@@ -178,14 +191,18 @@ for (let i = 0; i < N; i++) join(STILL ? 0 : 0.2 + i * 0.3);
 $('add').onclick = () => join(clock.getElapsedTime());
 $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = false; c.hop = -9; }); hud(); };
 $('loading').remove();
+let sailing = 0;
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
   join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
   cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
   ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
-  go: () => go(() => window.__room.back()),
-  link: (i, on) => cats[i].tag.classList.toggle('off', !on),   // 끊기면 이름표가 흐려짐
+  go: () => { sailing = go(() => window.__room.arrive()); },
+  len: (n) => showLen(n, window.__room.boss),
+  start: () => start(() => window.__room.back()),
+  empty: () => { clearTimeout(sailing); home(); setTimeout(() => window.__room.back(), 0); },
+  link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
- window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, CAM, LOOK };
+ window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, CAM, LOOK };
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { draw(clock.getElapsedTime()); window.__ready = true; });
