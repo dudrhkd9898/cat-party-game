@@ -1,23 +1,26 @@
 // 말랑한 주사위 한 개를 그리는 작은 WebGL (three.js 없이: 휴대폰 화면이 가볍게 열리도록). pad-step.js 가 씀
-// draw(s): s = {x, y(화면 점), size(한 변), q(돌림 [x,y,z,w]), m([a,b,c,d] 눌림·늘어남), mz, pull([x,y] 당긴 만큼, 한 변의 절반이 1), labels(면마다 글자 번호: +x -x +y -y +z -z), shadow, lift, dim}
+// draw(s): s = {x, y(화면 점), size(한 변), q(돌림 [x,y,z,w]), m([a,b,c,d] 눌림·늘어남), mz, pull([x,y] 당긴 만큼, 한 변의 절반이 1), labels(면마다 글자 번호: +x -x +y -y +z -z), shadow, lift, glint(0~1 = 겉면을 훑는 빛)}
 // 글자 번호 0 = '출발', 1~6 = 숫자
 import { en } from './en-glyph.js';
-const VS = `attribute vec3 p, n; attribute vec3 uvf; uniform vec4 q; uniform mat2 m; uniform float mz, size; uniform vec2 pull, c, res; varying vec3 vN; varying vec2 vU; varying float vF, vZ;
+const VS = `attribute vec3 p, n; attribute vec3 uvf; uniform vec4 q; uniform mat2 m; uniform float mz, size; uniform vec2 pull, c, res; varying vec3 vN; varying vec2 vU; varying float vF, vZ; varying vec2 vP;
 vec3 rot(vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 shape(vec3 v){ v = rot(v); v.xy = m * v.xy; v.z *= mz; float l = length(pull);
   if (l > 0.001) { vec2 d = pull / l, s = vec2(-d.y, d.x); float a = dot(v.xy, d), b = dot(v.xy, s), w = smoothstep(-1.1, 1.15, a);
     float thin = 1.0 - min(l * 0.30, 0.6) * smoothstep(-1.0, 0.7, a); a += l * w * w; b *= thin; v.z *= thin; v.xy = d * a + s * b; }
   return v; }
 void main(){ vec3 t = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0,1,0)) : cross(n, vec3(1,0,0))), b = cross(n, t); vec3 o = shape(p);
-  vN = normalize(cross(shape(p + t * 0.03) - o, shape(p + b * 0.03) - o)); vU = uvf.xy; vF = uvf.z; vZ = o.z;
+  vN = normalize(cross(shape(p + t * 0.03) - o, shape(p + b * 0.03) - o)); vU = uvf.xy; vF = uvf.z; vZ = o.z; vP = o.xy;
   float k = 1.0 / (1.0 - o.z * 0.16); vec2 s = c + vec2(o.x, -o.y) * size * 0.5 * k; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, -o.z * 0.2, 1.0); }`;
-const FS = `precision mediump float; varying vec3 vN; varying vec2 vU; varying float vF, vZ; uniform float lab[6]; uniform sampler2D tex;
+const FS = `precision mediump float; varying vec3 vN; varying vec2 vU; varying float vF, vZ; varying vec2 vP; uniform float glint; uniform float lab[6]; uniform sampler2D tex;
 void main(){ vec3 N = normalize(vN); float L = dot(N, normalize(vec3(-0.45, 0.75, 0.62))), w = L * 0.5 + 0.5;
   float l = vF < 0.5 ? lab[0] : vF < 1.5 ? lab[1] : vF < 2.5 ? lab[2] : vF < 3.5 ? lab[3] : vF < 4.5 ? lab[4] : lab[5];
   vec2 u = (vec2(mod(l + 0.5, 4.0) - 0.5, floor(l / 4.0 + 0.01)) + vec2(vU.x, 1.0 - vU.y) * 0.98 + 0.01) / vec2(4.0, 2.0);
   vec4 t = texture2D(tex, u); vec3 base = vec3(1.0, 0.93, 0.80); base = mix(base, t.rgb / max(t.a, 0.001), t.a);
   vec3 sh = mix(vec3(0.78, 0.60, 0.50), vec3(1.0), smoothstep(0.12, 0.92, w)); float h = pow(max(dot(N, normalize(vec3(-0.3, 0.55, 1.0))), 0.0), 34.0);
-  gl_FragColor = vec4(base * sh * 1.04 + h * 0.10, 1.0); }`;
+  vec3 c = base * sh * 1.04 + h * 0.10;
+  if (glint >= 0.0) { float d = dot(vP, vec2(0.86, 0.51)) - mix(-2.0, 2.3, glint), e = sin(min(glint, 1.0) * 3.1416);   // 겉면을 훑는 빛줄기 둘(굵은 것 + 뒤따르는 가는 것). 크림색 위에서 보이게 그동안 바탕을 살짝 눌러 둠
+    float a = 1.0 - smoothstep(0.20, 0.27, abs(d)), b = 1.0 - smoothstep(0.045, 0.085, abs(d + 0.46)); c = mix(c * mix(vec3(1.0), vec3(0.95, 0.86, 0.74), e), vec3(1.0), max(a * 0.92, b * 0.8)); }
+  gl_FragColor = vec4(c, 1.0); }`;
 const SV = `attribute vec2 p; uniform vec2 c, res, r; varying vec2 v; void main(){ v = p; vec2 s = c + p * r; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.9, 1.0); }`;
 const SF = `precision mediump float; varying vec2 v; uniform float soft, a; void main(){ vec2 d = abs(v) - (1.0 - soft) * 0.62; float e = length(max(d, 0.0)) / max(soft + 0.12, 0.05); gl_FragColor = vec4(0.10, 0.05, 0.05, 1.0) * a * (1.0 - smoothstep(0.15, 1.0, e)); }`;
 function prog(gl, v, f) {
@@ -55,7 +58,7 @@ export function createDice(canvas, { ink = '#5a3427' } = {}) {
       if (s.shadow > 0) { const L = s.lift || 0, r = s.size * (0.62 + L * 0.12); gl.disable(gl.DEPTH_TEST); gl.useProgram(B.p); gl.bindBuffer(gl.ARRAY_BUFFER, sb); const a = gl.getAttribLocation(B.p, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
         gl.uniform2f(B.U.c, s.x + s.size * 0.05 + L * s.size * 0.1, s.y + s.size * 0.08 + L * s.size * 0.28); gl.uniform2f(B.U.res, W, H); gl.uniform2f(B.U.r, r * (Math.abs(s.m[0]) * 0.5 + 0.5), r * (Math.abs(s.m[3]) * 0.5 + 0.5)); gl.uniform1f(B.U.soft, Math.min(0.9, 0.22 + L * 0.6)); gl.uniform1f(B.U.a, s.shadow * (0.30 - L * 0.14)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.enable(gl.DEPTH_TEST); gl.useProgram(A.p); gl.bindBuffer(gl.ARRAY_BUFFER, vb); for (const [n, k, o] of [['p', 3, 0], ['n', 3, 12], ['uvf', 3, 24]]) { const a = gl.getAttribLocation(A.p, n); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, k, gl.FLOAT, false, 36, o); }
-      gl.uniform4fv(A.U.q, s.q); gl.uniformMatrix2fv(A.U.m, false, [s.m[0], s.m[1], s.m[2], s.m[3]]); gl.uniform1f(A.U.mz, s.mz ?? 1); gl.uniform1f(A.U.size, s.size); gl.uniform2fv(A.U.pull, s.pull); gl.uniform2f(A.U.c, s.x, s.y); gl.uniform2f(A.U.res, W, H); gl.uniform1fv(A.U.lab, s.labels);
+      gl.uniform4fv(A.U.q, s.q); gl.uniformMatrix2fv(A.U.m, false, [s.m[0], s.m[1], s.m[2], s.m[3]]); gl.uniform1f(A.U.mz, s.mz ?? 1); gl.uniform1f(A.U.size, s.size); gl.uniform2fv(A.U.pull, s.pull); gl.uniform2f(A.U.c, s.x, s.y); gl.uniform2f(A.U.res, W, H); gl.uniform1fv(A.U.lab, s.labels); gl.uniform1f(A.U.glint, s.glint ?? -1);
       gl.bindTexture(gl.TEXTURE_2D, tx); gl.drawElements(gl.TRIANGLES, I.length, gl.UNSIGNED_SHORT, 0);
     },
   };
