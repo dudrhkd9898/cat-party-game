@@ -66,15 +66,15 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud fog-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   const bgCat = new THREE.Color(NIGHT), bgMon = new THREE.Color(MON_NIGHT);
-  const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.3);   // 2026-12-21 사용자: 시야 좁히기
+  const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.075);   // 괴물 = 탑 뷰라 카메라가 멀어서 옅게(2026-12-22)   // 2026-12-21 사용자: 시야 좁히기
   const hemi = new THREE.HemisphereLight('#7f93b8', '#20242a', 0.5); scene.add(hemi);
   const moon = new THREE.DirectionalLight('#9fb0d0', 0.25); moon.position.set(-3, 10, 4); scene.add(moon);
 
   // ---------- 들판 ----------
   // 물체마다 두 가지 색: 탈출 팀 화면(제 색, 표지물은 눈에 띄게) / 괴물 화면(모두 같은 실루엣)
   const tints = [];
-  const mat = (catCol) => { const m = new THREE.MeshLambertMaterial({ color: catCol, flatShading: true }); tints.push({ m, cat: new THREE.Color(catCol), mon: new THREE.Color(SIL) }); return m; };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(F.R * 2 + 18, F.R * 2 + 18), mat('#4b5148')); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const mat = (catCol, monCol = SIL) => { const m = new THREE.MeshLambertMaterial({ color: catCol, flatShading: true }); tints.push({ m, cat: new THREE.Color(catCol), mon: new THREE.Color(monCol) }); return m; };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(F.R * 2 + 18, F.R * 2 + 18), mat('#4b5148', '#24272b')); ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const blockers = [];   // 나무·돌: 카메라와 몸 사이에 끼면 반쯤 비치게(빽빽한 들판에서 화면이 막히지 않게)
   const bushes = [];   // 고양이가 든 덤불은 탈출 팀 화면에서 반쯤 비쳐 보이게
   for (const o of S.obs) {
@@ -142,16 +142,12 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
     pitchS[ti] += ((myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
-    if (ti === 1) {   // 2026-12-22 사용자: 괴물은 다시 3인칭, 1인칭 전(뒤 2.3·높이 1.7)보다 조금 멀게
-      const rx = Math.cos(yaw), ry = Math.sin(yaw), back = 2.9, side = 0, hgt = 2.0;   // 길이 1.2m 라 옆으로 비키지 않음(비키면 벽에 걸려 카메라가 당겨짐)
-      let k = 1;
-      const blocked = (f) => { for (const q of [1, 0.75, 0.5]) if (inSolid(b.x + (-fx * back + rx * side) * f * q, b.y + (-fy * back + ry * side) * f * q)) return true; return false; };
-      for (const f of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18]) { k = f; if (!blocked(f)) break; }
-      const want = { x: b.x - fx * back * k + rx * side * k, y: b.y - fy * back * k + ry * side * k, h: hgt - (1 - k) * 0.5 };
+    if (ti === 1) {   // 2026-12-22 사용자: 괴물 시점은 위에서 내려다보기(탑 뷰). 괴물이 보는 쪽이 화면 위쪽(조이스틱 기준 그대로)
+      const want = { x: b.x - fx * 1.6, y: b.y - fy * 1.6, h: 7.5 };
       const c = camS[1] || (camS[1] = { ...want });
       const a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
       cams[1].position.copy(W(c.x, c.y, c.h));
-      cams[1].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, 0.5 + Math.tan(pitchS[1]) * ahead));
+      cams[1].lookAt(W(c.x + fx * 2.6, c.y + fy * 2.6, 0));
       return;
     }
     // 탈출 고양이: 바로 뒤 낮은 자리에서 위로 올려다봄(고양이는 화면 아래 가운데, 땅의 물건은 보이게)
