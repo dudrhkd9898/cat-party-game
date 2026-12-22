@@ -292,6 +292,14 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       }
       { const k = S.bat / F.BAT, col = S.bat < F.BAT_MIN ? '#e0584f' : S.light ? '#9af08a' : '#e8d070';   // 손전등 게이지(켜면 줄고, 끄면 참)
         over += `<div class="fgauge"><span>🔦 ${S.light ? '켜짐' : S.bat < F.BAT_MIN ? '충전 중' : S.bat < F.BAT - 0.01 ? '충전 중' : '가득'}</span><b><i style="width:${(k * 100).toFixed(1)}%;background:${col}"></i></b><small>${S.bat.toFixed(1)}초</small></div>`; }
+      // 눈부심 차오름: 괴물 머리 위에 막대(손전등이 괴물 눈에 닿는 동안 참)
+      if ((S.dazzle > 0.02 || S.mon.stunT > 0) && !top) {
+        proj.copy(W(S.mon.x, S.mon.y, 1.25)).project(cams[0]);
+        if (proj.z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {
+          const k = S.mon.stunT > 0 ? 1 : S.dazzle / F.DAZZLE_T;
+          over += `<div class="fdz" style="left:${((proj.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - proj.y * 0.5) * 100).toFixed(1)}%"><span>${S.mon.stunT > 0 ? '😵' : '👁'}</span><b><i style="width:${(k * 100).toFixed(0)}%"></i></b></div>`;
+        }
+      }
       if (S.near > 0) over += `<div class="fvig" style="opacity:${(S.near * 0.8).toFixed(2)}"></div>`;
     } else {
       info = `<div class="finfo"><span>✋ ${S.cat.caught}/${F.CATCHES}</span>${S.open ? '<span class="fopen">🚪 출구가 열렸다</span>' : ''}</div>`;
@@ -429,6 +437,9 @@ export const FOG_CSS = `
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
 .fog-hud .fdark{position:absolute;inset:0;pointer-events:none}
 .fog-hud .fflash{position:absolute;inset:0;pointer-events:none;background:#5fe07a;mix-blend-mode:screen}
+.fog-hud .fdz{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:4px;font-size:16px;pointer-events:none}
+.fog-hud .fdz b{display:block;width:54px;height:9px;border:2px solid #fff;background:#11131a;position:relative}
+.fog-hud .fdz i{position:absolute;left:0;top:0;bottom:0;background:#9af08a}
 .fog-hud .fgauge{position:absolute;right:8px;top:46px;display:flex;align-items:center;gap:6px;background:rgba(10,12,20,.75);padding:4px 8px;border:2px solid rgba(255,255,255,.35);font-size:12px;pointer-events:none}
 .fog-hud .fgauge b{display:block;width:90px;height:12px;border:2px solid #fff;position:relative;background:#11131a}
 .fog-hud .fgauge i{position:absolute;left:0;top:0;bottom:0}

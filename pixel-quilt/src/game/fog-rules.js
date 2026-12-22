@@ -22,7 +22,8 @@ export const FOG = {
   NEAR: 4,
   ITEMS: 3, NEED: 3,   // 2026-12-22 사용자(손질 7): 놓는 것 3개, 3개 다 찾기
   BAT: 5, BAT_FILL: 2.5, BAT_MIN: 0.3,   // 2026-12-22 사용자(손질 8): 충전 2.5초. 그 전:   // 2026-12-22 사용자: 손전등은 연달아 5초, 다 쓴 뒤 가득 차는 데 3.5초(꺼져 있을 때). 0.3초어치는 차야 다시 켜짐
-  DAZZLE_T: 1, STUN_T: 2, DAZZLE_ANG: 0.7,   // 2026-12-22 사용자(손질 8): 1초 비추면 2초 눈멂. 그 전:   // 2026-12-22 사용자: 괴물 눈을 2초 비추면 3초 동안 초록 섬광(괴물은 멈추고 아무것도 못 봄). 눈 = 괴물이 이쪽을 봄(0.7rad 안)
+  DAZZLE_T: 1, STUN_T: 2, DAZZLE_ANG: 1.1, DAZZLE_FALL: 2,   // 2026-12-22 사용자(손질 8): 1초 비추면 2초 눈멂(괴물은 멈추고 아무것도 못 봄).
+  // 눈 = 손전등이 괴물 화면 안에 들어옴(MON_FOV 와 같은 1.1rad, 손질 8-1: 0.7 이면 거의 안 걸려서 넓힘). 빛이 잠깐 빗나가면 처음부터가 아니라 2배 빠르기로 줄어듦
   PICK_D: 0.45, EXIT_HALF: 0.16,
   GRAB_R: 1.3, GRAB_ANG: 0.8, GRAB_MISS: 1.0, CATCHES: 2, SAFE_T: 2.5, MON_PAUSE: 1.0,
   YAW_RATE: 6,
@@ -195,7 +196,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     // 눈부심: 손전등이 괴물에게 닿고 괴물이 이쪽을 보고 있으면 쌓임, 끊기면 처음부터. 2초면 3초 섬광
     const dm0 = Math.hypot(mo.x - c.x, mo.y - c.y);
     const eyesOn = mo.stunT <= 0 && S.light && dm0 > 0.05 && litAt(mo.x, mo.y) && Math.abs(wrapA(yawOf(c.x - mo.x, c.y - mo.y) - S.yaw[1])) <= F.DAZZLE_ANG;
-    S.dazzle = eyesOn ? S.dazzle + dt : 0;
+    S.dazzle = eyesOn ? S.dazzle + dt : mo.stunT > 0 ? 0 : Math.max(0, S.dazzle - dt * F.DAZZLE_FALL);
     if (S.dazzle >= F.DAZZLE_T) { S.dazzle = 0; mo.stunT = F.STUN_T; mo.vx = mo.vy = 0; ev({ type: 'flash', x: mo.x, y: mo.y }); }
     const blind = mo.stunT > 0;
     // 괴물에게 보이는 것: 손전등 빛(고양이·빛이 닿은 곳·빛줄기 가운데 중 하나가 괴물 눈에 보이면), 고양이 몸
