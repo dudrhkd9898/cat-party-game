@@ -126,25 +126,34 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending })); scene.add(beam);
   const hitGlow = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); scene.add(hitGlow);
 
-  const cams = [new THREE.PerspectiveCamera(66, 1, 0.05, 80), new THREE.PerspectiveCamera(64, 1, 0.05, 80)];
+  const cams = [new THREE.PerspectiveCamera(70, 1, 0.03, 80), new THREE.PerspectiveCamera(70, 1, 0.05, 80)];
   const camS = [null, null], pitchS = [0, 0];
   const myLookTeam = me && (me.role === 'look' || me.role === 'mlook') ? me.team : -1;
   const inSolid = (x, y) => S.obs.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < o.r + 0.14);
   /** 어깨너머 카메라. 나무·돌 안에 들어가면 몸 쪽으로 당김 */
   function placeCam(ti, snap) {
-    const b = ti ? S.mon : S.cat, yaw = S.yaw[ti], [fx, fy] = dirOf(yaw), rx = Math.cos(yaw), ry = Math.sin(yaw);
-    const back = ti ? 2.3 : 0.85, side = ti ? 0.5 : 0.16, hgt = ti ? 1.7 : 0.48, lookH = ti ? 0.5 : 0.24, ahead = 3.2;   // 탈출 고양이 카메라는 작아진 몸에 맞춰 낮고 가깝게
-    let k = 1;
-    // 몸과 카메라 사이에 나무·돌이 끼지 않는 가장 먼 자리
-    const blocked = (f) => { for (const q of [1, 0.75, 0.5]) if (inSolid(b.x + (-fx * back + rx * side) * f * q, b.y + (-fy * back + ry * side) * f * q)) return true; return false; };
-    for (const f of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18]) { k = f; if (!blocked(f)) break; }
-    const want = { x: b.x - fx * back * k + rx * side * k, y: b.y - fy * back * k + ry * side * k, h: hgt - (1 - k) * (ti ? 0.5 : 0.12) };
-    const c = camS[ti] || (camS[ti] = { ...want });
-    const a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
-    cams[ti].position.copy(W(c.x, c.y, c.h));
+    const b = ti ? S.mon : S.cat, yaw = S.yaw[ti], [fx, fy] = dirOf(yaw);
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
     pitchS[ti] += ((myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
-    cams[ti].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, lookH + Math.tan(pitchS[ti]) * ahead));
+    const ahead = 3.2;
+    if (ti === 1) {   // 2026-12-22 사용자: 괴물은 1인칭(눈 높이, 제 몸은 안 그림)
+      const eye = W(b.x + fx * 0.25, b.y + fy * 0.25, 0.82);
+      const c = camS[1] || (camS[1] = { x: eye.x, y: eye.y, z: eye.z });
+      const a = snap ? 1 : 0.5; c.x += (eye.x - c.x) * a; c.y += (eye.y - c.y) * a; c.z += (eye.z - c.z) * a;
+      cams[1].position.set(c.x, c.y, c.z);
+      cams[1].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, 0.82 - 0.25 + Math.tan(pitchS[1]) * ahead));
+      return;
+    }
+    // 탈출 고양이: 바로 뒤 낮은 자리에서 위로 올려다봄(고양이는 화면 아래 가운데, 땅의 물건은 보이게)
+    const back = 0.45, hgt = 0.22, lookH = 0.22 + Math.tan(0.2) * ahead;
+    let k = 1;
+    const blocked = (f) => { for (const q of [1, 0.6]) if (inSolid(b.x - fx * back * f * q, b.y - fy * back * f * q)) return true; return false; };
+    for (const f of [1, 0.75, 0.5, 0.3]) { k = f; if (!blocked(f)) break; }
+    const want = { x: b.x - fx * back * k, y: b.y - fy * back * k, h: hgt };
+    const c = camS[0] || (camS[0] = { ...want });
+    const a = snap ? 1 : 0.35; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
+    cams[0].position.copy(W(c.x, c.y, c.h));
+    cams[0].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, lookH + Math.tan(pitchS[0]) * ahead));
   }
 
   // ---------- 효과 ----------
@@ -355,10 +364,10 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
           for (const m of q.ms) m.opacity = block ? 0.3 : 1;
         } }
       for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 괴물은 손전등을 켰을 때만 보임
-      monG.traverse((o) => { if (o.isMesh) o.material.opacity = monPass ? 0.4 : 1; });   // 괴물 화면에서는 제 몸이 앞을 가리지 않게 반투명
+      if (monPass) monG.visible = false;   // 괴물 화면은 1인칭이라 제 몸은 안 그림
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
       if (top && monPass) {   // 시험용: 오른쪽에 들판 전체(물건도 보임)
-        scene.fog = null; hemi.intensity = 1.6; for (const t of tints) t.m.color.copy(t.cat); catG.visible = true; monG.traverse((o) => { if (o.isMesh) o.material.opacity = 1; });
+        scene.fog = null; hemi.intensity = 1.6; for (const t of tints) t.m.color.copy(t.cat); catG.visible = true; monG.visible = true;
         items.forEach((o, k) => { o.g.visible = true; const keep = o.body.material.opacity; o.body.material.opacity = S.items[k].taken ? 0 : 1; o._keep = keep; });
         const hx = F.R + 1, hy = hx * h / hw2; Object.assign(topCam, { left: -hx, right: hx, top: hy, bottom: -hy }); topCam.updateProjectionMatrix();
         renderer.render(scene, topCam);
