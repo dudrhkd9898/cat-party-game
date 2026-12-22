@@ -67,6 +67,7 @@ async def main():
         i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
         i = await turn_to("[data-v='1'][aria-pressed]"); await ph[i].wait_for_timeout(800); await ph[i].click("#pad .opts button"); await tv.wait_for_timeout(2500)
         check("고르면 TV에 표시", await tv.evaluate("document.querySelectorAll('.bmark.on').length > 0"), True)
+        check("체력 막대: 남는 칸 + 쓰는 칸 = 체력", await ph[i].evaluate("(() => { const c = document.querySelector('#pad button.line .cells'), k = (q) => c.querySelectorAll(q).length; return k('i:not(.over):not(.pad0)') === document.querySelectorAll('#pad .now .cells i:not(.pad0)').length && k('.use, .over') > 0; })()"), True)
         await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))
         was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await ph[i].reload()
         try: await ph[i].wait_for_function("document.querySelectorAll('#pad button').length > 1", timeout=20000)
@@ -85,6 +86,18 @@ async def main():
         await ph[i].evaluate(SHAKE)
         await tv.wait_for_function(f"window.__board.g.S.players[{j}].crowns === 0", timeout=60000)
         check("더 흔든 쪽이 왕관을 빼앗음", await tv.evaluate(f"(() => {{ const S = window.__board.g.S, L = window.__board.route.main.L; return [S.players[{i}].crowns >= 1, S.players[{j}].pos === L[1], S.players[{i}].pos === L[1]]; }})()"), [True, True, True])
+        # 다음 라운드 사건을 낙석으로 정해 두고, 노린 휴대폰만 흔들기 화면이 나오고 흔들면 피함
+        await tv.evaluate("(() => { const g = window.__board.g, r = g.rollEvent, a = g.applyEvent, s = g.setRanks; g.setRanks = (...x) => { g.S.round += g.S.round % 2; return s(...x); }; g.rollEvent = () => (window.__ev = r('rock')); g.applyEvent = (x) => (window.__res = a(x)); })()")
+        hit = """setInterval(() => { const b = document.querySelector('#pad .shake'); if (b && document.querySelector('#pad h2').textContent === '피해요') { window.__dodge = 1; dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); } }, 40)"""
+        for g in ph: await g.evaluate(f"window.__iv = {hit}")
+        for _ in range(60):
+            if await tv.evaluate("!!window.__res"): break
+            i = await now()
+            if i >= 0 and await btns(ph[i]) and not await ph[i].evaluate("document.querySelector('#pad h2').textContent === '피해요'"): await step(ph[i])
+            await tv.wait_for_timeout(700)
+        t = await tv.evaluate("window.__ev.target ? +window.__ev.target.slice(1) : -1")
+        check("낙석은 노린 휴대폰에만", [bool(await g.evaluate("window.__dodge")) for g in ph], [k == t for k in range(4)]); print("낙석", await tv.evaluate("JSON.stringify(window.__res)"))
+        for g in ph: await g.evaluate("clearInterval(window.__iv)")
         # 왕관 3개로 제단 앞에 둔 고양이가 제 차례에 이김 → 고양이 고르기로
         await tv.evaluate("(() => { const S = window.__board.g.S; for (const p of S.players) { p.crowns = 3; p.pos = window.__board.route.front; } })()")
         for _ in range(12):

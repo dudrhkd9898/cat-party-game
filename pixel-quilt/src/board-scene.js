@@ -87,6 +87,9 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   // 상자 칸 표시·오이·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c }), boxGeo = new THREE.BoxGeometry(0.24, 0.2, 0.24), boxMat = lam('#c08a4e');
   for (const n of N) if (n.special === 'box' && stands[n.id]) { const m = new THREE.Mesh(boxGeo, boxMat); m.position.copy(stands[n.id]).add(V(0.3, 0.1, 0)); m.castShadow = true; scene.add(m); }
+  const DEV = { hive: [new THREE.SphereGeometry(0.13, 12, 8), '#e8b23a'], lever: [new THREE.CylinderGeometry(0.03, 0.03, 0.36, 8).rotateZ(-0.5), '#c4473a'], bell: [new THREE.CylinderGeometry(0.05, 0.14, 0.2, 14), '#ffcf33'] };
+  for (const n of N) if (DEV[n.special] && stands[n.id]) { const [geo, col] = DEV[n.special], m = new THREE.Mesh(geo, lam(col)); m.position.copy(stands[n.id]).add(V(0.3, 0.14, 0)); m.castShadow = true; scene.add(m); }
+  const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24), lam('#8d8378')); stone.castShadow = true; stone.visible = false; scene.add(stone);
   const traps = {}, trapGeo = new THREE.CapsuleGeometry(0.05, 0.22, 4, 10).rotateZ(Math.PI / 2), trapMat = lam('#4f8a3a'), yarn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), lam('#d9534f')); yarn.visible = false; scene.add(yarn);
   function setTraps(ids) { for (const id in traps) if (!ids.has(+id)) { scene.remove(traps[id]); delete traps[id]; } for (const id of ids) if (!traps[id]) { const m = traps[id] = new THREE.Mesh(trapGeo, trapMat); m.position.copy(stands[id]).add(V(0, 0.06, 0.14)); m.castShadow = true; scene.add(m); } }
 
@@ -136,6 +139,15 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   /** 털뭉치 던지기 */
   async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; land(c, 0.4); puff(c.pos); }
+  /** 낙석: d 초 동안 고양이에게 떨어짐. dodged() 가 참이 되면 고양이가 옆으로 비켰다가 돌아옴. 반환 = 떨어지기 전에 피했는지 */
+  async function rock(i, d, dodged) {
+    const c = C[i], a = c.pos.clone(); let at = null; stone.visible = true; c.busy = true;
+    const side = (s) => { if (at == null) return; const u = cl((s - at) / 0.22); c.pos.copy(a).add(v1.set(0.42 * smooth(u), 0.22 * Math.sin(Math.PI * u), 0)); };
+    await run(d, (u, s) => { if (at == null && dodged()) at = s; side(s); stone.position.copy(a).add(v2.set(0, 0.4 + 6 * (1 - u * u), 0.05)); stone.rotation.set(u * 5, u * 3, 0); });
+    if (at == null && dodged()) at = d; shakeT = t; puff(a, 9, 0.5);
+    await run(0.7, (u, s) => { side(d + s); stone.position.copy(a).add(v2.set(-0.7 * u, 0.4 + 1.2 * u - 7 * u * u, 0.05 + 1.6 * u)); stone.rotation.x += 0.1; if (at == null && s > 0.05) stone.visible = u < 1; }); stone.visible = false;
+    if (at != null) { const b = c.pos.clone(); await run(0.25, (u) => { c.pos.lerpVectors(b, a, smooth(u)); }); } c.busy = false; settle(); return at != null;
+  }
   /** 두 고양이가 한 칸에서 치고받음(먼지 구름). 반환한 함수를 부르면 끝 */
   function brawl(i, j, id) {
     const two = [C[i], C[j]], p = stand(id); let on = true; two.forEach((c) => { c.busy = true; });
@@ -210,5 +222,5 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, addCrown, takeCrown, setTraps, throwYarn, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, addCrown, takeCrown, setTraps, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

@@ -1,12 +1,18 @@
-// 섬 말판 한 판의 진행 (2026-12-22): 등수(미니게임을 잇기 전이라 제비뽑기) → 꼴찌 상자 → 1등부터 아이템 → 주사위 → 몇 칸 갈지 고르기 → 갈림길 → 이동·추락 → 왕관·상자·대결 → 제단.
-// 규칙은 game/island-rules.js, 보이는 것은 board-scene.js, 휴대폰 화면은 pad-view.js. 아직 안 이은 것: 라운드 사건, 레버·종. 상자·대결 화면은 글과 단순한 모양뿐(비주얼 단계에서 꾸밈).
-import { makeIslandRoute, createIslandGame, BRIDGE_NAME, LAYOUTS, WIN_CROWNS, ITEMS } from './game/island-rules.js';
+// 섬 말판 한 판의 진행 (2026-12-22): 등수(미니게임을 잇기 전이라 제비뽑기) → 꼴찌 상자 → 라운드 사건(짝수 라운드) → 1등부터 아이템 → 주사위 → 몇 칸 갈지 고르기 → 갈림길 → 이동·추락 → 왕관·상자·벌집·레버·종·대결 → 제단.
+// 규칙은 game/island-rules.js, 보이는 것은 board-scene.js, 휴대폰 화면은 pad-view.js. 아직 안 이은 것: 미니게임(종으로 고른 게임은 S.game 에만 적어 둠). 상자·대결·사건 화면은 글과 단순한 모양뿐(비주얼 단계에서 꾸밈).
+import { makeIslandRoute, createIslandGame, BRIDGE, BRIDGE_NAME, LAYOUTS, WIN_CROWNS, ITEMS } from './game/island-rules.js';
 import { buildScene } from './board-scene.js';
 import { mix } from './pad-view.js';
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };   // 그 눈이 앞에 오는 회전(x, y)
 const BOX_SHAKES = 5, DUEL_T = 5;   // 상자를 여는 흔들기 횟수 · 힘겨루기 시간(초)
+const ROCK_T = 1, ROCK_SLACK = 0.3;   // 낙석을 피하는 시간(초) + 휴대폰 신호가 오는 동안 봐주는 시간
+const EVENT = { tide: ['밀물', '맨 아래 고양이가 2칸 위로'], wind: ['밤바람', '맨 위 고양이가 1칸 아래로'], crow: ['까마귀', '왕관이 가장 많은 고양이의 왕관 1개를 다른 칸으로'], rock: ['낙석', '1초 안에 휴대폰을 흔들어 피하기'] };
+const BRIDGE_SAY = { cross: '왼쪽 길과 오른쪽 길을 이어요', short: '3칸 위로 바로 가요', closed: '다리 위에서 못 움직여요' };
+const SPOT = { box: '상자', hive: '벌집', lever: '레버', bell: '종' };
+// 종을 친 고양이가 고를 미니게임(왕 사냥은 저절로 열리므로 빠짐). team = 2대2: 제단 앞에 고양이가 있으면 못 고름
+const GAMES = [{ v: 'potato', b: '뜨거운 군고구마' }, { v: 'raft', b: '바다 뗏목' }, { v: 'fish', b: '물고기 선별 기계', team: true }, { v: 'boat', b: '종이배 개울 경주', team: true }, { v: 'fog', b: '안개 미로', team: true }];
 const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
 
 /** net = {linked(slot), send(slot, view)} · cats = [{slot, name, color, doll}] · clock = 초. 반환 {draw, resize, act(slot, m), done: Promise(이긴 slot), view(slot)} */
@@ -64,9 +70,12 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
   // ───────── 이동할 칸 살펴보기 ─────────
   /** 갈래 나무 → [{id, cost, depth, sum(여기까지 드는 체력 합 중 가장 적은 것)}] */
   function reach() {
-    const m = new Map(); const walk = (list, depth, sum) => { for (const c of list) { const d = depth + c.steps, s = sum + c.cost, o = m.get(c.to); if (!o || s < o.sum) m.set(c.to, { id: c.to, cost: c.cost, depth: o ? Math.min(o.depth, d) : d, sum: s, crown: c.crown, box: c.special === 'box', trap: c.trap }); walk(c.next, d, s); } };
+    const m = new Map(); const walk = (list, depth, sum) => { for (const c of list) { const d = depth + c.steps, s = sum + c.cost, o = m.get(c.to); if (!o || s < o.sum) m.set(c.to, { id: c.to, cost: c.cost, depth: o ? Math.min(o.depth, d) : d, sum: s, crown: c.crown, special: c.special, trap: c.trap }); walk(c.next, d, s); } };
     walk(g.lookahead(), 0, 0); return [...m.values()];
   }
+  /** 갈래 나무를 left 칸 갔을 때 드는 체력 합들(길마다 하나). 덩굴은 3칸이 안 남으면 거기서 멈춤 */
+  const sums = (list, left) => (!left || !list.length ? [0] : list.flatMap((c) => (c.steps > left ? [0] : sums(c.next, left - c.steps).map((s) => s + c.cost))));
+  const range = (list, left) => { const a = sums(list, left); return { lo: Math.min(...a), hi: Math.max(...a) }; };
   const sideName = (n, i) => (n === 2 ? ['왼쪽', '오른쪽'] : n === 3 ? ['왼쪽', '가운데', '오른쪽'] : [])[i] || `${i + 1}번째`;
 
   // ───────── 상자와 아이템 ─────────
@@ -136,13 +145,54 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
   // ───────── 진행 ─────────
   async function ranks() {
     turnOf = null; X.follow(null); X.overview(); say(`${S.round}라운드`); tell(`${S.round}라운드`, 'TV를 봐 주세요'); hud(); await X.wait(1.4);
+    const { chooser, noTeam } = g.minigameInfo(); S.game = null;
+    if (chooser) {
+      say(`종을 친 ${pn(chooser)}${josa(cat(chooser).name, '이', '가')} 미니게임을 골라요`);
+      const T = GAMES.filter((m) => !(m.team && noTeam)); S.game = await ask(chooser, { head: '이번 미니게임을 골라요', sub: noTeam ? '제단 앞에 고양이가 있어서 2대2는 없어요' : '', opts: T.map((m) => ({ v: m.v, b: m.b, s: m.team ? '2대2' : '개인전' })), pick: true, go: '이걸로' }, () => T[Math.floor(Math.random() * T.length)].v);
+      card(GAMES.find((m) => m.v === S.game).b, '아직 잇는 중이라 이번에는 제비뽑기'); await X.wait(2.2); card(null);
+    }
     const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }   // 임시: 미니게임을 이으면 그 등수로
     const r = g.setRanks(order); hud(); say(`제비뽑기 1등 ${pn(order[0])}`);
     for (const c of cats) push(c.slot, { head: `제비뽑기 ${P('p' + c.slot).rank}등`, sub: `이번 라운드 체력은 ${P('p' + c.slot).stam}이에요` });
     await X.wait(2.2);
     if (r.frontCrown) { say(`제단 앞에 고양이가 있어서 1등이 왕관을 받아요`); hud(); await X.wait(2); }
     if (S.phase !== 'over') await openBox(r.lastBox, `꼴찌 ${pn(r.lastBox)}에게 상자`);
-    if (S.phase === 'event') S.phase = 'turnStart';   // 라운드 사건은 다음 단계에서
+    if (S.phase === 'event') await event();
+  }
+  // ───────── 라운드 사건: 룰렛 → 사건 하나 ─────────
+  async function event() {
+    const ev = g.rollEvent(), [name, desc] = EVENT[ev.type], k = ev.target, all = Object.values(EVENT), stop = Object.keys(EVENT).indexOf(ev.type) + 12;
+    turnOf = null; hud(); X.follow(null); X.overview(); say('라운드 사건'); tell('라운드 사건', 'TV를 봐 주세요');
+    for (let i = 0; i <= stop; i++) { card(all[i % 4][0], '무슨 일이 생길까요?'); await X.wait(0.07 + 0.02 * i * (i / stop)); }
+    card(name, desc); say(''); await X.wait(1.8); card(null);
+    if (!k) { g.applyEvent(); say({ crow: '왕관을 가진 고양이가 없어서 그냥 지나갔어요', rock: '발판에 선 고양이가 없어서 그냥 지나갔어요' }[ev.type] || '아무 일도 없었어요'); await X.wait(1.8); return; }
+    const i = ix(k), slot = cat(k).slot, from = P(k).pos;
+    if (ev.type === 'rock') {
+      X.frame([X.C[i].pos], { min: 7 }); say('돌이 떨어져요'); tell('돌이 떨어져요', '휴대폰을 꽉 잡아요'); await X.wait(1 + Math.random() * 1.5);
+      say(`${pn(k)} 피해요`); const sub = bot(slot) || !net.linked(slot); let ok = false, id = 0;
+      if (sub) ok = Math.random() < 0.5; else { ask(k, { head: '피해요', sub: '지금 흔들어요', shake: '흔들기', need: 1 }, () => false).then((v) => { ok = v; }); id = askId; }
+      ok = await X.rock(i, ROCK_T + ROCK_SLACK, () => ok); if (pending?.id === id) pending.ok(false);
+      const r = g.applyEvent({ dodged: ok }); hud();
+      if (ok) { say(`${pn(k)} 피했어요`); head(k, '피했어요'); await X.wait(1.4); return; }
+      say(`${pn(k)}${josa(cat(k).name, '은', '는')} 돌에 맞았어요`); head(k, '돌에 맞았어요', r.cushion ? '쿠션 덕분에 1칸만 떨어졌어요' : '쉼터로 떨어졌어요');
+      X.frame([X.stand(from), X.stand(r.to)], { min: 7 }); await X.fall(i, from, r.to, { hang: null }); await X.wait(0.4); return;
+    }
+    const r = g.applyEvent(); look(k); await X.wait(0.9);
+    if (ev.type === 'crow') {
+      hud(); say(`까마귀가 ${pn(k)} 왕관을 물어 갔어요`); head(k, '왕관 1개를 빼앗겼어요', '까마귀가 떨어뜨린 칸에 먼저 멈추면 가져요'); X.puff(X.C[i].pos); await X.wait(1.4);
+      X.frame([X.stand(r.dropAt)], { min: 8 }); await X.wait(0.7); X.addCrown(r.dropAt); X.puff(X.stand(r.dropAt)); say('왕관이 여기 떨어졌어요'); await X.wait(2); return;
+    }
+    if (r.to === from) { say(`${pn(k)}${josa(cat(k).name, '은', '는')} 그대로예요`); await X.wait(1.6); return; }
+    const up = ev.type === 'tide'; say(up ? `물이 차서 ${pn(k)}${josa(cat(k).name, '이', '가')} 위로 떠올라요` : `바람에 ${pn(k)}${josa(cat(k).name, '이', '가')} 밀려나요`); head(k, up ? '위로 떠올랐어요' : '1칸 밀려났어요');
+    X.frame([X.stand(from), X.stand(r.to)], { min: 7 }); await X.wait(0.6); await X.hop(i, r.to, { high: up ? 1 : 0.15 }); await X.wait(1);
+  }
+  /** 레버 칸: 돌다리를 어떻게 돌릴지 고름. 고르는 대로 TV 가 다리에서 갈 수 있는 칸을 보여 줌 */
+  async function lever(k, now) {
+    const Bs = N.filter((n) => n.kind === 'bridge'), ends = (s) => route.edges.filter((e) => e.bridge === s), show = (s) => X.showMarks(ends(s).map((e) => ({ id: e.to, text: e.cost, on: true })));
+    X.follow(null); X.frame([...Bs.map((n) => X.stand(n.id)), ...[...ends('cross'), ...ends('short')].map((e) => X.stand(e.to))], { min: 8 }); say(`${pn(k)}${josa(cat(k).name, '이', '가')} 돌다리를 돌려요`);
+    const next = BRIDGE[(BRIDGE.indexOf(now) + 1) % BRIDGE.length];
+    const v = await ask(k, { head: '돌다리를 돌려요', sub: `그대로 두면 다음 라운드에 ${BRIDGE_NAME[next]}`, opts: BRIDGE.map((s) => ({ v: s, b: BRIDGE_NAME[s] + (s === now ? ' (지금)' : ''), s: BRIDGE_SAY[s] })), pick: true, go: '돌리기' }, () => BRIDGE[Math.floor(Math.random() * BRIDGE.length)], show);
+    g.setLever(v); show(v); hud(); say(`돌다리 ${BRIDGE_NAME[v]}`); head(k, `돌다리 ${BRIDGE_NAME[v]}`, BRIDGE_SAY[v]); await X.wait(1.8); X.showMarks([]);
   }
   async function turn() {
     const p = g.cur(), k = p.kind, i = ix(k); turnOf = k; hud();
@@ -158,11 +208,14 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     // 몇 칸 갈지
     const R = reach(), kMax = Math.max(1, Math.min(n, Math.max(...R.map((r) => r.depth))));
     const show = (sel) => X.showMarks(R.map((r) => ({ id: r.id, text: r.cost, on: sel != null && r.depth <= sel, bad: r.sum > p.stam })));
-    const opts = Array.from({ length: kMax }, (_, j) => { const at = R.filter((r) => r.depth === j + 1), lo = Math.min(...at.map((r) => r.sum)), hi = Math.max(...at.map((r) => r.sum)), bad = lo > p.stam; return { v: j + 1, b: `${j + 1}칸`, s: !at.length ? '' : bad ? `체력 ${lo} 모자라요` : `체력 ${lo}${hi > lo ? `~${hi}` : ''}${at.some((r) => r.crown) ? ' 왕관' : ''}${at.some((r) => r.box) ? ' 상자' : ''}${at.some((r) => r.trap) ? ' 오이' : ''}`, bad }; });
+    const tree = g.lookahead(), opts = Array.from({ length: kMax }, (_, j) => {
+      const at = R.filter((r) => r.depth === j + 1), bar = range(tree, j + 1), tag = [at.some((r) => r.crown) && '왕관', ...new Set(at.map((r) => SPOT[r.special])), R.some((r) => r.trap && r.depth <= j + 1) && '오이'].filter(Boolean);
+      return { v: j + 1, b: `${j + 1}칸`, s: tag.join(' '), bar, bad: bar.lo > p.stam };
+    });
     for (let m = kMax; m >= 1; m--) if (X.frame([X.C[i].pos, ...R.filter((r) => r.depth <= m).map((r) => X.stand(r.id))], { min: 7 }).d < 17) break;   // 길이 크게 갈라지면 가까운 칸까지만 담음
     show(kMax === 1 ? 1 : null); await X.wait(kMax === 1 ? 1.2 : 0.5); if (kMax > 1) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`);
-    const go = kMax === 1 ? 1 : await ask(k, { head: `주사위 ${n}`, sub: `몇 칸 갈까요?`, opts, pick: true, go: '가기' }, () => Math.max(1, ...opts.filter((o) => !o.bad).map((o) => o.v)), show);
-    die.classList.remove('on'); X.showMarks([]); g.choose(go); say(`${go}칸 가기`); push(cat(k).slot, { head: `${go}칸 가기` });
+    const go = kMax === 1 ? 1 : await ask(k, { head: `주사위 ${n}, 몇 칸 갈까요?`, opts, pick: true, go: '가기' }, () => Math.max(1, ...opts.filter((o) => !o.bad).map((o) => o.v)), show);
+    die.classList.remove('on'); X.showMarks([]); g.choose(go); say(`${go}칸 가기`); const max = p.stam; push(cat(k).slot, { head: `${go}칸 가기`, bar: { max } });
     // 이동
     X.follow(i); await X.wait(0.45);
     for (;;) {
@@ -172,14 +225,17 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
       if (r.type === 'fall') { say(r.cost !== r.shown ? `보기보다 높은 칸, 체력 ${r.cost}` : '체력이 모자라요'); push(cat(k).slot, { head: '떨어진다' }); await X.fall(i, r.edge.to, r.to); hud(); return; }
       if (r.type === 'boo') { await X.hop(i, r.at); X.setTraps(S.traps); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); return; }
       if (r.revealed) say(`보기보다 높은 칸, 체력 ${r.cost}`);
-      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35 }); hud(); push(cat(k).slot, { head: `${go - S.moved}칸 남음` });
+      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35 }); hud(); push(cat(k).slot, { head: go > S.moved ? `${go - S.moved}칸 남음` : '도착', bar: { max } });
       if (r.front) { if (!r.win) { say(`제단 앞에 왔어요. 왕관 ${WIN_CROWNS}개가 있어야 올라가요`); await X.wait(2); } break; }
       await X.wait(0.08);
     }
     if (S.phase !== 'arrive') return;
     const a = g.arrive();
     if (a.crown) { X.takeCrown(p.pos); hud(); say(`${pn(k)} 왕관 ${p.crowns}개째`); X.cheer(i); push(cat(k).slot, { head: '왕관을 얻었어요', sub: p.crowns >= WIN_CROWNS ? '이제 제단으로 가면 이겨요' : `${WIN_CROWNS - p.crowns}개 더 모아요` }); await X.wait(2); X.cheer(i, false); }
+    if (a.hive && !a.hive.length) { say('벌집을 건드렸는데 가까이에 아무도 없어요'); await X.wait(1.6); }
     if (a.hive?.length) { say('벌집을 건드렸어요. 가까이 있던 고양이는 1칸 아래로'); X.follow(null); X.frame([X.C[i].pos, ...a.hive.map((h) => X.C[ix(h.kind)].pos)], { min: 7 }); await X.wait(1.2); await Promise.all(a.hive.map((h) => X.hop(ix(h.kind), h.to))); await X.wait(0.6); }
+    if (a.lever) await lever(k, a.lever.now);
+    if (a.bell && S.phase !== 'over') { say(`${pn(k)}${josa(cat(k).name, '이', '가')} 종을 쳤어요`); head(k, '종을 쳤어요', '다음 라운드 미니게임을 골라요'); await X.wait(2); }
     if (a.box && S.phase !== 'over') await openBox(k, `${pn(k)} 상자 칸`);
     if (a.duel && S.phase !== 'over') await duel(a.duel);
   }
@@ -187,8 +243,11 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     const O = r.options.map((o) => ({ ...o, x: X.stand(o.to).x })).sort((a, b) => a.x - b.x), L = 'ABCDE';
     const show = (sel) => X.showMarks(O.map((o, j) => ({ id: o.to, text: L[j], big: true, on: o.i === sel })));
     X.follow(null); X.frame([X.C[i].pos, ...O.map((o) => X.stand(o.to))], { min: 6.5 }); show(null); say('갈림길');
-    const opts = O.map((o, j) => ({ v: o.i, b: `${L[j]} ${o.vine ? '덩굴' : o.bridge === 'in' ? '돌다리' : sideName(O.length, j)}`, s: `체력 ${o.peek[0]}${o.vine ? ' 3칸 위로' : ''}`, bad: o.peek[0] > p.stam }));
-    const v = await ask(k, { head: '어느 길로 갈까요?', sub: `체력 ${p.stam} 남음`, opts, pick: true, go: '이 길로' }, () => (O.find((o) => o.peek[0] <= p.stam) || O[0]).i, show);
+    const left = S.go - S.moved, tree = g.lookahead(left), opts = O.map((o, j) => {   // 남은 칸을 다 갔을 때 드는 체력
+      const c = tree.find((q) => q.i === o.i), bar = c ? range([c], left) : { lo: 0, hi: 0 };
+      return { v: o.i, b: `${L[j]} ${o.vine ? '덩굴' : o.bridge === 'in' ? '돌다리' : sideName(O.length, j)}`, s: o.vine ? (c ? '3칸 위로' : '3칸이 안 남아서 여기서 멈춰요') : '', bar, bad: bar.lo > p.stam };
+    });
+    const v = await ask(k, { head: `${left}칸 남았어요. 어느 길로 갈까요?`, opts, pick: true, go: '이 길로' }, () => (opts.find((o) => !o.bad) || opts[0]).v, show);
     X.showMarks([]); say(''); g.pickFork(v); X.follow(i); await X.wait(0.3);
   }
   async function play() {
