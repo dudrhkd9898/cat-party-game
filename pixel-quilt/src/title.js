@@ -1,6 +1,6 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
-// 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰 연결은 아직 없음(시험 버튼).
-// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?logo=line|b
+// 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
+// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림)
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -10,35 +10,35 @@ import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
+import { openTitleRoom } from './net/title-room.js';
+import { passQuery } from './net/remote-pad.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (Q.get('ui') === '0') document.body.classList.add('bare');
+const LIVE = !!window.Peer && !STILL && Q.get('mock') !== '1';   // 진짜 연결
+if (LIVE || Q.get('ui') === '0') document.body.classList.add('bare');
 const tv = $('tv');
 const CAT_FILE = { user: './figure/cat-user.glb', manul: './figure/manul-cat.glb' }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
 
-// ───────── 로고: ?logo=line(케듀체 Line, 속을 채움) | b(케듀체 B, 외곽선 없음) ─────────
-let logoKind = Q.get('logo') === 'b' ? 'b' : 'line';
-function drawLogo() {
-  const LINE = logoKind === 'line';
-  const line = (text, size, cx, top, gap, arc, delay) => [...text].map((c, i, a) => {
-    const k = size / 100, u = a.length > 1 ? (i / (a.length - 1)) * 2 - 1 : 0;
-    return { g: GLYPH[c], k, x: cx + u * (90 * k + gap) * (a.length - 1) / 2, y: top + arc * u * u, r: u * arc * 0.16, delay: delay + i * 0.07 }; });
-  const A = line('냥봉섬', 236, 450, 16, LINE ? 12 : 4, 16, 0.05), B = line('왕좌쟁탈전', 124, 450, LINE ? 290 : 274, LINE ? 6 : 3, -12, 0.35);
-  const draw = (L, fill, ink) => L.map((q) => `<g transform="translate(${q.x} ${q.y}) rotate(${q.r}) scale(${q.k})"><g class="ch" style="animation-delay:${q.delay}s">`
-    + (LINE ? `<path d="${q.g.b}" fill="${fill}" stroke="${fill}" stroke-width="1.5"/><path d="${q.g.l}" fill="${ink}"/>` : `<path d="${q.g.b}" fill="${fill}"/>`) + '</g></g>').join('');
-  const crown = `<g transform="translate(${A[2].x + 78} ${A[2].y - 2}) rotate(20)"><g class="ch" style="animation-delay:.75s"><path d="M-40 6 L-47 -40 L-22 -21 L0 -53 L22 -21 L47 -40 L40 6 Q0 16 -40 6 Z" fill="#ffd23f" ${LINE ? 'stroke="#5a3427" stroke-width="7" stroke-linejoin="round"' : ''}/><circle cy="-11" r="7.5" fill="#e5506f"/></g></g>`;
-  $('logo').innerHTML = `<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="94"><stop offset="0" stop-color="${LINE ? '#ffc24a' : '#f79a35'}"/><stop offset="1" stop-color="${LINE ? '#f47a2c' : '#ea6a1f'}"/></linearGradient></defs>
-    ${draw(B, LINE ? '#fff4da' : '#5a3427', '#5a3427')}${draw(A, 'url(#lg)', '#5a3427')}${crown}`;
-}
-drawLogo(); $('scan').innerHTML = en('scan to join'); $('code').innerHTML = en($('code').textContent);
-$('swap').onclick = () => { logoKind = logoKind === 'b' ? 'line' : 'b'; drawLogo(); };   // 시험용
-// ───────── QR(모양만) ─────────
+// ───────── 로고(케듀체 Line, 속은 B 로 채움) ─────────
 {
-  const q = window.qrcode(3, 'M'); q.addData('냥봉섬 타이틀 초안'); q.make(); const n = q.getModuleCount(); let d = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  $('qr').setAttribute('viewBox', `-1 -1 ${n + 2} ${n + 2}`); $('qr').innerHTML = `<rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" rx="1.6" fill="#fff"/><path d="${d}" fill="#3d2119" shape-rendering="crispEdges"/>`;
+  const line = (text, size, cx, top, gap, arc, delay) => [...text].map((c, i, a) => {
+    const k = size / 100, u = (i / (a.length - 1)) * 2 - 1;
+    return { g: GLYPH[c], k, x: cx + u * (90 * k + gap) * (a.length - 1) / 2, y: top + arc * u * u, r: u * arc * 0.16, delay: delay + i * 0.07 }; });
+  const A = line('냥봉섬', 236, 450, 16, 12, 16, 0.05), B = line('왕좌쟁탈전', 124, 450, 290, 6, -12, 0.35), INK = '#5a3427';
+  const draw = (L, fill) => L.map((q) => `<g transform="translate(${q.x} ${q.y}) rotate(${q.r}) scale(${q.k})"><g class="ch" style="animation-delay:${q.delay}s"><path d="${q.g.b}" fill="${fill}" stroke="${fill}" stroke-width="1.5"/><path d="${q.g.l}" fill="${INK}"/></g></g>`).join('');
+  const crown = `<g transform="translate(${A[2].x + 78} ${A[2].y - 2}) rotate(20)"><g class="ch" style="animation-delay:.75s"><path d="M-40 6 L-47 -40 L-22 -21 L0 -53 L22 -21 L47 -40 L40 6 Q0 16 -40 6 Z" fill="#ffd23f" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/><circle cy="-11" r="7.5" fill="#e5506f"/></g></g>`;
+  $('logo').innerHTML = `<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="94"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#f47a2c"/></linearGradient></defs>${draw(B, '#fff4da')}${draw(A, 'url(#lg)')}${crown}`;
 }
+// ───────── QR 카드 ─────────
+function drawJoin(code, url) {
+  const q = window.qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  $('qr').setAttribute('viewBox', `-2 -2 ${n + 4} ${n + 4}`); $('qr').innerHTML = `<rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" rx="2" fill="#fff"/><path d="${d}" fill="#3d2119" shape-rendering="crispEdges"/>`;
+  $('code').innerHTML = en(code);
+}
+$('scan').innerHTML = en('scan to join');
+if (LIVE) $('join').hidden = true; else drawJoin('7K2M', '냥봉섬 타이틀 초안');   // 방이 열리면 보여 줌
 
 // ───────── 장면 ─────────
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -111,14 +111,16 @@ const cats = CATS.map(([kind, name, col], i) => {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
   const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; deck.add(p); return p; });
   const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.innerHTML = `${en(`${i + 1}P`)} ${name}`; $('tags').append(tag);
-  return { ...c, root, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, hop: -9, i };
+  return { ...c, root, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, t1: null, hop: -9, i };
 });
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
-let joined = 0;
-function join(now) { if (joined >= 4) return; cats[joined++].t0 = now; hud(); }
-function hud() { $('add').disabled = joined >= 4; }
+const here = () => cats.filter((c) => c.t0 != null && c.t1 == null).length;
+function join(now, i = cats.findIndex((c) => c.t0 == null)) { const c = cats[i]; if (!c) return; Object.assign(c, { t0: now, t1: null, hit: false, hop: -9 }); hud(); }
+function leave(now, i) { if (cats[i].t0 != null) cats[i].t1 = now; }   // 하늘로 폴짝 올라가며 사라짐
+function hud() { $('add').disabled = here() >= 4; }
 function updateCat(c, now) {
-  const on = c.t0 != null && now >= c.t0, a = now - c.t0; c.root.visible = on; c.tag.classList.toggle('on', on && a > FALL + 0.12);
+  if (c.t1 != null && now - c.t1 > FALL) { c.t0 = c.t1 = null; hud(); }
+  const on = c.t0 != null && now >= c.t0, a = now - c.t0; c.root.visible = on; c.tag.classList.toggle('on', on && c.t1 == null && a > FALL + 0.12);
   c.ring.visible = !on || a < FALL; c.ring.scale.setScalar(CALM ? 1 : 1 + 0.06 * Math.sin(now * 2.4 + c.i));
   const b = a - FALL; c.puffs.forEach((p) => { p.visible = on && b > 0 && b < 0.55; if (!p.visible) return; const u = b / 0.55, r = 0.12 + 0.3 * (1 - (1 - u) ** 3); p.position.set(c.x + Math.cos(p.userData.a) * r, c.y + 0.05 + 0.08 * u, c.z + Math.sin(p.userData.a) * r * 0.6 + 0.05); p.scale.setScalar(0.10 + 0.12 * u); p.material.opacity = 0.9 * (1 - u) ** 1.2; });
   if (!on) return;
@@ -128,10 +130,11 @@ function updateCat(c, now) {
     sy = 1 - 0.36 * Math.exp(-b * 7.5) * Math.cos(b * 19);                          // 착지: 납작 → 통통
     const w = cl(1 - (b - 0.25) / 0.35), hop = now - c.hop;
     if (hop >= 0 && hop < 0.42) { h = 0.13 * Math.sin(Math.PI * hop / 0.42); sy *= 1 + 0.06 * Math.sin(Math.PI * hop / 0.42); }
-    const cheer = joined === 4 && cats[3].t0 != null ? cl((now - cats[3].t0 - 1.2) / 0.4) : 0;   // 넷이 다 모이면 신나서 춤
+    const cheer = here() === 4 ? cl((now - Math.max(...cats.map((o) => o.t0)) - 1.2) / 0.4) : 0;   // 넷이 다 모이면 신나서 춤
     c.poseMix(w > 0 ? [[clip('Jump_Land'), Math.min(b * 0.9, 0.5), w], ['Idle_Loop', now + c.i * 0.7, 1 - w]] : cheer > 0 ? [['Idle_Loop', now + c.i * 0.7, 1 - cheer], [clip('Dance_Loop'), now + c.i * 0.13, cheer]] : [['Idle_Loop', now + c.i * 0.7, 1]]);
     if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.sx - c.sx) * 0.05; }); }
   }
+  if (c.t1 != null) { const u = (now - c.t1) / FALL; h = DROP * u * u; sy = 1 + 0.16 * u; }
   c.root.position.y = c.y + h; c.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
   v.set(c.x, c.y + h + H * sy + 0.05, c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
@@ -154,6 +157,12 @@ hud(); fit(); addEventListener('resize', () => { fit(); if (STILL) draw(T0); });
 const T0 = +(Q.get('t') || 0), N = +(Q.get('n') || 0);
 for (let i = 0; i < N; i++) join(STILL ? 0 : 0.2 + i * 0.3);
 $('add').onclick = () => join(clock.getElapsedTime());
-$('reset').onclick = () => { joined = 0; cats.forEach((c) => { c.t0 = null; c.hit = false; c.hop = -9; }); hud(); };
-$('loading').remove(); window.__title = { draw, cam, scene, sun, U, cats, join, CAM, LOOK };
+$('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = false; c.hop = -9; }); hud(); };
+$('loading').remove();
+if (LIVE) window.__room = openTitleRoom({
+  room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
+  join: (i) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i); },
+  link: (i, on) => cats[i].tag.classList.toggle('off', !on),   // 끊기면 이름표가 흐려짐
+  leave: (i) => leave(clock.getElapsedTime(), i),
+}); window.__title = { draw, cam, scene, sun, U, cats, join, CAM, LOOK };
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { draw(clock.getElapsedTime()); window.__ready = true; });

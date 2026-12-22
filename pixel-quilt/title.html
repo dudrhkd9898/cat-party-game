@@ -25,6 +25,7 @@
       #code { margin-top: .5cqw; font-size: 1.5cqw; line-height: 1; color: #8a5a3c; }
       .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-family: 'Kedu', 'Jua', sans-serif; font-size: 1.75cqw; line-height: 1; padding: .55cqw 1cqw .5cqw; border-radius: 9cqw; border: .22cqw solid #fff; opacity: 0; transition: opacity .2s; will-change: transform; }
       .tag.on { opacity: 1; }
+      .tag.off { opacity: .45; }
       #test { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 16px 14px 6px; }
       #test button { font: 18px/1.4 'Kedu', 'Jua', sans-serif; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 24px; background: var(--cream); color: var(--ink); box-shadow: 0 4px 0 #d9a765; cursor: pointer; }
       #test button:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9a765; }
@@ -32,6 +33,7 @@
       #test button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
       #note { margin: 0 auto; padding: 6px 18px 22px; max-width: 640px; text-align: center; font-size: 15px; word-break: keep-all; text-wrap: balance; }
       #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #9fd8ea; color: var(--ink); font-size: 3cqw; z-index: 5; }
+      body.bare { min-height: 100vh; display: grid; place-items: center; }
       body.bare #test, body.bare #note { display: none; }
       @media (prefers-reduced-motion: reduce) { #logo .ch, #join { animation: none; } }
     </style>
@@ -41,15 +43,16 @@
       <svg id="logo" viewBox="0 0 900 420" role="img" aria-label="냥봉섬 왕좌쟁탈전"></svg>
       <div id="tags"></div>
       <section id="join" aria-label="참가 안내">
-        <svg id="qr" role="img" aria-label="참가 QR(모양만)"></svg>
+        <svg id="qr" role="img" aria-label="참가 QR"></svg>
         <div id="scan">scan to join</div>
         <div id="code">7K2M</div>
       </section>
       <div id="loading">섬으로 가는 중…</div>
     </main>
-    <div id="test"><button id="add">고양이 참가</button><button id="reset">처음부터</button><button id="swap">로고 바꾸기</button></div>
-    <p id="note">위가 TV에 나올 화면이에요. QR과 방 코드는 아직 모양만 있어요.</p>
+    <div id="test"><button id="add">고양이 참가</button><button id="reset">처음부터</button></div>
+    <p id="note">위가 TV에 나올 화면이에요. 여기서는 QR이 모양만 나와요.</p>
     <script src="./vendor/qrcode.js"></script>
+    <script src="./vendor/peerjs.min.js"></script>
     <script type="module" src="./src/title.js"></script>
   </body>
 </html>

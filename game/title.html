@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>냥봉섬 타이틀 초안</title>
+    <meta name="claude:search" content="고양이 파티 게임 냥봉섬 왕좌쟁탈전의 TV 타이틀 화면 초안. 고양이 얼굴 모양 산이 있는 3D 섬과 바다가 배경이고, 위에 큰 글자 로고, 구석에 QR과 방 코드 카드가 있다. 버튼을 누르면 고양이가 하늘에서 앞쪽 모래톱으로 한 마리씩 내려온다." />
+    <link rel="icon" href="data:," />
+    <style>@font-face{font-family:Jua;src:url(./fonts/Jua.woff2)format("woff2");font-display:block}@font-face{font-family:Kedu;src:url(./fonts/KerisKeduB.woff2)format("woff2");font-display:block}:root{--cream:#fff4da;--ink:#5a3427;--c1:#ef8f35;--c2:#5f7fb5;--c3:#e5709a;--c4:#4a4a5c;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light}*{box-sizing:border-box}html,body{min-height:100%;color:var(--cream);background:#2f6f86;margin:0;font:17px/1.4 Jua,Apple SD Gothic Neo,Noto Sans KR,sans-serif}#tv{aspect-ratio:16/9;background:#9fd8ea;width:min(100vw,177.78vh);margin:0 auto;position:relative;overflow:hidden;container-type:size}#tv canvas{width:100%;height:100%;display:block;position:absolute;inset:0}#logo{width:43cqw;position:absolute;top:9cqh;left:2.2cqw;overflow:visible}#logo .ch{transform-box:fill-box;transform-origin:50% 100%;animation:.62s cubic-bezier(.3,1.7,.5,1) backwards pop}@keyframes pop{0%{opacity:0;transform:translateY(-60px)scale(.2)}45%{opacity:1}to{transform:none}}#join{background:var(--cream);width:14.6cqw;color:var(--ink);text-align:center;word-break:keep-all;border-radius:2cqw;padding:1.1cqw 1.1cqw 1cqw;animation:.5s cubic-bezier(.3,1.4,.5,1) .75s backwards rise;position:absolute;bottom:4.2cqh;right:2.4cqw;box-shadow:0 .55cqw #d9a765}@keyframes rise{0%{transform:translateY(120%)}}.en{vertical-align:-.14em;display:inline-block}#qr{aspect-ratio:1;width:100%;display:block}#scan{margin-top:.7cqw;font-size:1.95cqw;line-height:1}#code{color:#8a5a3c;margin-top:.5cqw;font-size:1.5cqw;line-height:1}.tag{white-space:nowrap;color:#fff;opacity:0;will-change:transform;border:.22cqw solid #fff;border-radius:9cqw;padding:.55cqw 1cqw .5cqw;font-family:Kedu,Jua,sans-serif;font-size:1.75cqw;line-height:1;transition:opacity .2s;position:absolute;top:0;left:0}.tag.on{opacity:1}.tag.off{opacity:.45}#test{flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;padding:16px 14px 6px;display:flex}#test button{background:var(--cream);min-height:48px;color:var(--ink);cursor:pointer;border:0;border-radius:24px;padding:8px 20px;font:18px/1.4 Kedu,Jua,sans-serif;box-shadow:0 4px #d9a765}#test button:active{transform:translateY(3px);box-shadow:0 1px #d9a765}#test button:disabled{opacity:.5}#test button:focus-visible{outline-offset:3px;outline:3px solid #fff}#note{text-align:center;word-break:keep-all;text-wrap:balance;max-width:640px;margin:0 auto;padding:6px 18px 22px;font-size:15px}#loading{color:var(--ink);z-index:5;background:#9fd8ea;place-items:center;font-size:3cqw;display:grid;position:absolute;inset:0}body.bare{place-items:center;min-height:100vh;display:grid}body.bare #test,body.bare #note{display:none}@media (prefers-reduced-motion:reduce){#logo .ch,#join{animation:none}}</style>
+    <script type="module" crossorigin src="./assets/title-BS4yMsKR.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/remote-pad-CWfFsl8u.js">
+    <link rel="modulepreload" crossorigin href="./assets/felt-doll-DJFoiFdj.js">
+    <link rel="modulepreload" crossorigin href="./assets/title-room-BtgdbFv3.js">
+  </head>
+  <body>
+    <main id="tv">
+      <svg id="logo" viewBox="0 0 900 420" role="img" aria-label="냥봉섬 왕좌쟁탈전"></svg>
+      <div id="tags"></div>
+      <section id="join" aria-label="참가 안내">
+        <svg id="qr" role="img" aria-label="참가 QR"></svg>
+        <div id="scan">scan to join</div>
+        <div id="code">7K2M</div>
+      </section>
+      <div id="loading">섬으로 가는 중…</div>
+    </main>
+    <div id="test"><button id="add">고양이 참가</button><button id="reset">처음부터</button></div>
+    <p id="note">위가 TV에 나올 화면이에요. 여기서는 QR이 모양만 나와요.</p>
+    <script src="./vendor/qrcode.js"></script>
+    <script src="./vendor/peerjs.min.js"></script>
+  </body>
+</html>

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 npx vite build --config vite.tv.config.mjs
 OUT=../game
 mkdir -p $OUT/figure
-cp -r public/vendor public/fonts public/flora public/route public/cave $OUT/
+cp -r public/vendor public/fonts public/flora public/route public/cave public/title $OUT/
 cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb $OUT/figure/
 # 짧은 주소: game/ → TV 화면
 cat > $OUT/index.html <<'H'

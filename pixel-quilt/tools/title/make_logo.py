@@ -1,5 +1,5 @@
 # 타이틀 글자를 글꼴에서 윤곽선으로 뽑는다(글꼴 파일은 게임에 안 들어감).
-#   로고(임시 이름 "냥봉섬 왕좌쟁탈전") = 케리스 케듀체 B·Line(OFL, KERIS) → src/title-logo.js
+#   로고(임시 이름 "냥봉섬 왕좌쟁탈전") = 케리스 케듀체 Line(OFL, KERIS). 속이 빈 글꼴이라 B 를 밑에 깔아 색을 채움 → src/title-logo.js
 #   영어·숫자 = OK Mallang B(오케이티콘: 게임에 넣기 허용, 글꼴 파일 나눠 주기 금지 → 쓰는 글자 모양만) → src/en-glyph.js
 # 실행: python3 make_logo.py <KERISKEDU_B.ttf> <KERISKEDU_Line.ttf> <Ok Mallang B.ttf>
 import sys, os, json

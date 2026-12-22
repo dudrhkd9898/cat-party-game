@@ -1,0 +1,42 @@
+"""타이틀 화면 참가 시험: 빌드된 game/title.html(TV) + 가상 휴대폰 5대(game/join.html).
+참가 순서, 다섯째 거절, 휴대폰 새로고침·끊김·TV 새로고침 뒤 같은 자리, 30초 뒤 자리 비움을 확인한다.
+실행(저장소 맨 위): python tests/title_join_test.py   (먼저 pixel-quilt/tools/build-tv.sh)"""
+import asyncio, pathlib, subprocess, time
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "tests" / "out"; OUT.mkdir(exist_ok=True)
+Q = "peerhost=127.0.0.1&peerport=9000"
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        errs = []; bad = []
+        tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}")
+        await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        code = await tv.evaluate("window.__room.code"); url = f"http://127.0.0.1:8080/game/join.html?room={code}&{Q}"
+        here = lambda: tv.evaluate("window.__title.cats.map(c => c.t0 != null ? 1 : 0).join('')")
+        def check(name, got, want):
+            print(("통과" if got == want else "실패"), name, got); bad.extend([] if got == want else [name])
+        async def phone():
+            g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e)))
+            await g.goto(url); await g.wait_for_function("['in','full'].includes(window.__join.state)", timeout=30000); return g
+        name = lambda g: g.evaluate("(document.querySelector('#big svg')?.getAttribute('aria-label') || '') + document.getElementById('big').textContent")
+        ph = []
+        for i in range(4): ph.append(await phone())
+        check("네 대 참가", [await name(g) for g in ph], ["1P 치즈", "2P 고등어", "3P 딸기", "4P 턱시도"]); await tv.wait_for_timeout(500); check("TV 고양이", await here(), "1111")
+        fifth = await phone(); check("다섯째", await fifth.evaluate("window.__join.state"), "full")
+        await tv.wait_for_timeout(6000); await tv.screenshot(path=str(OUT / "title.png")); await ph[1].screenshot(path=str(OUT / "join.png")); await fifth.screenshot(path=str(OUT / "join_full.png"))
+        IN = "window.__join && window.__join.state === 'in'"
+        await ph[2].reload(); await ph[2].wait_for_function(IN, timeout=20000); check("휴대폰 새로고침 뒤 같은 자리", await name(ph[2]), "3P 딸기")
+        await ph[1].evaluate("window.__join.drop()"); await ph[1].wait_for_timeout(200); await ph[1].wait_for_function(IN, timeout=20000); check("끊긴 뒤 같은 자리", await name(ph[1]), "2P 고등어")
+        await tv.reload(); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        for g in ph: await g.wait_for_function(IN, timeout=40000)
+        check("TV 새로고침 뒤 같은 방", await tv.evaluate("window.__room.code"), code); check("TV 새로고침 뒤 같은 자리", [await name(g) for g in ph], ["1P 치즈", "2P 고등어", "3P 딸기", "4P 턱시도"])
+        await ph[0].context.close(); await tv.wait_for_timeout(9000); check("나간 직후엔 자리 유지", await here(), "1111")
+        await tv.wait_for_timeout(34000); check("30초 뒤 자리 비움", await here(), "0111")
+        g = await phone(); check("새 휴대폰이 빈자리로", await name(g), "1P 치즈")
+        print("errors", errs, "실패", bad); await b.close(); return not errs and not bad
+peer = subprocess.Popen(["npx", "-y", "-p", "peer", "peerjs", "--port", "9000", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+web = subprocess.Popen(["python3", "-m", "http.server", "8080", "--bind", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try: time.sleep(8); ok = asyncio.run(main())
+finally: peer.terminate(); web.terminate()
+raise SystemExit(0 if ok else 1)
