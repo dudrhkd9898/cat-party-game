@@ -282,7 +282,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     const tl = toasts.filter((o) => o.team === ti && S.t - o.at < 1.6).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${28 + i * 8 - ((S.t - o.at) / 1.6) * 5}%;color:${o.color}">${o.text}</div>`).join('');
     let info = '', over = '';
     if (ti === 0) {
-      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span class="fbat">${S.light ? '🔦' : '🌑'}<b><i style="width:${Math.round(S.bat / F.BAT * 100)}%"></i></b></span>${S.mon.stunT > 0 ? '<span style="color:#a8f0a0">✨ 괴물 눈부심</span>' : ''}${S.cat.hidden ? '<span>🌿 숨음</span>' : ''}${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
+      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span>${S.light ? '🔦' : '🌑'}</span>${S.mon.stunT > 0 ? '<span style="color:#a8f0a0">✨ 괴물 눈부심</span>' : ''}${S.cat.hidden ? '<span>🌿 숨음</span>' : ''}${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
       // 멈추면 바깥부터 어두워져 고양이만 보임
       if (dark > 0.01 && !top) {
         proj.copy(W(S.cat.x, S.cat.y, 0.11)).project(cams[0]);
@@ -290,6 +290,8 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
         const r = big + (small - big) * (1 - Math.pow(1 - dark, 2.2));
         over += `<div class="fdark" style="background:radial-gradient(circle at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent ${r.toFixed(0)}px, rgba(0,0,0,${(0.985 + 0.015 * dark).toFixed(3)}) ${(r + h * 0.07 * (1 - dark) + 1).toFixed(0)}px)"></div>`;
       }
+      { const k = S.bat / F.BAT, col = S.bat < F.BAT_MIN ? '#e0584f' : S.light ? '#9af08a' : '#e8d070';   // 손전등 게이지(켜면 줄고, 끄면 참)
+        over += `<div class="fgauge"><span>🔦 ${S.light ? '켜짐' : S.bat < F.BAT_MIN ? '충전 중' : S.bat < F.BAT - 0.01 ? '충전 중' : '가득'}</span><b><i style="width:${(k * 100).toFixed(1)}%;background:${col}"></i></b><small>${S.bat.toFixed(1)}초</small></div>`; }
       if (S.near > 0) over += `<div class="fvig" style="opacity:${(S.near * 0.8).toFixed(2)}"></div>`;
     } else {
       info = `<div class="finfo"><span>✋ ${S.cat.caught}/${F.CATCHES}</span>${S.open ? '<span class="fopen">🚪 출구가 열렸다</span>' : ''}</div>`;
@@ -427,8 +429,9 @@ export const FOG_CSS = `
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
 .fog-hud .fdark{position:absolute;inset:0;pointer-events:none}
 .fog-hud .fflash{position:absolute;inset:0;pointer-events:none;background:#5fe07a;mix-blend-mode:screen}
-.fog-hud .fbat b{display:inline-block;width:34px;height:8px;margin-left:4px;border:1px solid #fff;vertical-align:middle;position:relative}
-.fog-hud .fbat i{position:absolute;left:0;top:0;bottom:0;background:#7fd08a}
+.fog-hud .fgauge{position:absolute;right:8px;top:46px;display:flex;align-items:center;gap:6px;background:rgba(10,12,20,.75);padding:4px 8px;border:2px solid rgba(255,255,255,.35);font-size:12px;pointer-events:none}
+.fog-hud .fgauge b{display:block;width:90px;height:12px;border:2px solid #fff;position:relative;background:#11131a}
+.fog-hud .fgauge i{position:absolute;left:0;top:0;bottom:0}
 #pad .fpad .flight{background-image:linear-gradient(to top,rgba(255,255,255,.28) var(--bat,100%),transparent var(--bat,100%)) !important}
 .fog-hud .fgrabmark{position:absolute;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:rgba(255,226,122,.92);border:3px solid #fff;box-shadow:0 0 0 4px rgba(255,226,122,.35);pointer-events:auto;cursor:pointer;animation:fgp .5s infinite alternate}
 @keyframes fgp{to{box-shadow:0 0 0 12px rgba(255,226,122,.12)}}
