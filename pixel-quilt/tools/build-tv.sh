@@ -6,6 +6,10 @@ npx vite build --config vite.tv.config.mjs
 OUT=../game
 mkdir -p $OUT/figure
 cp -r public/vendor public/fonts public/flora public/route public/cave public/title $OUT/
+mkdir -p $OUT/island/tex $OUT/board   # 섬 말판(title.html → board-scene.js)
+cp public/island/island-slice.json public/island/island-slice-orig.glb public/island/island-shore.png $OUT/island/
+cp public/island/tex/*.jpg $OUT/island/tex/
+cp public/board/board-*.json $OUT/board/
 cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb $OUT/figure/
 # 짧은 주소: game/ → TV 화면
 cat > $OUT/index.html <<'H'

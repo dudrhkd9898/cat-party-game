@@ -4,6 +4,8 @@ import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
 import { CATS } from './title-cats.js';
 import { LENGTHS, lengthText } from './title-route.js';
+import { drawPad, PAD_CSS } from './pad-view.js';
+document.head.append(Object.assign(document.createElement('style'), { textContent: PAD_CSS }));
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }
@@ -19,13 +21,17 @@ function show(kind) { state = kind; document.body.className = kind; $('again').h
 let me = null;
 function pick(m) {
   const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true;
-  document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
+  document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'play' ? ' play' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
   for (const k of [20, 30]) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
+  $('start').disabled = m.len === 30; $('start').textContent = m.len === 30 ? '긴 판은 준비 중' : '이 길로 가기';
   $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '판 길이를 골라 주세요' : `${m.boss + 1}P가 판 길이를 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
 }
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
+/** 말판을 하는 동안: TV가 보낸 화면 그대로 */
+let padId = 0;
+function pad(v) { if (v.opts && v.id !== padId) { padId = v.id; navigator.vibrate?.(60); } drawPad($('pad'), v, send); }
 $('start').onclick = () => send({ t: 'start' });
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
@@ -59,7 +65,7 @@ function dial() {
   const c = conn = peer.connect(titleHostId(room), { reliable: true });
   setTimeout(() => { if (c === conn && !c.open) lost(); }, 10000);
   c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id }); });
-  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
+  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'view') pad(m.v); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
   c.on('close', () => { if (c === conn) lost(); });
 }
 setInterval(() => {

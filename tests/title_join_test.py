@@ -10,7 +10,7 @@ async def main():
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         errs = []; bad = []
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}")
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&speed=6&q=1&lay=0&seed=5")
         await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         code = await tv.evaluate("window.__room.code"); url = f"http://127.0.0.1:8080/game/join.html?room={code}&{Q}"
         here = lambda: tv.evaluate("window.__title.cats.map(c => c.t0 != null ? 1 : 0).join('')")
@@ -46,8 +46,37 @@ async def main():
         late = await phone(); check("시작한 뒤 새 휴대폰", await late.evaluate("window.__join.state"), "busy"); await late.screenshot(path=str(OUT / "join_busy.png")); await late.context.close()
         await ph[0].reload(); await ph[0].wait_for_function("window.__join && window.__join.state === 'in'", timeout=20000); await ph[0].wait_for_timeout(1500)
         check("고르는 중 새로고침해도 이어짐", [await lens(ph[0]), await ph[0].evaluate("document.getElementById('l30').className")], ["grid", "on"])
-        await tap(ph[0], "#start")
-        await tv.wait_for_function("!document.getElementById('tv').classList.contains('go')", timeout=15000); await tv.wait_for_timeout(1500)
+        check("긴 판은 아직 시작 못 함", await ph[0].evaluate("document.getElementById('start').disabled"), True); await tap(ph[0], "#l20")
+        # 섬 말판: 차례인 휴대폰만 고르고, 새로고침해도 이어지고, 끊기면 대신 해 줌
+        await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
+        check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
+        now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("document.querySelectorAll('#pad button').length")
+        async def turn_to(kind):   # 원하는 질문(roll = 주사위, pick = 고르기)이 나올 때까지 진행
+            for _ in range(60):
+                await tv.wait_for_function("window.__board.pending", timeout=60000); i = await now(); await ph[i].wait_for_function("document.querySelector('#pad button')", timeout=20000)
+                got = "roll" if await ph[i].evaluate("!!document.querySelector('#pad [data-v=roll]')") else "pick"
+                if got == kind: return i
+                if got == "pick": await ph[i].click("#pad .opts button")
+                await ph[i].click("#pad .go"); await tv.wait_for_timeout(700)
+        i = await turn_to("roll"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
+        i = await turn_to("pick"); await ph[i].wait_for_timeout(800); await ph[i].click("#pad .opts button"); await tv.wait_for_timeout(2500)
+        check("고르면 TV에 표시", await tv.evaluate("document.querySelectorAll('.bmark.on').length > 0"), True)
+        await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))
+        await ph[i].reload(); await ph[i].wait_for_function("document.querySelectorAll('#pad button').length > 1", timeout=20000); check("새로고침해도 고르던 화면", await now(), i)
+        ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate("window.__join.drop()"); await ph[i].context.set_offline(True)
+        await ph[i].goto("about:blank"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
+        await ph[i].context.set_offline(False); await ph[i].goto(url); await ph[i].wait_for_function("document.querySelector('#pad h2')", timeout=30000); check("다시 들어오면 말판 화면", await ph[i].evaluate("document.body.classList.contains('play')"), True)
+        # 왕관 3개로 제단 앞에 둔 고양이가 제 차례에 이김 → 고양이 고르기로
+        await tv.evaluate("(() => { const S = window.__board.g.S; for (const p of S.players) { p.crowns = 3; p.pos = window.__board.route.front; } })()")
+        for _ in range(12):
+            if await tv.evaluate("window.__board.g.S.phase === 'over'"): break
+            i = await now()
+            if i >= 0 and await btns(ph[i]):
+                if await ph[i].evaluate("!!document.querySelector('#pad .opts [aria-pressed]')"): await ph[i].click("#pad .opts button")
+                await ph[i].click("#pad .go")
+            await tv.wait_for_timeout(2500)
+        check("왕관 3개로 제단", await tv.evaluate("window.__board.g.S.phase"), "over")
+        await tv.wait_for_function("!document.getElementById('tv').classList.contains('board')", timeout=60000); await tv.wait_for_timeout(1500)
         check("길 그림이 지워짐", await tv.evaluate("document.querySelectorAll('#route .dot').length"), 0)
         check("돌아오면 준비 풀림", await tv.evaluate("document.querySelectorAll('.tag.ready').length"), 0)
         await tap(ph[0], "#prev"); await tap(ph[1], "#prev"); await tap(ph[1], "#prev")

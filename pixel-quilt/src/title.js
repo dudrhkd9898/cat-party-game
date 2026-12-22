@@ -13,6 +13,7 @@ import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
 import { passQuery } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
+import { drawPad, PAD_CSS } from './pad-view.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
@@ -150,8 +151,9 @@ function updateCat(c, now) {
   v.set(c.x, c.y + h + H * sy + 0.05, c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
 // ───────── 화면 ─────────
+let board = null, sharp = +(Q.get('q') || 2), slow = 0, seenT = 0;
 function fit() {
-  const w = tv.clientWidth, h = tv.clientHeight, pr = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const w = tv.clientWidth, h = tv.clientHeight, pr = Math.min(devicePixelRatio || 1, board ? sharp : 2); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix(); board?.resize(w, h, pr);
 }
 const clock = { t0: performance.now(), getElapsedTime() { return (performance.now() - this.t0) / 1000; } };
 // ───────── 출발 ─────────
@@ -163,14 +165,32 @@ function go(arrive) {
 }
 let shown = 0;
 function showLen(n, slot) {
-  tv.classList.add('len'); if (shown !== n) { shown = n; $('route').innerHTML = routeSvg(n); }
+  tv.classList.add('len'); if (!shown) setTimeout(() => import('./board-scene.js').then((m) => m.loadTerrain(renderer)).catch(() => {}), 1200);   // 고르는 동안 말판 지형을 미리 불러 둠
+  if (shown !== n) { shown = n; $('route').innerHTML = routeSvg(n); }
   for (const k of [20, 30]) $('len' + k).classList.toggle('on', k === n);
   const name = cats[slot] && CATS[cats[slot].k][1]; if (name) $('who').innerHTML = `${en(`${slot + 1}P`)} ${name}${(name.charCodeAt(name.length - 1) - 44032) % 28 ? '이' : '가'} 고르는 중`;
 }
-/** 고른 길이로 시작. 다음 화면(첫 판 시연·말판)이 아직 없어서 화면을 닫았다가 고양이 고르기로 돌아온다 */
-function start(back) {
-  tv.classList.add('picked'); setTimeout(() => tv.classList.add('wipe'), 900);
-  setTimeout(() => { home(); back(); }, 2300); setTimeout(() => tv.classList.remove('wipe'), 2700);
+// ───────── 말판 ─────────
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+/** 고른 길이로 섬 말판을 시작. 끝나면 고양이 고르기로 돌아온다(엔딩 화면은 나중에) */
+async function start(length, net, back) {
+  tv.classList.add('picked'); await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
+  const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], doll: dolls[c.k] } : null)).filter(Boolean);
+  const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
+  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, seed, cats: on, net, clock: () => clock.getElapsedTime() * SPEED, bot: net.bot });
+  board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
+  await B.done; await end(back);
+}
+const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게
+/** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
+function pace() {
+  const n = performance.now(), d = n - seenT; seenT = n; if (Q.get('q') || d > 1500) return;
+  slow = Math.max(0, slow + (d > 34 ? d : -d * 2)); if (slow > 2000 && sharp > 0.7) { sharp = Math.max(0.7, Math.min(sharp, devicePixelRatio || 1) * 0.8); slow = 0; fit(); }
+}
+async function end(back) {
+  if (!board) return; tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
+  for (const c of cats) if (c.k >= 0) { const o = dolls[c.k].object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
+  home(); fit(); back(); await nap(100); tv.classList.remove('wipe');
 }
 function home() { goT = null; shown = 0; $('route').innerHTML = ''; tv.classList.remove('go', 'len', 'picked'); }
 function draw(t) {
@@ -199,10 +219,16 @@ if (LIVE) window.__room = openTitleRoom({
   ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
   go: () => { sailing = go(() => window.__room.arrive()); },
   len: (n) => showLen(n, window.__room.boss),
-  start: () => start(() => window.__room.back()),
-  empty: () => { clearTimeout(sailing); home(); setTimeout(() => window.__room.back(), 0); },
+  start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v) }, () => window.__room.back()),
+  act: (i, m) => board?.act(i, m),
+  empty: () => { clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
   link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
- window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, CAM, LOOK };
-if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { draw(clock.getElapsedTime()); window.__ready = true; });
+ window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
+if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
+// 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &speed= 빠르기)
+if (!LIVE && Q.get('board')) {
+  const pads = {}, bots = Q.get('bots') === '1'; document.head.append(Object.assign(document.createElement('style'), { textContent: PAD_CSS })); $('test').remove(); $('note').remove();
+  setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { pads[i] = document.createElement('div'); const e = document.createElement('div'); e.append(pads[i]); $('pads').append(e); } pads[i].parentNode.style.order = v.opts ? 0 : 1; drawPad(pads[i], v, (m) => board?.act(i, m)); } }, () => location.reload()), 1500);
+}
