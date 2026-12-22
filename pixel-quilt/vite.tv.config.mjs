@@ -12,6 +12,6 @@ export default {
     target: 'es2022',
     outDir: `${here}../game`,
     emptyOutDir: true,
-    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, join: `${here}join.html`, step: `${here}step-demo.html` } },
+    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, join: `${here}join.html`, step: `${here}step-demo.html`, sign: `${here}sign-demo.html` } },
   },
 };
