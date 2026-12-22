@@ -1,18 +1,19 @@
-// 2대2 미니게임 "안개 미로"(가제) 규칙 — 2판: 넓은 원형 들판 (2026-12-21, 기획서 9장, 회색 기본 도형 시험판)
-// 1판(사각 나무 미로)은 git 기록에만 있음. 미로에서는 한 번 들키면 따돌릴 수 없어서 들판으로 바꿈(사용자 아이디어).
+// 2대2 미니게임 "안개 미로"(가제) 규칙 — 3판: 격자 미로 (2026-12-22, 기획서 9장, 회색 기본 도형 시험판)
+// 1판(사각 나무 미로)·2판(원형 들판)은 git 기록에만 있음. 3판 = 막다른 길 없는 바둑판 미로(사용자): 길 6×6줄·간격 4m·너비 1.2m, 벽 = 키보다 높은 생울타리.
 // 화면과 따로 둔 순수 규칙: 진짜 TV+휴대폰, 혼자 시험, 자동 시험(tools/game/fog_rules_test.mjs)이 같이 씀.
-// - 밤 들판(지름 24m)에 덤불 10개(2026-12-22부터 나무·돌 없음). 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
+// - 밤 미로(약 21m 정사각형), 길 위에 덤불 10개. 탈출 팀 = 탈출 고양이(조이스틱, 미는 만큼 빠르게) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기).
 //   괴물 팀 = 괴물(움직이기) + 괴물 시점(화면 방향 + 잡기 버튼). 조이스틱 방향은 그 팀의 시점이 보는 쪽 기준.
-// - 찾을 물건(노랑·파랑 5개)은 손전등에 비춰져야 보임(lit). 3개를 다 모으면 가장자리 출구가 열림 → 나가면 탈출 팀 승리.
-// - 괴물이 고양이를 아는 단서: 손전등 빛(빛줄기가 닿은 곳이 괴물 눈에 보이면, 나무에 가리면 안 보임),
-//   3m 안에서 고양이가 움직이면 보임, 1m 안이면 멈춰 있어도 보임. 발소리는 없음.
+// - 찾을 물건(노랑·파랑 3개, 길 위)은 손전등에 비춰져야 보임(lit). 3개를 다 모으면 바깥 테두리 한 곳에 출구가 열림 → 나가면 탈출 팀 승리.
+// - 괴물이 고양이를 아는 단서: 손전등 빛(빛줄기가 닿은 곳이 괴물 눈에 보이면, 벽에 가리면 안 보임),
+//   2.2m 안에서 고양이가 움직이면 보임, 1m 안이면 멈춰 있어도 보임. 발소리는 없음.
 // - 잡기: 괴물 시점을 고양이 쪽으로 돌려 잡기 표시가 켜졌을 때(가깝고·보이고·그쪽을 봄) 괴물 시점 담당이 누름. 2번 잡으면 괴물 팀 승리, 90초가 지나도 괴물 팀 승리.
 // - 손전등은 연달아 5초(다 닳으면 꺼짐), 꺼 두면 2.5초에 가득 참. 괴물이 이쪽을 볼 때 눈을 1초 비추면 2초 동안 초록 섬광(괴물 멈춤·못 봄·못 잡음).
 // - 괴물이 4m 안이면 탈출 팀 휴대폰 둘 다 진동(near). 탈출 팀 화면은 고양이가 멈추면 어두워짐(화면 쪽에서 moving 을 읽음).
 export const FOG = {
-  DUR: 90, R: 12,   // 2026-12-22 사용자: 손질 6(8.4m)에서 다시 12m 로 되돌림. 2026-12-21 8 → 12
-  TREES: 0, ROCKS: 0, BUSHES: 10,   // 2026-12-22 사용자: 덤불 10개만 남김(나무·돌 없음)
-  TREE_R: 0.48, ROCK_R: [0.525, 1.05], BUSH_R: [0.525, 0.825], GAP: 0.7, BUSH_GAP: 0.3,   // 나무·돌 사이 0.7m(괴물 몸 0.64m가 겨우 지나감)
+  DUR: 90, R: 10.6,   // 3판 격자 미로: 미로 바깥 테두리(정사각형 반 폭) = 바깥 길 가운데 10 + 길 반 폭 0.6
+  LINES: 6, STEP: 4, ROAD: 1.2,   // 2026-12-22 사용자(격자 미로): 길 6×6줄, 길 가운데끼리 4m, 길 너비 1.2m → 벽 덩어리 2.8m 5×5개
+  WALL_H: 1.4,   // 생울타리 높이(키보다 높음, 시야·빛을 막음. 그림만)
+  BUSHES: 10, BUSH_R: [0.5, 0.6],   // 덤불 10개는 길 위 군데군데(지나가면 느려짐·숨음)
   CAT_R: 0.075, MON_R: 0.32,
   SPEED: 1.6, MON_SPEED: 2.0,   // 2026-12-22 사용자(손질 8): 처음대로 되돌림(손질 5 의 0.7배 취소)
   BUSH_SLOW: 0.75, ACCEL: 9, TURN: 5.5, MOVE_V: 0.2,
@@ -36,62 +37,99 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const dirOf = (yaw) => [-Math.sin(yaw), Math.cos(yaw)];   // yaw 0 = +y(화면 안쪽), + = 왼쪽으로 돎
 export const yawOf = (dx, dy) => Math.atan2(-dx, dy);
 
-/** 들판 배치: 나무·돌(막힘), 덤불(지나가면 느려짐, 시야는 가림), 표지물, 출구 방향 */
+/** 격자 미로(3판, 2026-12-22 사용자: 막다른 길 없는 바둑판, 선이 길): 생울타리 벽 덩어리(네모, 막힘·시야 가림),
+ *  덤불(길 위, 지나가면 느려짐·시야 가림·숨기), 출구(바깥 테두리 한 곳) */
 export function makeField(rng, F = FOG) {
-  const obs = [];
-  const place = (n, kind, r0, r1) => {
-    for (let k = 0, tries = 0; k < n && tries < 8000; tries++) {
-      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.0), x = Math.cos(a) * d, y = Math.sin(a) * d, r = r0 + rng() * (r1 - r0);
-      if (d + r > F.R - 0.9) continue;   // 가장자리와 사이에 괴물이 지나갈 틈(끼임 방지)
-      const gap = kind === 'bush' ? F.BUSH_GAP : F.GAP;   // 덤불은 지나갈 수 있어서 나무·돌 곁에 더 붙어도 됨
-      if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + gap)) continue;
-      obs.push({ x, y, r, kind, solid: kind !== 'bush' }); k++;
-    }
-  };
-  place(F.ROCKS, 'rock', F.ROCK_R[0], F.ROCK_R[1]);
-  place(F.TREES, 'tree', F.TREE_R, F.TREE_R);
-  place(F.BUSHES, 'bush', F.BUSH_R[0], F.BUSH_R[1]);
-  // 표지물(탈출 팀 화면에만 제 색): 가장 큰 바위 하나 + 덤불 셋
-  const rocks = obs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r); if (rocks[0]) rocks[0].mark = 'big';   // 돌이 없으면 표지물은 색 덤불 셋뿐
+  const obs = [], L = F.LINES, st = F.STEP, h0 = (L - 1) * st / 2, hw = (st - F.ROAD) / 2;
+  const lines = [...Array(L)].map((_, i) => -h0 + i * st);
+  for (let i = 0; i < L - 1; i++) for (let j = 0; j < L - 1; j++)
+    obs.push({ kind: 'wall', x: -h0 + st / 2 + i * st, y: -h0 + st / 2 + j * st, hw, hh: hw, r: hw * Math.SQRT2, solid: true });
+  // 길 토막(교차로와 교차로 사이)
+  const segs = [];
+  for (const c of lines) for (let i = 0; i < L - 1; i++) { segs.push({ ax: lines[i], ay: c, bx: lines[i + 1], by: c }); segs.push({ ax: c, ay: lines[i], bx: c, by: lines[i + 1] }); }
+  // 출구: 바깥 테두리 한 변, 안쪽 길 하나가 끝나는 자리
+  const side = Math.floor(rng() * 4), exitK = 1 + Math.floor(rng() * (L - 2));
+  // 덤불: 서로 다른 길 토막 위
+  const pool = segs.slice();
+  for (let k = 0; k < F.BUSHES && pool.length; k++) {
+    const s = pool.splice(Math.floor(rng() * pool.length), 1)[0], t = 0.3 + rng() * 0.4;
+    obs.push({ kind: 'bush', x: s.ax + (s.bx - s.ax) * t, y: s.ay + (s.by - s.ay) * t, r: F.BUSH_R[0] + rng() * (F.BUSH_R[1] - F.BUSH_R[0]), solid: false });
+  }
   obs.filter((o) => o.kind === 'bush').slice(0, 3).forEach((o, i) => (o.mark = ['red', 'violet', 'orange'][i]));
-  return { obs, exitA: rng() * Math.PI * 2 };
+  return { obs, segs, lines, side, exitT: lines[exitK] };
+}
+const SIDE_N = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+/** 점과 네모 사이 거리(안이면 0) */
+const boxDist = (o, x, y) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.hw), Math.max(0, Math.abs(y - o.y) - o.hh));
+/** 선분이 (pad 만큼 늘린) 네모를 지나나 */
+function segBox(ax, ay, bx, by, o, pad = 0) {
+  const hx = o.hw + pad, hy = o.hh + pad; if (hx <= 0 || hy <= 0) return false;
+  let t0 = 0, t1 = 1; const dx = bx - ax, dy = by - ay;
+  for (const [p, d, lo, hi] of [[ax, dx, o.x - hx, o.x + hx], [ay, dy, o.y - hy, o.y + hy]]) {
+    if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+    let u0 = (lo - p) / d, u1 = (hi - p) / d; if (u0 > u1) [u0, u1] = [u1, u0];
+    t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 >= t1) return false;
+  }
+  return true;
 }
 
 export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG } = {}) {
   const rng = mulberry(seed);
-  const field = makeField(rng, F), obs = field.obs, solids = obs.filter((o) => o.solid), sightBlock = obs;
-  // 시작: 탈출 팀은 출구에서 90°쯤 떨어진 가장자리, 괴물은 그 맞은편
-  const ca = field.exitA + (rng() < 0.5 ? 1 : -1) * (Math.PI / 2 + (rng() - 0.5) * 0.6), ma = ca + Math.PI;
-  const edgePt = (a, d) => [Math.cos(a) * d, Math.sin(a) * d];
-  const free = (x, y, r) => !solids.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 0.1);
-  const startAt = (a) => { for (let d = F.R - 0.7; d > 2; d -= 0.3) { const [x, y] = edgePt(a, d); if (free(x, y, 0.4)) return [x, y]; } return edgePt(a, F.R - 1); };
-  const [cx0, cy0] = startAt(ca), [mx0, my0] = startAt(ma);
-  // 물건 5개: 시작점에서 3m 넘게, 서로 3m 넘게, 막는 것과 안 겹치게
+  const field = makeField(rng, F), obs = field.obs, walls = obs.filter((o) => o.solid), sightBlock = obs;
+  const R = F.R, [enx, eny] = SIDE_N[field.side], etx = -eny, ety = enx;   // 출구 변의 바깥 방향·그 변을 따라가는 방향
+  const exitPt = (d = R) => [enx * d + etx * field.exitT, eny * d + ety * field.exitT];
+  const outer = (x, y) => Math.max(Math.abs(x), Math.abs(y));
+  /** 벽(또는 미로 밖)에 pad 만큼 닿나 */
+  const blocked = (x, y, pad = 0) => outer(x, y) > R - pad || walls.some((o) => boxDist(o, x, y) < pad);
+  const free = (x, y, r) => !blocked(x, y, r + 0.1);
+  // 시작: 탈출 팀은 출구 변 옆 변의 바깥 길, 괴물은 맞은편 변(둘 다 교차로)
+  const h0 = (F.LINES - 1) * F.STEP / 2, cs = (field.side + (rng() < 0.5 ? 1 : 3)) % 4, ms = (cs + 2) % 4;
+  const sideAt = (sd, k) => { const [nx, ny] = SIDE_N[sd]; return [nx * h0 - ny * field.lines[k], ny * h0 + nx * field.lines[k]]; };
+  const pickK = () => 1 + Math.floor(rng() * (F.LINES - 2));
+  const [cx0, cy0] = sideAt(cs, pickK()), [mx0, my0] = sideAt(ms, pickK());
+  /** 잡힌 뒤 다시 서는 자리: 바깥 길 교차로 중 괴물에서 가장 먼 곳 */
+  const startFar = (mx, my) => { let best = [cx0, cy0], bd = -1; for (let sd = 0; sd < 4; sd++) for (let k = 0; k < F.LINES; k++) { const [x, y] = sideAt(sd, k), d = Math.hypot(x - mx, y - my); if (d > bd) { bd = d; best = [x, y]; } } return best; };
+  /** 길 위 아무 점 */
+  const roadPt = (r) => { const s = field.segs[Math.floor(r() * field.segs.length)], t = r(); return [s.ax + (s.bx - s.ax) * t, s.ay + (s.by - s.ay) * t]; };
+  // 물건: 길 위, 시작점에서 3m 넘게, 서로 3m 넘게, 교차로 바로 위는 피함
   const items = [];
   for (let tries = 0; items.length < F.ITEMS && tries < 3000; tries++) {
-    const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (F.R - 1.2), x = Math.cos(a) * d, y = Math.sin(a) * d;
+    const s = field.segs[Math.floor(rng() * field.segs.length)], t = 0.15 + rng() * 0.7, x = s.ax + (s.bx - s.ax) * t, y = s.ay + (s.by - s.ay) * t;
     if (!free(x, y, 0.2) || Math.hypot(x - cx0, y - cy0) < 3 || items.some((it) => Math.hypot(it.x - x, it.y - y) < 3)) continue;
     items.push({ id: items.length, color: items.length % 2 ? 'blue' : 'yellow', x, y, taken: false, lit: false, litT: -9, seenT: -9 });
   }
 
-  /** 두 점 사이 시야(나무·돌·덤불이 가림). 끝점에 붙은 물체는 무시. pad < 0 이면 좀 더 너그럽게 */
+  /** 두 점 사이 시야(벽·덤불이 가림). 끝점이 든 덤불은 무시. pad < 0 이면 좀 더 너그럽게 */
   function clearLine(ax, ay, bx, by, pad = 0) {
     const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; if (L2 < 1e-9) return true;
     for (const o of sightBlock) {
+      if (o.kind === 'wall') { if (segBox(ax, ay, bx, by, o, pad - 0.01)) return false; continue; }
       const t = clamp(((o.x - ax) * dx + (o.y - ay) * dy) / L2, 0, 1), px = ax + dx * t - o.x, py = ay + dy * t - o.y;
       const rr = o.r + pad;
       if (rr > 0 && px * px + py * py < rr * rr && Math.hypot(o.x - ax, o.y - ay) > o.r + 0.05 && Math.hypot(o.x - bx, o.y - by) > o.r + 0.05) return false;
     }
     return true;
   }
-  /** 손전등 빛줄기가 처음 닿는 곳(나무·돌·덤불 또는 끝) */
+  /** 손전등 빛줄기가 처음 닿는 곳(벽·덤불 또는 끝) */
   function beamEnd(x, y, yaw) {
     const [fx, fy] = dirOf(yaw); let best = F.LIGHT_RANGE, hit = null;
     for (const o of obs) {
+      if (o.kind === 'wall') {
+        let t0 = 0, t1 = best, ok = true;
+        for (const [p, d, lo, hi] of [[x, fx, o.x - o.hw, o.x + o.hw], [y, fy, o.y - o.hh, o.y + o.hh]]) {
+          if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) { ok = false; break; } continue; }
+          let u0 = (lo - p) / d, u1 = (hi - p) / d; if (u0 > u1) [u0, u1] = [u1, u0];
+          t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 >= t1) { ok = false; break; }
+        }
+        if (ok && t0 > 0 && t0 < best) { best = t0; hit = o; }
+        continue;
+      }
       const ox = o.x - x, oy = o.y - y, t = ox * fx + oy * fy; if (t <= 0) continue;
       const px = ox - fx * t, py = oy - fy * t, d2 = px * px + py * py; if (d2 > o.r * o.r) continue;
       const tt = t - Math.sqrt(o.r * o.r - d2); if (tt > 0 && tt < best) { best = tt; hit = o; }
     }
+    // 미로 바깥 테두리(울타리)
+    for (const [d, p] of [[fx, x], [fy, y]]) if (Math.abs(d) > 1e-9) { const tt = ((d > 0 ? R : -R) - p) / d; if (tt > 0 && tt < best) { const qx = x + fx * tt, qy = y + fy * tt; if (!(S.open && Math.abs((qx * etx + qy * ety) - field.exitT) < F.ROAD / 2 && qx * enx + qy * eny > 0)) { best = tt; hit = { kind: 'edge' }; } } }
     return { x: x + fx * best, y: y + fy * best, d: best, hit };
   }
   /** 점이 손전등에 비춰지나 */
@@ -103,18 +141,25 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     if (Math.abs(wrapA(yawOf(dx, dy) - S.yaw[0])) > F.LIGHT_CONE) return false;
     return clearLine(c.x, c.y, px, py);
   }
-  function collide(b) { for (let it = 0; it < 3; it++) collideOnce(b); }   // 나무와 가장자리 사이에 끼면 서로 밀어 넣지 않게 몇 번
+  function collide(b) { for (let it = 0; it < 3; it++) collideOnce(b); }
   function collideOnce(b) {
-    for (const o of solids) {
-      const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy), m = o.r + b.r;
-      if (d >= m || d < 1e-6) continue;
-      const k = (m - d) / d; b.x += dx * k; b.y += dy * k;
-      const vn = (b.vx * dx + b.vy * dy) / d; if (vn < 0) { b.vx -= vn * dx / d; b.vy -= vn * dy / d; }
+    for (const o of walls) {
+      const qx = clamp(b.x, o.x - o.hw, o.x + o.hw), qy = clamp(b.y, o.y - o.hh, o.y + o.hh);
+      let dx = b.x - qx, dy = b.y - qy, d = Math.hypot(dx, dy);
+      if (d >= b.r) continue;
+      if (d < 1e-6) {   // 벽 안에 들어감: 가까운 면 밖으로
+        const ex = o.hw - Math.abs(b.x - o.x), ey = o.hh - Math.abs(b.y - o.y);
+        if (ex < ey) { dx = Math.sign(b.x - o.x) || 1; dy = 0; b.x = o.x + dx * (o.hw + b.r); } else { dx = 0; dy = Math.sign(b.y - o.y) || 1; b.y = o.y + dy * (o.hh + b.r); }
+        d = 1;
+      } else { const k = (b.r - d) / d; b.x += dx * k; b.y += dy * k; }
+      const nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
     }
-    // 들판 가장자리(출구가 열리면 고양이는 출구 자리로 통과)
-    const r = Math.hypot(b.x, b.y), lim = F.R - b.r;
-    const atExit = S.open && b === S.cat && Math.abs(wrapA(Math.atan2(b.y, b.x) - field.exitA)) < F.EXIT_HALF;
-    if (r > lim && !atExit) { const k = lim / r; b.x *= k; b.y *= k; const vn = (b.vx * b.x + b.vy * b.y) / lim; if (vn > 0) { b.vx -= vn * b.x / lim; b.vy -= vn * b.y / lim; } }
+    // 바깥 테두리(출구가 열리면 고양이는 출구 자리로 통과)
+    const lim = R - b.r, pn = b.x * enx + b.y * eny, pt = b.x * etx + b.y * ety;
+    const atExit = S.open && b === S.cat && Math.abs(pt - field.exitT) < F.ROAD / 2 - b.r && pn > 0;
+    if (atExit && pn > lim) return;
+    if (b.x > lim) { b.x = lim; b.vx = Math.min(0, b.vx); } if (b.x < -lim) { b.x = -lim; b.vx = Math.max(0, b.vx); }
+    if (b.y > lim) { b.y = lim; b.vy = Math.min(0, b.vy); } if (b.y < -lim) { b.y = -lim; b.vy = Math.max(0, b.vy); }
   }
 
   const [catTeam, monTeam] = teams;
@@ -126,7 +171,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
   }
   const S = {
     t: 0, over: false, winner: -1, why: '', events: [], dur, R: F.R,
-    obs, exitA: field.exitA, items, open: false,
+    obs, exitA: Math.atan2(eny, enx), segs: field.segs, items, open: false,
     cat: { x: cx0, y: cy0, vx: 0, vy: 0, r: F.CAT_R, face: yawOf(-cx0, -cy0), have: 0, caught: 0, safeT: 0, moving: false, picks: 0 },
     mon: { x: mx0, y: my0, vx: 0, vy: 0, r: F.MON_R, face: yawOf(-mx0, -my0), pauseT: 0, missT: 0, stunT: 0 },
     yaw: [yawOf(-cx0, -cy0), yawOf(-mx0, -my0)], light: true, players,
@@ -224,12 +269,12 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
         ev({ type: 'catch', n: c.caught, drop, x: c.x, y: c.y });
         if (c.caught >= F.CATCHES) { S.over = true; S.winner = 1; S.why = 'catch'; ev({ type: 'end', winner: 1, why: 'catch' }); return; }
         // 괴물과 먼 가장자리 쪽으로
-        const a = Math.atan2(mo.y, mo.x) + Math.PI, [x, y] = startAt(a);
+        const [x, y] = startFar(mo.x, mo.y);
         c.x = x; c.y = y; c.vx = c.vy = 0; c.safeT = F.SAFE_T; c.face = yawOf(-x, -y); S.yaw[0] = c.face;
       } else { mo.missT = F.GRAB_MISS; const [fx, fy] = dirOf(S.yaw[1]); ev({ type: 'miss', x: mo.x + fx * 0.8, y: mo.y + fy * 0.8 }); }
     }
     // 탈출: 열린 출구 자리로 들판 밖에 나가면
-    if (S.open && c.have >= F.NEED && Math.hypot(c.x, c.y) > F.R + 0.05) { S.over = true; S.winner = 0; S.why = 'escape'; ev({ type: 'end', winner: 0, why: 'escape' }); return; }
+    if (S.open && c.have >= F.NEED && outer(c.x, c.y) > F.R + 0.05) { S.over = true; S.winner = 0; S.why = 'escape'; ev({ type: 'end', winner: 0, why: 'escape' }); return; }
     S.near = dm <= F.NEAR ? 1 - dm / F.NEAR : 0;
     if (S.t >= dur) { S.over = true; S.winner = 1; S.why = 'time'; ev({ type: 'end', winner: 1, why: 'time' }); }
   }
@@ -241,7 +286,8 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
     return { winnerTeam: S.winner, why: S.why, win, lose, role, mvp, have: S.cat.have, picks: S.cat.picks, caught: S.cat.caught, time: S.t };
   }
 
-  return { S, F, clearLine, beamEnd, litAt, playerOf, step, result, exitPt: (d = F.R) => [Math.cos(field.exitA) * d, Math.sin(field.exitA) * d] };
+  return { S, F, clearLine, beamEnd, litAt, playerOf, step, result, exitPt, blocked, outer, roadPt,
+    segClear: (ax, ay, bx, by, pad) => !walls.some((o) => segBox(ax, ay, bx, by, o, pad)) };
 }
 
 // ───────────────────────── 컴퓨터 고양이 ─────────────────────────
@@ -257,7 +303,7 @@ function navGrid(G, r) {
   const { S } = G, N = Math.ceil((S.R * 2 + 2) / NAV_C), o0 = -S.R - 1, block = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = o0 + (i + 0.5) * NAV_C, y = o0 + (j + 0.5) * NAV_C;
-    block[j * N + i] = Math.hypot(x, y) > S.R - r - 0.05 || S.obs.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < o.r + r + 0.08) ? 1 : 0;
+    block[j * N + i] = G.blocked(x, y, r + 0.04) ? 1 : 0;
   }
   return (G[key] = { N, o0, block });
 }
@@ -300,7 +346,7 @@ function navTo(G, b, tx, ty, mem) {
   if (path.length <= 1) return [tx, ty];
   for (let k = path.length - 1; k >= 1; k--) {
     const [px, py] = ctr(path[k]);
-    if (G.S.obs.every((o) => !o.solid || segDist(b.x, b.y, px, py, o.x, o.y) > o.r + b.r + 0.02)) return k === path.length - 1 && path.length < 24 ? [tx, ty] : [px, py];
+    if (G.segClear(b.x, b.y, px, py, b.r + 0.02)) return k === path.length - 1 && path.length < 24 ? [tx, ty] : [px, py];
   }
   return ctr(path[1]);
 }
@@ -311,7 +357,7 @@ function segDist(ax, ay, bx, by, px, py) {
 /** 막는 것을 피해 가는 방향 = 길 찾기 목표 쪽 */
 function steer(G, b, tx, ty, mem) {
   // 출구로 나가는 중이면 들판 밖 목표를 그대로(출구 칸은 막힌 칸으로 잡히므로)
-  if (Math.hypot(tx, ty) > G.S.R && Math.hypot(b.x, b.y) > G.S.R - 1.2) return [tx - b.x, ty - b.y];
+  if (G.outer(tx, ty) > G.S.R && G.outer(b.x, b.y) > G.S.R - 1.2) return [tx - b.x, ty - b.y];
   const [wx, wy] = navTo(G, b, tx, ty, mem);
   return [wx - b.x, wy - b.y];
 }
@@ -358,7 +404,7 @@ export function fogBot(G, kind, mem, P = FOG_BOT) {
       const k2 = S.items.filter((it) => !it.taken && mem.seen.has(it.id)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
       if (k2) goal = [k2.x, k2.y];
       else {
-        if (!mem.wp || Math.hypot(mem.wp[0] - c.x, mem.wp[1] - c.y) < 1.2 || S.t - mem.wpT > 8) { const a = mem.r() * Math.PI * 2, d = Math.sqrt(mem.r()) * (F.R - 1.5); mem.wp = [Math.cos(a) * d, Math.sin(a) * d]; mem.wpT = S.t; }
+        if (!mem.wp || Math.hypot(mem.wp[0] - c.x, mem.wp[1] - c.y) < 1.2 || S.t - mem.wpT > 8) { mem.wp = G.roadPt(mem.r); mem.wpT = S.t; }
         goal = mem.wp;
       }
     }
@@ -366,7 +412,7 @@ export function fogBot(G, kind, mem, P = FOG_BOT) {
       let best = null, bv = -1e9;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2, x = c.x + Math.cos(a) * 2, y = c.y + Math.sin(a) * 2;
-        if (Math.hypot(x, y) > F.R - 0.6 && !mem.goingOut) continue;
+        if (G.blocked(x, y, c.r + 0.05)) continue;
         const v = Math.hypot(x - mo.x, y - mo.y) + (G.clearLine(mo.x, mo.y, x, y) ? 0 : 1.5) - Math.hypot(x - goal[0], y - goal[1]) * 0.15;
         if (v > bv) { bv = v; best = [x, y]; }
       }
@@ -408,8 +454,7 @@ export function fogBot(G, kind, mem, P = FOG_BOT) {
   else {
     if (!mem.patrol || Math.hypot(mem.patrol[0] - mo.x, mem.patrol[1] - mo.y) < 1 || S.t - mem.patrolT > 9) {
       // 괴물 팀은 물건 자리를 모름: 들판 아무 데나 돌고, 고양이가 물건을 2개 넘게 모았으면 출구 쪽도 자주 들름
-      const a = mem.r() * Math.PI * 2, d = Math.sqrt(mem.r()) * (F.R - 1.5);
-      mem.patrol = c.have >= F.NEED - 1 && mem.r() < 0.5 ? G.exitPt(F.R - 1.5) : [Math.cos(a) * d, Math.sin(a) * d];
+      mem.patrol = c.have >= F.NEED - 1 && mem.r() < 0.5 ? G.exitPt(F.R - 1.5) : G.roadPt(mem.r);
       mem.patrolT = S.t; mem.clueT = null;
     }
     [tx, ty] = mem.patrol;

@@ -1,4 +1,4 @@
-// 안개 미로 2판(원형 들판) 규칙 자동 시험: 컴퓨터 고양이끼리 N판. 실행: node tools/game/fog_rules_test.mjs [판 수]
+// 안개 미로 3판(격자 미로) 규칙 자동 시험: 컴퓨터 고양이끼리 N판. 실행: node tools/game/fog_rules_test.mjs [판 수]
 // 값 바꿔 보기: SET='{"MON_SPEED":1.7}' node tools/game/fog_rules_test.mjs 200
 import { createFog, fogBot, FOG } from '../../src/game/fog-rules.js';
 const SET = process.env.SET ? { ...FOG, ...JSON.parse(process.env.SET) } : FOG;
@@ -15,8 +15,8 @@ for (let g = 0; g < GAMES; g++) {
     for (const e of G.S.events) ev[e.type] = (ev[e.type] || 0) + 1;
     n++; if (G.S.cat.moving) mv++; if (G.S.light) lt++; if (G.S.glow) gl++;
     for (const b of [G.S.cat, G.S.mon]) {
-      const inSolid = G.S.obs.some((o) => o.solid && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r - 0.03);
-      if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite) || (b === G.S.mon && Math.hypot(b.x, b.y) > SET.R) || inSolid) { errs++; if (errs < 5) console.log('✗', g, b.x.toFixed(2), b.y.toFixed(2)); }
+      const inSolid = G.blocked(b.x, b.y, b.r - 0.03) && !(b === G.S.cat && G.S.open && G.outer(b.x, b.y) > SET.R - 0.2);
+      if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite) || (b === G.S.mon && G.outer(b.x, b.y) > SET.R) || inSolid) { errs++; if (errs < 5) console.log('✗', g, b.x.toFixed(2), b.y.toFixed(2)); }
     }
     if (G.S.t > SET.DUR + 1) { errs++; break; }
   }
