@@ -18,10 +18,9 @@
       @keyframes pop { from { transform: translateY(-60px) scale(.2); opacity: 0; } 45% { opacity: 1; } to { transform: none; } }
       #join { position: absolute; right: 2.4cqw; bottom: 4.2cqh; width: 14.6cqw; padding: 1.1cqw 1.1cqw 1cqw; background: var(--cream); color: var(--ink); border-radius: 2cqw; box-shadow: 0 .55cqw 0 #d9a765; text-align: center; word-break: keep-all; animation: rise .5s .75s cubic-bezier(.3, 1.4, .5, 1) backwards; }
       @keyframes rise { from { transform: translateY(120%); } }
-      #join h2 { margin: 0 0 .6cqw; font-weight: 400; font-size: 1.75cqw; line-height: 1.15; }
       #qr { display: block; width: 100%; aspect-ratio: 1; }
-      #code { margin-top: .5cqw; font-size: 2.7cqw; line-height: 1; letter-spacing: .12em; padding-left: .12em; }
-      #count { margin-top: .5cqw; font-size: 1.6cqw; line-height: 1.2; color: #8a5a3c; }
+      #scan { margin-top: .7cqw; font-size: 2.15cqw; line-height: 1; }
+      #code { margin-top: .5cqw; font-size: 1.5cqw; line-height: 1; letter-spacing: .12em; padding-left: .12em; color: #8a5a3c; }
       .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-size: 1.75cqw; line-height: 1; padding: .55cqw 1cqw .5cqw; border-radius: 9cqw; border: .22cqw solid #fff; opacity: 0; transition: opacity .2s; will-change: transform; }
       .tag.on { opacity: 1; }
       #test { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 16px 14px 6px; }
@@ -40,10 +39,9 @@
       <svg id="logo" viewBox="0 0 900 420" role="img" aria-label="냥봉섬 왕좌쟁탈전"></svg>
       <div id="tags"></div>
       <section id="join" aria-label="참가 안내">
-        <h2>휴대폰으로 찍어요</h2>
         <svg id="qr" role="img" aria-label="참가 QR(모양만)"></svg>
+        <div id="scan">scan to join</div>
         <div id="code">7K2M</div>
-        <div id="count"></div>
       </section>
       <div id="loading">섬으로 가는 중…</div>
     </main>

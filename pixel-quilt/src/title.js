@@ -114,7 +114,7 @@ const cats = CATS.map(([kind, name, col], i) => {
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
 let joined = 0;
 function join(now) { if (joined >= 4) return; cats[joined++].t0 = now; hud(); }
-function hud() { $('count').textContent = joined ? (joined < 4 ? `${joined}마리 도착!` : '모두 모였어요!') : '네 마리까지'; $('add').disabled = joined >= 4; }
+function hud() { $('add').disabled = joined >= 4; }
 function updateCat(c, now) {
   const on = c.t0 != null && now >= c.t0, a = now - c.t0; c.root.visible = on; c.tag.classList.toggle('on', on && a > FALL + 0.12);
   c.ring.visible = !on || a < FALL; c.ring.scale.setScalar(CALM ? 1 : 1 + 0.06 * Math.sin(now * 2.4 + c.i));
