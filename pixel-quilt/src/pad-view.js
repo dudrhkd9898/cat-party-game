@@ -1,7 +1,8 @@
 // 말판을 하는 동안의 휴대폰 화면: TV가 보낸 view 를 그대로 그린다(join.js, 연결 없이 해 보는 title.html?mock=1 이 함께 씀)
 // view = {id, slot, name, color, stam, crowns, head, sub, opts:[{v, b, s, bad}], pick(고르고 나서 확인), go(확인 단추 글), sel}   opts 의 main = 주된 단추, off = 못 누름
 // 흔들기 화면 = {…, shake: 단추 글, need(이만큼 흔들면 끝, 없으면 시간이 끝날 때까지)}: 흔들거나 누른 횟수를 {t:'shk', id, n} 으로 보냄
-// 체력 줄 = opts 의 bar {lo, hi}(드는 체력, 길이 갈라지면 적은 쪽~많은 쪽) + view.stam: 칸마다 한 줄, 모든 줄의 눈금이 같아 누르기 전에도 견줄 수 있음
+// 체력 줄 = opts 의 bar(아래 cells) + view.stam. 아무도 안 밟은 칸은 체력을 모르므로 '?': 칸마다 한 줄, 모든 줄의 눈금이 같아 누르기 전에도 견줄 수 있음
+// view.unk = 안 밟은 칸 하나에 드는 체력 범위(글)
 // view.bar = {max}: 이동하는 동안 남은 체력 막대
 import { en } from './en-glyph.js';
 /** 숫자·영어는 OK Mallang 글자 그림으로, 나머지는 그대로 */
@@ -29,6 +30,8 @@ export const PAD_CSS = `
 .pad .cells { display: flex; gap: 2px; height: 22px; }
 .pad .cells i { flex: 1 1 0; border-radius: 4px; background: #2f7d6b; }
 .pad .cells i.use { background: repeating-linear-gradient(135deg, #f0962f 0 4px, #ffc36f 4px 8px); }
+.pad .cells i.q, .pad .key i.q { display: grid; place-items: center; background: #fff; box-shadow: inset 0 0 0 2px #8a6a4a; color: #8a6a4a; font: 14px/1 'Kedu', 'Jua', sans-serif; font-style: normal; }
+.pad .key i.q { display: inline-grid; font-size: 11px; vertical-align: 1px; }
 .pad .cells i.may { background: repeating-linear-gradient(135deg, #f0962f 0 2px, #2f7d6b 2px 8px); }
 .pad .cells i.over { background: #fff; box-shadow: inset 0 0 0 2px #c5352a; }
 .pad .cells i.pad0 { background: none; }
@@ -70,27 +73,32 @@ function drawShake(el, v, send) {
   onShake.push(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };
 }
 const OVER = 3;   // 모자란 칸은 셋까지만 그림(나머지는 글로)
-/** 체력 막대: 왼쪽부터 남는 체력 → 갈래에 따라 쓸 수도 있는 체력 → 쓰는 체력 → 모자란 체력. n = 모든 줄이 함께 쓰는 눈금 수 */
-function cells(stam, lo, hi, n) {
-  const c = []; for (let i = 0; i < n; i++) c.push(i < stam ? (i < stam - hi ? '' : i < stam - lo ? 'may' : 'use') : i < Math.min(n, lo) ? 'over' : 'pad0');
-  return `<span class="cells" aria-hidden="true">${c.map((k) => `<i${k ? ` class="${k}"` : ''}></i>`).join('')}</span>`;
+/** 체력 막대 한 줄. bar = {use(아는 칸에 드는 체력), useHi(길에 따라 가장 많은 쪽), q(아무도 안 밟아 모르는 칸 수), qAny(모르는 칸이 있는 길이 있음), hi(가장 많이 드는 길, 모르는 칸은 1로 침)}.
+ *  왼쪽부터 남는 체력 → 길에 따라 쓸 수도 있는 체력 → 모르는 칸 → 쓰는 체력 → 부족. n = 모든 줄이 함께 쓰는 눈금 수 */
+const need = (b) => b.use + b.q;
+function cells(stam, b, n) {
+  const T = need(b), end = Math.max(stam, T), c = [];
+  for (let i = 0; i < n; i++) { const r = end - 1 - i; c.push(i >= T && i >= stam ? 'pad0' : i >= stam ? 'over' : r < b.use ? 'use' : r < T ? 'q' : r < b.hi ? 'may' : ''); }
+  return `<span class="cells" aria-hidden="true">${c.map((k) => `<i${k ? ` class="${k}"` : ''}>${k === 'q' ? '?' : ''}</i>`).join('')}</span>`;
 }
-const leftText = (stam, { lo, hi }) => (lo > stam ? `${lo - stam} 부족` : hi > stam ? `0~${stam - lo} 남음` : hi > lo ? `${stam - hi}~${stam - lo} 남음` : `${stam - lo} 남음`);
+const span = (a, b) => (b > a ? `${a}~${b}` : `${a}`);
+const leftText = (stam, b) => (b.use > stam ? `${b.use - stam} 부족` : need(b) > stam ? '부족' : b.qAny ? '? 남음' : `${span(Math.max(0, stam - b.hi), stam - b.use)} 남음`);
+const useText = (b) => `${b.qAny ? (b.useHi ? `${span(b.use, b.useHi)}+?` : '?') : span(b.use, b.hi)} 사용`;
 export function drawPad(el, v, send) {
   el.className = 'pad'; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
   const opts = v.opts || [], many = v.pick && opts.length > 3;
   el.innerHTML = `<div class="top"><span class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</span><span><span class="stat">체력 ${mix(v.stam)}</span><span class="stat">왕관 ${mix(v.crowns)}</span></span></div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}`;
   if (v.shake) { drawShake(el, v, send); return; }
-  const bars = opts.some((o) => o.bar), n = bars ? Math.max(1, v.stam + Math.min(OVER, Math.max(0, ...opts.map((o) => (o.bar ? o.bar.lo - v.stam : 0))))) : 0;
+  const bars = opts.some((o) => o.bar), n = bars ? Math.max(1, v.stam + Math.min(OVER, Math.max(0, ...opts.map((o) => (o.bar ? need(o.bar) - v.stam : 0))))) : 0;
   if (bars) el.style.setProperty('--lw', opts.some((o) => o.b.length > 3) ? '84px' : '46px');
-  if (bars) el.insertAdjacentHTML('beforeend', `<div class="key"><span><i></i>남는 체력</span><span><i class="use"></i>쓰는 체력</span>${opts.some((o) => o.bar && o.bar.lo > v.stam) ? '<span><i class="over"></i>부족</span>' : ''}</div><div class="line now"><span>지금</span>${cells(v.stam, 0, 0, n)}<span>체력 ${mix(v.stam)}</span></div>`);
+  if (bars) el.insertAdjacentHTML('beforeend', `<div class="key"><span><i></i>남음</span><span><i class="use"></i>사용</span>${opts.some((o) => o.bar?.qAny) ? `<span><i class="q">?</i>안 밟은 칸 ${mix(v.unk || '1~4')}</span>` : ''}${opts.some((o) => o.bar && need(o.bar) > v.stam) ? '<span><i class="over"></i>부족</span>' : ''}</div><div class="line now"><span>지금</span>${cells(v.stam, { use: 0, q: 0, hi: 0 }, n)}<span>체력 ${mix(v.stam)}</span></div>`);
   if (v.bar) el.insertAdjacentHTML('beforeend', `<div class="run"><span class="cells" aria-hidden="true">${Array.from({ length: Math.max(v.bar.max, v.stam) }, (_, i) => `<i${i < v.stam ? '' : ' class="gone"'}></i>`).join('')}</span><p>남은 체력 ${mix(v.stam)}</p></div>`);
   const box = document.createElement('div'); box.className = 'opts' + (many && !bars ? ' two' : ''); let go = null;
   for (const o of opts) {
     const b = document.createElement('button'); b.dataset.v = o.v;
     if (!v.pick) { if (o.main || opts.length === 1) { b.className = 'go'; b.style.marginTop = '0'; } } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
     b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
-    if (o.bar) { b.classList.add('line'); b.setAttribute('aria-label', `${o.b}, 체력 ${o.bar.lo}${o.bar.hi > o.bar.lo ? `~${o.bar.hi}` : ''} 써요, ${leftText(v.stam, o.bar)}${o.s ? `, ${o.s}` : ''}`); b.innerHTML = `<span>${mix(o.b)}</span><span>${cells(v.stam, o.bar.lo, o.bar.hi, n)}${o.s ? `<small>${mix(o.s)}</small>` : ''}</span><em>${mix(leftText(v.stam, o.bar))}<small>${mix(o.bar.lo + (o.bar.hi > o.bar.lo ? `~${o.bar.hi}` : ''))} 사용</small></em>`; }
+    if (o.bar) { b.classList.add('line'); b.setAttribute('aria-label', `${o.b}, 체력 ${useText(o.bar)}, ${leftText(v.stam, o.bar)}${o.s ? `, ${o.s}` : ''}`); b.innerHTML = `<span>${mix(o.b)}</span><span>${cells(v.stam, o.bar, n)}${o.s ? `<small>${mix(o.s)}</small>` : ''}</span><em>${mix(leftText(v.stam, o.bar))}<small>${mix(useText(o.bar))}</small></em>`; }
     b.onclick = () => { if (!v.pick) { send({ t: 'act', id: v.id, v: o.v }); return; } sel = o.v; for (const q of box.children) { const on = q.dataset.v === String(sel); q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } go.disabled = false; send({ t: 'sel', id: v.id, v: sel }); };
     box.append(b);
   }

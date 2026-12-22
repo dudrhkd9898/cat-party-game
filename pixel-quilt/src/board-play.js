@@ -68,14 +68,20 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
   }
 
   // ───────── 이동할 칸 살펴보기 ─────────
-  /** 갈래 나무 → [{id, cost, depth, sum(여기까지 드는 체력 합 중 가장 적은 것)}] */
+  /** 체력을 보여 줘도 되는 칸인지: 밟혔거나 돋보기로 본 칸, 숨은 값이 없는 덩굴·돌다리·쉼터·제단 앞. 나머지는 '?' (2026-12-22 사용자 결정) */
+  const sure = (c) => c.known || c.vine || !!c.bridge || c.shelf || c.front, least = (c) => (sure(c) ? c.cost : S.fx.claw ? 0 : 1);
+  /** 갈래 나무 → [{id, text(체력 또는 ?), depth, sum(여기까지 적어도 드는 체력)}] */
   function reach() {
-    const m = new Map(); const walk = (list, depth, sum) => { for (const c of list) { const d = depth + c.steps, s = sum + c.cost, o = m.get(c.to); if (!o || s < o.sum) m.set(c.to, { id: c.to, cost: c.cost, depth: o ? Math.min(o.depth, d) : d, sum: s, crown: c.crown, special: c.special, trap: c.trap }); walk(c.next, d, s); } };
+    const m = new Map(); const walk = (list, depth, sum) => { for (const c of list) { const d = depth + c.steps, s = sum + least(c), o = m.get(c.to); if (!o || s < o.sum) m.set(c.to, { id: c.to, text: sure(c) ? c.cost : '?', depth: o ? Math.min(o.depth, d) : d, sum: s, crown: c.crown, special: c.special, trap: c.trap }); walk(c.next, d, s); } };
     walk(g.lookahead(), 0, 0); return [...m.values()];
   }
-  /** 갈래 나무를 left 칸 갔을 때 드는 체력 합들(길마다 하나). 덩굴은 3칸이 안 남으면 거기서 멈춤 */
-  const sums = (list, left) => (!left || !list.length ? [0] : list.flatMap((c) => (c.steps > left ? [0] : sums(c.next, left - c.steps).map((s) => s + c.cost))));
-  const range = (list, left) => { const a = sums(list, left); return { lo: Math.min(...a), hi: Math.max(...a) }; };
+  /** 갈래 나무를 left 칸 갔을 때 길마다 {k: 아는 체력 합, q: 모르는 칸 수}. 덩굴은 3칸이 안 남으면 거기서 멈춤 */
+  const sums = (list, left) => (!left || !list.length ? [{ k: 0, q: 0 }] : list.flatMap((c) => (c.steps > left ? [{ k: 0, q: 0 }] : sums(c.next, left - c.steps).map((s) => (sure(c) ? { k: s.k + c.cost, q: s.q } : { k: s.k, q: s.q + 1 })))));
+  /** 휴대폰 체력 막대에 넘길 값. short = 적게 잡아도 모자람 · guess = 모르는 칸을 2로 어림한 합(휴대폰이 끊겨 대신 고를 때만 씀) */
+  function range(list, left) {
+    const a = sums(list, left).sort((x, y) => x.k + x.q - y.k - y.q), b = a[0], one = S.fx.claw ? 0 : 1;
+    return { bar: { use: b.k, useHi: Math.max(...a.map((s) => s.k)), q: b.q, qAny: a.some((s) => s.q > 0), hi: a.at(-1).k + a.at(-1).q }, short: (p) => a.every((s) => s.k + s.q * one > p.stam), guess: Math.min(...a.map((s) => s.k + s.q * 2)) };
+  }
   const sideName = (n, i) => (n === 2 ? ['왼쪽', '오른쪽'] : n === 3 ? ['왼쪽', '가운데', '오른쪽'] : [])[i] || `${i + 1}번째`;
 
   // ───────── 상자와 아이템 ─────────
@@ -207,27 +213,27 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     if (S.phase === 'pickDice') { say(`${pn(k)} 주사위 고르는 중`); n = d[0] === d[1] ? d[0] : await ask(k, { head: '어느 주사위로 할까요?', opts: d.map((x) => ({ v: x, b: String(x) })), pick: true, go: '이걸로' }, () => Math.max(...d)); g.pickDice(n); await roll([n]); }
     // 몇 칸 갈지
     const R = reach(), kMax = Math.max(1, Math.min(n, Math.max(...R.map((r) => r.depth))));
-    const show = (sel) => X.showMarks(R.map((r) => ({ id: r.id, text: r.cost, on: sel != null && r.depth <= sel, bad: r.sum > p.stam })));
+    const show = (sel) => X.showMarks(R.map((r) => ({ id: r.id, text: r.text, on: sel != null && r.depth <= sel, bad: r.sum > p.stam })));
     const tree = g.lookahead(), opts = Array.from({ length: kMax }, (_, j) => {
-      const at = R.filter((r) => r.depth === j + 1), bar = range(tree, j + 1), tag = [at.some((r) => r.crown) && '왕관', ...new Set(at.map((r) => SPOT[r.special])), R.some((r) => r.trap && r.depth <= j + 1) && '오이'].filter(Boolean);
-      return { v: j + 1, b: `${j + 1}칸`, s: tag.join(' '), bar, bad: bar.lo > p.stam };
+      const at = R.filter((r) => r.depth === j + 1), { bar, short, guess } = range(tree, j + 1), tag = [at.some((r) => r.crown) && '왕관', ...new Set(at.map((r) => SPOT[r.special])), R.some((r) => r.trap && r.depth <= j + 1) && '오이'].filter(Boolean);
+      return { v: j + 1, b: `${j + 1}칸`, s: tag.join(' '), bar, bad: short(p), guess };
     });
     for (let m = kMax; m >= 1; m--) if (X.frame([X.C[i].pos, ...R.filter((r) => r.depth <= m).map((r) => X.stand(r.id))], { min: 7 }).d < 17) break;   // 길이 크게 갈라지면 가까운 칸까지만 담음
     show(kMax === 1 ? 1 : null); await X.wait(kMax === 1 ? 1.2 : 0.5); if (kMax > 1) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`);
-    const go = kMax === 1 ? 1 : await ask(k, { head: `주사위 ${n}, 몇 칸 갈까요?`, opts, pick: true, go: '가기' }, () => Math.max(1, ...opts.filter((o) => !o.bad).map((o) => o.v)), show);
+    const go = kMax === 1 ? 1 : await ask(k, { head: `주사위 ${n}, 몇 칸 갈까요?`, unk: S.fx.claw ? '0~3' : '1~4', opts, pick: true, go: '가기' }, () => Math.max(1, ...opts.filter((o) => o.guess <= p.stam).map((o) => o.v)), show);
     die.classList.remove('on'); X.showMarks([]); g.choose(go); say(`${go}칸 가기`); const max = p.stam; push(cat(k).slot, { head: `${go}칸 가기`, bar: { max } });
     // 이동
     X.follow(i); await X.wait(0.45);
     for (;;) {
-      const r = g.next();
+      const had = new Set(S.known), r = g.next(), fresh = r.edge && !had.has(r.edge.i) && !sure({ ...r.edge, shelf: N[r.edge.to].kind === 'shelf', front: N[r.edge.to].kind === 'front' });   // fresh = 처음 밟아 체력이 이제 드러난 칸
       if (r.type === 'stop') { if (r.vineShort) { say('덩굴은 3칸이 남아야 탈 수 있어요'); await X.wait(1.2); } break; }
       if (r.type === 'fork') { await fork(k, i, r, p); continue; }
-      if (r.type === 'fall') { say(r.cost !== r.shown ? `보기보다 높은 칸, 체력 ${r.cost}` : '체력이 모자라요'); push(cat(k).slot, { head: '떨어진다' }); await X.fall(i, r.edge.to, r.to); hud(); return; }
+      if (r.type === 'fall') { say(`체력 ${r.cost}칸인데 ${r.stam} 남았어요`); push(cat(k).slot, { head: '떨어진다', sub: `체력 ${r.cost}이 필요했어요` }); await X.fall(i, r.edge.to, r.to); hud(); return; }
       if (r.type === 'boo') { await X.hop(i, r.at); X.setTraps(S.traps); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); return; }
-      if (r.revealed) say(`보기보다 높은 칸, 체력 ${r.cost}`);
-      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35 }); hud(); push(cat(k).slot, { head: go > S.moved ? `${go - S.moved}칸 남음` : '도착', bar: { max } });
+      if (fresh) say(r.revealed ? `보기보다 높은 칸, 체력 ${r.cost}` : `체력 ${r.cost}칸`);
+      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35 }); hud(); push(cat(k).slot, { head: go > S.moved ? `${go - S.moved}칸 남음` : '도착', sub: `방금 체력 ${r.cost} 사용`, bar: { max } });
       if (r.front) { if (!r.win) { say(`제단 앞에 왔어요. 왕관 ${WIN_CROWNS}개가 있어야 올라가요`); await X.wait(2); } break; }
-      await X.wait(0.08);
+      await X.wait(fresh ? 0.35 : 0.08);
     }
     if (S.phase !== 'arrive') return;
     const a = g.arrive();
@@ -244,10 +250,10 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     const show = (sel) => X.showMarks(O.map((o, j) => ({ id: o.to, text: L[j], big: true, on: o.i === sel })));
     X.follow(null); X.frame([X.C[i].pos, ...O.map((o) => X.stand(o.to))], { min: 6.5 }); show(null); say('갈림길');
     const left = S.go - S.moved, tree = g.lookahead(left), opts = O.map((o, j) => {   // 남은 칸을 다 갔을 때 드는 체력
-      const c = tree.find((q) => q.i === o.i), bar = c ? range([c], left) : { lo: 0, hi: 0 };
-      return { v: o.i, b: `${L[j]} ${o.vine ? '덩굴' : o.bridge === 'in' ? '돌다리' : sideName(O.length, j)}`, s: o.vine ? (c ? '3칸 위로' : '3칸이 안 남아서 여기서 멈춰요') : '', bar, bad: bar.lo > p.stam };
+      const c = tree.find((q) => q.i === o.i), { bar, short, guess } = range(c ? [c] : [], left);
+      return { v: o.i, b: `${L[j]} ${o.vine ? '덩굴' : o.bridge === 'in' ? '돌다리' : sideName(O.length, j)}`, s: o.vine ? (c ? '3칸 위로' : '3칸이 안 남아서 여기서 멈춰요') : '', bar, bad: short(p), guess };
     });
-    const v = await ask(k, { head: `${left}칸 남았어요. 어느 길로 갈까요?`, opts, pick: true, go: '이 길로' }, () => (opts.find((o) => !o.bad) || opts[0]).v, show);
+    const v = await ask(k, { head: `${left}칸 남았어요. 어느 길로 갈까요?`, unk: S.fx.claw ? '0~3' : '1~4', opts, pick: true, go: '이 길로' }, () => [...opts].sort((a, b) => a.guess - b.guess)[0].v, show);
     X.showMarks([]); say(''); g.pickFork(v); X.follow(i); await X.wait(0.3);
   }
   async function play() {

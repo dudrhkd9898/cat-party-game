@@ -200,7 +200,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   let marks = [];
   /** list = [{id, text, on(고른 길), bad(체력 모자람)}] */
   function showMarks(list) {
-    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.bad ? ' bad' : '') + (m.big ? ' big' : ''); e.innerHTML = `<i>${en(String(m.text))}</i>`; box.append(e); return { e, p: stand(m.id).add(V(0, m.big ? 0.62 : 0.02, 0.2)) }; });
+    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.bad ? ' bad' : '') + (m.big ? ' big' : ''); e.innerHTML = `<i>${m.text === '?' ? '?' : en(String(m.text))}</i>`; box.append(e); return { e, p: stand(m.id).add(V(0, m.big ? 0.62 : m.text === '?' ? 0.5 : 0.02, 0.2)) }; });
   }
 
   const sR = V().crossVectors(V(0, 1, 0), toSun).normalize(), sU = V().crossVectors(toSun, sR).normalize(), clouds = [];
