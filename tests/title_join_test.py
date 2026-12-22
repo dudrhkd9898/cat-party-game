@@ -50,30 +50,47 @@ async def main():
         # 섬 말판: 차례인 휴대폰만 고르고, 새로고침해도 이어지고, 끊기면 대신 해 줌
         await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
         check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
-        now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("document.querySelectorAll('#pad button').length")
+        now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("[...document.querySelectorAll('#pad button')].filter((b) => b.offsetParent).length")
         SHAKE = "(async () => { for (let k = 0; k < 7; k++) { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); await new Promise((r) => setTimeout(r, 130)); } })()"
+        async def roll(g):   # 주사위 화면: 던지고 발판이 나올 때까지
+            await g.wait_for_function("window.__join.step && ['throw', 'pick'].includes(window.__join.step.state.mode)", timeout=20000)
+            if await g.evaluate("window.__join.step.state.mode === 'throw'"): await g.evaluate("document.querySelector('#pad .die').click()")
+            await g.wait_for_function("window.__join.step.state.mode === 'pick' && !window.__join.step.state.flip && document.querySelector('#pad .fh.end')", timeout=90000); await g.wait_for_timeout(700)
+        async def go(g):   # 주사위를 두 번 눌러 출발
+            await g.evaluate("document.querySelector('#pad .die').click()"); await g.wait_for_function("window.__join.step.state.armed && !window.__join.step.state.flip", timeout=20000); await g.evaluate("document.querySelector('#pad .die').click()")
         async def step(g):   # 지금 묻는 것에 아무거나 답함
             if await g.evaluate("!!document.querySelector('#pad .shake')"): await g.evaluate(SHAKE)
+            elif await g.evaluate("!!window.__join.step"): await tv.evaluate("window.__board.pending?.walk && window.__board.pending.ok(window.__board.pending.auto())")   # 지나가는 차례는 TV 가 대신 고름(소프트웨어 그림이라 주사위가 느림)
             else:
                 if await g.evaluate("!!document.querySelector('#pad .opts [aria-pressed]')"): await g.click("#pad .opts button")
                 await g.click("#pad .go")
         async def turn_to(sel):   # 원하는 단추(sel)가 나올 때까지 진행
             for _ in range(80):
-                await tv.wait_for_function("window.__board.pending", timeout=60000); i = await now(); await ph[i].wait_for_function("document.querySelector('#pad button')", timeout=20000)
-                if await ph[i].evaluate("(q) => !!document.querySelector('#pad ' + q)", sel): return i
-                await step(ph[i]); await tv.wait_for_timeout(900)
+                await tv.wait_for_function("window.__board.pending", timeout=60000); i = await now(); await ph[i].wait_for_function("[...document.querySelectorAll('#pad button')].some((b) => b.offsetParent)", timeout=20000)
+                if await ph[i].evaluate("(q) => q ? !!document.querySelector('#pad ' + q) : !!window.__join.step", sel): return i
+                was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await step(ph[i])
+                try: await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {was}", timeout=20000)
+                except Exception: print("멈춘 자리", i, was, await tv.evaluate("JSON.stringify([window.__board.pending, document.getElementById('bsay').textContent, window.__board.g.S.phase])"), await ph[i].evaluate("JSON.stringify([window.__join.state, window.__join.step?.state, document.getElementById('pad').innerText])")); raise
         i = await turn_to(".shake"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await step(ph[i])
         await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); check("흔들어서 상자 열기", True, True)
         i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
-        i = await turn_to("[data-v='1'][aria-pressed]"); await ph[i].wait_for_timeout(800); await ph[i].click("#pad .opts button"); await tv.wait_for_timeout(2500)
-        check("고르면 TV에 표시", await tv.evaluate("document.querySelectorAll('.bmark.on').length > 0"), True)
-        check("체력 막대: 남는 칸 + 쓰는 칸 = 체력", await ph[i].evaluate("(() => { const c = document.querySelector('#pad button.line .cells'), k = (q) => c.querySelectorAll(q).length; return k('i:not(.over):not(.pad0)') === document.querySelectorAll('#pad .now .cells i:not(.pad0)').length && k('.use, .q, .over') > 0; })()"), True)
-        leak = await tv.evaluate("(() => { const B = window.__board, S = B.g.S, q = B.pending.opts.filter((o) => o.bar); return q.length > 0 && !q.some((o) => /[0-9]/.test(o.s || '')) && q.every((o) => !('cost' in o)); })()"); check("안 밟은 칸 체력은 안 보냄", leak, True)
+        for _ in range(20):   # 발판이 둘 넘게 나오는 차례까지
+            i = await turn_to(""); await roll(ph[i])
+            if await ph[i].evaluate("document.querySelectorAll('#pad .fh').length >= 2"): break
+            await go(ph[i]); await tv.wait_for_timeout(1500)
+        await tv.wait_for_function("document.querySelector('.bmark.end')", timeout=20000); await ph[i].screenshot(path=str(OUT / "pad_step.png"))
+        await ph[i].evaluate("[...document.querySelectorAll('#pad .fh')].find((b) => !b.classList.contains('end')).click()"); await tv.wait_for_timeout(2500)
+        want = await ph[i].evaluate("window.__join.step.state.sel"); check("발판을 누르면 TV에 몇 칸인지", await tv.evaluate("document.querySelector('.bmark.end em').innerHTML.includes('칸') && [...document.querySelectorAll('.bmark.end em svg')].map((e) => e.getAttribute('aria-label')).join('')"), str(want))
+        check("TV와 폰의 하트 수가 같음", await tv.evaluate("document.querySelectorAll('#bhp .hearts i').length"), await ph[i].evaluate("document.querySelectorAll('#pad .hearts i').length"))
+        leak = await tv.evaluate("(() => { const B = window.__board, g = B.g, v = B.view(B.pending.slot), real = []; const walk = (l) => l.forEach((c) => { const e = B.route.edges[c.e]; if (c.cost != null && !g.S.known.has(c.e) && !e.vine && !e.bridge && !['shelf', 'front'].includes(B.route.nodes[c.id].kind)) real.push(c.e); walk(c.next); }); walk(v.step.path); return real; })()"); check("안 밟은 칸 체력은 안 보냄", leak, [])
         await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))
-        was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await ph[i].reload()
-        try: await ph[i].wait_for_function("document.querySelectorAll('#pad button').length > 1", timeout=20000)
+        was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) q.off = performance.now(); }, 100)"); await ph[i].reload()   # 시험 기계가 느려 5초가 넘어도 대신 고르지 않게
+        try: await ph[i].wait_for_function("window.__join.step && window.__join.step.state.mode === 'pick'", timeout=20000)
         except Exception: print("멈춘 자리", i, was, await tv.evaluate("JSON.stringify([window.__board.pending, document.getElementById('bsay').textContent, window.__board.g.S.phase])"), await ph[i].evaluate("[window.__join.state, document.getElementById('pad').innerText]")); raise
-        check("새로고침해도 고르던 화면", await now(), i)
+        await tv.evaluate("clearInterval(window.__hold)"); check("새로고침해도 고르던 화면(다시 안 굴림)", await now(), i)
+        await ph[i].wait_for_timeout(1500); stam = await tv.evaluate(f"window.__board.g.S.players[{i}].stam"); ask = await tv.evaluate("window.__board.pending.id"); await go(ph[i])
+        await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=20000); await ph[i].wait_for_function(f"!window.__join.step || document.querySelectorAll('#pad .hearts i').length < {stam}", timeout=60000); check("출발하면 폰의 하트가 터짐", True, True); await ph[i].screenshot(path=str(OUT / "pad_run.png")); await tv.screenshot(path=str(OUT / "board_run.png"))
+        await tv.wait_for_function("window.__board.pending", timeout=90000); i = await now()
         ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate("window.__join.drop()"); await ph[i].context.set_offline(True)
         await ph[i].goto("about:blank"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
         await ph[i].context.set_offline(False); await ph[i].goto(url); await ph[i].wait_for_function("document.querySelector('#pad h2')", timeout=30000); check("다시 들어오면 말판 화면", await ph[i].evaluate("document.body.classList.contains('play')"), True)
@@ -89,12 +106,12 @@ async def main():
         check("더 흔든 쪽이 왕관을 빼앗음", await tv.evaluate(f"(() => {{ const S = window.__board.g.S, L = window.__board.route.main.L; return [S.players[{i}].crowns >= 1, S.players[{j}].pos === L[1], S.players[{i}].pos === L[1]]; }})()"), [True, True, True])
         # 다음 라운드 사건을 낙석으로 정해 두고, 노린 휴대폰만 흔들기 화면이 나오고 흔들면 피함
         await tv.evaluate("(() => { const g = window.__board.g, r = g.rollEvent, a = g.applyEvent, s = g.setRanks; g.setRanks = (...x) => { g.S.round += g.S.round % 2; return s(...x); }; g.rollEvent = () => (window.__ev = r('rock')); g.applyEvent = (x) => (window.__res = a(x)); })()")
-        hit = """setInterval(() => { const b = document.querySelector('#pad .shake'); if (b && document.querySelector('#pad h2').textContent === '피해요') { window.__dodge = 1; dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); } }, 40)"""
+        hit = """setInterval(() => { const b = document.querySelector('#pad .shake'); if (b && document.querySelector('#pad h2')?.textContent === '피해요') { window.__dodge = 1; dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); } }, 40)"""
         for g in ph: await g.evaluate(f"window.__iv = {hit}")
         for _ in range(60):
             if await tv.evaluate("!!window.__res"): break
             i = await now()
-            if i >= 0 and await btns(ph[i]) and not await ph[i].evaluate("document.querySelector('#pad h2').textContent === '피해요'"): await step(ph[i])
+            if i >= 0 and await btns(ph[i]) and not await ph[i].evaluate("document.querySelector('#pad h2')?.textContent === '피해요'"): await step(ph[i])
             await tv.wait_for_timeout(700)
         t = await tv.evaluate("window.__ev.target ? +window.__ev.target.slice(1) : -1")
         check("낙석은 노린 휴대폰에만", [bool(await g.evaluate("window.__dodge")) for g in ph], [k == t for k in range(4)]); print("낙석", await tv.evaluate("JSON.stringify(window.__res)"))

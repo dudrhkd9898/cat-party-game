@@ -198,9 +198,9 @@ export async function buildScene(renderer, tv, route, cats, clock) {
 
   // ───────── 칸 위 숫자 표 ─────────
   let marks = [];
-  /** list = [{id, text, on(고른 길), bad(체력 모자람)}] */
+  /** list = [{id, text, on(고른 길), end(마지막 칸 위에 붙일 글)}] */
   function showMarks(list) {
-    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.bad ? ' bad' : '') + (m.big ? ' big' : ''); e.innerHTML = `<i>${m.text === '?' ? '?' : en(String(m.text))}</i>`; box.append(e); return { e, p: stand(m.id).add(V(0, m.big ? 0.62 : m.text === '?' ? 0.5 : 0.02, 0.2)) }; });
+    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.big ? ' big' : '') + (m.end ? ' end' : ''); e.dataset.id = m.id; e.innerHTML = `<i>${m.text === '?' ? '?' : en(String(m.text))}</i>${m.end ? `<em>${String(m.end).replace(/[0-9]+/g, (d) => en(d))}</em>` : ''}`; box.append(e); return { e, p: stand(m.id).add(V(0, m.big ? 0.62 : m.text === '?' ? 0.5 : 0.02, 0.2)) }; });
   }
 
   const sR = V().crossVectors(V(0, 1, 0), toSun).normalize(), sU = V().crossVectors(toSun, sR).normalize(), clouds = [];
@@ -222,5 +222,5 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, addCrown, takeCrown, setTraps, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown, takeCrown, setTraps, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

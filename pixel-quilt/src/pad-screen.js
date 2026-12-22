@@ -1,0 +1,26 @@
+// 말판을 하는 동안의 휴대폰 화면 하나: 글·단추 화면(pad-view.js)과 주사위 화면(pad-step.js)을 갈아 끼움. join.js 와 title.html?mock=1 이 함께 씀
+// view.step = {id, dice, path, rolled} 면 주사위 화면을 열고, view.jump = {s: step.id, e: 길, cost} 면 그 화면에서 한 칸 진행. 나머지는 글·단추 화면
+import { drawPad, PAD_CSS } from './pad-view.js';
+import { createStep, STEP_CSS } from './pad-step.js';
+import { wait } from './hp-bar.js';
+export function createPadScreen(host, send) {
+  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: PAD_CSS + STEP_CSS }));
+  const pad = document.createElement('div'), box = document.createElement('div'); box.hidden = true; host.append(pad, box);
+  let s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
+  const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;
+  function text(v) { open = false; box.hidden = true; host.classList.remove('stepping'); s?.sleep(true); drawPad(pad, v, send); }
+  return {
+    show(v) {
+      latest = v;
+      if (v.step) {
+        if (open && cur === v.step.id && !['go', 'run'].includes(s.state.mode)) return;   // 다시 이어졌을 때 같은 질문이면 그대로. 출발을 눌렀는데 TV 가 못 받았으면 다시 고름
+        cur = v.step.id; open = true; crowns = num(v.crowns); queue = Promise.resolve(); pad.innerHTML = ''; box.hidden = false; host.classList.add('stepping');
+        s ??= createStep(box, { onSel: msg('sel'), onGo: msg('act') }); s.turn({ slot: v.slot, name: v.name, color: v.color, stam: v.stam, crowns, ...v.step }); return;
+      }
+      if (open && v.jump && v.jump.s === cur) { queue = queue.then(() => s.jump(v.jump.e, v.jump.cost)); return; }
+      if (!open || v.opts || v.shake) { text(v); return; }
+      const c = num(v.crowns), done = async () => { if (latest !== v) return; if (c !== crowns) { crowns = c; s.crown(c); await wait(1.1); } else await wait(0.4); if (latest === v) text(v); }; queue = queue.then(done);   // 뛰던 것을 다 보여 준 뒤에 바꿈
+    },
+    get step() { return open ? s : null; },
+  };
+}

@@ -13,7 +13,7 @@ import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
 import { passQuery } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
-import { drawPad, PAD_CSS } from './pad-view.js';
+import { createPadScreen } from './pad-screen.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
@@ -229,6 +229,6 @@ if (LIVE) window.__room = openTitleRoom({
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &speed= 빠르기)
 if (!LIVE && Q.get('board')) {
-  const pads = {}, bots = Q.get('bots') === '1'; document.head.append(Object.assign(document.createElement('style'), { textContent: PAD_CSS })); $('test').remove(); $('note').remove();
-  setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { pads[i] = document.createElement('div'); const e = document.createElement('div'); e.append(pads[i]); $('pads').append(e); } pads[i].parentNode.style.order = v.opts || v.shake ? 0 : 1; drawPad(pads[i], v, (m) => board?.act(i, m)); } }, () => location.reload()), 1500);
+  const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
+  setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
 }

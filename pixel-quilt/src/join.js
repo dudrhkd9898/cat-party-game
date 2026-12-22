@@ -4,8 +4,7 @@ import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
 import { CATS } from './title-cats.js';
 import { LENGTHS, lengthText } from './title-route.js';
-import { drawPad, PAD_CSS } from './pad-view.js';
-document.head.append(Object.assign(document.createElement('style'), { textContent: PAD_CSS }));
+import { createPadScreen } from './pad-screen.js';
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }
@@ -30,8 +29,8 @@ function pick(m) {
 }
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
-let padId = 0;
-function pad(v) { if ((v.opts || v.shake) && v.id !== padId) { padId = v.id; navigator.vibrate?.(60); } drawPad($('pad'), v, send); }
+let padId = 0, screen = null;
+function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }
 $('start').onclick = () => send({ t: 'start' });
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
@@ -76,4 +75,4 @@ const awake = () => { if (document.visibilityState === 'visible') navigator.wake
 document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible' && state !== 'in' && room) connect(); });
 $('again').onclick = () => { since = performance.now(); show('wait'); connect(); };
 if (room) { show('wait'); awake(); connect(); } else show('noroom');
-window.__join = { get state() { return state; }, drop: () => conn && conn.close() };
+window.__join = { get state() { return state; }, get step() { return screen?.step; }, drop: () => conn && conn.close() };
