@@ -326,8 +326,16 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
           qx = Math.max(m, Math.min(hw2 - m, qx)); qy = Math.max(m + 30, Math.min(h - m, qy));
           return `<div class="${cls}" style="left:${qx.toFixed(0)}px;top:${qy.toFixed(0)}px;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px;opacity:${alpha.toFixed(2)};--c:${color}"></div>`;
         };
-        // 눈에 보이는 빛(손전등 빛·빛이 닿은 곳)이 있으면 그 자리에 깜빡이는 초록 고리
-        if (S.glow && S.glowAt) over += mark(S.glowAt[0], S.glowAt[1], 'fring', 46, 0.45 + 0.45 * Math.abs(Math.sin(S.t * 6)), GREEN);
+        // 눈에 보이는 빛(손전등 빛·빛이 닿은 곳)이 있으면 시야 원의 그쪽 테두리 일부가 깜빡이며 빛남(2026-12-22 사용자)
+        if (S.glow && S.glowAt) {
+          const [gx, gy] = px(S.glowAt[0], S.glowAt[1]), [mx, my] = px(mo.x, mo.y);
+          const th = Math.atan2((gy - cy) / ey, (gx - cx) / ex), at = Math.atan2(gy - my, gx - mx);
+          const a0 = Math.atan2(Math.sin(at) / ey, Math.cos(at) / ex) || th, k = 0.93;
+          let d = '';
+          for (let i = 0; i <= 16; i++) { const a = a0 - 0.5 + i / 16; d += `${i ? 'L' : 'M'}${(cx + Math.cos(a) * ex * k).toFixed(1)},${(cy + Math.sin(a) * ey * k).toFixed(1)}`; }
+          const al = (0.5 + 0.5 * Math.abs(Math.sin(S.t * 6))).toFixed(2);
+          over += `<svg class="farc" width="${hw2}" height="${h}" style="opacity:${al}"><path d="${d}" stroke="${GREEN}" stroke-width="14" fill="none" stroke-linecap="round" style="filter:blur(6px)"/><path d="${d}" stroke="#d8ffe0" stroke-width="4" fill="none" stroke-linecap="round" style="filter:blur(1.5px)"/></svg>`;
+        }
         // 물건 줍는 소리: 노란 고리가 퍼지며 사라짐(1.5초)
         for (const sd of sounds) { const k = (S.t - sd.at) / 1.5; if (k >= 0 && k < 1) over += mark(sd.x, sd.y, 'fring', 30 + 70 * k, 1 - k, '#ffd84a'); }
       }
@@ -462,6 +470,7 @@ export const FOG_CSS = `
 .fog-hud .finfo .fopen{border-color:#ffe8b0;color:#ffe8b0}
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
 .fog-hud .fdark{position:absolute;inset:0;pointer-events:none}
+.fog-hud .farc{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .fog-hud .fring{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid var(--c);box-shadow:0 0 10px 3px var(--c),inset 0 0 10px 2px var(--c);pointer-events:none}
 .fog-hud .fflash{position:absolute;inset:0;pointer-events:none;background:#5fe07a;mix-blend-mode:screen}
 .fog-hud .fdz{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:4px;font-size:16px;pointer-events:none}
