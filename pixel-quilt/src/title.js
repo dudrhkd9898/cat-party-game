@@ -1,6 +1,6 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰 연결은 아직 없음(시험 버튼).
-// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림)
+// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?logo=line|b
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -9,6 +9,7 @@ import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig, makeFeltDoll } from './felt-doll.js';
 import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
+import { en } from './en-glyph.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,26 +17,22 @@ if (Q.get('ui') === '0') document.body.classList.add('bare');
 const tv = $('tv');
 const CAT_FILE = { user: './figure/cat-user.glb', manul: './figure/manul-cat.glb' }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
 
-// ───────── 로고 ─────────
-{
-  const line = (text, size, cx, top, gap, arc, delay) => {
-    const g = [...text].map((c) => GLYPH[c]), k = size / 88, W = g.reduce((a, x) => a + x.w * k, 0) + gap * (g.length - 1);
-    let x = cx - W / 2;
-    return g.map((q, i) => { const w = q.w * k, mx = x + w / 2, u = (mx - cx) / (W / 2 || 1); x += w + gap;
-      return { d: q.d, k, x: mx, y: top + arc * u * u + (88 - q.h) * k * 0.5, r: u * arc * 0.16, delay: delay + i * 0.07, w }; });
-  };
-  const A = line('냥봉섬', 236, 450, 16, 6, 16, 0.05), B = line('왕좌쟁탈전', 118, 450, 282, 5, -12, 0.35);
-  const at = (q) => `transform="translate(${q.x} ${q.y}) rotate(${q.r}) scale(${q.k})"`;
-  // 봉의 ㅂ 위 두 기둥에 뾰족한 귀, 섬 위에 기울어진 왕관
-  const EARS = '<path d="M-31 15 L-33 -9 Q-32 -14 -27 -11 L-9 5 Z M31 15 L33 -9 Q32 -14 27 -11 L9 5 Z"/>';
-  const layer = (L, cls, extra = '') => `<g ${cls}>${L.map((q, i) => `<g ${at(q)}><g class="ch" style="animation-delay:${q.delay}s"><path d="${q.d}"/>${L === A && i === 1 ? EARS : ''}</g></g>`).join('')}${extra}</g>`;
-  const st = (c, w) => `fill="${c}" stroke="${c}" stroke-linejoin="round" vector-effect="none" stroke-width="${w}"`;
-  const crown = `<g transform="translate(${A[2].x + 78} ${A[2].y - 2}) rotate(20)"><g class="ch" style="animation-delay:.75s"><path d="M-40 6 L-47 -40 L-22 -21 L0 -53 L22 -21 L47 -40 L40 6 Q0 16 -40 6 Z" fill="#ffd23f" stroke="#5a3427" stroke-width="9" stroke-linejoin="round"/><circle cy="-11" r="7.5" fill="#e5506f"/></g></g>`;
-  $('logo').innerHTML = `<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="-5" x2="0" y2="86"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#f47a2c"/></linearGradient></defs>
-    <g transform="translate(0 9)">${layer(A, st('#3d2119', 19))}${layer(B, st('#3d2119', 27))}</g>
-    ${layer(A, st('#5a3427', 19))}${layer(B, st('#5a3427', 27))}
-    ${layer(A, st('#fff4da', 8.5))}${layer(A, 'fill="url(#lg)"')}${layer(B, 'fill="#fff4da"')}${crown}`;
+// ───────── 로고: ?logo=line(케듀체 Line, 속을 채움) | b(케듀체 B, 외곽선 없음) ─────────
+let logoKind = Q.get('logo') === 'b' ? 'b' : 'line';
+function drawLogo() {
+  const LINE = logoKind === 'line';
+  const line = (text, size, cx, top, gap, arc, delay) => [...text].map((c, i, a) => {
+    const k = size / 100, u = a.length > 1 ? (i / (a.length - 1)) * 2 - 1 : 0;
+    return { g: GLYPH[c], k, x: cx + u * (90 * k + gap) * (a.length - 1) / 2, y: top + arc * u * u, r: u * arc * 0.16, delay: delay + i * 0.07 }; });
+  const A = line('냥봉섬', 236, 450, 16, LINE ? 12 : 4, 16, 0.05), B = line('왕좌쟁탈전', 124, 450, LINE ? 290 : 274, LINE ? 6 : 3, -12, 0.35);
+  const draw = (L, fill, ink) => L.map((q) => `<g transform="translate(${q.x} ${q.y}) rotate(${q.r}) scale(${q.k})"><g class="ch" style="animation-delay:${q.delay}s">`
+    + (LINE ? `<path d="${q.g.b}" fill="${fill}" stroke="${fill}" stroke-width="1.5"/><path d="${q.g.l}" fill="${ink}"/>` : `<path d="${q.g.b}" fill="${fill}"/>`) + '</g></g>').join('');
+  const crown = `<g transform="translate(${A[2].x + 78} ${A[2].y - 2}) rotate(20)"><g class="ch" style="animation-delay:.75s"><path d="M-40 6 L-47 -40 L-22 -21 L0 -53 L22 -21 L47 -40 L40 6 Q0 16 -40 6 Z" fill="#ffd23f" ${LINE ? 'stroke="#5a3427" stroke-width="7" stroke-linejoin="round"' : ''}/><circle cy="-11" r="7.5" fill="#e5506f"/></g></g>`;
+  $('logo').innerHTML = `<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="94"><stop offset="0" stop-color="${LINE ? '#ffc24a' : '#f79a35'}"/><stop offset="1" stop-color="${LINE ? '#f47a2c' : '#ea6a1f'}"/></linearGradient></defs>
+    ${draw(B, LINE ? '#fff4da' : '#5a3427', '#5a3427')}${draw(A, 'url(#lg)', '#5a3427')}${crown}`;
 }
+drawLogo(); $('scan').innerHTML = en('scan to join'); $('code').innerHTML = en($('code').textContent);
+$('swap').onclick = () => { logoKind = logoKind === 'b' ? 'line' : 'b'; drawLogo(); };   // 시험용
 // ───────── QR(모양만) ─────────
 {
   const q = window.qrcode(3, 'M'); q.addData('냥봉섬 타이틀 초안'); q.make(); const n = q.getModuleCount(); let d = '';
@@ -113,7 +110,7 @@ const cats = CATS.map(([kind, name, col], i) => {
   // 빈자리 표시: 모래 위 고리(고양이 색)
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
   const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; deck.add(p); return p; });
-  const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.textContent = `${i + 1}P ${name}`; $('tags').append(tag);
+  const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.innerHTML = `${en(`${i + 1}P`)} ${name}`; $('tags').append(tag);
   return { ...c, root, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, hop: -9, i };
 });
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
