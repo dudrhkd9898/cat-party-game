@@ -19,6 +19,7 @@ export const FOG = {
   BUSH_SLOW: 0.75, ACCEL: 9, TURN: 5.5, MOVE_V: 0.2,
   LIGHT_RANGE: 6, LIGHT_CONE: 0.45, LIGHT_SEEN: 7,   // 2026-12-21 사용자: 시야 좁히기(손전등 8 → 6m, 괴물이 빛을 보는 거리 10 → 7m)
   MON_FOV: 1.1,   // 괴물은 제 화면에 들어온 빛만 봄(시점 담당이 둘러봐야 함)
+  CAT_SEE: 2.2,   // 2026-12-22 사용자: 손전등을 안 켜도 가까우면(벽에 안 가리면) 탈출 팀 화면에 괴물이 보임
   MON_SEE: 2.2, MON_NEAR: 1.0,   // 움직이는 고양이를 보는 거리 3 → 2.2m
   NEAR: 4,
   ITEMS: 3, NEED: 3,   // 2026-12-22 사용자(손질 7): 놓는 것 3개, 3개 다 찾기
@@ -256,6 +257,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
       }
     }
     S.sees = !blind && monSeesCat();
+    S.seesMon = S.light || (dm <= F.CAT_SEE && clearLine(c.x, c.y, mo.x, mo.y));   // 탈출 팀 화면에 괴물이 보이나
     // 잡기 표시: 가깝고, (몸이 보이거나 손전등을 켠 채 시야에 있고), 괴물 시점이 그쪽을 봄
     const lineOk = clearLine(mo.x, mo.y, c.x, c.y);
     const visible = !c.hidden && (S.sees || (S.light && lineOk));

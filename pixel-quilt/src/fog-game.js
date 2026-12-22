@@ -142,12 +142,16 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
     pitchS[ti] += ((myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
-    if (ti === 1) {   // 2026-12-22 사용자: 괴물은 1인칭(눈 높이, 제 몸은 안 그림)
-      const eye = W(b.x + fx * 0.25, b.y + fy * 0.25, 0.82);
-      const c = camS[1] || (camS[1] = { x: eye.x, y: eye.y, z: eye.z });
-      const a = snap ? 1 : 0.5; c.x += (eye.x - c.x) * a; c.y += (eye.y - c.y) * a; c.z += (eye.z - c.z) * a;
-      cams[1].position.set(c.x, c.y, c.z);
-      cams[1].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, 0.82 - 0.25 + Math.tan(pitchS[1]) * ahead));
+    if (ti === 1) {   // 2026-12-22 사용자: 괴물은 다시 3인칭, 1인칭 전(뒤 2.3·높이 1.7)보다 조금 멀게
+      const rx = Math.cos(yaw), ry = Math.sin(yaw), back = 2.9, side = 0, hgt = 2.0;   // 길이 1.2m 라 옆으로 비키지 않음(비키면 벽에 걸려 카메라가 당겨짐)
+      let k = 1;
+      const blocked = (f) => { for (const q of [1, 0.75, 0.5]) if (inSolid(b.x + (-fx * back + rx * side) * f * q, b.y + (-fy * back + ry * side) * f * q)) return true; return false; };
+      for (const f of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18]) { k = f; if (!blocked(f)) break; }
+      const want = { x: b.x - fx * back * k + rx * side * k, y: b.y - fy * back * k + ry * side * k, h: hgt - (1 - k) * 0.5 };
+      const c = camS[1] || (camS[1] = { ...want });
+      const a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
+      cams[1].position.copy(W(c.x, c.y, c.h));
+      cams[1].lookAt(W(b.x + fx * ahead, b.y + fy * ahead, 0.5 + Math.tan(pitchS[1]) * ahead));
       return;
     }
     // 탈출 고양이: 바로 뒤 낮은 자리에서 위로 올려다봄(고양이는 화면 아래 가운데, 땅의 물건은 보이게)
@@ -377,7 +381,9 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       exitGlow.visible = !monPass; exitGlow.material.opacity = S.open ? 0.5 + Math.sin(nowMs / 300) * 0.15 : 0;
       // 괴물 화면의 고양이: 가까이에서 움직일 때(또는 아주 가까울 때), 또는 손전등을 켜고 있을 때만
       catG.visible = monPass ? (!c.hidden && (S.sees || S.light)) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);   // 덤불 안이면 괴물 화면에서 사라짐
-      monG.visible = monPass || S.light;
+      monG.visible = monPass || S.seesMon;   // 탈출 팀 화면: 손전등을 켰거나 가까우면
+      // 괴물 화면의 빛줄기: 괴물 눈에 빛이 보일 때만(벽 너머 빛줄기가 위에서 보이지 않게)
+      beam.visible = !!S.beam && (!monPass || S.glow); hitGlow.visible = !!(S.beam && S.beam.hit) && (!monPass || S.glow);
       { const cp = cam.position, cx = cp.x, cy = -cp.z, b = monPass ? S.mon : c, dx = b.x - cx, dy = b.y - cy, L2 = dx * dx + dy * dy || 1;
         for (const q of blockers) {
           const t = Math.max(0, Math.min(1, ((q.o.x - cx) * dx + (q.o.y - cy) * dy) / L2)), px = cx + dx * t - q.o.x, py = cy + dy * t - q.o.y;
@@ -385,7 +391,6 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
           for (const m of q.ms) m.opacity = block ? 0.3 : 1;
         } }
       for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 괴물은 손전등을 켰을 때만 보임
-      if (monPass) monG.visible = false;   // 괴물 화면은 1인칭이라 제 몸은 안 그림
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
       if (top && monPass) {   // 시험용: 오른쪽에 들판 전체(물건도 보임)
         scene.fog = null; hemi.intensity = 1.6; for (const t of tints) t.m.color.copy(t.cat); catG.visible = true; monG.visible = true;
