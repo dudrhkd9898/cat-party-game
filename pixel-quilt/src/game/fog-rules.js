@@ -235,7 +235,7 @@ export function createFog(teams, { seed = 1, roles = {}, dur = FOG.DUR, F = FOG 
       if (it.lit) { if (!was && S.t - it.seenT > 1.5) ev({ type: 'spot', item: it.id }); it.litT = S.t; it.seenT = S.t; }
       if (Math.hypot(it.x - c.x, it.y - c.y) <= F.PICK_D) {
         it.taken = true; it.lit = false; c.have++; c.picks++;
-        ev({ type: 'pick', item: it.id, color: it.color, have: c.have });
+        ev({ type: 'pick', item: it.id, color: it.color, have: c.have, x: it.x, y: it.y });   // 줍는 소리: 괴물 화면에 노란 고리(2026-12-22), 컴퓨터 괴물도 단서로 씀
         if (!S.open && c.have >= F.NEED) { S.open = true; ev({ type: 'open' }); }
       }
     }
@@ -449,7 +449,9 @@ export function fogBot(G, kind, mem, P = FOG_BOT) {
     return o;
   }
   // ── 괴물: 단서(몸이 보임·손전등 빛)로 쫓고, 없으면 물건·출구 둘레를 돎
+  const heard = S.events.find((e) => e.type === 'pick');   // 줍는 소리(어디서든 들림)
   if (S.sees) { mem.cx = c.x; mem.cy = c.y; mem.clueT = S.t; }
+  else if (heard) { mem.cx = heard.x; mem.cy = heard.y; mem.clueT = S.t; }
   else if (S.glow && S.glowAt) { mem.cx = S.glowAt[0]; mem.cy = S.glowAt[1]; mem.clueT = S.t; }
   let tx, ty;
   if (mem.clueT != null && S.t - mem.clueT < P.MEM && Math.hypot(mem.cx - mo.x, mem.cy - mo.y) > 0.5) [tx, ty] = [mem.cx, mem.cy];

@@ -66,7 +66,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud fog-hud'; wrap.appendChild(hud);
   const scene = new THREE.Scene();
   const bgCat = new THREE.Color(NIGHT), bgMon = new THREE.Color(MON_NIGHT);
-  const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.075);   // 괴물 = 탑 뷰라 카메라가 멀어서 옅게(2026-12-22)   // 2026-12-21 사용자: 시야 좁히기
+  const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.035);   // 괴물 = 탑 뷰라 카메라가 멀어서 옅게(2026-12-22)   // 2026-12-21 사용자: 시야 좁히기
   const hemi = new THREE.HemisphereLight('#7f93b8', '#20242a', 0.5); scene.add(hemi);
   const moon = new THREE.DirectionalLight('#9fb0d0', 0.25); moon.position.set(-3, 10, 4); scene.add(moon);
 
@@ -143,11 +143,11 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     pitchS[ti] += ((myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
     if (ti === 1) {   // 2026-12-22 사용자: 괴물 시점은 위에서 내려다보기(탑 뷰). 괴물이 보는 쪽이 화면 위쪽(조이스틱 기준 그대로)
-      const want = { x: b.x - fx * 1.6, y: b.y - fy * 1.6, h: 7.5 };
+      const want = { x: b.x - fx * 2.6, y: b.y - fy * 2.6, h: 12 };   // 시야 원(반지름 4.4m)이 화면 폭에 들어오게 높이 12m
       const c = camS[1] || (camS[1] = { ...want });
       const a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
       cams[1].position.copy(W(c.x, c.y, c.h));
-      cams[1].lookAt(W(c.x + fx * 2.6, c.y + fy * 2.6, 0));
+      cams[1].lookAt(W(c.x + fx * 3.6, c.y + fy * 3.6, 0));
       return;
     }
     // 탈출 고양이: 바로 뒤 낮은 자리에서 위로 올려다봄(고양이는 화면 아래 가운데, 땅의 물건은 보이게)
@@ -163,6 +163,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
   }
 
   // ---------- 효과 ----------
+  const sounds = [];   // 물건 줍는 소리(괴물 화면에 노란 고리)
   const toasts = [], toast = (team, text, color = '#fff') => toasts.push({ team, text, color, at: S.t });
   let shakeT = [-9, -9], dark = 0;   // dark: 고양이가 멈춘 정도(0 = 다 보임, 1 = 고양이만)
   // ---------- 조작 ----------
@@ -268,7 +269,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     for (const e of S.events) {
       switch (e.type) {
         case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
-        case 'pick': toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
+        case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
         case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
         case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
         case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
@@ -312,6 +313,24 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       // 눈부심: 비추는 동안 초록이 차오르고, 2초면 3초 동안 초록 섬광(처음엔 하얗게 번쩍)
       if (S.mon.stunT > 0) { const k = S.mon.stunT / F.STUN_T; over += `<div class="fflash" style="opacity:${(0.82 + 0.18 * k).toFixed(2)};background:${k > 0.9 ? '#eaffe4' : '#5fe07a'}"></div>`; }
       else if (S.dazzle > 0) over += `<div class="fflash" style="opacity:${(0.15 + 0.45 * S.dazzle / F.DAZZLE_T).toFixed(2)}"></div>`;
+      if (!top) {
+        // 2026-12-22 사용자: 괴물 화면 전체를 동그랗게 제한(반지름 = 시야 거리의 2배). 탑 뷰라 화면에서는 타원
+        const mo = S.mon, [fx, fy] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), Rv = F.MON_SEE * 2;
+        const px = (x, y) => { proj.copy(W(x, y, 0)).project(cams[1]); return [(proj.x * 0.5 + 0.5) * hw2, (0.5 - proj.y * 0.5) * h]; };
+        const [ax, ay] = px(mo.x + fx * Rv, mo.y + fy * Rv), [bx, by] = px(mo.x - fx * Rv, mo.y - fy * Rv), [sx, sy] = px(mo.x + rx * Rv, mo.y + ry * Rv), [tx, ty] = px(mo.x - rx * Rv, mo.y - ry * Rv);
+        const cx = (ax + bx) / 2, cy = (ay + by) / 2, ex = Math.hypot(sx - tx, sy - ty) / 2, ey = Math.hypot(ax - bx, ay - by) / 2;
+        over += `<div class="fdark" style="background:radial-gradient(${ex.toFixed(0)}px ${ey.toFixed(0)}px at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent 86%, ${MON_NIGHT} 100%)"></div>`;
+        // 가장자리에 붙여 놓는 표시(화면 밖이면 테두리 안쪽으로)
+        const mark = (x, y, cls, size, alpha, color) => {
+          let [qx, qy] = px(x, y); const m = size / 2 + 6;
+          qx = Math.max(m, Math.min(hw2 - m, qx)); qy = Math.max(m + 30, Math.min(h - m, qy));
+          return `<div class="${cls}" style="left:${qx.toFixed(0)}px;top:${qy.toFixed(0)}px;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px;opacity:${alpha.toFixed(2)};--c:${color}"></div>`;
+        };
+        // 눈에 보이는 빛(손전등 빛·빛이 닿은 곳)이 있으면 그 자리에 깜빡이는 초록 고리
+        if (S.glow && S.glowAt) over += mark(S.glowAt[0], S.glowAt[1], 'fring', 46, 0.45 + 0.45 * Math.abs(Math.sin(S.t * 6)), GREEN);
+        // 물건 줍는 소리: 노란 고리가 퍼지며 사라짐(1.5초)
+        for (const sd of sounds) { const k = (S.t - sd.at) / 1.5; if (k >= 0 && k < 1) over += mark(sd.x, sd.y, 'fring', 30 + 70 * k, 1 - k, '#ffd84a'); }
+      }
       // 잡기 표시: 고양이 자리에 버튼이 켜짐(괴물 시점 담당이 누름)
       if (S.grabOK && !top) {
         proj.copy(W(S.cat.x, S.cat.y, 0.12)).project(cams[1]);
@@ -443,6 +462,7 @@ export const FOG_CSS = `
 .fog-hud .finfo .fopen{border-color:#ffe8b0;color:#ffe8b0}
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
 .fog-hud .fdark{position:absolute;inset:0;pointer-events:none}
+.fog-hud .fring{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid var(--c);box-shadow:0 0 10px 3px var(--c),inset 0 0 10px 2px var(--c);pointer-events:none}
 .fog-hud .fflash{position:absolute;inset:0;pointer-events:none;background:#5fe07a;mix-blend-mode:screen}
 .fog-hud .fdz{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:4px;font-size:16px;pointer-events:none}
 .fog-hud .fdz b{display:block;width:54px;height:9px;border:2px solid #fff;background:#11131a;position:relative}
