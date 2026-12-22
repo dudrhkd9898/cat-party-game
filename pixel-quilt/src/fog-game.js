@@ -266,7 +266,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
         case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
         case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
         case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
-        case 'flash': toast(0, '✨ 눈부심! 괴물 3초 멈춤', '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
+        case 'flash': toast(0, `✨ 눈부심! 괴물 ${F.STUN_T}초 멈춤`, '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
         case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;
         default:
       }
