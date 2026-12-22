@@ -19,19 +19,20 @@ export const STEP_CSS = `
 .st .crowns { position: absolute; right: 14px; top: calc(9px + env(safe-area-inset-top)); display: flex; gap: 4px; }
 .st .crowns svg { width: 32px; height: 32px; fill: #0002; stroke: #fff8; stroke-width: 1.4; }
 .st .crowns svg.on { fill: #ffd44c; stroke: #fff; }
-.st .hp { position: absolute; left: 14px; top: calc(56px + env(safe-area-inset-top)); height: calc(var(--c) * 2 + 24px); }
+.st .hp { position: absolute; left: 14px; top: calc(56px + env(safe-area-inset-top)); height: calc(var(--c) + var(--r) + 24px); }
 .st .box { position: absolute; left: 0; top: 0; bottom: 0; background: #fff4da; border-radius: 18px; box-shadow: 0 5px 0 #0003; transform-origin: 0 50%; }
 .st .box svg { position: absolute; left: 8px; top: 8px; width: var(--c); height: var(--c); fill: none; stroke: #d9c39a; stroke-width: 2; opacity: 0; transform: scale(.86); } .st .hp.zero .box svg { opacity: 1; }
 .st .hearts { position: absolute; left: 8px; top: 8px; height: var(--c); }
 .st .hearts i { position: absolute; top: 0; width: var(--c); height: var(--c); transform-origin: 50% 100%; }
 .st .hearts svg { width: 100%; height: 100%; fill: #ff8b9b; }
-.st .use { position: absolute; left: 8px; bottom: 8px; height: var(--c); }
-.st .use b { position: absolute; bottom: 0; height: calc(var(--c) - 3px); border-radius: 9px; box-sizing: border-box; overflow: hidden; display: grid; place-items: center; font-weight: 400; transform-origin: 50% 100%; font-size: calc(var(--c) * .6); line-height: 1; }
+.st .use { position: absolute; left: 8px; bottom: 8px; height: var(--r); }
+.st .use b { position: absolute; bottom: 0; height: calc(var(--r) - 3px); border-radius: 9px; box-sizing: border-box; overflow: hidden; display: grid; place-items: center; font-weight: 400; transform-origin: 50% 100%; font-size: calc(var(--r) * .6); line-height: 1; }
 .st .use b::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #b98a5e var(--cut), #e0281f var(--cut)); }
 .st .use b::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, #fff6 0 4px, #fff0 4px 10px); }
 .st .use b.q::before { background: linear-gradient(90deg, #fff var(--cut), #e0281f var(--cut)); }
 .st .use b.q::after { background: none; border: 3px dashed #a07a55; border-radius: 9px; }
 .st .use b span { position: relative; top: .06em; z-index: 1; color: #8a6a4a; } .st .use b.out span { color: #fff; } .st .use b.q.out::after { border-color: #fff9; }
+.st .thin .use b.q::after { border-width: 2px; border-radius: 6px; } .st .thin .use b { border-radius: 6px; }
 .st .use b.slim span { visibility: hidden; } .st .use b.slim { border-radius: 5px; } .st .use b.q.slim::after { border-width: 2px; border-radius: 5px; }
 .st .path, .st .path svg.ln { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st .path { pointer-events: none; }
@@ -68,7 +69,7 @@ function bounce(x, y, dx, dy, w, h, r) {
 export function createStep(el, on = {}) {
   el.classList.add('st'); el.innerHTML = `<div class="in"><div class="who"></div><div class="crowns" role="img"></div><div class="path"></div><div class="hp" role="img"><div class="box">${svg(HEART)}</div><div class="hearts"></div><div class="use"></div></div></div><canvas class="gl"></canvas><canvas class="fx"></canvas><button class="die" aria-label="주사위"></button>`;
   const $ = (s) => el.querySelector(s), inn = $('.in'), box = $('.box'), hearts = $('.hearts'), use = $('.use'), hp = $('.hp'), pathEl = $('.path'), btn = $('.die'), dice = createDice($('.gl')), fx = $('.fx'), X = fx.getContext('2d');
-  let W = 0, H = 0, dpr = 1, v = null, mode = 'off', nodes = [], sel = null, cell = 30, fhH = 46, stam = 0, segs = [], hs = [], boxW = 0, boxV = 0, tip = 0, dead = false, armed = false;
+  let W = 0, H = 0, dpr = 1, v = null, mode = 'off', nodes = [], sel = null, cell = 30, rowH = 30, fhH = 46, stam = 0, segs = [], hs = [], boxW = 0, boxV = 0, tip = 0, dead = false, armed = false;
   const D = { x: 0, y: 0, size: 0, q: [0, 0, 0, 1], m: [1, 0, 0, 1], mz: 1, pull: [0, 0], labels: [3, 4, 5, 2, 1, 6], shadow: 1, lift: 0 };
   const parts = [], shake = { a: 0, x: 0, y: 0 }, knock = { x: 0, v: 0 }; let anim = null, sq = { a: 0, t: 9, x: 0, y: 1 }, qT = 0, wasOut = false, last = 0, now = 0;
   const home = () => ({ x: W / 2, y: H - REST * 0.5 - 30 }), first = () => ({ x: W / 2, y: H * 0.56 });
@@ -80,7 +81,7 @@ export function createStep(el, on = {}) {
   const place = () => { const s = D.size * 1.25; btn.style.cssText = `left:${D.x - s / 2}px;top:${D.y - s / 2}px;width:${s}px;height:${s}px;${['throw', 'pick'].includes(mode) ? '' : 'display:none'}`; };
   // ── 하트와 쓸 체력 ──
   function setHearts() { hearts.innerHTML = ''; hs = Array.from({ length: stam }, () => { const e = document.createElement('i'); e.innerHTML = svg(HEART); hearts.append(e); return { e, x: 0, p: 0, pv: 0 }; }); hs.forEach((h, i) => { h.x = i * cell; }); }
-  function layout() { cell = Math.min(38, ((W - 44) * 0.74) / Math.max(v.stam, 1)); el.style.setProperty('--c', `${cell}px`); hs.forEach((h, i) => { h.x = i * cell; }); boxW = stam * cell + 16; drawPath(); }
+  function layout() { cell = Math.min(38, ((W - 44) * (v.stam > 10 ? 0.82 : 0.74)) / Math.max(v.stam, 1)); rowH = Math.max(cell, 28); el.style.setProperty('--c', `${cell}px`); el.style.setProperty('--r', `${rowH}px`); hp.classList.toggle('thin', cell < 25); hs.forEach((h, i) => { h.x = i * cell; }); boxW = stam * cell + 16; drawPath(); }
   const line = () => { const a = []; for (let n = sel; n; n = n.up) a.unshift(n); return a; };
   function setUse(list, { path = false } = {}) {
     const old = new Map(segs.map((s) => [s.n, s])), L = path ? list : [...list].sort((a, b) => (a.cost == null) - (b.cost == null));
@@ -110,7 +111,7 @@ export function createStep(el, on = {}) {
   // ── 발판 ──
   function flat(list, up, depth, a) { for (const c of list) { const n = { ...c, up, depth: depth + (c.steps || 1), jumps: (up?.jumps || 0) + 1, kids: [] }; if (up) up.kids.push(n); a.push(n); flat(c.next || [], n, n.depth, a); } return a; }
   function spots() {
-    const top = 74 + cell * 2 + 24 + 44, bot = H - REST - 30 - 58, rows = Math.max(1, ...nodes.map((n) => n.depth)), dy = Math.min(66, (bot - top) / Math.max(1, rows - 1 || 1)), leaves = nodes.filter((n) => !n.kids.length).length, w = leaves > 1 ? Math.min(92, (W - 20) / leaves - 12) : 98; let col = 0; fhH = Math.round(Math.min(46, dy * 0.72)); pathEl.classList.toggle('tight', dy < 50 && leaves > 1); el.style.setProperty('--h', `${fhH}px`);
+    const top = 74 + cell + rowH + 24 + 44, bot = H - REST - 30 - 58, rows = Math.max(1, ...nodes.map((n) => n.depth)), dy = Math.min(66, (bot - top) / Math.max(1, rows - 1 || 1)), leaves = nodes.filter((n) => !n.kids.length).length, w = leaves > 1 ? Math.min(92, (W - 20) / leaves - 12) : 98; let col = 0; fhH = Math.round(Math.min(46, dy * 0.72)); pathEl.classList.toggle('tight', dy < 50 && leaves > 1); el.style.setProperty('--h', `${fhH}px`);
     const base = rows === 1 ? (top + bot) / 2 : bot - Math.max(0, (bot - top - dy * (rows - 1)) / 2); el.style.setProperty('--w', `${w}px`);
     const walk = (n) => { if (!n.kids.length) n.x = leaves > 1 ? (W / leaves) * (col++ + 0.5) : W / 2; else { n.kids.forEach(walk); n.x = n.kids.reduce((s, k) => s + k.x, 0) / n.kids.length; } n.y = base - (n.depth - 1) * dy; };
     nodes.filter((n) => !n.up).forEach(walk); if (leaves === 1) for (const n of nodes) n.x = W / 2 + (n.depth % 2 ? -1 : 1) * W * 0.17;

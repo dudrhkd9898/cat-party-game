@@ -10,7 +10,7 @@ const path = (n, fork) => { if (!n) return []; const mk = () => { const i = ++id
 const s = createStep(document.getElementById('p'), { onGo: (n, ids) => { left = ids; }, onGone: () => gone() });
 async function play() {
   for (;;) {
-    truth = new Map(); const dice = num('dice') ?? 1 + Math.floor(rnd() * 6), stam = num('stam') ?? 4 + Math.floor(rnd() * 7), c = CATS[turn % 4], fork = num('fork') ?? (rnd() < 0.3 ? 1 + Math.floor(rnd() * 2) : 0), p = path(dice, fork), at = new Map(), walk = (l) => l.forEach((n) => { at.set(n.id, n); walk(n.next); }); walk(p);
+    truth = new Map(); const dice = num('dice') ?? 1 + Math.floor(rnd() * 6), stam = num('stam') ?? 7 + Math.floor(rnd() * 4) + (rnd() < 0.15 ? 3 : 0), c = CATS[turn % 4], fork = num('fork') ?? (rnd() < 0.3 ? 1 + Math.floor(rnd() * 2) : 0), p = path(dice, fork), at = new Map(), walk = (l) => l.forEach((n) => { at.set(n.id, n); walk(n.next); }); walk(p);
     const done = new Promise((r) => { gone = r; }); s.turn({ slot: turn % 4, name: c[1], color: c[2], stam, crowns, dice, path: p }); await done; await wait(0.7);
     for (const i of left) { if (!(await s.jump(i, truth.get(i)))) break; if (i === left.at(-1) && at.get(i).crown) { crowns = (crowns + 1) % 4; s.crown(crowns); } await wait(0.45); }
     await wait(1.3); turn++;

@@ -17,7 +17,7 @@ export { makeRng };
 export const STAM = [10, 9, 8, 7];
 export const STAM_MAX = 10;
 export const TEAM_STAM = { win: 9, lose: 7, mvp: 1 };
-export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 6, hunter: 9 } };
+export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 7, hunter: 10 } };   // 2026-12-18 사용자 결정
 export const DICE_MAX = 6;
 export const BAG_MAX = 2;
 export const WIN_CROWNS = 3;
