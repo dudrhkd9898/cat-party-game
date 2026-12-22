@@ -266,6 +266,8 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
         case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
         case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
         case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
+        case 'flash': toast(0, '✨ 눈부심! 괴물 3초 멈춤', '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
+        case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;
         default:
       }
     }
@@ -280,7 +282,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     const tl = toasts.filter((o) => o.team === ti && S.t - o.at < 1.6).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${28 + i * 8 - ((S.t - o.at) / 1.6) * 5}%;color:${o.color}">${o.text}</div>`).join('');
     let info = '', over = '';
     if (ti === 0) {
-      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span>${S.light ? '🔦' : '🌑'}</span>${S.cat.hidden ? '<span>🌿 숨음</span>' : ''}${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
+      info = `<div class="finfo"><span style="color:#ffe9a0">${'◆'.repeat(S.cat.have)}${'◇'.repeat(Math.max(0, F.NEED - S.cat.have))}</span><span>${'❤'.repeat(F.CATCHES - S.cat.caught)}${'♡'.repeat(S.cat.caught)}</span><span class="fbat">${S.light ? '🔦' : '🌑'}<b><i style="width:${Math.round(S.bat / F.BAT * 100)}%"></i></b></span>${S.mon.stunT > 0 ? '<span style="color:#a8f0a0">✨ 괴물 눈부심</span>' : ''}${S.cat.hidden ? '<span>🌿 숨음</span>' : ''}${S.cat.safeT > 0 ? '<span>✨</span>' : ''}${S.open ? '<span class="fopen">🚪 출구 열림</span>' : ''}</div>`;
       // 멈추면 바깥부터 어두워져 고양이만 보임
       if (dark > 0.01 && !top) {
         proj.copy(W(S.cat.x, S.cat.y, 0.11)).project(cams[0]);
@@ -291,6 +293,9 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
       if (S.near > 0) over += `<div class="fvig" style="opacity:${(S.near * 0.8).toFixed(2)}"></div>`;
     } else {
       info = `<div class="finfo"><span>✋ ${S.cat.caught}/${F.CATCHES}</span>${S.open ? '<span class="fopen">🚪 출구가 열렸다</span>' : ''}</div>`;
+      // 눈부심: 비추는 동안 초록이 차오르고, 2초면 3초 동안 초록 섬광(처음엔 하얗게 번쩍)
+      if (S.mon.stunT > 0) { const k = S.mon.stunT / F.STUN_T; over += `<div class="fflash" style="opacity:${(0.82 + 0.18 * k).toFixed(2)};background:${k > 0.9 ? '#eaffe4' : '#5fe07a'}"></div>`; }
+      else if (S.dazzle > 0) over += `<div class="fflash" style="opacity:${(0.15 + 0.45 * S.dazzle / F.DAZZLE_T).toFixed(2)}"></div>`;
       // 잡기 표시: 고양이 자리에 버튼이 켜짐(괴물 시점 담당이 누름)
       if (S.grabOK && !top) {
         proj.copy(W(S.cat.x, S.cat.y, 0.12)).project(cams[1]);
@@ -318,7 +323,7 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     catG.position.copy(W(c.x, c.y, Math.abs(Math.sin(S.t * 14)) * Math.min(0.05, Math.hypot(c.vx, c.vy) * 0.03)));
     catG.rotation.y = c.face;
     monG.position.copy(W(mo.x, mo.y, Math.abs(Math.sin(S.t * 7)) * Math.min(0.06, Math.hypot(mo.vx, mo.vy) * 0.03)));
-    monG.rotation.y = mo.face;
+    monG.rotation.y = mo.face + (mo.stunT > 0 ? Math.sin(S.t * 9) * 0.35 : 0);   // 눈부시면 고개를 휘휘
     // 카메라(고개 값이 손전등에도 쓰이므로 먼저)
     placeCam(0, snap); placeCam(1, snap);
     // 손전등: 시점이 보는 쪽
@@ -380,8 +385,8 @@ export async function runFogGame({ host, pad, teams, human = null, role = null, 
     // 휴대폰: 괴물 가까움 막대 + 진동(탈출 팀 둘 다, 멈춰서 어두워도 앎), 손전등·잡기 버튼, 센서 상태
     if (nearBar) nearBar.style.width = `${Math.round(S.near * 100)}%`;
     if (sensEl && input.gyro) sensEl.textContent = input.gyro.n ? `센서 받는 중 · 고개 ${Math.round(input.pitch * 57)}°` : (nowMs - input.gyro.at > 1500 ? `센서 신호 없음${input.gyro.asked === 'denied' || input.gyro.asked === 'error' ? '(허락 안 됨)' : '(이 화면에서 막혔을 수 있어요)'}` : '센서 기다리는 중…');
-    if (lightBtn) { lightBtn.classList.toggle('off', !S.light); lightBtn.querySelector('small').textContent = S.light ? '켜짐' : '꺼짐'; }
-    if (grabBtn) grabBtn.classList.toggle('ok', S.grabOK);
+    if (lightBtn) { lightBtn.classList.toggle('off', !S.light); lightBtn.querySelector('small').textContent = (S.light ? '켜짐' : S.bat < F.BAT_MIN ? '충전 중' : '꺼짐') + ` · ${S.bat.toFixed(1)}초`; lightBtn.style.setProperty('--bat', `${Math.round(S.bat / F.BAT * 100)}%`); }
+    if (grabBtn) { grabBtn.classList.toggle('ok', S.grabOK); grabBtn.querySelector('small').textContent = S.mon.stunT > 0 ? '눈부심…' : '표시가 켜지면'; }
     if (myTeam === 0 && S.near > 0 && phase === 'go' && nowMs - lastBuzz > 900 - S.near * 600) { lastBuzz = nowMs; navigator.vibrate?.(40 + S.near * 60); }
     const html = hudHTML(hw2, h); if (html !== hudLast) { hud.innerHTML = html; hudLast = html; }
   }
@@ -421,6 +426,10 @@ export const FOG_CSS = `
 .fog-hud .finfo .fopen{border-color:#ffe8b0;color:#ffe8b0}
 .fog-hud .fvig{position:absolute;inset:0;box-shadow:inset 0 0 60px 20px #b8433a;pointer-events:none}
 .fog-hud .fdark{position:absolute;inset:0;pointer-events:none}
+.fog-hud .fflash{position:absolute;inset:0;pointer-events:none;background:#5fe07a;mix-blend-mode:screen}
+.fog-hud .fbat b{display:inline-block;width:34px;height:8px;margin-left:4px;border:1px solid #fff;vertical-align:middle;position:relative}
+.fog-hud .fbat i{position:absolute;left:0;top:0;bottom:0;background:#7fd08a}
+#pad .fpad .flight{background-image:linear-gradient(to top,rgba(255,255,255,.28) var(--bat,100%),transparent var(--bat,100%)) !important}
 .fog-hud .fgrabmark{position:absolute;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:rgba(255,226,122,.92);border:3px solid #fff;box-shadow:0 0 0 4px rgba(255,226,122,.35);pointer-events:auto;cursor:pointer;animation:fgp .5s infinite alternate}
 @keyframes fgp{to{box-shadow:0 0 0 12px rgba(255,226,122,.12)}}
 .fpad .fsens{font-size:10px;color:#b9b4c6;max-width:124px}
