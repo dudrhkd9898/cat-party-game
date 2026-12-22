@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 npx vite build --config vite.tv.config.mjs
 OUT=../game
 mkdir -p $OUT/figure
-cp -r public/vendor public/fonts public/flora public/route public/cave public/title public/sign $OUT/
+cp -r public/vendor public/fonts public/flora public/route public/cave public/title public/sign public/paw $OUT/
 mkdir -p $OUT/island/tex $OUT/board   # 섬 말판(title.html → board-scene.js)
 cp public/island/island-slice.json public/island/island-slice-orig.glb public/island/island-shore.png $OUT/island/
 cp public/island/tex/*.jpg $OUT/island/tex/
