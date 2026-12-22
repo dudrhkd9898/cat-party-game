@@ -7,9 +7,10 @@
     <meta name="claude:search" content="고양이 파티 게임 냥봉섬 왕좌쟁탈전의 TV 타이틀 화면 초안. 고양이 얼굴 모양 산이 있는 3D 섬과 바다가 배경이고, 위에 큰 글자 로고, 구석에 QR과 방 코드 카드가 있다. 버튼을 누르면 고양이가 하늘에서 앞쪽 모래톱으로 한 마리씩 내려온다." />
     <link rel="icon" href="data:," />
     <style>
+      @property --hole { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
       @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
       @font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: block; }
-      :root { --cream: #fff4da; --ink: #5a3427; --c1: #ef8f35; --c2: #5f7fb5; --c3: #e5709a; --c4: #4a4a5c; color-scheme: light; }
+      :root { --cream: #fff4da; --ink: #5a3427; color-scheme: light; }
       * { box-sizing: border-box; }
       html, body { margin: 0; min-height: 100%; background: #2f6f86; color: var(--cream); font: 17px/1.4 'Jua', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
       #tv { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #9fd8ea; container-type: size; }
@@ -26,6 +27,11 @@
       .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-family: 'Kedu', 'Jua', sans-serif; font-size: 1.75cqw; line-height: 1; padding: .55cqw 1cqw .5cqw; border-radius: 9cqw; border: .22cqw solid #fff; opacity: 0; transition: opacity .2s; will-change: transform; }
       .tag.on { opacity: 1; }
       .tag.off { opacity: .45; }
+      .tag.ready::after { content: '준비'; position: absolute; left: 50%; bottom: calc(100% + .5cqw); transform: translateX(-50%); padding: .4cqw .9cqw .35cqw; font-size: 1.5cqw; border-radius: 9cqw; background: #fff; color: #5a3427; }
+      #logo, #tags, #join { transition: opacity .35s; }
+      #tv.go #logo, #tv.go #tags, #tv.go #join { opacity: 0; }
+      #tv::after { content: ''; position: absolute; left: 50%; top: 50%; width: 220cqw; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, transparent var(--hole), var(--cream) calc(var(--hole) + .2%)); --hole: 100%; transform: translate(-50%, -50%); transition: --hole .5s ease-in-out; pointer-events: none; }
+      #tv.wipe::after { --hole: 0%; }
       #test { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 16px 14px 6px; }
       #test button { font: 18px/1.4 'Kedu', 'Jua', sans-serif; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 24px; background: var(--cream); color: var(--ink); box-shadow: 0 4px 0 #d9a765; cursor: pointer; }
       #test button:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9a765; }

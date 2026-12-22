@@ -1,6 +1,6 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
-// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림)
+// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) 
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -12,6 +12,7 @@ import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
 import { passQuery } from './net/remote-pad.js';
+import { CATS } from './title-cats.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -93,36 +94,43 @@ const clouds = [];
 }
 
 // ───────── 고양이 ─────────
-const CATS = [['cheese', '치즈', '--c1'], ['mack', '고등어', '--c2'], ['berry', '딸기', '--c3'], ['tux', '턱시도', '--c4']];
 const YAW = +(Q.get('yaw') || 0);
 const SPOT = [[-0.72, 0.1], [-0.24, 0.12], [0.24, 0.12], [0.72, 0.1]], FALL = 0.62, DROP = 2.3, H = 0.66;
 const fabrics = createFabrics(), clipNames = Object.keys(rig.clips), clip = (n) => (clipNames.includes(n) ? n : 'Idle_Loop');
 let S = 0; const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 8, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.7, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 scene.updateMatrixWorld(true);
-const cats = CATS.map(([kind, name, col], i) => {
-  const c = makeFeltDoll(fabrics, rig, kind), [x, z] = SPOT[i], color = getComputedStyle(document.documentElement).getPropertyValue(col).trim();
-  c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true);
-  S ||= H / new THREE.Box3().setFromObject(c.object, true).getSize(new THREE.Vector3()).y;
+// 고양이 모델은 종류마다 하나(겹쳐 고를 수 없으니 충분함), 자리(cats) 넷이 고른 모델을 태움
+const dolls = CATS.map(([kind]) => {
+  const d = makeFeltDoll(fabrics, rig, kind); d.poseMix([['Idle_Loop', 0, 1]]); d.object.updateMatrixWorld(true);
+  S ||= H / new THREE.Box3().setFromObject(d.object, true).getSize(new THREE.Vector3()).y; d.object.scale.setScalar(S);
+  d.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return d;
+});
+const cats = SPOT.map(([x, z], i) => {
   const y = raftInfo.deck;   // SPOT 은 화면에서 본 방향 기준이라 뗏목이 돌아간 만큼 되돌려 놓음
   const aa = raftInfo.yaw - raftInfo.face, lx = x * Math.cos(aa) - z * Math.sin(aa), lz = x * Math.sin(aa) + z * Math.cos(aa);
-  const root = new THREE.Group(); root.add(c.object); c.object.scale.setScalar(S); root.position.set(lx, y, lz); root.rotation.y = YAW - x * 0.2 - raftInfo.yaw; root.visible = false; deck.add(root);
-  c.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  // 빈자리 표시: 모래 위 고리(고양이 색)
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
+  const root = new THREE.Group(); root.position.set(lx, y, lz); root.rotation.y = YAW - x * 0.2 - raftInfo.yaw; root.visible = false; deck.add(root);
+  // 빈자리 표시: 뗏목 위 고리
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color: '#fff4da', transparent: true, opacity: 0.8, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
   const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; deck.add(p); return p; });
-  const tag = document.createElement('div'); tag.className = 'tag'; tag.style.background = color; tag.innerHTML = `${en(`${i + 1}P`)} ${name}`; $('tags').append(tag);
-  return { ...c, root, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, t1: null, hop: -9, i };
+  const tag = document.createElement('div'); tag.className = 'tag'; $('tags').append(tag);
+  return { root, yaw: root.rotation.y, k: -1, swap: -9, dir: 1, ready: false, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, t1: null, hop: -9, i };
 });
+/** 자리 c 의 고양이를 k 번으로. 바뀌면 한 바퀴 돌며 뿅 */
+function setCat(c, k, now = -9, dir = 1) {
+  if (c.k !== k) { if (c.k >= 0) c.root.remove(dolls[c.k].object); c.k = k; c.root.add(dolls[k].object); c.poseMix = dolls[k].poseMix; c.swap = now; c.dir = dir; }
+  c.tag.style.background = CATS[k][2]; c.tag.innerHTML = `${en(`${c.i + 1}P`)} ${CATS[k][1]}`;
+}
+function setReady(c, on, now) { c.ready = on; c.tag.classList.toggle('ready', on); if (on) c.hop = now; }
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
 const here = () => cats.filter((c) => c.t0 != null && c.t1 == null).length;
-function join(now, i = cats.findIndex((c) => c.t0 == null)) { const c = cats[i]; if (!c) return; Object.assign(c, { t0: now, t1: null, hit: false, hop: -9 }); hud(); }
+function join(now, i = cats.findIndex((c) => c.t0 == null), k = i) { const c = cats[i]; if (!c) return; setCat(c, k); setReady(c, false); Object.assign(c, { t0: now, t1: null, hit: false, hop: -9 }); hud(); }
 function leave(now, i) { if (cats[i].t0 != null) cats[i].t1 = now; }   // 하늘로 폴짝 올라가며 사라짐
 function hud() { $('add').disabled = here() >= 4; }
 function updateCat(c, now) {
   if (c.t1 != null && now - c.t1 > FALL) { c.t0 = c.t1 = null; hud(); }
   const on = c.t0 != null && now >= c.t0, a = now - c.t0; c.root.visible = on; c.tag.classList.toggle('on', on && c.t1 == null && a > FALL + 0.12);
   c.ring.visible = !on || a < FALL; c.ring.scale.setScalar(CALM ? 1 : 1 + 0.06 * Math.sin(now * 2.4 + c.i));
-  const b = a - FALL; c.puffs.forEach((p) => { p.visible = on && b > 0 && b < 0.55; if (!p.visible) return; const u = b / 0.55, r = 0.12 + 0.3 * (1 - (1 - u) ** 3); p.position.set(c.x + Math.cos(p.userData.a) * r, c.y + 0.05 + 0.08 * u, c.z + Math.sin(p.userData.a) * r * 0.6 + 0.05); p.scale.setScalar(0.10 + 0.12 * u); p.material.opacity = 0.9 * (1 - u) ** 1.2; });
+  const b = a - FALL, sw = now - c.swap, pf = sw < 0.55 ? sw : b; c.puffs.forEach((p) => { p.visible = on && pf > 0 && pf < 0.55; if (!p.visible) return; const u = pf / 0.55, r = 0.12 + 0.3 * (1 - (1 - u) ** 3); p.position.set(c.x + Math.cos(p.userData.a) * r, c.y + 0.05 + 0.08 * u, c.z + Math.sin(p.userData.a) * r * 0.6 + 0.05); p.scale.setScalar(0.10 + 0.12 * u); p.material.opacity = 0.9 * (1 - u) ** 1.2; });
   if (!on) return;
   let h = 0, sy = 1;
   if (a < FALL) { const u = a / FALL; h = DROP * (1 - u * u); sy = 1 + 0.16 * u; c.poseMix([[clip('Jump_Loop'), now % 1, 1]]); }
@@ -135,6 +143,7 @@ function updateCat(c, now) {
     if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.sx - c.sx) * 0.05; }); }
   }
   if (c.t1 != null) { const u = (now - c.t1) / FALL; h = DROP * u * u; sy = 1 + 0.16 * u; }
+  if (sw < 0.5) { const u = 1 - (1 - sw / 0.5) ** 3; c.root.rotation.y = c.yaw + c.dir * 6.2832 * (u - 1); sy *= 1 - 0.3 * Math.exp(-sw * 8) * Math.cos(sw * 20); } else c.root.rotation.y = c.yaw;
   c.root.position.y = c.y + h; c.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
   v.set(c.x, c.y + h + H * sy + 0.05, c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
@@ -143,9 +152,19 @@ function fit() {
   const w = tv.clientWidth, h = tv.clientHeight, pr = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix();
 }
 const clock = { t0: performance.now(), getElapsedTime() { return (performance.now() - this.t0) / 1000; } };
+// ───────── 출발 ─────────
+const SAIL = 2.6, GO_CAM = new THREE.Vector3(1.0, 2.35, 4.6), GO_LOOK = new THREE.Vector3(1.85, 1.75, -2.9), look = new THREE.Vector3(); let goT = null;
+/** 다음 화면(판 길이 고르기)이 아직 없어서, 섬으로 다가간 뒤 다시 고르기 화면으로 돌아온다 */
+function go(back) {
+  const now = clock.getElapsedTime(); goT = now; tv.classList.add('go'); cats.forEach((c, i) => { if (c.t0 != null) c.hop = now + i * 0.08; });
+  setTimeout(() => tv.classList.add('wipe'), SAIL * 1000 - 500);
+  setTimeout(() => { goT = null; tv.classList.remove('go'); back(); }, SAIL * 1000 + 900); setTimeout(() => tv.classList.remove('wipe'), SAIL * 1000 + 1300);
+}
 function draw(t) {
   U.uT.value = t; const m = CALM || STILL ? 0 : 1;
-  cam.position.set(CAM.x + m * 0.12 * Math.sin(t * 0.16), CAM.y + m * 0.02 * Math.sin(t * 0.23), CAM.z); cam.lookAt(LOOK); cam.updateMatrixWorld();
+  // 출발하면 카메라가 고양이들 머리 위를 지나 섬으로 다가감
+  const g = goT == null ? 0 : cl((t - goT) / SAIL), e = g * g * (3 - 2 * g);
+  cam.position.set(CAM.x + m * 0.12 * Math.sin(t * 0.16), CAM.y + m * 0.02 * Math.sin(t * 0.23), CAM.z).lerp(GO_CAM, e); cam.lookAt(look.copy(LOOK).lerp(GO_LOOK, e)); cam.updateMatrixWorld();
   v.set(0, CAM.y, -390).project(cam); U.uHorizon.value = v.y * 0.5 + 0.5;
   clouds.forEach((g, i) => { g.position.x = g.userData.x + m * ((t * (0.03 + i * 0.006)) % 6); });
   // 출렁임 + 고양이가 내려앉을 때마다 한 번씩 꾹 눌림
@@ -161,8 +180,12 @@ $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = f
 $('loading').remove();
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
-  join: (i) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i); },
+  join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
+  cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
+  ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
+  go: () => go(() => window.__room.back()),
   link: (i, on) => cats[i].tag.classList.toggle('off', !on),   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
-}); window.__title = { draw, cam, scene, sun, U, cats, join, CAM, LOOK };
+}, { min: Q.get('solo') === '1' ? 1 : 2 });
+ window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, CAM, LOOK };
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { draw(clock.getElapsedTime()); window.__ready = true; });

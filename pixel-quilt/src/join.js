@@ -1,21 +1,39 @@
-// 휴대폰 참가 화면 (2026-12-22): TV 타이틀의 QR을 찍으면 바로 이어지고 내 고양이가 TV에 내려온다. 주소 join.html?room=방코드
+// 휴대폰 참가 화면 (2026-12-22): TV 타이틀의 QR을 찍으면 바로 이어지고 내 고양이가 TV에 내려온다. 고양이를 옆으로 넘겨 고르고 '준비'. 주소 join.html?room=방코드
 import { peerOptions } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
+import { CATS } from './title-cats.js';
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
-const CATS = [['치즈', '#ef8f35'], ['고등어', '#5f7fb5'], ['딸기', '#e5709a'], ['턱시도', '#4a4a5c']];
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }
 
 let peer = null, conn = null, retry = 0, pong = 0, since = performance.now(), state = '';
-function show(kind, slot = 0) {
-  state = kind; const c = CATS[slot]; document.body.className = kind; $('again').hidden = !['lost', 'full'].includes(kind);
-  if (kind === 'in') { document.body.style.setProperty('--me', c[1]); $('big').innerHTML = `${en(`${slot + 1}P`)} ${c[0]}`; $('msg').textContent = 'TV에서 내 고양이를 찾아보세요'; }
-  else {
-    $('big').textContent = { wait: '연결하는 중', lost: 'TV를 못 찾았어요', full: '자리가 다 찼어요', noroom: '방 코드가 없어요' }[kind];
-    $('msg').textContent = { wait: '잠깐만 기다려 주세요', lost: 'TV와 같은 와이파이인지 확인해 주세요', full: '한 번에 네 명까지 할 수 있어요', noroom: 'TV 화면의 QR을 다시 찍어 주세요' }[kind];
-  }
+const TEXT = {
+  wait: ['연결하는 중', '잠깐만 기다려 주세요'], lost: ['TV를 못 찾았어요', 'TV와 같은 와이파이인지 확인해 주세요'],
+  full: ['자리가 다 찼어요', '한 번에 네 명까지 할 수 있어요'], noroom: ['방 코드가 없어요', 'TV 화면의 QR을 다시 찍어 주세요'],
+};
+function show(kind) { state = kind; document.body.className = kind; $('again').hidden = !['lost', 'full'].includes(kind); [$('big').textContent, $('msg').textContent] = TEXT[kind]; }
+/** TV가 알려 준 상태 그대로 그림 */
+let me = null;
+function pick(m) {
+  const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true;
+  document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.go ? ' go' : ''); document.body.style.setProperty('--me', c[2]);
+  $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
+  if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
+  $('msg').textContent = m.go ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
 }
+const send = (m) => { if (conn && conn.open) conn.send(m); };
+const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
+$('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
+let x0 = null, y0 = 0;   // 옆으로 밀기
+addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; });
+addEventListener('pointerup', (e) => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - y0) * 1.5) turn(dx < 0 ? 1 : -1); x0 = null; });
+addEventListener('pointercancel', () => { x0 = null; });
+$('ready').onclick = () => {
+  if (!me) return;
+  if (!me.ready) for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) E?.requestPermission?.().catch(() => {});   // 아이폰: 동작 센서 허락은 누를 때만 물을 수 있음
+  send({ t: 'ready', on: !me.ready });
+};
 function lost() {
   if (state === 'full') return;
   if (state === 'in') { since = performance.now(); show('wait'); }
@@ -36,7 +54,7 @@ function dial() {
   const c = conn = peer.connect(titleHostId(room), { reliable: true });
   setTimeout(() => { if (c === conn && !c.open) lost(); }, 10000);
   c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id }); });
-  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'welcome') show('in', m.slot); else if (m.t === 'full') show('full'); });
+  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'full') show('full'); });
   c.on('close', () => { if (c === conn) lost(); });
 }
 setInterval(() => {

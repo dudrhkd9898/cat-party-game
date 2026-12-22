@@ -20,6 +20,9 @@ export const DOLL_KINDS = {
   mack:   { name: '고등어', base: '#F3F1EC', patch: '#8E9BB1', dark: '#55627A', pink: '#E9A7A6' },
   berry:  { name: '딸기', base: '#FBF1F0', patch: '#E9A0B4', dark: '#C46F8C', pink: '#E8909E' },
   tux:    { name: '턱시도', base: '#F4F1EA', patch: '#34333B', dark: '#25242B', pink: '#E7A3A3' },
+  // 타이틀 고양이 고르기용 임시 색(2026-12-22). 종류별 고양이 모델이 오면 바꿈
+  calico: { name: '삼색', base: '#F8F0E4', patch: '#5A4A48', dark: '#EE9A45', pink: '#EBA3A0' },
+  black:  { name: '까망', base: '#4A4752', patch: '#35333C', dark: '#26252C', pink: '#D98F98' },
 };
 
 // 주소 ?cat=manul 이면 마눌고양이(2026-12-14, 캐릭터 채팅에서 만든 첫 종류별 고양이)를 '사용자 고양이' 자리에 씀.
