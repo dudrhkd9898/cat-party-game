@@ -19,14 +19,14 @@ export function createSet({ scene, look, terrain, high, geo, signGeo, cloudGeo, 
   let t = 0;
 
   // ───────── 발판 ─────────
-  /** buildBoard 가 발판 칸마다 부름. w = 벽 {p, n} 또는 null(땅), gy = 땅 높이. 반환 = 고양이가 서는 자리 */
+  /** buildBoard 가 발판 칸마다 부름. w = 벽 {p, n} 또는 null(땅), gy = 땅 높이(n.lift = 얕은 개울 위라 조금 높인 칸). 반환 = 고양이가 서는 자리 */
   function step(n, w, gy) {
     const kind = n.special || 'plain', f = createFoothold(geo, mat, { size: n.special ? 'Wide' : SIZE[n.cost] || 'Small', kind, ground: !w }), g = f.group;
     if (w) {   // 벽이 울퉁불퉁해도 등판이 묻히지 않게 양옆 벽 가운데 가장 튀어나온 곳에 맞춤
       const side = V(w.n.z, 0, -w.n.x); let out = 0, seen = [0, 0];
       [-0.22, 0.22].forEach((s, i) => { ray.set(w.p.clone().addScaledVector(side, s).addScaledVector(w.n, 0.8).add(V(0, -0.08, 0)), w.n.clone().negate()); ray.far = 1.6; const h = ray.intersectObjects(terrain, true)[0]; seen[i] = h ? 0.8 - h.distance : 0; });
       out = Math.min(0.25, Math.max(0, ...seen)); g.position.copy(w.p).addScaledVector(w.n, out - 0.02); g.rotation.y = Math.atan2(w.n.x, w.n.z) - Math.atan2(cl((seen[1] - seen[0]) / 2 + 0.5) - 0.5, 0.44) * 0.5;
-    } else { g.position.set(n.pos[0], gy + f.ground - 0.01, -n.pos[1]); g.rotation.y = R() * 0.5 - 0.25; }
+    } else { g.position.set(n.pos[0], gy + f.ground - 0.01 + (n.lift || 0), -n.pos[1]); g.rotation.y = R() * 0.5 - 0.25; }
     g.updateMatrixWorld(true); scene.add(g); F[n.id] = { f, wall: !!w, cost: n.cost, pull0: -99, push0: -98, press0: -99, off0: -99, load: 0, busy: 0, take0: -99, taken: false, kind };
     return (stands[n.id] = g.localToWorld(V(f.x, 0, f.stand)));
   }

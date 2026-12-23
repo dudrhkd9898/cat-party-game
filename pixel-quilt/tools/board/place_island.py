@@ -5,7 +5,8 @@
 #   안내선 앞쪽(최대 REACH m 안)에서 지형이 그 높이에 닿는 곳 = 벽 → 그 자리 벽에 붙인 발판.
 #   지형이 그만큼 안 오르면(평평한 곳) = 옆으로 건너는 칸 → 앞으로 FLAT_STEP m, 높이 = 그 자리 땅(징검돌·통나무 같은 건너기).
 #   벽에서 여러 칸이 거의 같은 자리에 쌓이면 좌우로 지그재그(ZIG m).
-import json, os, sys, numpy as np
+#   폭포 물(웅덩이가 바위 앞으로 튀어나와 떠 있음)에 잠기는 땅 칸은 가까운 마른 자리로 옮김(dry). 나머지 칸은 그대로.
+import json, os, struct, sys, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 RISE = {1: 0.6, 2: 1.2, 3: 1.8}
@@ -46,6 +47,50 @@ H = heightmap(); ST = 0.25
 def hz(x, y):
     fx, fy = (x+41)/ST, (y+29)/ST; i, j = int(fx), int(fy); u, v = fx-i, fy-j
     return (H[j,i]*(1-u)*(1-v) + H[j,i+1]*u*(1-v) + H[j+1,i]*(1-u)*v + H[j+1,i+1]*u*v)
+
+def water_tris():
+    """지형 파일의 물(Waterfall) 삼각형, Blender 좌표"""
+    b = open(os.path.join(ROOT, 'public', 'island', 'island-slice-orig.glb'), 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20+n]); B = b[28+n:]
+    def acc(i):
+        a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; dt = np.dtype({5126: '<f4', 5123: '<u2', 5125: '<u4'}[a['componentType']]); k = {'SCALAR': 1, 'VEC3': 3}[a['type']]
+        o = v.get('byteOffset', 0) + a.get('byteOffset', 0); st = v.get('byteStride') or dt.itemsize * k
+        return np.array([np.frombuffer(B, dt, k, o + q * st) for q in range(a['count'])])
+    out = []
+    for p in J['meshes'][next(x for x in J['nodes'] if x.get('name') == 'Waterfall')['mesh']]['primitives']:
+        P = acc(p['attributes']['POSITION']).astype(float); P = np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1); I = acc(p['indices']).ravel() if 'indices' in p else np.arange(len(P)); out.append(P[I].reshape(-1, 3, 3))
+    return np.concatenate(out)
+
+WT = water_tris()
+def waters(x, y):
+    """(x, y) 의 물 높이들"""
+    a, b, c = WT[:, 0], WT[:, 1], WT[:, 2]; den = (b[:,1]-c[:,1])*(a[:,0]-c[:,0]) + (c[:,0]-b[:,0])*(a[:,1]-c[:,1]); ok = abs(den) > 1e-9; d = np.where(ok, den, 1)
+    u = ((b[:,1]-c[:,1])*(x-c[:,0]) + (c[:,0]-b[:,0])*(y-c[:,1]))/d; v = ((c[:,1]-a[:,1])*(x-c[:,0]) + (a[:,0]-c[:,0])*(y-c[:,1]))/d; w = 1-u-v
+    return (u*a[:,2] + v*b[:,2] + w*c[:,2])[ok & (u >= 0) & (v >= 0) & (w >= 0)]
+BODY, SHALLOW, TOP = 0.9, 0.25, 0.18   # 땅에서 BODY 까지(발판 + 고양이) 물이 없어야 함. 단 깊이 SHALLOW 까지의 얕은 개울은 발판 다리가 잠기는 것이라 괜찮음(발판 윗면 = 땅 + TOP)
+def cell_water(x, y):
+    """그 자리에 땅 칸을 놓으면: (잠기나, 얕은 물 위라면 발판을 얼마나 높일지)"""
+    h = hz(x, y); Z = np.concatenate([waters(x + 0.22 * np.cos(a) * r, y + 0.22 * np.sin(a) * r) for r in (0, 1) for a in np.arange(0, 6.28, 0.785)]); Z = Z[(Z > h) & (Z < h + BODY)]
+    return bool((Z > h + SHALLOW).any()), float(max(0, (Z.max() if len(Z) else -9) + 0.12 - (h + TOP)))
+def dry(pos, info, E, N):
+    """물에 잠기는 땅 칸을 가까운 자리로. 이웃 칸과의 거리는 되도록 그대로, 뛰는 길도 물을 덜 지나게"""
+    moved = {}
+    for id in [i for i in pos if N[i]['kind'] == 'step' and info[i]['kind'] == 'cross' and cell_water(*pos[i][:2])[0]]:
+        x0, y0, _ = pos[id]; h0 = hz(x0, y0); near = [pos[e['from'] if e['to'] == id else e['to']] for e in E if id in (e['from'], e['to']) and not e.get('vine') and not e.get('bridge')]; best = None
+        gap = lambda x, y: [float(np.hypot(x - q[0], y - q[1])) for q in near]; g0 = gap(x0, y0)
+        for x in np.arange(x0 - 2, x0 + 2.01, 0.1):
+            for y in np.arange(y0 - 1.6, y0 + 0.31, 0.1):
+                h = hz(x, y)
+                if h < 0.2 or abs(h - h0) > 0.4: continue
+                sink, lift = cell_water(x, y)
+                if sink: continue
+                cost = np.hypot(x - x0, y - y0) + sum(2 * max(0, 0.75 - d) + 1.5 * max(0, d - max(d0, 1.8)) for d, d0 in zip(gap(x, y), g0))
+                for q in near:
+                    for t in np.linspace(0.1, 0.9, 9):
+                        zz = h + (q[2] - h) * t; Z = waters(x + (q[0] - x) * t, y + (q[1] - y) * t); cost += 0.05 * bool(((Z > zz + 0.3) & (Z < zz + 1.1)).any())
+                if best is None or cost < best[0]: best = (cost, (float(x), float(y), float(h + 0.05 + lift)), lift)
+        assert best, f'칸 {id}: 마른 자리를 못 찾음'
+        pos[id] = best[1]; info[id]['lift'] = round(best[2], 3); moved[id] = f'({x0:.2f}, {y0:.2f}) → ({best[1][0]:.2f}, {best[1][1]:.2f}), 이웃까지 {np.round(g0, 1).tolist()} → {np.round(gap(*best[1][:2]), 1).tolist()}m, 높임 {best[2]:.2f}'
+    return moved
 
 class Guide:
     def __init__(self, pts):
@@ -95,6 +140,7 @@ def place(route):
                 if lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, False)[0] - info[at]['s'] < end - 0.3: break
                 ff *= 0.8
             lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, True)
+    info['moved'] = dry(pos, info, E, N)
     # 돌다리: 들어오는 두 칸을 폭포 쪽(x = 0)으로 당김(그 높이의 절벽이 끝나는 곳까지, 4m 안), 다리는 둘 사이 조금 위
     for n in N:
         if n['kind'] == 'bridge':
@@ -115,13 +161,14 @@ if __name__ == '__main__':
     pos, info = place(route)
     N, E = route['nodes'], route['edges']
     for side in 'LR': print(side, info[side])
+    print('물에서 옮긴 칸', info['moved'])
     print('altar z', hz(0, 16), 'bridge span', info.get('bridge_span'))
     os.makedirs(os.path.join(ROOT, 'public', 'board'), exist_ok=True)
     def cost_of(i):
         es = [e for e in E if e['to'] == i and not e.get('vine') and not e.get('bridge') and not e.get('altar')]
         m = [e for e in es if not N[e['from']].get('alt')] or es
         return m[0]['cost'] if m else 0
-    nodes = [{'id': n['id'], 'kind': n['kind'], 'side': n['side'], 'special': n['special'], 'way': n.get('way', 0), 'cost': cost_of(n['id']), 'at': info.get(n['id'], {}).get('kind', 'wall'), 'pos': pos[n['id']]} for n in N]
+    nodes = [{'id': n['id'], 'kind': n['kind'], 'side': n['side'], 'special': n['special'], 'way': n.get('way', 0), 'cost': cost_of(n['id']), 'at': info.get(n['id'], {}).get('kind', 'wall'), 'pos': pos[n['id']], **({'lift': info[n['id']]['lift']} if info.get(n['id'], {}).get('lift') else {})} for n in N]
     vines = [[e['from'], e['to']] for e in E if e.get('vine')]
     br = [{'node': n['id'], 'ins': [e['from'] for e in E if e['to'] == n['id']]} for n in N if n['kind'] == 'bridge']
     links = [[e['from'], e['to']] for e in E if not e.get('vine') and not e.get('altar') and not e.get('bridge')]
