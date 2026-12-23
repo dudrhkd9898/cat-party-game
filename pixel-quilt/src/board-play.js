@@ -5,15 +5,12 @@ import { buildScene } from './board-scene.js';
 import { mix } from './pad-view.js';
 import { createHp, spin, HP_CSS } from './hp-bar.js';
 import { en } from './en-glyph.js';
-import { CATS } from './title-cats.js';
-import { INFO } from './mini-hud.js';
+import { createMinis, GAMES, FORM } from './board-mini.js';
 
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };   // 그 눈이 앞에 오는 회전(x, y)
 const BOX_SHAKES = 10, DUEL_T = 5;   // 상자를 여는 흔들기 횟수(다 채우고 멈추면 열림) · 힘겨루기 시간(초)
 const ROCK_T = 1, ROCK_SLACK = 0.3;   // 낙석을 피하는 시간(초) + 휴대폰 신호가 오는 동안 봐주는 시간
 const EVENT = { tide: ['밀물', '맨 아래 고양이가 2칸 위로'], wind: ['밤바람', '맨 위 고양이가 1칸 아래로'], crow: ['까마귀', '왕관이 가장 많은 고양이의 왕관 1개를 다른 칸으로'], rock: ['낙석', '1초 안에 휴대폰을 흔들어 피하기'] };
-// 종을 친 고양이가 고를 미니게임(왕 사냥은 저절로 열리므로 빠짐). team = 2대2: 제단 앞에 고양이가 있으면 못 고름
-const GAMES = [{ v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) }, { v: 'raft', b: '바다 뗏목', run: () => import('./raft-game.js').then((m) => m.runRaftGame) }, { v: 'fish', b: '물고기 선별 기계', team: true }, { v: 'boat', b: '종이배 개울 경주', team: true }, { v: 'fog', b: '안개 미로', team: true }];
 const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
 
 /** net = {linked(slot), send(slot, view)} · cats = [{slot, name, color, doll}] · clock = 초. 반환 {draw, resize, act(slot, m), done: Promise(이긴 slot), view(slot)} */
@@ -72,7 +69,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     return new Promise((ok) => { const id = ++askId; pending = { slot, id, opts: v.opts || [], need: v.need, walk: v.walk, onSel, off: null, t0: clock(), auto, ok: (a) => { pending = null; ok(a); } }; const { walk, ...w } = v; push(slot, w.step ? { ...w, step: { ...w.step, id } } : { ...w, id }); });
   }
   function act(slot, m) {
-    if (play1 && m.id === play1.id) { play1.on(slot, m); return; }
+    if (minis.now && m.id === minis.now.id) { minis.now.on(slot, m); return; }
     if (m.t === 'shk') {
       const n = +m.n || 0; if (fight && m.id === fight.id && slot in fight.n) { fight.n[slot] = Math.min(n, (clock() - fight.t0) * 14); return; }   // 1초에 14번까지만 셈
       if (pending && pending.slot === slot && m.id === pending.id) { pending.onSel?.(n); if (pending.need && n >= pending.need) pending.ok(true); } return;
@@ -174,47 +171,24 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     if (r.stole) { say(`${pn(win)}, 왕관 1개를 빼앗았어요`); await X.wait(1.6); } await X.wait(0.6);
   }
 
-  // ───────── 미니게임: 시연(모두 준비하면 건너뜀) → 각자 휴대폰으로 → 등수 ─────────
-  let play1 = null;   // 지금 하는 미니게임 {id, on(자리, 메시지), team}
-  let lastGame = null;
-  const DEMO = 8, nap = (ms) => new Promise((r) => setTimeout(r, ms));
-  /** 한 판 하고 사람 고양이의 등수(이름 목록)를 돌려줌. 빈자리는 안 쓰는 고양이 종류로 컴퓨터가 채움 */
-  async function minigame(game) {
-    const run = await game.run(), id = ++askId, inp = {}, ready = new Set(), last = {}, rung = {}, look = {}, info = INFO[game.v], live = (k) => net.linked(look[k].slot) && !bot(look[k].slot);
-    for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot }; inp[c.slot] = { x: 0, y: 0, act: false, act2: false, swing: false }; }
-    CATS.filter(([kind]) => !cats.some((c) => c.kind === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
-    const kinds = Object.keys(look), show = (slot, m) => push(slot, { mini: { id, ...m } }), how = (slot) => show(slot, { s: 'how', ready: ready.has(slot), btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] } });
-    const team = {
-      game: game.v, look, demo: DEMO, speed, stop: false, ready: () => [keys.filter((k) => ready.has(look[k].slot) || !live(k)).length, keys.length],
-      open() { tv.classList.remove('wipe', 'load'); for (const c of cats) how(c.slot); },
-      read(k) { const l = look[k], q = l.slot == null ? null : inp[l.slot]; if (!q) return null; if (!live(k)) { q.x = q.y = 0; q.act = q.act2 = q.swing = false; return null; } const r = { ...q }; q.act = q.act2 = q.swing = false; return r; },
-      /** 버튼이 하는 일이 바뀔 때만 휴대폰에 알림(다시 쓸 때까지는 휴대폰이 스스로 셈) */
-      button(k, list) {
-        const at = list.map((b) => (b.left > 0.05 ? Math.round((clock() + b.left) * 5) : 0)), mode = list.map((b) => b.mode).join(), was = last[k], bz = rung[k]; if (was && was.mode === mode && at.every((t, i) => Math.abs(was.at[i] - t) < 2) && was.bz === bz) return;
-        last[k] = { mode, at, bz }; const [btn, btn2] = list.map((b) => ({ t: info.btn[b.mode], cd: +b.left.toFixed(2), of: b.of, hot: b.mode === info.hot })); show(look[k].slot, { s: 'play', btn, btn2, up: info.up, bz });
-      },
-      buzz(k, z) { if (look[k]?.slot != null) rung[k] = [(rung[k]?.[0] || 0) + 1, z]; },
-    };
-    play1 = { id, team, on(slot, m) { if (m.t === 'in' && Number.isFinite(m.x) && Number.isFinite(m.y)) { const l = Math.max(1, Math.hypot(m.x, m.y)); inp[slot].x = m.x / l; inp[slot].y = m.y / l; } else if (m.t === 'hit') inp[slot][m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; else if (m.t === 'act' && !ready.has(slot) && !last['p' + slot]) { ready.add(slot); how(slot); } } };
-    tell(game.b, 'TV를 봐 주세요'); say(game.b); await nap(1300 / speed); $('bload').textContent = `${game.b} 준비하는 중`; tv.classList.add('wipe', 'load'); await nap(650); say('');
-    const order = await run({ host: $('mini'), kinds, rig, fabrics, seed: (seed + S.round * 7919) & 0xffffff, team }); play1 = null; return order.filter((k) => look[k].slot != null);
-  }
+  // ───────── 미니게임(board-mini.js) ─────────
+  const minis = createMinis({ g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host: $('mini'), load: $('bload'), push, tell, say, card, wait: (t) => X.wait(t), pn, newId: () => ++askId });
   // ───────── 진행 ─────────
   async function ranks() {
     turnOf = null; X.follow(null); X.overview(); say(`${S.round}라운드`); tell(`${S.round}라운드`, 'TV를 봐 주세요'); hud(); await X.wait(1.4);
     const { chooser, noTeam } = g.minigameInfo(); S.game = null;
     if (chooser) {
       say(`종을 친 ${pn(chooser)}${josa(cat(chooser).name, '이', '가')} 미니게임을 골라요`);
-      const T = GAMES.filter((m) => !(m.team && noTeam) && (!mini || m.run)); S.game = await ask(chooser, { head: '이번 미니게임을 골라요', sub: noTeam ? '제단 앞에 고양이가 있어서 2대2는 없어요' : '', opts: T.map((m) => ({ v: m.v, b: m.b, s: m.team ? '2대2' : '개인전' })), pick: true, go: '이걸로' }, () => T[Math.floor(Math.random() * T.length)].v);
-      if (!mini) { card(GAMES.find((m) => m.v === S.game).b, '아직 잇는 중이라 이번에는 제비뽑기'); await X.wait(2.2); card(null); }
+      const T = GAMES.filter((m) => !m.king && !(m.team && noTeam)); S.game = await ask(chooser, { head: '이번 미니게임을 골라요', sub: noTeam ? '제단 앞에 고양이가 있어서 2대2는 없어요' : '', opts: T.map((m) => ({ v: m.v, b: m.b, s: FORM(m) })), pick: true, go: '이걸로' }, () => T[Math.floor(Math.random() * T.length)].v); say('');
     }
-    let order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }   // mini=0: 제비뽑기(시험용)
-    const pickable = GAMES.filter((m) => m.run && !(m.team && noTeam) && (mini === true || m.v === mini)), fresh = pickable.filter((m) => m.v !== lastGame), game = GAMES.find((m) => m.v === S.game && m.run) || (fresh.length ? fresh : pickable)[Math.floor(Math.random() * (fresh.length || pickable.length))], what = mini ? '' : '제비뽑기 ';
-    if (mini) { lastGame = game.v; order = await minigame(game); }   // 방금 한 게임은 바로 다음 라운드에 안 나옴(종으로 고르면 나옴)
-    const r = g.setRanks(order); hud(); say(`${what}1등 ${pn(order[0])}`);
-    for (const c of cats) push(c.slot, { head: `${what}${P('p' + c.slot).rank}등`, sub: `이번 라운드 체력은 ${P('p' + c.slot).stam}이에요` });
+    let R;
+    if (mini) { const what = S.game ? { game: GAMES.find((m) => m.v === S.game) } : await minis.choose(mini === true ? null : mini); if (what.king) g.kingUsed(); R = await minis.play(what); }
+    else { const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } R = { order }; }   // mini=0: 제비뽑기(시험용)
+    const what = mini ? '' : '제비뽑기 ', r = g.setRanks(R.order, { stam: R.stam }); hud(); say(R.won ? R.title : `${what}1등 ${pn(R.order[0])}`);
+    for (const c of cats) { const k = 'p' + c.slot; push(c.slot, { head: R.won ? (R.won.includes(k) ? '이겼어요' : '졌어요') : `${what}${P(k).rank}등`, sub: `이번 라운드 체력은 ${P(k).stam}이에요` }); }
     await X.wait(2.2);
-    if (r.frontCrown) { say(`제단 앞에 고양이가 있어서 1등이 왕관을 받아요`); hud(); await X.wait(2); }
+    if (r.frontCrown) { say(`제단 앞에 고양이가 있어서 ${pn(r.frontCrown)}${josa(cat(r.frontCrown).name, '이', '가')} 왕관을 받아요`); hud(); await X.wait(2); }
+    if (S.phase !== 'over' && R.bonus) await openBox(R.bonus, `가장 많이 찾은 ${pn(R.bonus)}에게 상자`);
     if (S.phase !== 'over') await openBox(r.lastBox, `꼴찌 ${pn(r.lastBox)}에게 상자`);
     if (S.phase === 'event') await event();
   }
@@ -313,8 +287,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   let dead = false; const done = play();
   return {
     g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; },
-    get mini() { return play1; },
+    get mini() { return minis.now; },
     draw() { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(); }, resize: X.resize,
-    close() { dead = true; if (play1) play1.team.stop = true; X.dispose(); for (const id of ['bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem']) $(id).classList.remove('on'); say(''); },
+    close() { dead = true; if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem']) $(id).classList.remove('on'); say(''); },
   };
 }

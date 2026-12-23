@@ -1,0 +1,1 @@
+export{i as runBoatGame}from"./boat-game-BdpNwLv6.js";

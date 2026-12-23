@@ -539,11 +539,11 @@ export function createIslandGame(route, kinds, { seed = Date.now(), surprise = B
     return { ranked: [r.mvp, ...r.win.filter((k) => k !== r.mvp), ...r.lose], stam };
   }
   S.kingCool = 0;
-  /** 왕 사냥 조건: 4마리, 1위와 2위가 판 길이의 20%칸 이상 차이, 지난 왕 사냥 뒤 2라운드 지남 */
-  function kingCheck() {
-    if (S.players.length !== 4 || S.round < S.kingCool) return null;
+  /** 왕 사냥 조건: 3마리 이상, 1위와 2위가 판 길이의 20%칸 이상 차이(any = 차이를 안 봄: 제단 앞 라운드), 지난 왕 사냥 뒤 2라운드 지남 */
+  function kingCheck(any = false) {
+    if (S.players.length < 3 || S.round < S.kingCool) return null;
     const b = boardRank(), gap = progress(P(b[0])) - progress(P(b[1]));
-    return gap >= kingGapN ? { king: b[0], hunters: b.slice(1), gap } : null;
+    return any || gap >= kingGapN ? { king: b[0], hunters: b.slice(1), gap } : null;
   }
   const kingUsed = () => { S.kingCool = S.round + 3; };
   function kingStams(r) {

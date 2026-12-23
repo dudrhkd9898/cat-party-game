@@ -26,7 +26,7 @@ if (Q.has('t')) {
 } else {
   let last = null;
   for (;;) {
-    const a = await ask(`<h3>종이배 개울 경주 · 2대2 <small>2판 회색 기본 도형</small></h3>
+    const a = await ask(`<h3>종이배 개울 경주 · 2대2</h3>
       <p>팀마다 종이배 한 척에 둘: <b>운전</b>(엄지로 아래로 쓸어 왼쪽·오른쪽 노, 같이 쓸면 영차!)과 <b>사수</b>(뱃머리 물대포, 노란 물방울 = 쏠 수 있음). 출발 전 5초 연습 풍선. 물레방아 살 사이로, 쓰러지는 나무, 비버 댐 문, 갈림길(짧은 길 = 급류·동굴 종유석 / 긴 길 = 곰·물고기·오리), 큰 폭포, 소용돌이, 머리핀 커브, 간헐천을 지나 바다 결승선까지!</p>
       ${last ? `<div class="list"><span class="chip" style="color:${BOAT_TEAM[last.winnerTeam].color}">${BOAT_TEAM[last.winnerTeam].name} 승 (${last.score[0]}% : ${last.score[1]}%)</span>${[...last.win, ...last.lose].map((k) => `<span class="chip">${tag(k)} ${ROLE[last.role[k]]} · 활약 ${last.goals[k]}${k === last.mvp ? ' ⭐' : ''}</span>`).join('')}</div>` : ''}
       <p>누구로 할까요? (같은 팀 1마리 + 상대 2마리는 컴퓨터, 맡을 일은 다음에 골라요)</p>

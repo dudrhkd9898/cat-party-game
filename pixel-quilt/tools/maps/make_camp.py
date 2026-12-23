@@ -387,123 +387,29 @@ def tent(col, rnd, W2=0.5, H=0.86, L=1.12):
     return g
 
 
-# ───────────────────────── 야자·덤불·풀포기·꽃 ─────────────────────────
-def frond(Lf, Wm, rise, droop, rnd, teeth=8, fold=0.5):
-    """야자 잎 한 장: 가운데 잎맥을 따라 휘고, 가장자리는 톱니, 가운데가 접힌 두툼한 잎. 안쪽 좌표: 뿌리 = 원점, +X 로 뻗음"""
-    nu = teeth * 2 + 3; nv = 5
-    u = np.linspace(0, 1, nu)[:, None]; v = np.linspace(-1, 1, nv)[None, :]
-    cx = Lf * (u - 0.18 * u ** 2.2 * droop); cz = Lf * (rise * u - droop * u ** 2.1)
-    wsm = Wm * np.sin(np.pi * np.clip(u, 0, 1) ** 0.72) ** 0.75 * (1 - 0.25 * u)
-    tri = 1.0 - 0.34 * (np.arange(nu) % 2)[:, None] * (np.clip(u * 6, 0, 1) * np.clip((1 - u) * 5, 0, 1))      # 톱니: 한 줄 건너 안으로
-    w = wsm * np.where(np.abs(v) > 0.75, tri, 1.0)
-    # 톱니 끝이 앞(잎 끝 쪽)을 보게 가장자리 점을 살짝 앞으로
-    fw = 0.05 * Lf * (np.abs(v) ** 2) * (1 - (np.arange(nu) % 2)[:, None])
-    x = cx + fw + 0 * v
-    yy = w * v
-    z = cz - fold * wsm * np.abs(v) ** 1.25 - 0.02 * Lf * (np.abs(v) ** 2) * u
-    P = np.stack([x + 0 * yy, yy, z + 0 * yy], -1)
-    base = mixc(PAL['leaf_d'], PAL['leaf'], np.clip(u * 2.2, 0, 1) + 0 * v)
-    co = mixc(base, PAL['leaf_l'], (np.clip(u - 0.25, 0, 1) * 0.75 + 0.35 * np.abs(v) ** 2) * np.ones_like(yy))
-    th = 0.02 * (1 - 0.45 * u) * (1 - 0.35 * np.abs(v)) + 0 * yy
-    return shell(P, th, co * rnd.u(0.94, 1.06), PAL['leaf_d'] * 0.9)
+# ───────────────────────── 야자·덤불·풀포기·꽃 (2026-12-23: 뾰족한 잎을 버리고 tools/props/make_plants.py 의 둥근 식물을 놓음) ─────────────────────────
+_PROP = {}
+def prop_geo(name):
+    """art/props/plants.blend 의 소품을 점·면·색으로 읽음(원점 = 바닥 가운데)"""
+    if name not in _PROP:
+        with bpy.data.libraries.load(os.path.join(ROOT, 'art', 'props', 'plants.blend')) as (src, dst): dst.meshes = [name]
+        me = dst.meshes[0]; co = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get('co', co); c = np.zeros(len(me.vertices) * 4); me.color_attributes[0].data.foreach_get('color', c)
+        _PROP[name] = (co.reshape(-1, 3), [tuple(q.vertices) for q in me.polygons], c.reshape(-1, 4)[:, :3])
+    g = Geo(); g.add(*_PROP[name][:2], _PROP[name][2]); return g
 
 
 def palm(at, h, lean, seed):
-    rnd = Rnd(1000 + seed); g_w = Geo(); g_l = Geo()
-    m = 30; t = np.linspace(0, 1, m)
-    bend = np.array([lean[0], lean[1]])
-    px = at[0] + bend[0] * h * (t ** 1.8) + 0.05 * np.sin(t * 3.0 + seed); py = at[1] + bend[1] * h * (t ** 1.8)
-    pz = h * t - 0.02
-    path = np.stack([px, py, pz], 1)
-    rings_n = h / 0.105
-    rad = (0.098 - 0.04 * t) * (1 + 0.11 * np.abs(np.sin(np.pi * t * rings_n)) ** 0.7) * (1 + 0.35 * np.exp(-t / 0.06))
-    tr, meta = tube(path, rad, 10, None, 'round')
-    def barkf(V, C):
-        k = np.abs(np.sin(np.pi * (V[:, 2] + 0.02) / h * rings_n)) ** 0.7
-        return mixc(PAL['trunk'] * 0.9, PAL['trunk_l'], k)
-    g_w.merge(tube_colors(tr, meta, PAL['trunk'], bark_fn=barkf))
-    top = path[-1]
-    crown = pillow((0.2, 0.2, 0.17), 2.2, 3, bump=0.0).tint(lambda V, C: np.tile(PAL['leaf_d'] * 0.9, (len(V), 1)))
-    g_l.merge(crown, T(*top))
-    nf = 8
-    for k in range(nf):
-        az = k / nf * 2 * math.pi + rnd.n(0.18) + seed
-        low = (k % 2 == 0)
-        Lf = h * rnd.u(0.36, 0.44) * (1.0 if low else 0.85); Lf = min(Lf, 0.78)
-        fr = frond(Lf, Lf * rnd.u(0.2, 0.25), rnd.u(0.12, 0.3) if low else rnd.u(0.5, 0.78), rnd.u(0.6, 0.85) if low else rnd.u(0.35, 0.5), rnd)
-        g_l.merge(fr, T(top[0], top[1], top[2] + 0.03) @ Rz(az) @ T(0.05, 0, 0))
-    for k in range(rnd.i(2, 3)):
-        az = rnd.u(0, 6.28)
-        co = pillow((0.115, 0.115, 0.125), 2.0, 3, bump=0.0).tint(lambda V, C: np.tile(PAL['coco'] * (0.9 + 0.2 * (V[:, 2:3] > 0)), (1, 1)) * np.ones((len(V), 3)))
-        g_l.merge(co, T(top[0] + math.cos(az) * 0.09, top[1] + math.sin(az) * 0.09, top[2] - 0.075))
-    return g_w, g_l
+    A = seed % 2 == 0; g = prop_geo('PalmA' if A else 'PalmB'); k = h / (1.75 if A else 1.40); a = math.atan2(lean[1], lean[0]) + (0 if A else math.pi)
+    g.xf(T(at[0], at[1], 0.0) @ Rz(a) @ S(k)); return Geo(), g
 
 
-def bush(r, rnd, n_leaf=None, squash=0.8):
-    """둥근 잎 덤불: 속 덩어리 위에 뾰족한 잎을 비늘처럼 겹쳐 붙임"""
-    g = Geo(); n_leaf = n_leaf or int(34 * (r / 0.3) ** 1.2)
-    core = pillow((2 * r * 0.86, 2 * r * 0.86, 2 * r * squash * 0.86), 2.1, 4, bump=0.03, seed=rnd.i(0, 99))
-    g.merge(core.tint(lambda V, C: np.tile(PAL['bush_d'] * 0.92, (len(V), 1))), T(0, 0, r * squash * 0.55))
-    ga = math.pi * (3 - math.sqrt(5))
-    for i in range(n_leaf):
-        zf = 1 - (i + 0.5) / n_leaf * 0.98                    # 위에서 아래로
-        el = math.asin(max(-0.2, min(1, zf * 1.15 - 0.15))); az = i * ga + rnd.n(0.12)
-        dirv = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)])
-        ln = r * rnd.u(0.5, 0.66); wd = ln * rnd.u(0.72, 0.86)
-        lf = pillow((ln, wd, ln * 0.3), 2.0, 2, bump=0.0)
-        V = lf.verts(); tpos = (V[:, 0] / ln + 0.5)                                        # 0 = 뿌리, 1 = 끝
-        V[:, 1] *= np.clip(1.2 - 0.75 * tpos ** 2.2, 0.3, 1.2); V[:, 2] *= np.clip(1.2 - 0.7 * tpos, 0.35, 1.2)
-        V[:, 2] += 0.22 * ln * (tpos - 0.4) ** 2                                                # 끝이 살짝 들림
-        cl = mixc(PAL['bush'], PAL['bush_l'], np.clip(tpos * 1.3 - 0.25, 0, 1)) * rnd.u(0.93, 1.07)
-        cl = mixc(PAL['bush_d'], cl, np.clip(tpos * 3.0, 0.45, 1))
-        lf.v = [V]; lf.vc = [cl]
-        # 잎을 덤불 겉에 눕혀 붙임: 잎의 +X 가 위·바깥을 보게
-        up = np.array([0, 0, 1.0]); tang = up - dirv * (up @ dirv)
-        if np.linalg.norm(tang) < 1e-3: tang = np.array([1.0, 0, 0])
-        tang /= np.linalg.norm(tang)
-        xax = (tang * 0.62 + dirv * 0.78); xax /= np.linalg.norm(xax)
-        yax = np.cross(dirv, xax); yax /= np.linalg.norm(yax); zax = np.cross(xax, yax)
-        M = np.eye(4); M[:3, 0] = xax; M[:3, 1] = yax; M[:3, 2] = zax
-        pos = dirv * np.array([r, r, r * squash]) * 0.8 + np.array([0, 0, r * squash * 0.55])
-        M[:3, 3] = pos + xax * ln * 0.22
-        g.merge(lf, M)
-    return g
+def bush(r, rnd):
+    n = rnd.pick(['BushA', 'BushB', 'BushC', 'BushA', 'BushB']); return prop_geo(n).xf(S(r / {'BushA': .30, 'BushB': .36, 'BushC': .28}[n]))
 
 
-def rosette(rnd, r=0.3, n=9):
-    g = Geo()
-    for k in range(n):
-        az = k / n * 2 * math.pi + rnd.n(0.15)
-        fr = frond(r * rnd.u(0.85, 1.1), r * 0.2, rnd.u(0.55, 0.95), rnd.u(0.5, 0.75), rnd, teeth=4, fold=0.35)
-        g.merge(fr, Rz(az) @ T(0.02, 0, 0.0))
-    return g
-
-
-def tuft(rnd, h=0.15, n=None):
-    g = Geo(); n = n or rnd.i(4, 6)
-    for k in range(n):
-        az = rnd.u(0, 6.28); out = rnd.u(0.2, 0.7); hh = h * rnd.u(0.6, 1.1); w = rnd.u(0.02, 0.028)
-        d = np.array([math.cos(az), math.sin(az)])
-        t = np.array([0.0, 0.55, 1.0])
-        pts = np.stack([d[0] * out * hh * t ** 1.9, d[1] * out * hh * t ** 1.9, hh * t * (1 - 0.18 * out * t)], 1) + np.array([d[0] * 0.012, d[1] * 0.012, -0.01])
-        bl, meta = tube(pts, np.array([w, w * 0.78, w * 0.1]), 3, None, None, ell=0.4, up=(-d[1], d[0], 0))
-        V = bl.verts(); kk = np.clip(V[:, 2] / max(hh, 1e-6), 0, 1)
-        bl.v = [V]; bl.vc = [mixc(PAL['tuft'] * rnd.u(0.9, 1.05), PAL['tuft_l'], kk ** 1.3)]
-        g.merge(bl)
-    return g
-
-
-def flower(rnd, col):
-    g = Geo(); h = rnd.u(0.07, 0.12); lean = (rnd.n(0.015), rnd.n(0.015))
-    st, meta = tube(np.array([(0, 0, 0), (lean[0] * 0.5, lean[1] * 0.5, h * 0.5), (lean[0], lean[1], h)]), 0.0045, 4, None, None)
-    g.merge(tube_colors(st, meta, PAL['tuft'] * 0.9))
-    for k in range(5):
-        a = k / 5 * 6.283 + rnd.u(0, 1)
-        pt = pillow((0.04, 0.03, 0.012), 2.0, 1, bump=0.0).tint(lambda V, C: np.tile(col, (len(V), 1)))
-        g.merge(pt, T(lean[0], lean[1], h) @ Rz(a) @ T(0.022, 0, 0) @ Ry(-0.35))
-    ce = pillow((0.024, 0.024, 0.018), 2.0, 1, bump=0.0).tint(lambda V, C: np.tile(PAL['fl_c'], (len(V), 1)))
-    g.merge(ce, T(lean[0], lean[1], h + 0.004))
-    return g
+def rosette(rnd, r=0.3): return prop_geo('Fern').xf(S(r / 0.27))
+def tuft(rnd, h=0.15): return prop_geo(rnd.pick(['TuftS1', 'TuftS2', 'TuftS3'])).xf(Rz(rnd.u(0, 6.28)) @ S(h / 0.14))
+def flower(rnd, col): return prop_geo(rnd.pick(['FlowerS1', 'FlowerS2', 'FlowerS3', 'FlowerS1'])).xf(Rz(rnd.u(-0.8, 0.8)) @ S(rnd.u(0.8, 1.05)))
 
 
 # ───────────────────────── 모닥불(사용자 모델) ─────────────────────────

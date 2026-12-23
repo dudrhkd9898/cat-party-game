@@ -186,14 +186,15 @@ export function moveParts(L, t) {
 /**
  * @param {string[][]} teams [[a,b],[c,d]] 고양이 이름
  */
-export function createFish(teams, { seed = 1, dur = FISH.DUR } = {}) {
+/** roles({고양이: 'x'|'y'}): 서로 정한 레버. 없으면 팀마다 무작위 */
+export function createFish(teams, { seed = 1, dur = FISH.DUR, roles = {} } = {}) {
   const rng = mulberry(seed);
   const layouts = [];
   const layoutAt = (n) => (layouts[n] ??= makeLayout(seed * 31 + n * 7919 + 3, n));   // n번째 물고기 칸막이(두 팀 같음, n = 단계 - 1)
   const S = { t: 0, dur, over: false, winner: -1, events: [], players: [], trays: [], broken: false };
   const kindOf = (st, n, nK) => (nK > 1 ? Math.floor(mulberry(seed * 53 + st * 977 + n * 131 + 7)() * nK) : 0);   // 두 팀 같은 순서
   teams.forEach((tm, ti) => {
-    const xFirst = rng() < 0.5;
+    let xFirst = rng() < 0.5; if (roles[tm[0]]) xFirst = roles[tm[0]] === 'x';
     tm.forEach((k, i) => S.players.push({ kind: k, team: ti, axis: (i === 0) === xFirst ? 'x' : 'y', inp: 0, press: -9, good: 0, total: 0, caught: 0 }));
     const L = layoutAt(0);
     S.trays.push({ team: ti, tx: 0, ty: 0, score: 0, stage: 0, spawns: 0, wrong: 0, L, gear: L.gear && { ...L.gear }, fish: null, dropAt: 0.3, fallT: -9, hopT: -9, hopCd: -9, shake: [0, 0] });

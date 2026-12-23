@@ -1,0 +1,1 @@
+export{t as DOLL_KINDS,n as loadDollRig,r as makeFeltDoll}from"./felt-doll-B5BkUUeX.js";

@@ -1,6 +1,8 @@
-// 미니게임을 하는 동안의 휴대폰 화면(2026-12-23, 구성만: 조이스틱과 버튼의 모양은 비주얼 단계에서). 왼쪽 조이스틱, 오른쪽 버튼 하나 또는 둘(둘째는 작게).
-// TV 가 보내는 view.mini = {id, s: 'how'(시연, 준비 단추) | 'play', btn: {t 글, cd 다시 쓸 때까지 초, of 전체 초, hot 지금 눌러야 함}, btn2 둘째 버튼, up: 위로 휘두르기만 버튼으로 침, bz: [번호, 진동]}
-// 보내는 것: {t:'in', id, x, y}(바뀔 때만, 1초에 30번까지) · {t:'hit', id, sw: 휘둘렀는지, n: 2 면 둘째 버튼} · 준비 = {t:'act', id, v:'ready'}
+// 미니게임을 하는 동안의 휴대폰 화면(2026-12-23, 구성만: 모양은 비주얼 단계에서). TV 가 보내는 view.mini 를 그대로 그린다.
+// {id, s: 'how'(시연, 준비 단추) | 'play', btn: {t 글, cd 다시 쓸 때까지 초, of 전체 초, hot 지금 눌러야 함, hold 누르는 동안}, btn2 둘째 버튼, up: 위로 휘두르기만 버튼으로 침, bz: [번호, 진동]
+//  ctl 조작: stick 조이스틱(기본) | barh·barv 레버 | oars 노 둘 | aim 휴대폰 돌리기·끌기, role 맡은 일, drag 끄는 빠르기, map 숨은 왕의 지도}
+// how 에서 팀 게임: team·tint, roles [{v, b, s}], pick 내가 고른 것, mate {b, pick}, clash 겹침, can 준비할 수 있음 / 왕 사냥: lines 안내
+// 보내는 것: {t:'in', id, x, y}(조이스틱·레버, 1초에 30번까지) · {t:'in', id, ax, ay, el}(돌린 만큼: 오른쪽·위 +, 고개) · {t:'hit', id, sw 휘두름, n: 2 둘째, hold: 1|0, p 노 세기} · {t:'sel', id, v 역할} · {t:'act', id, v:'ready'}
 import { mix } from './pad-view.js';
 import { inside } from './land.js';
 import { createMotion } from './game/motion.js';
@@ -19,31 +21,88 @@ export const MINI_CSS = `
 .mn .ok { position: absolute; left: 50%; top: 30cqmin; transform: translateX(-50%); min-width: 25cqmax; min-height: 64px; border: 0; border-radius: 34px; background: #fff4da; color: #5a3427; font: 27px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; }
 .mn .ok:disabled { opacity: .55; }
 .mn .cap { position: absolute; left: 0; right: 0; top: -26px; font: 18px/1.2 'Jua', sans-serif; }
-.mn.play .cap, .mn.play .ok { display: none; }`;
+.mn.play .cap, .mn.play .ok { display: none; }
+.mn .bar, .mn .oars, .mn .aim, .mn .talk, .mn canvas { position: absolute; }
+.mn .bar { left: var(--side); touch-action: none; border-radius: 99px; background: #0003; }
+.mn .bar.h { bottom: 20cqmin; width: 46cqmax; height: 30cqmin; } .mn .bar.v { bottom: 7cqmin; margin-left: 12cqmax; width: 30cqmin; height: 72cqmin; }
+.mn .bar b { position: absolute; left: 50%; top: 50%; width: 26cqmin; height: 26cqmin; margin: -13cqmin; border-radius: 50%; background: #fff4da; }
+.mn .oars { inset: 17cqmin var(--side) 7cqmin; display: grid; grid-template-columns: 1fr 1fr; gap: 4cqmax; }
+.mn .oars div { position: relative; display: grid; place-content: center; border-radius: 28px; background: #0003; font-size: 26px; touch-action: none; } .mn .oars small { font: 17px/1.3 'Jua', sans-serif; } .mn .oars .hit { background: #0006; }
+.mn .aim { left: var(--side); top: 17cqmin; bottom: 7cqmin; right: calc(var(--side) + min(50cqmin, 27cqmax) + 3cqmax); display: grid; place-content: center; border-radius: 28px; background: #0003; font: 19px/1.4 'Jua', sans-serif; touch-action: none; }
+.mn.aiming .act.two { right: var(--side); bottom: auto; top: 6cqmin; width: min(50cqmin, 27cqmax); aspect-ratio: auto; height: 50px; border-radius: 25px; }
+.mn canvas { right: var(--side); bottom: 8cqmin; width: 48cqmax; border-radius: 16px; background: #0003; }
+.mn .talk { inset: 17cqmin var(--side) 6cqmin; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2cqmin; }
+.mn .talk .rs { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5cqmax; width: 100%; flex: 1; min-height: 0; }
+.mn .talk .rs button { position: relative; border: 0; border-radius: 26px; background: #0003; color: #fff; font: 26px/1.25 'Kedu', 'Jua', sans-serif; padding: 6px 10px 26px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.mn .talk .rs small { display: block; font: 17px/1.3 'Jua', sans-serif; } .mn .talk .rs em { position: absolute; left: 0; right: 0; bottom: 6px; font: 17px/1.2 'Jua', sans-serif; }
+.mn .talk .rs .on { background: #fff4da; color: #5a3427; }
+.mn .talk .ok { position: static; transform: none; min-height: 54px; flex: none; } .mn .talk ul { margin: auto; padding: 0; list-style: none; font: 21px/1.7 'Jua', sans-serif; }
+.mn [hidden] { display: none; }`;
+/** 휴대폰 뒷면이 향하는 쪽 → [방위(시계 방향 +), 고개(위 +)] 라디안. 어떻게 쥐어도 맞음 */
+function backDir(a, b, g) { const r = Math.PI / 180, cA = Math.cos(a * r), sA = Math.sin(a * r), cB = Math.cos(b * r), sB = Math.sin(b * r), cG = Math.cos(g * r), sG = Math.sin(g * r); return [Math.atan2(-(cA * sG + sA * sB * cG), -(sA * sG - cA * sB * cG)), Math.asin(Math.max(-1, Math.min(1, -cB * cG)))]; }
 export function createMini(el, send) {
-  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><button class="ok">준비</button><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><button class="act two" hidden><i></i><span></span></button><button class="act one"><i></i><span></span></button>`;
-  const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), B = [$('.one'), $('.two')], ok = $('.ok'), mo = createMotion({ onJump: () => { if (on && v?.up) hit(true); } });
-  let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false;
+  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><div class="bar" aria-label="레버" hidden><b></b></div>
+    <div class="oars" hidden><div>왼쪽 노<small>아래로 쓸기</small></div><div>오른쪽 노<small>아래로 쓸기</small></div></div><div class="aim" hidden>휴대폰을 돌리거나<br>여기를 끌어요</div><canvas hidden></canvas>
+    <button class="act two" hidden><i></i><span></span></button><button class="act one"><i></i><span></span></button><div class="talk" hidden><div class="rs"></div></div><button class="ok">준비</button>`;
+  const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), bar = $('.bar'), oars = $('.oars'), pad = $('.aim'), map = $('canvas'), talk = $('.talk'), rs = $('.rs'), B = [$('.one'), $('.two')], ok = $('.ok'), mo = createMotion({ onJump: () => { if (on && v?.up) hit(true); } });
+  let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false, ctl = 'stick';
+  const playing = () => on && v?.s === 'play';
   const flush = () => { timer = 0; if (v?.s !== 'play' || (x === sent[0] && y === sent[1])) return; sent = [x, y]; sentT = performance.now(); send({ t: 'in', id: v.id, x, y }); };
   const aim = (nx, ny) => { x = Math.round(nx * 50) / 50; y = Math.round(ny * 50) / 50; if (!timer) timer = setTimeout(flush, Math.max(0, 33 - (performance.now() - sentT))); };
+  /** 손가락 하나를 잡고 놓을 때까지 따라감 */
+  const grab = (e, el2) => { e.preventDefault(); try { el2.setPointerCapture(e.pointerId); } catch { /* 없음 */ } };
   const move = (e) => { const [px, py, w] = inside(stick, e.clientX, e.clientY), R = w / 2; let dx = (px - R) / R, dy = (py - R) / R; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`; aim(dx, -dy); };
-  const drop = () => { pid = null; knob.style.transform = ''; aim(0, 0); };
-  stick.onpointerdown = (e) => { e.preventDefault(); pid = e.pointerId; try { stick.setPointerCapture(pid); } catch { /* 없음 */ } move(e); };
-  stick.onpointermove = (e) => { if (e.pointerId === pid) move(e); };
-  stick.onpointerup = stick.onpointercancel = (e) => { if (e.pointerId === pid) drop(); };
+  const slide = (e) => { const [px, py, w, h] = inside(bar, e.clientX, e.clientY), up = ctl === 'barv', L = up ? h : w, t = Math.min(w, h), q = Math.max(-1, Math.min(1, ((up ? py : px) - L / 2) / ((L - t) / 2))); bar.firstChild.style.transform = up ? `translateY(${q * (L - t) / 2}px)` : `translateX(${q * (L - t) / 2}px)`; up ? aim(0, -q) : aim(q, 0); };
+  const drop = () => { pid = null; knob.style.transform = bar.firstChild.style.transform = ''; aim(0, 0); };
+  for (const [e0, f] of [[stick, move], [bar, slide]]) {
+    e0.onpointerdown = (e) => { pid = e.pointerId; grab(e, e0); f(e); }; e0.onpointermove = (e) => { if (e.pointerId === pid) f(e); }; e0.onpointerup = e0.onpointercancel = (e) => { if (e.pointerId === pid) drop(); };
+  }
   const hit = (sw, n) => { if (v?.s === 'play') { send({ t: 'hit', id: v.id, sw, n }); navigator.vibrate?.(12); } };
-  B.forEach((b, i) => { b.onpointerdown = (e) => { e.preventDefault(); hit(false, i + 1); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(false, i + 1); }; });
+  // 버튼: 한 번 누르기, 또는 누르는 동안(hold)
+  let held = false; const let0 = () => { if (held) { held = false; if (v) send({ t: 'hit', id: v.id, hold: 0 }); } };
+  B.forEach((b, i) => {
+    const down = () => { if (!i && v?.btn?.hold) { if (playing() && !held) { held = true; send({ t: 'hit', id: v.id, hold: 1 }); navigator.vibrate?.(12); } } else hit(false, i + 1); };
+    b.onpointerdown = (e) => { grab(e, b); down(); }; b.onpointerup = b.onpointercancel = let0; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) down(); }; b.onkeyup = let0;
+  });
+  // 노: 아래로 쓸면 한 번 저음(빠를수록 세게). 두 엄지를 같이 쓸면 TV 가 영차로 침
+  [...oars.children].forEach((o, i) => { const st = {}; o.onpointerdown = (e) => { grab(e, o); st[e.pointerId] = { y: inside(o, e.clientX, e.clientY)[1], t: performance.now() }; }; o.onpointerup = o.onpointercancel = (e) => { delete st[e.pointerId]; };
+    o.onpointermove = (e) => { const s = st[e.pointerId]; if (!s || s.done) return; const d = inside(o, e.clientX, e.clientY)[1] - s.y; if (d < 26) return; s.done = true; if (playing()) send({ t: 'hit', id: v.id, n: i + 1, p: Math.min(1, 0.6 + (d / Math.max(30, performance.now() - s.t)) * 0.35) }); navigator.vibrate?.(12); o.classList.add('hit'); setTimeout(() => o.classList.remove('hit'), 160); }; });
+  // 조준: 끈 만큼 + 휴대폰을 돌린 만큼 모아서 보냄
+  let A = [0, 0], el0 = null, prev = null, aid = null, at = [0, 0], aT = 0;
+  const flushA = () => { aT = 0; if (!playing() || ctl !== 'aim') return; send({ t: 'in', id: v.id, ax: +A[0].toFixed(4), ay: +A[1].toFixed(4), ...(el0 == null ? {} : { el: +el0.toFixed(3) }) }); A = [0, 0]; };
+  const turn = (dx, dy) => { A[0] += dx; A[1] += dy; if (!aT) aT = setTimeout(flushA, 33); };
+  pad.onpointerdown = (e) => { aid = e.pointerId; grab(e, pad); at = inside(pad, e.clientX, e.clientY); }; pad.onpointerup = pad.onpointercancel = (e) => { if (e.pointerId === aid) aid = null; };
+  pad.onpointermove = (e) => { if (e.pointerId !== aid) return; const p = inside(pad, e.clientX, e.clientY), [gx, gy] = v?.drag || [0.006, 0.006]; turn((p[0] - at[0]) * gx, -(p[1] - at[1]) * gy); at = p; };
+  addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
   ok.onclick = () => { ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
-  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || r.mag <= 16) return; const n = performance.now(); if (n - swing > 600) { swing = n; hit(true); } });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && pid != null) drop(); });
+  rs.onclick = (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'sel', id: v.id, v: b.dataset.v }); navigator.vibrate?.(12); } };
+  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'oars' || r.mag <= 16) return; const n = performance.now(); if (n - swing > 600) { swing = n; hit(true); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pid != null) drop(); let0(); } });
+  /** 숨은 왕의 지도: 덤불 칸(1 덤불 · 0 빈 땅 · 2 막힌 칸)과 내 자리 */
+  function drawMap(m) {
+    const s = 24, g = map.getContext('2d'); if (map.width !== m.nx * s) { map.width = m.nx * s; map.height = m.ny * s; } g.clearRect(0, 0, map.width, map.height);
+    for (let i = 0; i < m.c.length; i++) { const c = m.c[i]; if (c === '0') continue; g.fillStyle = c === '2' ? '#0004' : '#7fae6a'; g.beginPath(); g.roundRect((i % m.nx) * s + 1.5, (m.ny - 1 - Math.floor(i / m.nx)) * s + 1.5, s - 3, s - 3, 7); g.fill(); }
+    for (const [px, py] of m.foe) { g.fillStyle = '#5a3427'; g.beginPath(); g.arc(px * map.width, (1 - py) * map.height, 7, 0, 7); g.fill(); }
+    g.fillStyle = '#fff4da'; g.strokeStyle = '#5a3427'; g.lineWidth = 3; g.beginPath(); g.arc(m.me[0] * map.width, (1 - m.me[1]) * map.height, 9, 0, 7); g.fill(); g.stroke();
+  }
+  /** 시연 때: 팀 게임이면 역할 둘, 왕 사냥이면 안내 */
+  function drawTalk(m) {
+    const T = m.s === 'how' && (m.roles || m.lines); talk.hidden = !T; (T ? talk : el).append(ok); if (!T) return;
+    if (m.lines) { rs.style.display = 'block'; rs.innerHTML = `<ul>${m.lines.map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; return; }
+    rs.style.display = ''; rs.innerHTML = m.roles.map((r) => { const mine = m.pick === r.v, his = m.mate.pick === r.v; return `<button data-v="${r.v}" class="${mine ? 'on' : ''}" aria-pressed="${mine}">${r.b}<small>${r.s}</small><em>${[mine && '나', his && mix(m.mate.b)].filter(Boolean).join(', ')}</em></button>`; }).join('');
+  }
   return {
     show(view) {
-      const m = view.mini, fresh = !v || v.id !== m.id || v.s !== m.s; v = m; on = true; el.style.setProperty('--me', view.color);
-      if (fresh) { el.classList.toggle('play', m.s === 'play'); $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}`; sent = [0, 0]; if (m.s === 'play' && (x || y)) aim(x, y); }
-      ok.disabled = !!m.ready; ok.textContent = m.ready ? '기다리는 중' : '준비';
-      [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar = act.children[0]; act.hidden = !b; if (!b) return; act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); bar.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
+      const m = view.mini, fresh = !v || v.id !== m.id || v.s !== m.s; v = m; on = true; el.style.setProperty('--me', m.tint || view.color);
+      if (fresh) { el.classList.toggle('play', m.s === 'play'); sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
+      $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}${m.role || m.team ? ` · ${m.role || m.team}` : ''}`;
+      const c = m.ctl || 'stick', T = m.s === 'how' && (m.roles || m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
+      stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim'; el.classList.toggle('aiming', c === 'aim'); map.hidden = !m.map; if (m.map) drawMap(m.map);
+      if (fresh || m.s === 'how') drawTalk(m);
+      ok.disabled = !!m.ready || m.can === false; ok.textContent = m.ready ? '기다리는 중' : m.clash ? '역할이 겹쳤어요' : m.can === false ? '역할을 골라요' : '준비';
+      [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar1 = act.children[0]; act.hidden = !b; if (!b) return; act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); if (m.map && !fresh) return; bar1.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar1.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
       if (m.bz && m.bz[0] !== bz) { bz = m.bz[0]; navigator.vibrate?.(m.bz[1]); }
     },
-    sleep() { if (!on) return; on = false; pid = null; x = y = 0; knob.style.transform = ''; v = null; },
+    sleep() { if (!on) return; let0(); on = false; pid = aid = null; x = y = 0; knob.style.transform = bar.firstChild.style.transform = ''; v = null; },
   };
 }

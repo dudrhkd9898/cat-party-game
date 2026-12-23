@@ -1,6 +1,6 @@
-"""미니게임을 휴대폰 여러 대로(뜨거운 군고구마, 바다 뗏목): 빌드된 game/title.html(TV) + 가상 휴대폰 3대(빈자리는 컴퓨터 고양이).
+"""미니게임을 휴대폰 여러 대로(뜨거운 군고구마, 바다 뗏목, 물고기 선별 기계, 종이배, 안개 미로, 덤불 숨바꼭질): 빌드된 game/title.html(TV) + 가상 휴대폰 3대(빈자리는 컴퓨터 고양이).
 시연 → 모두 준비하면 건너뜀 → 자기 휴대폰으로 자기 고양이만 움직임 → 버튼 → 끊기면 컴퓨터가 대신 → 다시 들어오면 이어서 → 사람끼리 등수와 체력을 확인한다.
-실행(저장소 맨 위): python tests/mini_test.py   (먼저 pixel-quilt/tools/build-tv.sh. 하나만: … mini_test.py potato|raft)"""
+실행(저장소 맨 위): python tests/mini_test.py   (먼저 pixel-quilt/tools/build-tv.sh. 하나만: … mini_test.py potato|raft|fish|boat|fog|hide)"""
 import asyncio, sys
 from playwright.async_api import async_playwright
 from title_join_test import OUT, Q, serve
@@ -79,5 +79,49 @@ async def raft():
         await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); check("사람끼리 등수와 체력", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.kind + p.stam).join()"), "p010,p19")
         await ph[0].wait_for_function("document.querySelector('#pad h2')?.offsetParent", timeout=30000); check("휴대폰은 말판 화면으로", True, True)
         print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}"); await b.close(); return not bad and not errs
-async def both(): return all([await f() for f in ([main] if "potato" in sys.argv else [raft] if "raft" in sys.argv else [main, raft])])
+ARGS = ["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+async def team(game):
+    """2대2 와 왕 사냥: 휴대폰 3대(빈자리는 컴퓨터). 역할이 겹치면 준비가 안 됨 → 바꾸면 됨 → 고른 역할의 조작 화면 → 조작이 자기 것만 움직임 → 이긴 팀·진 팀 체력"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=ARGS); errs = []; bad = []; T = f"window.__{game}"; S = {"fish": f"{T}.M.S", "boat": f"{T}.B.S"}.get(game, f"{T}.G.S"); P = f"{S}.players"
+        def check(name, got, want): print(("통과" if got == want else "실패"), f"[{game}] {name}", got, flush=True); bad.extend([] if got == want else [name])
+        tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini={game}"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
+        for _ in range(3):
+            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
+        for g in ph: await g.click("#ready")
+        await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=60000); await tv.wait_for_timeout(1500); await ph[0].click("#start"); await tv.wait_for_function(T, timeout=240000)
+        for g in ph: await g.wait_for_function("document.querySelector('.mn .talk')?.offsetParent", timeout=60000)
+        ok = lambda g: g.evaluate("(() => { const b = document.querySelector('.mn .ok'); return [b.textContent, b.disabled]; })()")
+        async def pick(g, i): await g.evaluate(f"document.querySelectorAll('.mn .rs button')[{i}].click()"); await g.wait_for_function(f"document.querySelectorAll('.mn .rs button')[{i}].classList.contains('on')", timeout=20000)
+        if game != "hide":      # 말판 순위: 1P + 컴퓨터 대 2P + 3P
+            check("고르기 전에는 준비 못 함", await ok(ph[0]), ["역할을 골라요", True]); await pick(ph[0], 0); await pick(ph[1], 0); await pick(ph[2], 0); await ph[1].wait_for_function("document.querySelector('.mn .ok').textContent.includes('겹')", timeout=20000); check("짝과 겹치면 준비 못 함", [await ok(ph[1]), await ok(ph[2]), await ok(ph[0])], [["역할이 겹쳤어요", True], ["역할이 겹쳤어요", True], ["준비", False]])
+            await ph[1].screenshot(path=str(OUT / f"pad_{game}_talk.png")); await tv.screenshot(path=str(OUT / f"{game}_talk.png")); await pick(ph[2], 1); await ph[1].wait_for_function("!document.querySelector('.mn .ok').disabled", timeout=20000)
+        await asyncio.gather(*[g.evaluate("document.querySelector('.mn .ok').click()") for g in ph]); await tv.wait_for_function(f"{T}.phase === 'go'", timeout=120000)
+        for g in ph: await g.wait_for_function("document.querySelector('.mn.play')", timeout=30000)
+        see = lambda g: g.evaluate("['stick', 'bar', 'oars', 'aim', 'canvas'].filter((c) => document.querySelector('.mn ' + (c === 'canvas' ? c : '.' + c)).offsetParent).join()"); K = await tv.evaluate(f"{P}.map((p) => [p.kind, p.team, p.role || p.axis || (p.king ? 'king' : 'hunter')].join(':')).sort()")
+        async def drag(g, sel, dx, dy, hold=600):
+            x = await g.locator(sel).bounding_box(); cx, cy = x["x"] + x["width"] / 2, x["y"] + x["height"] / 2; await g.mouse.move(cx, cy); await g.mouse.down(); await g.mouse.move(cx + dx / 2, cy + dy / 2); await g.mouse.move(cx + dx, cy + dy); await g.wait_for_timeout(hold); return lambda: g.mouse.up()
+        me = lambda i, f: f"{P}.find((p) => p.kind === 'p{i}').{f}"
+        await tv.screenshot(path=str(OUT / f"{game}_play.png")); [await g.screenshot(path=str(OUT / f"pad_{game}_{i}.png")) for i, g in enumerate(ph)]
+        if game == "fish":
+            check("고른 레버", [k for k in K if k[0] == "p"], ["p0:0:x", "p1:1:x", "p2:1:y"]); check("조작 화면은 레버", [await see(g) for g in ph], ["bar"] * 3); up = await drag(ph[0], ".mn .bar", 120, 0, 100); await tv.wait_for_function(f"{me(0, 'inp')} > 0.6", timeout=30000); check("레버를 밀면 자기 축만", await tv.evaluate(f"Math.abs({me(1, 'inp')}) + Math.abs({me(2, 'inp')}) < 0.05"), True); await up(); await tv.wait_for_function(f"Math.abs({me(0, 'inp')}) < 0.05", timeout=30000)
+            await tv.evaluate(f"(() => {{ {S}.t = 29.9; }})()"); await ph[0].wait_for_function("document.querySelector('.mn .bar').classList.contains('v')", timeout=60000); check("고장 뒤 레버가 바뀜", await see(ph[0]), "bar")
+        if game == "boat":
+            check("고른 역할", [k for k in K if k[0] == "p"], ["p0:0:drive", "p1:1:drive", "p2:1:gun"]); check("조작 화면", [await see(g) for g in ph], ["oars", "oars", "aim"]); await tv.evaluate(f"(() => {{ {S}.pre = Math.min({S}.pre, 0.05); }})()"); await tv.wait_for_function(f"{S}.pre <= 0", timeout=30000); n = await tv.evaluate(me(0, "strokes")); up = await drag(ph[0], ".mn .oars div:first-child", 0, 70, 50); await up(); await tv.wait_for_function(f"{me(0, 'strokes')} > {n}", timeout=30000); check("쓸면 자기 배만 저음", await tv.evaluate(me(1, "strokes")), 0)
+            y = await tv.evaluate(me(2, "aim.yaw")); up = await drag(ph[2], ".mn .aim", 60, 0, 50); await up(); await tv.wait_for_function(f"{me(2, 'aim.yaw')} < {y} - 0.1", timeout=30000); check("오른쪽으로 끌면 오른쪽 조준", True, True); await ph[2].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"{me(2, 'firing')}", timeout=30000); await ph[2].locator(".mn .one").dispatch_event("pointerup"); await tv.wait_for_function(f"!{me(2, 'firing')}", timeout=30000); check("누르는 동안만 쏨", True, True)
+        if game == "fog":
+            a = await tv.evaluate(f"{me(0, 'team')}"); me_t = await tv.evaluate(f"{me(1, 'team')}"); check("조작 화면", [await see(g) for g in ph], ["stick", "stick", "aim"]); y = await tv.evaluate(f"{S}.yaw[{me_t}]")
+            await ph[2].evaluate("(async () => { const E = (a) => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: a, beta: 0, gamma: -89 })); for (let a = 90; a >= 50; a -= 4) { E(a); await new Promise((r) => setTimeout(r, 30)); } })()"); await tv.wait_for_function(f"Math.abs({S}.yaw[{me_t}] - {y}) > 0.45", timeout=30000); check("휴대폰을 돌리면 그 팀 화면이 돎", True, True)
+            o = f"[{S}.cat, {S}.mon][{a}]"; q = await tv.evaluate(f"[{o}.x, {o}.y]"); up = await drag(ph[0], ".mn .stick", 0, -60, 100); await tv.wait_for_function(f"Math.hypot({o}.x - {q[0]}, {o}.y - {q[1]}) > 0.15", timeout=60000); await up(); check("조이스틱으로 움직임", True, True)
+        if game == "hide":
+            check("왕과 사냥꾼", K, ["c0::hunter", "p0::king", "p1::hunter", "p2::hunter"]); check("왕만 지도", [await see(g) for g in ph], ["stick,canvas", "stick", "stick"]); await tv.wait_for_function(f"{S}.t > 3.2", timeout=60000); q = await tv.evaluate(me(0, "x")); up = await drag(ph[0], ".mn .stick", 60, 0, 100); await tv.wait_for_function(f"{me(0, 'x')} > {q} + 0.15", timeout=60000); await up(); check("왕이 움직임", True, True)
+            await ph[1].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"{me(1, 'hamT')} > 0", timeout=30000); check("뿅망치는 누른 사냥꾼만", await tv.evaluate(f"{me(2, 'hamT')} < 0"), True)
+        await tv.evaluate(f"(() => {{ const S = {S}; S.dur = S.t + 0.2; if ('{game}' === 'fog') S.t = 89.9; }})()"); await tv.wait_for_function(f"{T}.phase === 'end'", timeout=90000); await tv.wait_for_timeout(700); await tv.screenshot(path=str(OUT / f"{game}_end.png"))
+        await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); st = await tv.evaluate("Object.fromEntries(window.__board.g.S.players.map((p) => [p.kind, p.stam]))")
+        check("팀 체력" if game != "hide" else "왕 승리 체력", sorted(st.values()) in ([7, 9, 10], [7, 7, 10]) and (game != "hide" or st == {"p0": 10, "p1": 7, "p2": 7}), True); print("   ", st)
+        print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}", flush=True); await b.close(); return not bad and not errs
+TEAMS = ["fish", "boat", "fog", "hide"]
+async def both(): return all([await f() for f in ([main] if "potato" in sys.argv else []) + ([raft] if "raft" in sys.argv else []) + [lambda g=g: team(g) for g in TEAMS if g in sys.argv] or [main, raft] + [lambda g=g: team(g) for g in TEAMS]])
 if __name__ == "__main__": serve(both)

@@ -1,5 +1,5 @@
 // 1대3 왕 사냥 미니게임 "덤불 숨바꼭질" 화면 (2판, 2026-12-19: 회색 기본 도형으로 규칙 시험용)
-// 규칙은 game/hide-rules.js. 그림은 일부러 회색 기본 도형뿐: 재미·밸런스가 맞으면 그때 비주얼을 입힘.
+// 규칙은 game/hide-rules.js. 그림은 hide-scene.js(덤불 칸 판). 덤불숲 판은 회색 시험판 그대로.
 // 덤불 = 납작한 반구, 낙엽 = 덤불 위의 짙은 뚜껑, 고양이 = 캡슐 + 귀, 왕 = 작은 캡슐 + 둥근 귀, 뿅망치 = 막대 + 원통.
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
@@ -7,10 +7,15 @@
 import * as THREE from 'three';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createMiniHud } from './mini-hud.js';
+import { miniCat } from './mini-cat.js';
+import { buildHideScene } from './hide-scene.js';
+import { createPace } from './mini-pace.js';
+import { mix as num } from './pad-view.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
+const NAMES0 = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
 const PITCH = THREE.MathUtils.degToRad(40);
 const W = (x, y, h = 0) => V(x, h, -y);
 const BUSH_H = 0.35;
@@ -22,9 +27,9 @@ const PHASE = {
   night: { name: '🌙 밤', amb: 0.08, sun: 0.05, bg: 0.12 },
 };
 
-function makeCat(isKing) {
+function makeCat(isKing, color) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const s = isKing ? 0.55 : 1, m = gray(isKing ? 0.92 : 0.78);
+  const s = isKing ? 0.55 : 1, m = color ? new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }) : gray(isKing ? 0.92 : 0.78);
   const cap = new THREE.Mesh(new THREE.CapsuleGeometry(0.1 * s, 0.18 * s, 4, 10), m); cap.position.y = 0.19 * s; body.add(cap);
   if (isKing) for (const z of [-1, 1]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.015, 14), m); e.rotation.x = Math.PI / 2; e.rotation.z = Math.PI / 2; e.position.set(0, 0.33 * s + 0.04, z * 0.06); body.add(e); }
   else for (const z of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.07, 4), m); e.position.set(0, 0.4, z * 0.05); body.add(e); }
@@ -40,7 +45,10 @@ function makeCat(isKing) {
   return { g, body, ham };
 }
 
-export async function runHideGame({ host, pad, king, hunters, human = null, seed = Date.now() & 0xffffff, quick = false, grid = false }) {
+// team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌, 덤불 칸 판). 시연 → 모두 준비하면 again 으로 한 번 더 불러 진짜 판
+export async function runHideGame(o) {
+  const { host, pad, king, hunters, human = null, seed = Date.now() & 0xffffff, quick = false, team = null, again = false } = o, grid = o.grid ?? !!team, DEMO = team?.demo && !again, LOOK = team?.look;
+  const NAMES = LOOK ? Object.fromEntries([king, ...hunters].map((k) => [k, team.who(k)])) : NAMES0;
   const G = createHide(king, hunters, { seed, dur: quick ? 25 : HIDE.DUR, grid });
   const L = G.S.L;
   const kinds = G.S.players.map((p) => p.kind);
@@ -51,25 +59,30 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#777;z-index:5';
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  const fit = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
+  const pace = createPace(() => fit());
+  const fit = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio) * pace.k); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
   fit();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
+  const mh = team ? createMiniHud(wrap, team, kinds) : null; if (mh) hud.remove();
   const tags = document.createElement('div'); tags.style.cssText = 'position:absolute;inset:0;pointer-events:none'; wrap.appendChild(tags);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
+  // 덤불 칸 판은 둥근 소품으로 꾸민 마당(hide-scene.js), 덤불숲 판은 회색 시험판 그대로
+  const LK = L.grid ? await buildHideScene(scene, L, seed) : null; let { rig, fabrics } = o;
+  if (LK && !rig) { const [{ createFabrics }, { loadDollRig }] = await Promise.all([import('./from-quilt/fabric.js'), import('./felt-doll.js')]); fabrics = createFabrics(); rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true }); }
   const field = new THREE.Mesh(new THREE.PlaneGeometry(L.W, L.H), gray(0.7));
-  field.rotation.x = -Math.PI / 2; field.receiveShadow = true; scene.add(field);
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.5)); outer.rotation.x = -Math.PI / 2; outer.position.y = -0.01; outer.receiveShadow = true; scene.add(outer);
+  field.rotation.x = -Math.PI / 2; field.receiveShadow = true; if (!LK) scene.add(field);
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), gray(0.5)); outer.rotation.x = -Math.PI / 2; outer.position.y = -0.01; outer.receiveShadow = true; if (!LK) scene.add(outer);
   // 뒤쪽 숲 벽(낮은 상자)
-  { const b = new THREE.Mesh(new THREE.BoxGeometry(L.W + 0.6, 0.5, 0.3), gray(0.45)); b.position.copy(W(0, L.H / 2 + 0.15, 0.25)); b.castShadow = b.receiveShadow = true; scene.add(b); }
+  if (!LK) { const b = new THREE.Mesh(new THREE.BoxGeometry(L.W + 0.6, 0.5, 0.3), gray(0.45)); b.position.copy(W(0, L.H / 2 + 0.15, 0.25)); b.castShadow = b.receiveShadow = true; scene.add(b); }
   // 덤불(납작한 반구) + 낙엽 뚜껑
   // 덤불 칸 판: 칸마다 둥근 모서리 네모 덤불(칸 사이 가는 틈). 노을이면 단풍 든 덤불 색으로
   const cellGeo = L.grid ? new RoundedBoxGeometry(HIDE.GRID_CELL * 0.94, BUSH_H, HIDE.GRID_CELL * 0.94, 3, 0.07) : null;
   const cellMat = gray(0.58), autumnMat = gray(0.42);
-  const bushes = L.mounds.map((m) => {
+  const bushes = LK ? LK.cells.map((c) => ({ ...c, leaf: new THREE.Object3D() })) : L.mounds.map((m) => {
     const g = new THREE.Group(); g.position.copy(W(m.x, m.y, 0)); scene.add(g);
     if (L.grid) {
       const box = new THREE.Mesh(cellGeo, cellMat); box.position.y = BUSH_H / 2; box.castShadow = box.receiveShadow = true; g.add(box);
@@ -82,7 +95,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
     leaf.scale.y = 0.05 / (m.r * 0.78); leaf.position.y = BUSH_H * 0.86; leaf.visible = false; g.add(leaf);
     return { g, leaf };
   });
-  for (const b of L.blocks) {
+  for (const b of LK ? [] : L.blocks) {
     if (b.kind === 'pot') {   // 화분 칸: 크기가 다른 원통 화분 셋(기본 도형)
       for (const [dx, dy, r, h] of [[-0.07, 0.06, 0.085, 0.3], [0.08, 0.05, 0.07, 0.24], [0.0, -0.09, 0.06, 0.18]]) {
         const pot = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.75, h, 14), gray(0.88));
@@ -95,15 +108,15 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
     else if (b.kind === 'log') { mesh.rotation.z = Math.PI / 2; mesh.position.copy(W(b.x, b.y, b.r * 0.6)); } else { mesh.scale.y = 0.7; mesh.position.copy(W(b.x, b.y, b.r * 0.5)); }
     mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
   }
-  const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1.0); scene.add(hemi);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1.0); if (!LK) scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(-2, 6, 3); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.5, far: 15 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.002;
-  scene.add(sun);
+  if (!LK) scene.add(sun);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(L.H * Math.sin(PITCH) + 0.9, (L.W + 0.4) / asp);
+    const Hh = LK ? Math.max(L.H * Math.sin(PITCH) + 1.25, (L.W + 1.5) / asp) : Math.max(L.H * Math.sin(PITCH) + 0.9, (L.W + 0.4) / asp);
     cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.updateProjectionMatrix();
     const n = performance.now();
     const tgt = V(Math.sin(n / 23) * shake * 0.04, 0.1 + Math.sin(n / 17) * shake * 0.04, 0);
@@ -112,11 +125,16 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   // ---------- 고양이 ----------
   const cats = {};
   for (const p of G.S.players) {
-    const c = makeCat(p.king); scene.add(c.g);
-    const lamp = p.king ? null : new THREE.PointLight('#ffffff', 0, HIDE.LANTERN_R * 1.5, 1.5);
+    const c = makeCat(p.king, LOOK?.[p.kind].color); scene.add(c.g);
+    if (LK) {      // 게임 고양이 + 장난감 뿅망치. 왕은 작게, 둥근 생쥐 귀(임시: 생쥐 옷은 사용자가 모델링)
+      c.cat = miniCat(rig, fabrics, LOOK ? LOOK[p.kind].kind : p.kind, { size: p.king ? 0.24 : 0.4 }); c.body.children.slice().forEach((q) => { if (q !== c.ham) c.body.remove(q); }); c.body.add(c.cat.root);
+      if (p.king) for (const z of [-1, 1]) for (const [r, col, dx] of [[0.052, '#b9a7b8', 0], [0.034, '#f5b3bd', 0.008]]) { const e = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshLambertMaterial({ color: col })); e.scale.x = 0.4; e.position.set(dx, 0.245, z * 0.062); e.castShadow = true; c.body.add(e); }
+      else { c.ham.clear(); const h = LK.hammer(); h.scale.setScalar(HAM_L / 0.335); c.ham.add(h); c.lan = LK.lantern(); c.lan.position.set(0.10, 0.02, 0.17); c.lan.scale.setScalar(0.8); c.lan.visible = false; c.g.add(c.lan); }
+    }
+    const lamp = p.king ? null : new THREE.PointLight(LK ? '#ffc98a' : '#ffffff', 0, HIDE.LANTERN_R * 1.5, 1.5);
     if (lamp) { lamp.position.y = 0.6; c.g.add(lamp); }
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font-size:11px';
-    tag.textContent = (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
+    tag.textContent = team ? '' : (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
     // 기력 막대(이름 아래): 줄어들면 보이고, 가득 차면 숨김. 탈진하면 깜빡임
     const sta = document.createElement('div'); sta.style.cssText = 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
     const staIn = document.createElement('div'); staIn.style.cssText = 'height:100%;width:100%;background:#eee'; sta.appendChild(staIn); tag.appendChild(sta);
@@ -125,8 +143,8 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   // 밤 반딧불이 무리(규칙 G.S.ff): 작은 빛 점 7개 + 둘레를 밝히는 점빛
   const ffs = Array.from({ length: HIDE.FF_N }, (_, i) => {
     const g = new THREE.Group(); g.visible = false; scene.add(g);
-    const dots = Array.from({ length: 7 }, (_, j) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })); g.add(m); return { m, a: j * 0.9 + i, r: 0.08 + (j % 3) * 0.05, h: 0.42 + (j % 4) * 0.05 }; });
-    const light = new THREE.PointLight('#ffffff', 0, HIDE.FF_LIGHT * 1.8, 1.5); light.position.y = 0.5; g.add(light);
+    const dots = Array.from({ length: 7 }, (_, j) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: LK ? '#ffe98f' : '#ffffff' })); g.add(m); return { m, a: j * 0.9 + i, r: 0.08 + (j % 3) * 0.05, h: 0.42 + (j % 4) * 0.05 }; });
+    const light = new THREE.PointLight(LK ? '#ffdf8f' : '#ffffff', 0, HIDE.FF_LIGHT * 1.8, 1.5); light.position.y = 0.5; g.add(light);
     return { g, dots, light, boost: 0 };
   });
   // 칠 자리: 망치를 드는 동안 바로 앞 땅에 원
@@ -147,21 +165,21 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   function bits(x, y, h, n, v, spread, vx = 0) {
     const mat = gray(v);
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.02), mat); scene.add(m);
+      const m = LK ? LK.leaf() : new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.02), mat); scene.add(m);
       const a = Math.random() * 6.28, s = spread * (0.5 + Math.random()), vy = 0.6 + Math.random() * 0.6;
       fx.push({ mesh: m, t0: G.S.t, dur: 0.9, update: (q, tt) => { m.position.copy(W(x + Math.cos(a) * s * tt + vx * tt, y + Math.sin(a) * s * tt, h + vy * tt - 1.6 * tt * tt)); m.rotation.set(tt * 9, tt * 7, 0); } });
     }
   }
   function windSweep(clear) {
     for (let i = 0; i < (clear ? 70 : 35); i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.025), gray(0.3)); scene.add(m);
+      const m = LK ? LK.leaf() : new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.025), gray(0.3)); scene.add(m);
       const y = (Math.random() - 0.5) * L.H, h = 0.2 + Math.random() * 0.5, d = Math.random() * 0.6, sp = 4 + Math.random() * 2;
       fx.push({ mesh: m, t0: G.S.t, dur: 1.8, update: (q, tt) => { const x = -L.W / 2 - 1 + (tt - d) * sp; m.visible = tt > d; m.position.copy(W(x, y + Math.sin(tt * 5 + i) * 0.1, h + Math.sin(tt * 7 + i) * 0.08)); m.rotation.set(tt * 8, tt * 5, i); } });
     }
   }
   const wobble = new Map(), goneT = new Map();   // goneT: 칸 판에서 사라진 덤불이 사라지기 시작한 때
   let shakeT = -9, popText = null;
-  const pop = (text, ms = 1300) => { popText = { text, at: performance.now(), ms }; };
+  const pop = (text, ms = 1300) => { if (mh) { mh.pop(text); return; } popText = { text, at: performance.now(), ms }; };
   // ---------- 조작 ----------
   const input = { fire: false };
   const keys = new Set();
@@ -173,14 +191,14 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   };
   const kd = (e) => { if (!e.repeat) onKey(e, true); }, ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
-  const padOld = pad.innerHTML;
-  if (human) {
+  const padOld = pad?.innerHTML;
+  if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns">${amKing ? '<p class="chint" style="max-width:130px">🐭 덤불에 숨기! 노을에는 낙엽 덮인 덤불에서 움직이면 바스락</p>' : '<button class="cpush" style="background:#888">뿅!<small style="color:#fff">망치</small></button><div class="hcharge" title="가까움"><div></div></div>'}</div>
       <div class="hsta" title="기력" style="${amKing ? 'display:none;' : ''}height:10px;border:3px solid #11131a;background:#11131a;margin:4px 0"><div style="height:100%;width:100%;background:#eee"></div></div>
       <p class="chint">${NAMES[human]} · 기력이 바닥나면 탈진 · <b>${amKing ? '👑 생쥐 왕: 덤불에 숨기' : `사냥꾼: 뿅망치로 왕을 ${HIDE.FINDS}번 찾기 · 막대가 찰수록 가까움`}</b> · 키보드: 방향키${amKing ? '' : ', K'}</p></div>`;
   } else pad.innerHTML = '<h3>관전 중</h3><p>컴퓨터 고양이들이 겨뤄요</p>';
-  const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.cpush'), nearBar = pad.querySelector('.hcharge div'), padSta = pad.querySelector('.hsta div');
+  const stick = pad?.querySelector('.stick'), knob = pad?.querySelector('.knob'), btn = pad?.querySelector('.cpush'), nearBar = pad?.querySelector('.hcharge div'), padSta = pad?.querySelector('.hsta div');
   let stickId = null, sx = 0, sy = 0;
   const stickMove = (e) => {
     const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
@@ -197,7 +215,15 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   let lastBuzz = 0;
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));
-  let phase = 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
+  const speed = team?.speed || 1, buzzT = {}; let opened = false;
+  /** 휴대폰: 사냥꾼은 조이스틱과 뿅망치(지치면 남은 시간), 숨은 왕은 조이스틱과 자기만 보는 지도 */
+  function padOf(p) {
+    if (!p.king) { team.button(p.kind, [p.exh > 0 ? { mode: 'tired', left: p.exh, of: HIDE.HAM_STOP + HIDE.HUNT_EXH } : { mode: 'ham' }], { role: '사냥꾼' }); return; }
+    team.button(p.kind, [], { role: '생쥐 왕' }); const c = Array(L.nx * L.ny).fill('0'), at = (q) => Math.round(q.x / HIDE.GRID_CELL + (L.nx - 1) / 2) + L.nx * Math.round(q.y / HIDE.GRID_CELL + (L.ny - 1) / 2), f = (q) => [+(q.x / L.W + 0.5).toFixed(3), +(q.y / L.H + 0.5).toFixed(3)];
+    for (const m of L.mounds) if (!m.gone) c[at(m)] = '1'; for (const b of L.blocks) c[at(b)] = '2';
+    team.map(p.kind, { nx: L.nx, ny: L.ny, c: c.join(''), me: f(p), foe: G.S.players.filter((q) => !q.king).map(f) });
+  }
+  let phase = DEMO ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
   const light = { amb: 1, sun: 1.6, bg: 0.62 };
   const hudHTML = () => {
     const t = G.S.t, left = Math.max(0, G.S.dur - t);
@@ -215,15 +241,21 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
   const tmp = V(0, 0, 0);
   return new Promise((resolve) => {
     function frame() {
-      const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000); last = nowMs;
-      if (phase === 'count' && nowMs - t0 > 2400) phase = 'go';
-      if (phase === 'go') {
+      pace.tick(performance.now());
+      const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
+      if (team?.stop) { cleanup(); return; }
+      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || nowMs - t0 > team.demo * 1000 / speed) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
+      if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
+      if (phase === 'go' || phase === 'demo') {
         acc += dt;
         while (acc >= 1 / 60) {
           acc -= 1 / 60;
           const inputs = {};
           for (const k of kinds) {
-            if (k === human) {
+            const r = phase === 'go' && team ? team.read(k) : null;
+            if (r) inputs[k] = { x: r.x, y: r.y, push: r.act || r.swing };
+            else if (k === human) {
               let x = sx, y = sy;
               if (keys.has('arrowleft') || keys.has('a')) x = -1; if (keys.has('arrowright') || keys.has('d')) x = 1;
               if (keys.has('arrowup') || keys.has('w')) y = 1; if (keys.has('arrowdown') || keys.has('s')) y = -1;
@@ -232,6 +264,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
+            if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, [120, 60, 120]); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
             if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
             if (e.type === 'bonk') { ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
@@ -242,19 +275,22 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
             if (e.type === 'flash') { wobble.set(e.bush, G.S.t); ringFx(e.x, e.y, 0.1, 0.7, 0.6, 1); const f = G.S.ff.findIndex((q) => q.flashAt === G.S.t); if (f >= 0) ffs[f].boost = 1; }
           }
           G.S.events.length = 0;
+          if (G.S.over && DEMO) break;
           if (G.S.over) { phase = 'end'; endAt = nowMs; break; }
         }
       }
       // 빛: 낮/노을/밤으로 천천히 바뀜
       const P = PHASE[G.S.phase], f = Math.min(1, dt * 2);
       for (const key of ['amb', 'sun', 'bg']) light[key] += (P[key] - light[key]) * f;
-      hemi.intensity = light.amb; sun.intensity = light.sun; scene.background.setScalar(light.bg);
+      if (LK) LK.time(G.S.phase, f); else { hemi.intensity = light.amb; sun.intensity = light.sun; scene.background.setScalar(light.bg); }
       // 덤불 흔들림·낙엽
       if (L.grid) {
         for (const [i, t0] of goneT) { const q = clamp01((G.S.t - t0) / 0.8), b = bushes[i]; b.g.scale.set(1 - q * 0.9, Math.max(0.02, 1 - q), 1 - q * 0.9); if (q >= 1) b.g.visible = false; }
-        const mat = G.S.phase === 'day' ? cellMat : autumnMat; for (const b of bushes) b.box.material = mat;
+        const mat = G.S.phase === 'day' ? cellMat : autumnMat; for (const b of bushes) if (LK) { b.green.visible = G.S.phase === 'day'; b.fall.visible = !b.green.visible; } else b.box.material = mat;
       }
       bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); b.lf = (b.lf || 0) + (L.mounds[i].leaf - (b.lf || 0)) * Math.min(1, dt * 3); const lf = b.lf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.2 + 0.8 * lf; });
+      // 사냥꾼이 선 덤불은 눌려서 몸이 보임(숨은 왕은 눌리지 않음)
+      if (LK) bushes.forEach((b, i) => { if (goneT.has(i)) return; const m = L.mounds[i], on = G.S.players.some((p) => !p.king && Math.abs(p.x - m.x) < 0.27 && Math.abs(p.y - m.y) < 0.27); b.sq = (b.sq ?? 1) + ((on ? 0.45 : 1) - (b.sq ?? 1)) * Math.min(1, dt * 14); b.g.scale.set(1 + (1 - b.sq) * 0.12, b.sq, 1 + (1 - b.sq) * 0.12); });
       // 반딧불이
       ffs.forEach((o, i) => {
         const f = G.S.ff[i]; o.g.visible = !!f;
@@ -288,6 +324,7 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
           const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
           if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, 0.012));
         }
+        if (c.cat) { const T = nowMs / 1000 + kinds.indexOf(p.kind) * 0.3, sp = c.px == null ? 0 : Math.hypot(p.x - c.px, p.y - c.py) / Math.max(dt, 1e-3); c.sp = (c.sp || 0) * 0.7 + sp * 0.3; c.px = p.x; c.py = p.y; c.cat.act(p.daze > 0 ? [['Hit_Knockback', 0.3, 1]] : c.sp > 0.15 ? [['Jog_Fwd_Loop', T * 1.25, 1]] : [['Idle_Loop', T, 1]], T); if (c.lan) c.lan.visible = night; }
         if (c.lamp) c.lamp.intensity += ((night ? 1.8 : 0) - c.lamp.intensity) * f;
         c.tag.style.display = show ? '' : 'none';
         const sq = p.king ? 1 : p.sta / HIDE.HAM_STA;
@@ -309,8 +346,13 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       for (let i = fx.length - 1; i >= 0; i--) { const fe = fx[i], q = (G.S.t - fe.t0) / fe.dur; if (q >= 1) { scene.remove(fe.mesh); fx.splice(i, 1); } else fe.update(q, G.S.t - fe.t0); }
       placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4));
       renderer.render(scene, cam);
-      hud.innerHTML = hudHTML();
-      if (phase === 'end' && nowMs - endAt > 3200) { cleanup(); resolve(G.result()); return; }
+      if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
+      if (mh) {
+        mh.draw({ phase, t: G.S.t, left: G.S.dur - G.S.t, note: `${PHASE[G.S.phase].name.replace(/[^가-힣]/g, '')} · 찾은 횟수 ${G.S.finds} / ${HIDE.FINDS}`, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
+          at: (p) => { const q = G.S.players.find((r) => r.kind === p.kind); return V(0, 0, 0).copy(W(q.x, q.y, q.king ? 0.34 : 0.56)).project(cam); } });
+        if (!opened) { opened = true; t0 = performance.now(); team.open(); }
+      } else hud.innerHTML = hudHTML();
+      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3200)) { cleanup(); resolve(G.result()); return; }
       raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);
@@ -320,8 +362,8 @@ export async function runHideGame({ host, pad, king, hunters, human = null, seed
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
-      pad.innerHTML = padOld;
+      if (pad) pad.innerHTML = padOld;
     }
-    window.__hide = { G, cats, input };
+    window.__hide = { LK, scene, renderer, cam, get phase() { return phase; }, G, cats, input };
   });
 }
