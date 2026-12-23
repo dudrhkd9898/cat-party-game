@@ -268,10 +268,10 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       hpShow(k); say(`${pn(k)}${josa(cat(k).name, '이', '가')} 주사위를 굴려요`);
       const sel = (q) => { if (!shown) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`); shown = true; showWalk(tree, q); hp.use(q); };
       L = await ask(k, { head: '내 차례', step: { dice: n, path: forPad(tree), rolled }, walk: walkOf(tree) }, () => { auto = true; return autoWalk(tree, p.stam); }, sel); if (!shown) { sel(L); await X.wait(0.9); }
-      if (auto) push(cat(k).slot, { head: `${far(L)}칸 가기`, bar: { max: p.stam } });   // 대신 골랐으면 휴대폰의 주사위 화면을 닫음
+      if (auto) push(cat(k).slot, { head: `${far(L)}칸 가기` });   // 대신 골랐으면 휴대폰의 주사위 화면을 닫음
       say(''); await dieIn(far(L));
     } else { head(k, `주사위 ${n}`); await roll([n]); }
-    const go = far(L) || 1, stepId = askId, max = p.stam; let j = 0; g.choose(go); hp.use(L, true); X.showMarks(L.filter((c) => !c.fog).map((c) => ({ id: c.id, text: c.cost ?? '?', on: true }))); say(L.length ? `${go}칸 가기` : '');
+    const go = far(L) || 1, stepId = askId; let j = 0; g.choose(go); hp.use(L, true); X.showMarks(L.filter((c) => !c.fog).map((c) => ({ id: c.id, text: c.cost ?? '?', on: true }))); say(L.length ? `${go}칸 가기` : '');
     // 이동
     X.follow(i); await X.wait(0.45);
     for (;;) {
@@ -279,7 +279,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       if (r.type === 'stop') { if (r.vineShort) { say('덩굴은 3칸이 남아야 탈 수 있어요'); await X.wait(1.2); } break; }
       if (r.type === 'fork') { g.pickFork((L[j] || r.options[0]).i); continue; }
       c = L[j++]; if (c) {   // 뛰기 직전: 폰과 TV 에서 같이 ? 가 룰렛처럼 돌다 진짜 체력에 멈춤
-        push(cat(k).slot, { jump: { s: stepId, e: c.e, cost: r.cost }, head: `${go}칸 가기`, bar: { max } }); if (X.setFog(S.fog)) { X.setSigns(S.signs); await X.wait(0.45); } X.setSigns(S.signs); if (c.fog) X.showMarks([{ id: r.edge.to, text: '?', on: true }]); const m = X.mark(r.edge.to);
+        push(cat(k).slot, { jump: { s: stepId, e: c.e, cost: r.cost }, head: `${go}칸 가기` }); if (X.setFog(S.fog)) { X.setSigns(S.signs); await X.wait(0.45); } X.setSigns(S.signs); if (c.fog) X.showMarks([{ id: r.edge.to, text: '?', on: true }]); const m = X.mark(r.edge.to);
         if (c.cost == null) { if (m) { m.classList.add('spin'); await spin(m.querySelector('i'), c.lo, c.hi, r.cost, (v) => hp.reel(c, v)); if (r.cost >= 4) tv.animate([{ translate: '0 0' }, { translate: '.5cqw -.4cqw' }, { translate: '-.4cqw .3cqw' }, { translate: '.2cqw -.1cqw' }, { translate: '0 0' }], { duration: 260 }); } hp.fix(c, r.cost); await X.wait(0.25); }
       }
       die.classList.remove('on');

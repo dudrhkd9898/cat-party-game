@@ -19,7 +19,8 @@ function show(kind) { state = kind; document.body.className = kind; $('again').h
 /** TV가 알려 준 상태 그대로 그림 */
 let me = null;
 function pick(m) {
-  const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true;
+  const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true; const w = m.stage === 'play' ? 'landscape' : 'portrait'; if (w !== way) hold(way = w);   // 고양이 고르기까지는 세로, 말판부터 끝까지 가로
+ 
   document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'play' ? ' play' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
@@ -30,10 +31,10 @@ function pick(m) {
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
 let padId = 0, screen = null;
-function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); hold(v.mini ? 'landscape' : 'portrait'); }
-/** 전체 화면과 화면 방향 고정: 안드로이드만 됨. 전체 화면은 누를 때만 켤 수 있고, 방향 고정은 전체 화면에서만 됨. 아이폰은 둘 다 막혀 있어 조작 화면을 돌려 그림(pad-mini.js) */
+function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }
+/** 전체 화면과 화면 방향 고정: 안드로이드만 됨. 전체 화면은 누를 때만 켤 수 있고, 방향 고정은 전체 화면에서만 됨. 아이폰은 둘 다 막혀 있어 화면을 돌려 그림(land.js) */
 let way = 'portrait';
-function hold(w = way) { way = w; if (document.fullscreenElement) window.screen.orientation?.lock?.(way).catch(() => {}); }
+function hold(w = way) { if (document.fullscreenElement) window.screen.orientation?.lock?.(way).catch(() => {}); }
 function full() { const E = document.documentElement; if (!document.fullscreenElement && E.requestFullscreen && matchMedia('(pointer: coarse)').matches) E.requestFullscreen({ navigationUI: 'hide' }).then(() => hold()).catch(() => {}); }
 $('start').onclick = () => send({ t: 'start' });
 addEventListener('pointerup', () => { if (document.body.classList.contains('play')) full(); });   // 새로고침하거나 실수로 빠져나와도 다음에 누를 때 다시

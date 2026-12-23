@@ -2,24 +2,25 @@
 // 당겨서 놓기 → 벽에 다섯 번 튕김 → 느리게 다가옴 → 벽에 철썩 → 반짝 → 아래로 → 발판을 눌러 고름 → 주사위를 누르면 '출발' 면 → 한 번 더 누르면 출발
 // 위 상자 = 하트(내 체력), 바로 밑 줄 = 쓸 체력(빗금 = 아는 만큼, ? = 1~4칸으로 늘었다 줄었다). 상자 밖으로 나가면 떨어진다. 빨강은 상자 밖으로 나간 부분에만 쓴다.
 // 휴대폰은 ? 의 진짜 값을 모른다: jump() 로 받은 뒤에만 보여 준다.
-//   가로 배치 시안(2026-12-23, 만져 보는 페이지에서만): on.wide = 'up'(왼쪽 = 위로 오르는 길, 오른쪽 = 하트와 주사위) | 'side'(위 = 하트, 왼쪽 = 주사위, 길이 오른쪽으로 뻗음). 없으면 세로
+// 가로 화면(2026-12-23 사용자: '나로 하자'): 위 = 하트, 왼쪽 = 주사위, 길이 주사위에서 오른쪽으로 뻗는다. 말판의 왼쪽 길이 위, 오른쪽 길이 아래. el 은 land.js 의 틀 안에 있어야 함
 //   const s = createStep(el, {onThrow, onSel(칸 수, 길), onGo(칸 수, 길)})
 //   s.turn({slot, name, color, stam, crowns, dice, path, rolled(이미 굴렸으면 바로 고르기)})   path = [{id(발판), e(그 발판으로 가는 길), x(말판에서 좌우 자리 m), cost(모르면 null), lo, hi, steps, crown, fog(구름 속: 어디인지 몰라 모두 같은 구름), next: [...]}]
 //   같은 발판에 길이 여럿이면 발판은 하나만 그리고, 누르면 지금 고른 길과 가장 많이 겹치는 길로 고른다.
 //   await s.jump(e, cost)  한 칸 뛰기 직전(? 는 룰렛) → 모자라면 false     s.crown(n)
 import { createDice, qAxis, qMul } from './dice-gl.js';
 import { mix } from './pad-view.js';
+import { inside } from './land.js';
 import { createHp, spin, HP_CSS, svg, CROWN, clamp, lerp, still, wait } from './hp-bar.js';
 export const STEP_CSS = HP_CSS + `
-.st { --me: #2f6f86; position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; color: #5a3427; font: 20px/1 'Kedu', 'Jua', sans-serif;
+.st { --me: #2f6f86; position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; color: #5a3427; font: 20px/1 'Kedu', 'Jua', sans-serif;
   background: radial-gradient(120% 80% at 50% 62%, color-mix(in srgb, var(--me) 82%, #fff), var(--me) 70%); }
 .st .in { position: absolute; inset: 0; }
 .st canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.st .who { position: absolute; left: 16px; top: calc(14px + env(safe-area-inset-top)); color: #fff; font-size: 24px; }
-.st .crowns { position: absolute; right: 14px; top: calc(9px + env(safe-area-inset-top)); display: flex; gap: 4px; }
+.st .who { position: absolute; left: 52px; top: 16px; color: #fff; font-size: 24px; }
+.st .crowns { position: absolute; right: 48px; top: 10px; display: flex; gap: 4px; }
 .st .crowns svg { width: 32px; height: 32px; fill: #0002; stroke: #fff8; stroke-width: 1.4; }
 .st .crowns svg.on { fill: #ffd44c; stroke: #fff; }
-.st .hp { position: absolute; left: 14px; top: calc(56px + env(safe-area-inset-top)); }
+.st .hp { position: absolute; left: 48px; top: 50px; }
 .st .path, .st .path svg.ln { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st .path { pointer-events: none; }
 .st .ln path { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 12; opacity: .45; } .st .ln path.fl { stroke-width: 10; opacity: 1; stroke-dasharray: 1 1; stroke-dashoffset: 1; visibility: hidden; transition: stroke-dashoffset .1s linear, visibility 0s .1s; } .st .ln path.fl.on { stroke-dashoffset: 0; visibility: visible; transition: stroke-dashoffset .09s linear var(--d), visibility 0s var(--d); }
@@ -45,7 +46,7 @@ const CLOUD = '<svg class="cl" viewBox="0 0 120 72" preserveAspectRatio="none"><
 const out3 = (t) => 1 - (1 - t) ** 3, ring = (t, f, d) => Math.exp(-t * d) * Math.cos(t * f);
 const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* 못 울림 */ } };
 const TILT = qMul(qAxis(1, 0, 0, 0.5), qAxis(0, 1, 0, -0.62));   // 굴리기 전에는 세 면이 보이게 기울여 둠(나온 숫자로 보이지 않게)
-const HITS = 5, SLOW = 0.72, SLAM = 0.12, WOB = 0.55, GLINT = 0.5, PAD = 48;
+const HITS = 5, SLOW = 0.72, SLAM = 0.12, WOB = 0.55, GLINT = 0.5, REST = 112, PAD = 48;
 /** 당긴 방향(반대로 날아감)과 세기로 다섯 번 튕기는 길 */
 function bounce(x, y, dx, dy, w, h, r) {
   const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; for (const k of [0, 1]) { const a = k ? dy : dx; if (Math.abs(a) < 0.34) { const s = a < 0 ? -0.34 : 0.34; if (k) dy = s; else dx = s; } } const n = Math.hypot(dx, dy); dx /= n; dy /= n;
@@ -54,48 +55,31 @@ function bounce(x, y, dx, dy, w, h, r) {
   return P;
 }
 export function createStep(el, on = {}) {
-  const wide = on.wide || null, REST = wide ? 112 : 96, short = () => Math.min(W, H), colW = () => Math.min(W * 0.46, 380), colX = () => W - PAD - colW();   // 가로: 오른쪽 칸(하트와 주사위)의 폭과 왼쪽 끝
   el.classList.add('st'); el.innerHTML = `<div class="in"><div class="who"></div><div class="crowns" role="img"></div><div class="path"></div><div class="hp"></div></div><canvas class="gl"></canvas><canvas class="fx"></canvas><button class="die" aria-label="주사위"></button>`;
   const $ = (s) => el.querySelector(s), inn = $('.in'), pathEl = $('.path'), btn = $('.die'), dice = createDice($('.gl')), fx = $('.fx'), X = fx.getContext('2d');
   let W = 0, H = 0, dpr = 1, v = null, mode = 'off', nodes = [], sel = null, fhH = 46, dead = false, armed = false, asleep = false;
   const D = { x: 0, y: 0, size: 0, q: [0, 0, 0, 1], m: [1, 0, 0, 1], mz: 1, pull: [0, 0], labels: [3, 4, 5, 2, 1, 6], shadow: 1, lift: 0 };
   const parts = [], shake = { a: 0, x: 0, y: 0 }; let anim = null, sq = { a: 0, t: 9, x: 0, y: 1 }, last = 0, now = 0;
-  const home = () => (wide === 'up' ? { x: W - PAD - REST * 0.62, y: H - REST * 0.5 - 34 } : wide ? { x: PAD + REST * 0.56, y: (laneTop() + H) / 2 - 6 } : { x: W / 2, y: H - REST * 0.5 - 30 }), first = () => (wide === 'up' ? { x: colX() + colW() * 0.5, y: H * 0.68 } : wide ? { x: W / 2, y: H * 0.68 } : { x: W / 2, y: H * 0.56 });
-  const laneTop = () => 50 + hp.cell + Math.max(hp.cell, 28) + 24 + 10;   // 가로(옆으로): 하트 상자 아래
-  const bigSize = () => Math.min(short() * 0.36, 158);
-  const hp = createHp($('.hp'), { room: () => (wide === 'up' ? colW() + PAD - 22 : wide ? W - PAD - 22 : W - 29), pop: (h) => pop(h), over: () => { if (mode === 'pick') buzz(12); } });
+  const home = () => ({ x: PAD + REST * 0.56, y: (laneTop() + H) / 2 - 6 }), first = () => ({ x: W / 2, y: H * 0.68 });
+  const laneTop = () => 50 + hp.cell + Math.max(hp.cell, 28) + 24 + 10;   // 하트 상자 아래
+  const bigSize = () => Math.min(H * 0.36, 158);
+  const hp = createHp($('.hp'), { room: () => W - PAD - 22, pop: (h) => pop(h), over: () => { if (mode === 'pick') buzz(12); } });
   function resize() {
     W = el.clientWidth; H = el.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2); dice.resize(W, H, dpr); fx.width = W * dpr; fx.height = H * dpr; if (!v) return; layout();
     if (mode === 'pick') Object.assign(D, home()); if (mode === 'throw' && !drag) Object.assign(D, first(), { size: bigSize() }); place();
   }
   const place = () => { const s = D.size * 1.25; btn.style.cssText = `left:${D.x - s / 2}px;top:${D.y - s / 2}px;width:${s}px;height:${s}px;${['throw', 'pick'].includes(mode) ? '' : 'display:none'}`; };
-  function layout() { if (wide) { const x = wide === 'up' ? colX() : PAD; $('.who').style.cssText = `left:${x + 4}px;top:16px`; $('.crowns').style.cssText = `right:${PAD}px;top:10px`; $('.hp').style.cssText += `;left:${x}px;top:50px`; } const c = wide ? Math.min(34, ((wide === 'up' ? colW() - 16 : W - PAD * 2) * (v.stam > 10 ? 0.86 : 0.78)) / Math.max(v.stam, 1)) : Math.min(38, ((W - 44) * (v.stam > 10 ? 0.82 : 0.74)) / Math.max(v.stam, 1)); hp.size(c, Math.max(c, 28)); drawPath(); }
+  function layout() { const c = Math.min(34, ((W - PAD * 2) * (v.stam > 10 ? 0.86 : 0.78)) / Math.max(v.stam, 1)); hp.size(c, Math.max(c, 28)); drawPath(); }
   const line = () => { const a = []; for (let n = sel; n; n = n.up) a.unshift(n); return a; };
   // ── 발판 ──
   function flat(list, up, depth, a) { for (const c of list) { const n = { ...c, up, depth: depth + (c.steps || 1), jumps: (up?.jumps || 0) + 1, kids: [] }; if (up) up.kids.push(n); a.push(n); flat(c.next || [], n, n.depth, a); } return a; }
   let feet = [], lines = [];   // 발판(같은 발판은 하나) · 발판 사이 길
   function spots() {
-    if (wide) return spotsWide();
-    const c = hp.cell, top = 74 + c + Math.max(c, 28) + 24 + 44, bot = H - REST - 30 - 58, rows = Math.max(...feet.map((f) => f.row)), dy = Math.min(66, (bot - top) / Math.max(1, rows - 1)), many = Math.max(...feet.map((f) => feet.filter((g) => g.row === f.row).length)), w = Math.min(many > 1 ? 92 : 98, (W - 16) / (many + 0.24) - 10);
-    fhH = Math.round(Math.min(46, dy * 0.72)); pathEl.classList.toggle('tight', dy < 50 && many > 1); el.style.setProperty('--h', `${fhH}px`); el.style.setProperty('--w', `${w}px`);
-    const base = rows === 1 ? (top + bot) / 2 : bot - Math.max(0, (bot - top - dy * (rows - 1)) / 2), xs = feet.map((f) => f.bx), mid = (Math.min(...xs) + Math.max(...xs)) / 2, half = W / 2 - w * 0.62 - 6, k = Math.min(90, half / Math.max(0.01, (Math.max(...xs) - Math.min(...xs)) / 2));
-    for (const f of feet) { f.y = base - (f.row - 1) * dy; f.x = W / 2 + (f.bx - mid) * k; }
-    for (let r = 1; r <= rows; r++) { const R = feet.filter((f) => f.row === r).sort((a, b) => a.bx - b.bx); for (let n = 0; n < 30; n++) for (let i = 1; i < R.length; i++) { const d = w + 10 - (R[i].x - R[i - 1].x); if (d > 0) { R[i].x += d / 2; R[i - 1].x -= d / 2; } } const lo = w * 0.62 + 5 - (R[0]?.x ?? W), hi = (R.at(-1)?.x ?? 0) - (W - w * 0.62 - 5); if (lo > 0) R.forEach((f) => { f.x += lo; }); else if (hi > 0) R.forEach((f) => { f.x -= hi; }); }
-  }
-  function spotsWide() {
-    const up = wide === 'up', rows = Math.max(...feet.map((f) => f.row)), many = Math.max(...feet.map((f) => feet.filter((g) => g.row === f.row).length)), h0 = home();
-    const l = up ? PAD : h0.x + REST * 0.5 + 34, r = up ? colX() - 26 : W - PAD, top = up ? 56 : laneTop() + 30, bot = H - 40;
-    const w = up ? Math.min(98, (r - l) / (many + 0.24) - 10) : Math.min(86, (r - l) / Math.max(rows, 5) - 18), xs = feet.map((f) => f.bx), mid = (Math.min(...xs) + Math.max(...xs)) / 2, span = Math.max(0.01, (Math.max(...xs) - Math.min(...xs)) / 2);
-    if (up) {
-      const dy = Math.min(66, (bot - top) / Math.max(1, rows - 1)), base = (top + bot) / 2 + dy * (rows - 1) / 2, k = Math.min(90, ((r - l) / 2 - w * 0.62) / span); fhH = Math.round(Math.min(46, dy * 0.72));
-      for (const f of feet) { f.y = base - (f.row - 1) * dy; f.x = (l + r) / 2 + (f.bx - mid) * k; }
-    } else {
-      const dx = Math.min(124, (r - l - w) / Math.max(1, rows - 1)), k = many > 1 ? Math.min(40, ((bot - top) / 2 - 20) / span) : 14; fhH = 46;
-      for (const f of feet) { f.x = l + w / 2 + (f.row - 1) * dx; f.y = h0.y + (f.bx - mid) * k; }
-    }
-    pathEl.classList.toggle('tight', up && fhH < 36 && many > 1); el.style.setProperty('--h', `${fhH}px`); el.style.setProperty('--w', `${w}px`);
-    const ax = up ? 'x' : 'y', gap = up ? w + 10 : fhH + 32, lo = up ? l + w * 0.6 : top + 12, hi = up ? r - w * 0.6 : bot - 8;   // 같은 줄끼리 안 겹치게, 칸 밖으로 안 나가게
-    for (let q = 1; q <= rows; q++) { const R = feet.filter((f) => f.row === q).sort((a, b) => a.bx - b.bx); if (!R.length) continue; for (let n = 0; n < 30; n++) for (let i = 1; i < R.length; i++) { const d = gap - (R[i][ax] - R[i - 1][ax]); if (d > 0) { R[i][ax] += d / 2; R[i - 1][ax] -= d / 2; } } const a = lo - R[0][ax], b = R.at(-1)[ax] - hi; if (a > 0) R.forEach((f) => { f[ax] += a; }); else if (b > 0) R.forEach((f) => { f[ax] -= b; }); }
+    const rows = Math.max(...feet.map((f) => f.row)), many = Math.max(...feet.map((f) => feet.filter((g) => g.row === f.row).length)), o = home(), l = o.x + REST * 0.5 + 34, r = W - PAD, top = laneTop() + 30, bot = H - 40;
+    const w = Math.min(86, (r - l) / Math.max(rows, 5) - 18), dx = Math.min(124, (r - l - w) / Math.max(1, rows - 1)), xs = feet.map((f) => f.bx), mid = (Math.min(...xs) + Math.max(...xs)) / 2, span = Math.max(0.01, (Math.max(...xs) - Math.min(...xs)) / 2), k = many > 1 ? Math.min(40, ((bot - top) / 2 - 20) / span) : Math.min(14, 30 / span);
+    const gap = Math.min(78, many > 1 ? (bot - top - 20) / (many - 1) : 78); fhH = Math.round(Math.min(46, gap * 0.72)); el.style.setProperty('--h', `${fhH}px`); el.style.setProperty('--w', `${w}px`); pathEl.classList.toggle('tight', fhH < 40);
+    for (const f of feet) { f.x = l + w / 2 + (f.row - 1) * dx; f.y = o.y + (f.bx - mid) * k; }
+    for (let q = 1; q <= rows; q++) { const R = feet.filter((f) => f.row === q).sort((a, b) => a.bx - b.bx); if (!R.length) continue; for (let n = 0; n < 30; n++) for (let i = 1; i < R.length; i++) { const d = gap - (R[i].y - R[i - 1].y); if (d > 0) { R[i].y += d / 2; R[i - 1].y -= d / 2; } } const a = top + 12 - R[0].y, b = R.at(-1).y - bot + 8; if (a > 0) R.forEach((f) => { f.y += a; }); else if (b > 0) R.forEach((f) => { f.y -= b; }); }   // 같은 줄끼리 안 겹치게, 칸 밖으로 안 나가게
   }
   function drawPath() {
     if (!nodes.length) { pathEl.innerHTML = ''; return; } const start = { x: home().x, y: home().y };
@@ -128,9 +112,7 @@ export function createStep(el, on = {}) {
   function tapDie() { if (mode !== 'pick') return; if (!armed) { armed = true; nudge = -0.6; grow.v += 3; turnTo(0, 0); buzz(14); squash(0, 1, 0.2); return; } go(); }
   function go() { mode = 'go'; place(); on.onGo?.(sel.depth, line().map((q) => q.e)); buzz([10, 40, 30]); const y0 = D.y; anim = { t: 0, d: 0.46, f: (t) => { const s = t * 0.46; if (s < 0.17) { const k = out3(s / 0.17); D.m = [1 + 0.26 * k, 0, 0, 1 - 0.32 * k]; D.y = y0 + D.size * 0.14 * k; } else { const k = (s - 0.17) / 0.29; D.m = [lerp(0.78, 0.9, k), 0, 0, lerp(1.45, 1.15, k)]; D.y = lerp(y0, -D.size, k * k * 0.5 + k * 0.5); D.lift = k; if (k < 0.12 && !anim.p) { anim.p = 1; dust(D.x, y0 + REST * 0.4, 9, 1); } } }, end: () => { mode = 'run'; D.size = 0; hp.use(line(), true); mark(); on.onGone?.(); } }; }
   let drag = null;
-  /** 화면 자리 → 이 화면 안의 자리. 세로로 쥔 휴대폰에 90도 돌려 그렸을 때도 맞게 */
-  const at = (x, y) => { const r = el.getBoundingClientRect(); return el.clientWidth > el.clientHeight && r.width < r.height ? [y - r.top, r.right - x] : [x - r.left, y - r.top]; };
-  const pt = (e) => at(e.clientX, e.clientY), mid = (e) => { const r = e.getBoundingClientRect(); return at(r.left + r.width / 2, r.top + r.height / 2); };
+  const pt = (e) => inside(el, e.clientX, e.clientY), mid = (e) => { const r = e.getBoundingClientRect(); return inside(el, r.left + r.width / 2, r.top + r.height / 2); };
   btn.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); btn.setPointerCapture?.(e.pointerId); if (mode !== 'throw') return; drag = { p: pt(e), x: 0, y: 0 }; squash(0, 1, 0.12); buzz(8); };
   btn.onpointermove = (e) => { if (!drag) return; const p = pt(e); drag.x = p[0] - drag.p[0]; drag.y = p[1] - drag.p[1]; };
   btn.onpointerup = () => { if (drag) { const d = drag; drag = null; const l = Math.hypot(d.x, d.y); if (l > 24) fling(-d.x, -d.y, clamp((l - 24) / 150)); else snap = { t: 0, x: D.pull[0], y: D.pull[1] }; } };
@@ -146,7 +128,7 @@ export function createStep(el, on = {}) {
     D.pull = [x, -y];
   }
   function fling(dx, dy, power) {
-    mode = 'fly'; place(); on.onThrow?.(power); buzz(22); const n = v.dice, r = D.size * 0.5, P = bounce(D.x, D.y, dx, dy, W, H, r), L = P[HITS].d, T = lerp(1.35, 0.85, power), s0 = D.size, big = Math.min(short() * 0.74, 320), c = { x: W / 2, y: H * 0.5 }, land = Math.min(short() * 0.42, 184);
+    mode = 'fly'; place(); on.onThrow?.(power); buzz(22); const n = v.dice, r = D.size * 0.5, P = bounce(D.x, D.y, dx, dy, W, H, r), L = P[HITS].d, T = lerp(1.35, 0.85, power), s0 = D.size, big = Math.min(H * 0.74, 320), c = { x: W / 2, y: H * 0.5 }, land = Math.min(H * 0.42, 184);
     const o = [1, 2, 3, 4, 5, 6].filter((k) => k !== n && k !== 7 - n), a = o[0], b = o.find((k) => k !== a && k !== 7 - a); D.labels = [a, 7 - a, b, 7 - b, n, 7 - n];
     let hit = 0, ax = [dy, dx, 0.3], q0 = D.q, spin = lerp(15, 24, power), tq = 0, pull0 = [...D.pull], end = null;
     const kick = (p) => { const k = 0.6 + power * 0.4; squash(p.nx, p.ny, 0.42 * k); shake.a = Math.max(shake.a, 5 * k); buzz(12); dust(p.x - p.nx * r, p.y - p.ny * r, 5, 0.7, p.nx, p.ny); q0 = D.q; tq = 0; ax = [Math.random() - 0.5 + p.ny, Math.random() - 0.5 + p.nx, Math.random() - 0.5]; };
@@ -225,6 +207,7 @@ export function createStep(el, on = {}) {
       if (cost > hp.stam) { hp.bump(1); shake.a = 14; buzz([60, 40, 120]); await wait(0.35); await hp.spend(null, hp.stam); n.f.b.animate([{ transform: 'rotate(0)' }, { transform: 'translate(-3px,2px) rotate(-7deg)', offset: 0.25 }, { transform: 'translate(3px,4px) rotate(8deg)', offset: 0.45 }, { transform: `translate(12px,${H}px) rotate(70deg)` }], { duration: 760, easing: 'ease-in', fill: 'forwards' }); hp.use([], true); await wait(0.7); return false; }
       feet.forEach((f) => f.b.classList.toggle('here', f === n.f)); await hp.spend(n, cost, (left) => buzz(left === 1 ? [30, 90, 45] : 14)); return true;
     },
+    again() { if (mode === 'pick' && sel) on.onSel?.(sel.depth, line().map((q) => q.e)); },   // 지금 고른 칸을 다시 알림
     sleep(on) { asleep = on; }, resize,
     get state() { return { mode, sel: sel?.depth, armed, stam: hp.stam, over: hp.over, flip: !!flip, anim: !!anim }; }, step, close() { dead = true; removeEventListener('resize', resize); },
   };

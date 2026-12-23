@@ -4,20 +4,21 @@ import { drawPad, PAD_CSS } from './pad-view.js';
 import { createStep, STEP_CSS } from './pad-step.js';
 import { createMini, MINI_CSS } from './pad-mini.js';
 import { wait } from './hp-bar.js';
+import { createLand, LAND_CSS } from './land.js';
 export function createPadScreen(host, send) {
-  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: PAD_CSS + STEP_CSS + MINI_CSS }));
-  const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'); box.hidden = play.hidden = true; host.append(pad, box, play);
+  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: LAND_CSS + PAD_CSS + STEP_CSS + MINI_CSS }));
+  const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'); box.hidden = play.hidden = true; createLand(host).append(pad, box, play);
   let mini = null, s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
   const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;
-  function text(v) { open = false; box.hidden = play.hidden = true; mini?.sleep(); host.classList.remove('stepping'); s?.sleep(true); drawPad(pad, v, send); }
+  function text(v) { open = false; box.hidden = play.hidden = true; mini?.sleep(); s?.sleep(true); pad.hidden = false; drawPad(pad, v, send); }
   return {
     show(v) {
       latest = v;
-      if (v.mini) { open = false; s?.sleep(true); box.hidden = true; pad.innerHTML = ''; play.hidden = false; host.classList.add('stepping'); (mini ??= createMini(play, send)).show(v); return; }
-      if (!play.hidden) { play.hidden = true; mini.sleep(); host.classList.remove('stepping'); }
+      if (v.mini) { open = false; s?.sleep(true); box.hidden = true; pad.hidden = true; play.hidden = false; (mini ??= createMini(play, send)).show(v); return; }
+      if (!play.hidden) { play.hidden = true; mini.sleep(); }
       if (v.step) {
-        if (open && cur === v.step.id && !['go', 'run'].includes(s.state.mode)) return;   // 다시 이어졌을 때 같은 질문이면 그대로. 출발을 눌렀는데 TV 가 못 받았으면 다시 고름
-        cur = v.step.id; open = true; crowns = num(v.crowns); queue = Promise.resolve(); pad.innerHTML = ''; box.hidden = false; host.classList.add('stepping');
+        if (open && cur === v.step.id && !['go', 'run'].includes(s.state.mode)) { s.again(); return; }   // 다시 이어졌을 때 같은 질문이면 그대로 두고 고른 칸만 TV 에 다시 알림(끊긴 사이 고른 것이 사라지지 않게). 출발을 눌렀는데 TV 가 못 받았으면 다시 고름
+        cur = v.step.id; open = true; crowns = num(v.crowns); queue = Promise.resolve(); pad.hidden = true; box.hidden = false;
         s ??= createStep(box, { onSel: msg('sel'), onGo: msg('act') }); s.turn({ slot: v.slot, name: v.name, color: v.color, stam: v.stam, crowns, ...v.step }); return;
       }
       if (open && v.jump && v.jump.s === cur) { queue = queue.then(() => s.jump(v.jump.e, v.jump.cost)); return; }

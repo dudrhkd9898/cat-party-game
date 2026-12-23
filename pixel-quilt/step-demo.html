@@ -10,12 +10,7 @@
       @font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: swap; }
       @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: swap; }
       html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #e8dcc0; }
-      /* 가로 배치 시안: 세로로 쥐고 있으면 90도 돌려 그림 */
-      #w { position: fixed; inset: 0; } .wide #w { container-type: size; } .wide #p { max-width: none; margin: 0; position: absolute; inset: auto; left: 0; top: 0; width: 100cqw; height: 100cqh; }
-      @container (orientation: portrait) { .wide #p { left: 100cqw; width: 100cqh; height: 100cqw; transform-origin: 0 0; transform: rotate(90deg); } }
-      #pick { position: fixed; z-index: 20; right: 8px; bottom: 6px; display: flex; gap: 6px; font: 15px/1 'Jua', sans-serif; } #pick a { padding: 9px 11px; border-radius: 9px; background: #fff4da; color: #5a3427; text-decoration: none; } .wide #pick { position: absolute; right: auto; left: 3px; bottom: auto; top: 50%; transform: translateY(-50%); flex-direction: column; } .wide #pick a { padding: 12px 6px; text-align: center; } #pick a[aria-current] { background: #5a3427; color: #fff4da; }
-      #p { position: fixed; inset: 0; max-width: 460px; margin: 0 auto; }
     </style>
   </head>
-  <body><div id="w"><div id="p"></div></div><nav id="pick" aria-label="배치 고르기"><a href="?" >세로</a><a data-v="up" href="?wide=up">가</a><a data-v="side" href="?wide=side">나</a></nav><script type="module" src="./src/step-demo.js"></script></body>
+  <body><script type="module" src="./src/step-demo.js"></script></body>
 </html>

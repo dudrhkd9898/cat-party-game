@@ -2,12 +2,10 @@
 // TV 가 보내는 view.mini = {id, s: 'how'(시연, 준비 단추) | 'play', btn: {t 글, cd 다시 쓸 때까지 초, of 전체 초, hot 지금 눌러야 함, off}, bz: [번호, 진동]}
 // 보내는 것: {t:'in', id, x, y}(바뀔 때만, 1초에 30번까지) · {t:'hit', id, sw: 휘둘렀는지} · 준비 = {t:'act', id, v:'ready'}
 import { mix } from './pad-view.js';
+import { inside } from './land.js';
 import { createMotion } from './game/motion.js';
-// 늘 가로 화면: 휴대폰이 세로로 있거나 가로 고정이 안 되면(아이폰) 그림을 90도 돌려 그려서, 옆으로 눕혀 쥐면 그대로 가로가 됨.
 export const MINI_CSS = `
-.mnbox { position: fixed; inset: 0; overflow: hidden; container-type: size; }
-.mn { --me: #2f6f86; --side: calc(5cqmax + max(env(safe-area-inset-left), env(safe-area-inset-right), env(safe-area-inset-top), env(safe-area-inset-bottom))); position: absolute; left: 0; top: 0; width: 100cqw; height: 100cqh; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--me); color: #fff; font: 20px/1.35 'Kedu', 'Jua', sans-serif; text-align: center; word-break: keep-all; }
-@container (orientation: portrait) { .mn { left: 100cqw; width: 100cqh; height: 100cqw; transform-origin: 0 0; transform: rotate(90deg); } }
+.mn { --me: #2f6f86; --side: calc(5cqmax + max(env(safe-area-inset-left), env(safe-area-inset-right), env(safe-area-inset-top), env(safe-area-inset-bottom))); position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--me); color: #fff; font: 20px/1.35 'Kedu', 'Jua', sans-serif; text-align: center; word-break: keep-all; }
 .mn .who { position: absolute; left: var(--side); top: 6cqmin; font-size: 24px; line-height: 1; }
 .mn .say { position: absolute; left: 0; right: 0; top: 14cqmin; font-size: 28px; line-height: 1.2; }
 .mn .stick, .mn .act { position: absolute; bottom: 9cqmin; touch-action: none; }
@@ -22,13 +20,13 @@ export const MINI_CSS = `
 .mn .ok:disabled { opacity: .55; }
 .mn .cap { position: absolute; left: 0; right: 0; top: -26px; font: 18px/1.2 'Jua', sans-serif; }
 .mn.play .cap, .mn.play .ok, .mn.play .say { display: none; }`;
-export function createMini(box, send) {
-  const el = document.createElement('div'); box.classList.add('mnbox'); box.append(el); el.classList.add('mn'); el.innerHTML = `<div class="who"></div><div class="say"></div><button class="ok">준비</button><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><button class="act"><i></i><span></span></button>`;
+export function createMini(el, send) {
+  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><div class="say"></div><button class="ok">준비</button><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><button class="act"><i></i><span></span></button>`;
   const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), act = $('.act'), bar = $('.act i'), txt = $('.act span'), ok = $('.ok'), mo = createMotion();
   let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false;
   const flush = () => { timer = 0; if (v?.s !== 'play' || (x === sent[0] && y === sent[1])) return; sent = [x, y]; sentT = performance.now(); send({ t: 'in', id: v.id, x, y }); };
   const aim = (nx, ny) => { x = Math.round(nx * 50) / 50; y = Math.round(ny * 50) / 50; if (!timer) timer = setTimeout(flush, Math.max(0, 33 - (performance.now() - sentT))); };
-  const move = (e) => { const r = stick.getBoundingClientRect(), R = r.width / 2; let dx = (e.clientX - r.left - R) / R, dy = (e.clientY - r.top - R) / R; if (box.clientWidth < box.clientHeight) [dx, dy] = [dy, -dx];   /* 돌려 그렸을 때 */ const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`; aim(dx, -dy); };
+  const move = (e) => { const [px, py, w] = inside(stick, e.clientX, e.clientY), R = w / 2; let dx = (px - R) / R, dy = (py - R) / R; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`; aim(dx, -dy); };
   const drop = () => { pid = null; knob.style.transform = ''; aim(0, 0); };
   stick.onpointerdown = (e) => { e.preventDefault(); pid = e.pointerId; try { stick.setPointerCapture(pid); } catch { /* 없음 */ } move(e); };
   stick.onpointermove = (e) => { if (e.pointerId === pid) move(e); };

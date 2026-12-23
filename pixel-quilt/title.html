@@ -98,8 +98,7 @@
       #tv.load #bload { opacity: 1; transition: opacity .2s .4s; }
       #pads { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 16px 14px; }
       #pads:empty { display: none; }
-      #pads > div { width: min(92vw, 340px); padding: 18px 16px 20px; border-radius: 30px; background: var(--cream); }
-      #pads > .stepping { position: relative; box-sizing: border-box; height: 600px; padding: 0; overflow: hidden; } #pads .stepping :is(.st, .mnbox) { position: absolute; }
+      #pads > div { position: relative; width: min(94vw, 560px); aspect-ratio: 844 / 390; border-radius: 30px; overflow: hidden; } #pads .lands { position: absolute; }
       #tv.go #logo, #tv.go #tags, #tv.go #join { opacity: 0; }
       #tv::after { content: ''; position: absolute; left: 50%; top: 50%; width: 220cqw; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, transparent var(--hole), var(--cream) calc(var(--hole) + .2%)); --hole: 100%; transform: translate(-50%, -50%); transition: --hole .5s ease-in-out; pointer-events: none; }
       #tv.wipe::after { --hole: 0%; }
