@@ -6,7 +6,7 @@ import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
 import { clayMaterial, makeSky, makeSea } from './clay-look.js';
 import { createFabrics } from './from-quilt/fabric.js';
-import { loadDollRig, makeFeltDoll } from './felt-doll.js';
+import { loadDollRig, makeFeltDoll, CAT_FILES } from './felt-doll.js';
 import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
@@ -21,7 +21,7 @@ const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion
 const LIVE = !!window.Peer && !STILL && Q.get('mock') !== '1';   // 진짜 연결
 if (LIVE || Q.get('ui') === '0') document.body.classList.add('bare');
 const tv = $('tv');
-const CAT_FILE = { user: './figure/cat-user.glb', manul: './figure/manul-cat.glb' }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
+const CAT_FILE = { user: './figure/cat-user.glb', ...CAT_FILES }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
 
 // ───────── 로고(케듀체 Line, 속은 B 로 채움) ─────────
 {

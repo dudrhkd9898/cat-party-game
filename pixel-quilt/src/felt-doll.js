@@ -27,7 +27,8 @@ export const DOLL_KINDS = {
 
 // 주소 ?cat=manul 이면 마눌고양이(2026-12-14, 캐릭터 채팅에서 만든 첫 종류별 고양이)를 '사용자 고양이' 자리에 씀.
 // 페이지들이 window.CAT_USER || './figure/cat-user.glb' 를 읽으므로 이 모듈이 먼저 정해 둔다.
-const CAT_FILES = { manul: './figure/manul-cat.glb' };
+// 2026-12-23: 스코티시 폴드(?cat=fold), 모래고양이(?cat=sand)
+export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb' };
 {
   const qc = new URLSearchParams(location.search).get('cat');
   if (CAT_FILES[qc] && !window.CAT_USER) window.CAT_USER = CAT_FILES[qc];
@@ -35,11 +36,16 @@ const CAT_FILES = { manul: './figure/manul-cat.glb' };
 /**
  * 고양이(glb 파일 이름)마다 따로 맞춘 값.
  * soften: 뼈 이름 → 동작 회전을 쉬는 자세 쪽으로 얼마만큼만 쓸지(1 = 그대로). 사람용 동작이 둥근 몸·짧은 다리를 너무 꺾을 때.
+ * full: 동작 이름 → 그 동작에서만 줄이지 않을 뼈들.
  * ear: 귀 흔들기 세기 배율.
  */
+const HALF = { spine_02: 0.6, spine_03: 0.6, calf_l: 0.6, calf_r: 0.6 }, SIT = { Sitting_Idle_Loop: ['calf_l', 'calf_r'] };   // 앉기는 무릎을 다 굽혀야 발이 바닥에 닿음
 const CAT_TUNE = {
   // 마눌고양이 (캐릭터 채팅 메모 2026-12-14): 허리·무릎 60% → 배 띠 주름·다리 접힘 없앰, 귀는 둥근 모서리라 0.35
-  'manul-cat.glb': { soften: { spine_02: 0.6, spine_03: 0.6, calf_l: 0.6, calf_r: 0.6 }, ear: 0.35 },
+  'manul-cat.glb': { soften: HALF, ear: 0.35 },
+  // 스코티시 폴드·모래고양이 (캐릭터 채팅 메모 2026-12-23)
+  'scottish-fold.glb': { soften: HALF, full: SIT, ear: 0.35 },
+  'sand-cat.glb': { soften: HALF, full: SIT, ear: 0.35 },
 };
 let dollP = null, userP = null;
 /**
@@ -327,7 +333,7 @@ function makeFromBlender(fabrics, rig, gltf, kind) {
     const c = clip.clone();
     for (const tr of c.tracks) {
       if (tr.name === 'pelvis.position' && Math.abs(legK - 1) >= 0.01) for (let i = 0; i < tr.values.length; i++) tr.values[i] *= legK;
-      const bn = tr.name.replace(/\.quaternion$/, ''), k = soften[bn];
+      const bn = tr.name.replace(/\.quaternion$/, ''), k = tune.full?.[name]?.includes(bn) ? 0 : soften[bn];
       if (!tr.name.endsWith('.quaternion') || !k || !B[bn]) continue;
       qr.copy(B[bn].quaternion);   // 게임 뼈대의 쉬는 자세(동작을 틀기 전)
       tr.values = tr.values.slice();

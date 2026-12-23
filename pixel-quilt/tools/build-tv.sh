@@ -11,7 +11,7 @@ cp public/island/island-slice.json public/island/island-slice-orig.glb public/is
 cp public/island/tex/*.jpg $OUT/island/tex/
 cp public/board/board-*.json $OUT/board/
 mkdir -p $OUT/maps && cp public/maps/potato-camp* public/maps/raft-sea* $OUT/maps/   # 미니게임 맵(뜨거운 군고구마, 바다 뗏목)
-cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb $OUT/figure/
+cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb public/figure/scottish-fold.glb public/figure/sand-cat.glb $OUT/figure/
 # 짧은 주소: game/ → TV 화면
 cat > $OUT/index.html <<'H'
 <!doctype html><meta charset="utf-8"><title>냥봉산 등반대회</title>
