@@ -30,8 +30,13 @@ function pick(m) {
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
 let padId = 0, screen = null;
-function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }
+function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); hold(v.mini ? 'landscape' : 'portrait'); }
+/** 전체 화면과 화면 방향 고정: 안드로이드만 됨. 전체 화면은 누를 때만 켤 수 있고, 방향 고정은 전체 화면에서만 됨. 아이폰은 둘 다 막혀 있어 조작 화면을 돌려 그림(pad-mini.js) */
+let way = 'portrait';
+function hold(w = way) { way = w; if (document.fullscreenElement) window.screen.orientation?.lock?.(way).catch(() => {}); }
+function full() { const E = document.documentElement; if (!document.fullscreenElement && E.requestFullscreen && matchMedia('(pointer: coarse)').matches) E.requestFullscreen({ navigationUI: 'hide' }).then(() => hold()).catch(() => {}); }
 $('start').onclick = () => send({ t: 'start' });
+addEventListener('pointerup', () => { if (document.body.classList.contains('play')) full(); });   // 새로고침하거나 실수로 빠져나와도 다음에 누를 때 다시
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
 $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
@@ -40,7 +45,7 @@ addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; });
 addEventListener('pointerup', (e) => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - y0) * 1.5) turn(dx < 0 ? 1 : -1); x0 = null; });
 addEventListener('pointercancel', () => { x0 = null; });
 $('ready').onclick = () => {
-  if (!me) return;
+  if (!me) return; if (!me.ready) full();
   if (!me.ready) for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) E?.requestPermission?.().catch(() => {});   // 아이폰: 동작 센서 허락은 누를 때만 물을 수 있음
   send({ t: 'ready', on: !me.ready });
 };

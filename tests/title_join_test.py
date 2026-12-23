@@ -10,7 +10,7 @@ async def main():
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         errs = []; bad = []
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&speed=3&q=1&lay=0&seed=5")
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&speed=3&q=1&lay=0&seed=5&mini=0")
         await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         code = await tv.evaluate("window.__room.code"); url = f"http://127.0.0.1:8080/game/join.html?room={code}&{Q}"
         here = lambda: tv.evaluate("window.__title.cats.map(c => c.t0 != null ? 1 : 0).join('')")
@@ -74,6 +74,7 @@ async def main():
         i = await turn_to(".shake"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await step(ph[i])
         await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); check("흔들어서 상자 열기", True, True)
         i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
+        await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) { q.off = performance.now(); window.__late = (window.__late || 0) + 1; } }, 100)")   # 시험 기계가 느려 휴대폰 신호가 늦어도 대신 고르지 않게(늦은 적이 있으면 아래에 적힘)
         for _ in range(20):   # 발판이 둘 넘게 나오는 차례까지
             i = await turn_to(""); await roll(ph[i])
             if await ph[i].evaluate("document.querySelectorAll('#pad .fh').length >= 2"): break
@@ -84,10 +85,10 @@ async def main():
         check("TV와 폰의 하트 수가 같음", await tv.evaluate("document.querySelectorAll('#bhp .hearts i').length"), await ph[i].evaluate("document.querySelectorAll('#pad .hearts i').length"))
         leak = await tv.evaluate("(() => { const B = window.__board, g = B.g, v = B.view(B.pending.slot), real = []; const walk = (l) => l.forEach((c) => { const e = B.route.edges[c.e]; if (c.cost != null && !g.S.known.has(c.e) && !e.vine && !e.bridge && !['shelf', 'front'].includes(B.route.nodes[c.id].kind)) real.push(c.e); walk(c.next); }); walk(v.step.path); return real; })()"); check("안 밟은 칸 체력은 안 보냄", leak, [])
         await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))
-        was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) q.off = performance.now(); }, 100)"); await ph[i].reload()   # 시험 기계가 느려 5초가 넘어도 대신 고르지 않게
+        was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await ph[i].reload()   # 시험 기계가 느려 5초가 넘어도 대신 고르지 않게
         try: await ph[i].wait_for_function("window.__join.step && window.__join.step.state.mode === 'pick'", timeout=20000)
         except Exception: print("멈춘 자리", i, was, await tv.evaluate("JSON.stringify([window.__board.pending, document.getElementById('bsay').textContent, window.__board.g.S.phase])"), await ph[i].evaluate("[window.__join.state, document.getElementById('pad').innerText]")); raise
-        await tv.evaluate("clearInterval(window.__hold)"); check("새로고침해도 고르던 화면(다시 안 굴림)", await now(), i)
+        await tv.evaluate("clearInterval(window.__hold)"); print("늦은 신호", await tv.evaluate("window.__late || 0")); check("새로고침해도 고르던 화면(다시 안 굴림)", await now(), i)
         await ph[i].wait_for_timeout(1500); stam = await tv.evaluate(f"window.__board.g.S.players[{i}].stam"); ask = await tv.evaluate("window.__board.pending.id"); await go(ph[i])
         await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=20000); await ph[i].wait_for_function(f"!window.__join.step || document.querySelectorAll('#pad .hearts i').length < {stam}", timeout=60000); check("출발하면 폰의 하트가 터짐", True, True); await ph[i].screenshot(path=str(OUT / "pad_run.png")); await tv.screenshot(path=str(OUT / "board_run.png"))
         await tv.wait_for_function("window.__board.pending", timeout=90000); i = await now()
@@ -141,8 +142,11 @@ async def main():
         await tv.wait_for_timeout(34000); check("30초 뒤 자리 비움", await here(), "0111")
         g = await phone(); check("새 휴대폰이 빈자리로", (await name(g))[:2], "1P")
         print("errors", errs, "실패", bad); await b.close(); return not errs and not bad
-peer = subprocess.Popen(["npx", "-y", "-p", "peer", "peerjs", "--port", "9000", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-web = subprocess.Popen(["python3", "-m", "http.server", "8080", "--bind", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-try: time.sleep(8); ok = asyncio.run(main())
-finally: peer.terminate(); web.terminate()
-raise SystemExit(0 if ok else 1)
+def serve(main):
+    """로컬 PeerJS 서버 + 정적 서버를 띄우고 main 을 돌림(mini_test.py 도 씀)"""
+    peer = subprocess.Popen(["npx", "-y", "-p", "peer", "peerjs", "--port", "9000", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    web = subprocess.Popen(["python3", "-m", "http.server", "8080", "--bind", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try: time.sleep(8); ok = asyncio.run(main())
+    finally: peer.terminate(); web.terminate()
+    raise SystemExit(0 if ok else 1)
+if __name__ == "__main__": serve(main)

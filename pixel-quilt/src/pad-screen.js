@@ -1,17 +1,20 @@
 // 말판을 하는 동안의 휴대폰 화면 하나: 글·단추 화면(pad-view.js)과 주사위 화면(pad-step.js)을 갈아 끼움. join.js 와 title.html?mock=1 이 함께 씀
-// view.step = {id, dice, path, rolled} 면 주사위 화면을 열고, view.jump = {s: step.id, e: 길, cost} 면 그 화면에서 한 칸 진행. 나머지는 글·단추 화면
+// view.step = {id, dice, path, rolled} 면 주사위 화면을 열고, view.jump = {s: step.id, e: 길, cost} 면 그 화면에서 한 칸 진행. 나머지는 글·단추 화면. view.mini 면 미니게임 조작 화면(pad-mini.js)
 import { drawPad, PAD_CSS } from './pad-view.js';
 import { createStep, STEP_CSS } from './pad-step.js';
+import { createMini, MINI_CSS } from './pad-mini.js';
 import { wait } from './hp-bar.js';
 export function createPadScreen(host, send) {
-  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: PAD_CSS + STEP_CSS }));
-  const pad = document.createElement('div'), box = document.createElement('div'); box.hidden = true; host.append(pad, box);
-  let s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
+  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: PAD_CSS + STEP_CSS + MINI_CSS }));
+  const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'); box.hidden = play.hidden = true; host.append(pad, box, play);
+  let mini = null, s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
   const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;
-  function text(v) { open = false; box.hidden = true; host.classList.remove('stepping'); s?.sleep(true); drawPad(pad, v, send); }
+  function text(v) { open = false; box.hidden = play.hidden = true; mini?.sleep(); host.classList.remove('stepping'); s?.sleep(true); drawPad(pad, v, send); }
   return {
     show(v) {
       latest = v;
+      if (v.mini) { open = false; s?.sleep(true); box.hidden = true; pad.innerHTML = ''; play.hidden = false; host.classList.add('stepping'); (mini ??= createMini(play, send)).show(v); return; }
+      if (!play.hidden) { play.hidden = true; mini.sleep(); host.classList.remove('stepping'); }
       if (v.step) {
         if (open && cur === v.step.id && !['go', 'run'].includes(s.state.mode)) return;   // 다시 이어졌을 때 같은 질문이면 그대로. 출발을 눌렀는데 TV 가 못 받았으면 다시 고름
         cur = v.step.id; open = true; crowns = num(v.crowns); queue = Promise.resolve(); pad.innerHTML = ''; box.hidden = false; host.classList.add('stepping');
