@@ -32,7 +32,7 @@ try:
     b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     for c in cats:
       pg=b.new_page(); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
-      pg.goto('http://localhost:5413/_catcheck.html'); pg.wait_for_function('window.ok',timeout=60000)
+      pg.goto('http://localhost:5413/_catcheck.html'); pg.wait_for_function('window.ok',timeout=60000); time.sleep(6); pg.wait_for_function('window.ok',timeout=60000)   # 처음 켠 vite 는 한 번 새로 고침
       o=pg.evaluate('c=>window.go(c)',c); open(f'/tmp/cat_{c}.jpg','wb').write(base64.b64decode(o.pop('img').split(',')[1])); print(json.dumps(o,ensure_ascii=False),er); pg.close()
     pg=b.new_page(); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.goto(f'http://localhost:5413/title.html?mock=1&n=4&cat={cats[0]}'); time.sleep(25); pg.screenshot(path='/tmp/cat_title.png',timeout=90000); print('title',er)
