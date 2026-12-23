@@ -1,0 +1,1 @@
+export{i as runFishGame}from"./fish-game-C-8Lpla6.js";

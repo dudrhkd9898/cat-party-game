@@ -10,6 +10,7 @@
 // runFogGame()은 끝나면 결과(이긴 팀·진 팀, MVP, 주운 물건·잡힌 횟수)를 돌려줌(말판 2대2 룰렛에 붙일 때 그대로 씀).
 import * as THREE from 'three';
 import { createFog, fogBot, FOG_ROLE, dirOf } from './game/fog-rules.js';
+import { loadProps } from './props.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
 import { mix as num } from './pad-view.js';
 
@@ -31,13 +32,14 @@ function makeCat(color) {
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), new THREE.MeshLambertMaterial({ color: '#444' })); nose.position.set(0, 0.28, -0.11); g.add(nose);
   return g;
 }
+// 유령(2026-12-23 사용자 그림대로, tools/creatures/make_ghost.py): 앞 = -Z, 키 0.91m. 불러오는 동안은 빈 묶음이라 게임이 기다리지 않음
 function makeMonster() {
-  const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: '#26282c', transparent: true });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.42, 4, 12), m); body.position.y = 0.52; g.add(body);
-  for (const x of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true })); e.position.set(x * 0.11, 0.8, -0.27); g.add(e);
-    const h = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 5), m); h.position.set(x * 0.17, 1.02, 0); h.rotation.z = -x * 0.35; g.add(h);
-  }
+  const g = new THREE.Group();
+  loadProps('ghost').then(({ Ghost: q }) => {
+    const c = q.attributes.color, a = new Float32Array(c.count * 3);      // 색의 알파 = 둘레 가림 → 색에 곱해 둠(이 화면은 찰흙 재질을 안 씀)
+    for (let i = 0; i < c.count; i++) { const k = 0.45 + 0.55 * (c.itemSize > 3 ? c.getW(i) : 1); a[i * 3] = c.getX(i) * k; a[i * 3 + 1] = c.getY(i) * k; a[i * 3 + 2] = c.getZ(i) * k; }
+    q.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.add(new THREE.Mesh(q.rotateY(Math.PI), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  });
   return g;
 }
 

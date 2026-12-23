@@ -180,7 +180,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   // ---------- 상어 ----------
   const shark = new THREE.Group(); const sharkBody = R.shark.clone(); shark.add(sharkBody); scene.add(shark);
   const sharkShade = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: '#1d5a6a', transparent: true, opacity: 0.32, depthWrite: false }));
-  sharkShade.geometry.scale(1.05, 0.26, 1); sharkShade.rotation.order = 'XYZ'; sharkShade.rotation.x = -Math.PI / 2; scene.add(sharkShade);
+  sharkShade.geometry.scale(1.12, 0.42, 1); sharkShade.rotation.order = 'XYZ'; sharkShade.rotation.x = -Math.PI / 2; scene.add(sharkShade);
   let shX = 2.4, shY = 0, shHead = Math.PI / 2, shTheta = 0, sharkLunge = -9;
   // ---------- 떠다니는 판자 ----------
   const floatGeo = (() => {
@@ -477,9 +477,11 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
           const [dx, dy] = SIDE_DIR[bite.side];
           const k = Math.min(bite.k, bite.cells.length - 1), [cx, cy] = G.cellXY(...bite.cells[k]);
           const q = clamp01((St - bite.t0) / (bite.at - bite.t0));
-          const off = St < bite.at ? 0.75 - 0.4 * q : 0.36;   // 다가와서 칸 바깥 면에 바짝
+          const off = St < bite.at ? 0.85 - 0.4 * q : 0.44;   // 다가와서 칸 바깥 면에 바짝(입이 칸에 닿게)
           tx = cx + dx * off; ty = cy + dy * off; faceX = cx; faceY = cy; fast = 2.4;
-          shTheta = Math.atan2((ty - bcy) / hy, (tx - bcx) / hx);
+          // 뗏목 밑으로 가로지르지 않게(등지느러미가 판자를 뚫고 나옴) 둘레를 돌아서 감
+          const want = Math.atan2((ty - bcy) / hy, (tx - bcx) / hx), d = Math.atan2(Math.sin(want - shTheta), Math.cos(want - shTheta)); shTheta += Math.sign(d) * Math.min(Math.abs(d), dt * 3.4);
+          if (Math.abs(d) > 0.35) { tx = bcx + Math.cos(shTheta) * hx; ty = bcy + Math.sin(shTheta) * hy; faceX = null; }
         } else {
           shTheta += dt * 0.55;
           tx = bcx + Math.cos(shTheta) * hx; ty = bcy + Math.sin(shTheta) * hy;

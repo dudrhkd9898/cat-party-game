@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { clayMaterial, makeSky, makeSea } from './clay-look.js';
 import { makeUniforms, PITCH } from './camp-scene.js';
+import { loadProps } from './props.js';
 
 const col = (h) => new THREE.Color(h);
 
@@ -35,7 +36,7 @@ export async function buildRaftScene(scene, o = {}) {
 
   const tex = (url) => new Promise((res, rej) => new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t); }, undefined, rej));
   const info = await (await fetch(base + name + '.json')).json();
-  const [gltf, aoT, shoreT] = await Promise.all([loadGLB(window.RAFT_GLB || base + name + '.glb'), tex(base + info.ao.file), tex(base + info.shore.file)]);
+  const [gltf, aoT, shoreT, sharkG] = await Promise.all([loadGLB(window.RAFT_GLB || base + name + '.glb'), tex(base + info.ao.file), tex(base + info.shore.file), loadProps('shark')]);
   U.uAoMap.value = aoT; U.uAoBox.value.set(...info.ao.box); U.uShore.value = shoreT; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max;
 
   const world = new THREE.Group(); scene.add(world);
@@ -53,11 +54,13 @@ export async function buildRaftScene(scene, o = {}) {
     if ((r = nm.match(/^Plank_(\d+)/))) { planks[+r[1]] = mesh; raftG.add(mesh); }
     else if ((r = nm.match(/^Log_(\d+)/))) { logs[+r[1]] = mesh; raftG.add(mesh); }
     else if ((r = nm.match(/^Rope_(\d+)_(\d+)/))) { ropes.push({ col: +r[1], log: +r[2], mesh }); raftG.add(mesh); }
-    else if (/^Shark/.test(nm)) shark = mesh;
+    else if (/^Shark/.test(nm)) return;   // 예전 상어(2026-12-23부터 props/shark.glb 를 씀)
     else if (/^Fish_small/.test(nm)) fishSmall = mesh;
     else if (/^Fish_big/.test(nm)) fishBig = mesh;
     else world.add(mesh);
   });
+  // 상어(tools/creatures/make_shark.py, 사용자 그림대로): 그림은 앞이 +Z → 게임은 앞이 +X, 길이 1.12m
+  shark = new THREE.Mesh(sharkG.Shark.rotateY(Math.PI / 2).scale(1.12, 1.12, 1.12), mat('shark')); shark.castShadow = shark.receiveShadow = true;
   const sea = makeSea(U, info.sea_z); scene.add(sea);
   function update(t) { U.uT.value = t; }
   return { info, U, sun, hemi, fill, world, raftG, planks, logs, ropes, shark, fishSmall, fishBig, sea, update };
