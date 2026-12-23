@@ -1,0 +1,111 @@
+// 안개 미로 장면(2026-12-24): 사용자 그림(art/reference/fog-maze-*-gemini-2026-12-24.png)의 밤 생울타리 미로. 그림과 파스텔 구름 섬 영상이 부딪히는 곳은 영상 쪽(사용자): 잎 무늬 대신 부푼 덩어리와 흘러내리는 밝은 덮개, 연보라 그늘, 분홍빛 구름.
+// 규칙의 자리와 보이는 조건은 그대로. 소품 public/props/fog.glb ← tools/props/make_fog.py
+// 같은 물건을 두 가지로 그림(setMon): 탈출 팀 화면 = 제 색 / 유령 팀 화면 = 물건마다 정한 한 가지 어두운 보랏빛(표지 덤불 색이 안 보이게)
+import * as THREE from 'three';
+import { makeUniforms } from './camp-scene.js';
+import { clayMaterial } from './clay-look.js';
+import { loadProps, propMaterial } from './props.js';
+import { rand, blotch, plainAO } from './hide-scene.js';
+import { loadClouds, createClouds } from './cloud.js';
+const C = (h) => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z), W = (x, y, h = 0) => V(x, h, -y), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const FOG_PAL = {
+  cat: { fog: '#46397f', dense: 0.15, sky: '#a79cf5', low: '#57488f', amb: 1.45, moon: '#c9c0ff', moonK: 0.85 },
+  mon: { fog: '#17122e', dense: 0.035, sky: '#8f86d8', low: '#3a3168', amb: 0.95, moon: '#b9b0f0', moonK: 0.45 },
+  path: '#c79aa6', path2: '#b18aa6', moss: '#57a08f', moss2: '#4a8c92', mist: '#a992dc',
+};
+const MONC = { hedge: '#8f86c2', path: '#3b3360', gate: '#a79bd6' };
+const NOISE = 'float fgH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float fgN(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(fgH(i), fgH(i + vec2(1, 0)), f.x), mix(fgH(i + vec2(0, 1)), fgH(i + vec2(1, 1)), f.x), f.y); }';
+
+/** 부드러운 동그라미 그림(빛 번짐, 발밑 그늘) */
+export function softDot(inner = 1) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, `rgba(255,255,255,${inner})`); g.addColorStop(0.35, `rgba(255,255,255,${inner * 0.55})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
+function starDot() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 7 : 30; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.closePath(); x.lineJoin = 'round'; x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke(); x.fill(); return new THREE.CanvasTexture(c); }
+
+function makeSkyDome(uT) {
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { uT, uLow: { value: C(FOG_PAL.cat.fog) }, uMid: { value: C('#4d3f96') }, uTop: { value: C('#211c56') }, uPuff: { value: C('#8d74c9') } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; uniform vec3 uLow, uMid, uTop, uPuff; uniform float uT; ${NOISE}
+void main(){ vec3 d = normalize(vD); float h = d.y, a = atan(d.x, d.z); vec3 c = mix(uLow, uMid, smoothstep(0.02, 0.28, h)); c = mix(c, uTop, smoothstep(0.22, 0.85, h));
+  vec2 q = d.xz / (0.35 + h); float n = fgN(q * vec2(1.6, 2.6) + uT * 0.02) * 0.6 + fgN(q * vec2(3.4, 5.2) - uT * 0.025) * 0.4; c = mix(c, uPuff, smoothstep(0.46, 0.74, n) * smoothstep(0.75, 0.12, h) * 0.55);
+  vec2 g = vec2((a / 6.2831853 + 0.5) * 56.0, h * 15.0), i = floor(g), f = g - i - 0.5 - (vec2(fgH(i), fgH(i + 5.3)) - 0.5) * 0.6; float s = fgH(i + 2.7), r = length(f * vec2(max(0.25, sqrt(max(0.0, 1.0 - h * h))) * 1.7, 1.0)); c += vec3(1.0, 0.93, 0.82) * step(0.66, s) * smoothstep(0.075 * s, 0.02 * s, r) * (0.6 + 0.4 * sin(uT * 1.6 + s * 40.0)) * smoothstep(0.1, 0.3, h);
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}` });
+  const o = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); o.frustumCulled = false; o.renderOrder = -1000; return o;
+}
+
+export async function buildFogScene(scene, G, seed = 1) {
+  const S = G.S, F = G.F, U = makeUniforms(), R = rand(seed * 613 + 11); plainAO(U); const uMon = { value: 0 }, off = { value: 0 }, uMist = { value: C(FOG_PAL.mist) };
+  /** 찰흙 재질 + 유령 화면의 한 색 + 바닥에 깔리는 안개 + 스스로 내는 빛(self) */
+  function fogMat(base, monC, { self = 0, mon = uMon, leaf = 0 } = {}) {
+    const before = base.onBeforeCompile, X = { uMon: mon, uMonC: { value: C(monC) }, uSelf: { value: self }, uMist, uMonPass: uMon, uT: U.uT }; base.userData.fog = X; if (leaf) base.defines = { ...base.defines, FOG_LEAF: leaf.toFixed(2) };
+    base.onBeforeCompile = (sh, r) => { before(sh, r); Object.assign(sh.uniforms, X);
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uMon, uSelf, uMonPass, uT; uniform vec3 uMonC, uMist; ${NOISE}\nvoid main() {`).replace('diffuseColor.a = 1.0;', 'diffuseColor.a = opacity; diffuseColor.rgb = mix(diffuseColor.rgb, uMonC, uMon);')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef FOG_LEAF
+  // 겹쳐 놓인 둥근 잎 뭉치: 칸마다 공 하나, 위에 놓인 공이 보이고 그 가장자리 밑은 그늘. 격자를 비스듬히 돌려 줄이 안 보이게
+  { vec3 q = mat3(0.77, 0.37, -0.52, -0.21, 0.92, 0.33, 0.60, -0.15, 0.79) * vClayWp * FOG_LEAF; q += 0.22 * sin(q.yzx * 1.7 + 1.3); vec3 b = floor(q - 0.5), c = q; float top = -1.0;
+    vec4 E[8]; float P[8]; for (int k = 0; k < 8; k++) { vec3 o = b + vec3(k & 1, (k >> 1) & 1, k >> 2), h = fract(sin(vec3(dot(o, vec3(127.1, 311.7, 74.7)), dot(o, vec3(269.5, 183.3, 246.1)), dot(o, vec3(113.5, 271.9, 124.6)))) * 43758.5453); E[k] = vec4(o + 0.25 + h * 0.5, 0.60 + 0.15 * h.x); P[k] = fract(h.z * 7.31 + h.y); E[k].w = distance(q, E[k].xyz) - E[k].w; if (E[k].w < 0.0 && P[k] > top) { top = P[k]; c = E[k].xyz; } }
+    float gap = 9.0; for (int k = 0; k < 8; k++) if (P[k] > top) gap = min(gap, E[k].w);
+    float near = mix(smoothstep(10.0, 3.0, length(vClayWp - cameraPosition)), 0.6, uMonPass), w = top < 0.0 ? 1.0 : 0.0, sh = smoothstep(0.0, 0.26, gap);
+    normal = normalize(normal + (viewMatrix * vec4((q - c) * mat3(0.77, 0.37, -0.52, -0.21, 0.92, 0.33, 0.60, -0.15, 0.79), 0.0)).xyz * 1.25 * near * (1.0 - w));
+    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.50, 0.55, 0.74), mix(vec3(0.94), vec3(1.10, 1.09, 0.98), fract(top * 5.7)), sh * (1.0 - w)), near); }
+#endif`)
+        .replace('#include <opaque_fragment>', `outgoingLight = max(outgoingLight, diffuseColor.rgb * uSelf * (0.55 + 0.45 * vColor.a));
+  { float far = length(vClayWp - cameraPosition), n = fgN(vClayWp.xz * 0.75 + vec2(uT * 0.10, uT * 0.04)) * 0.6 + fgN(vClayWp.xz * 1.9 - vec2(uT * 0.07, 0.0)) * 0.4; outgoingLight = mix(outgoingLight, uMist * 0.5, smoothstep(0.75, 0.0, vClayWp.y) * smoothstep(0.30, 0.75, n) * mix(smoothstep(0.9, 4.5, far) * 0.62, 0.0, uMonPass)); }\n#include <opaque_fragment>`); };
+    const key = base.customProgramCacheKey() + leaf; base.customProgramCacheKey = () => 'fog-' + key; return base;
+  }
+  const P = await loadProps('fog'), [Gh, clouds] = await Promise.all([loadProps('ghost'), loadClouds().catch(() => null)]);
+  const mats = { hedge: fogMat(propMaterial(U, { rim: 0.26, color: '#dcd2ff' }), MONC.hedge, { leaf: 5.2 }), puff: fogMat(propMaterial(U, { rim: 0.26, color: '#dcd2ff' }), MONC.hedge), gate: fogMat(propMaterial(U, { rim: 0.3, color: '#e6dcff' }), MONC.gate) }, mesh = (n, m, x, y, h = 0) => { const o = new THREE.Mesh(P[n], m); o.name = n; o.position.copy(W(x, y, h)); scene.add(o); return o; };
+
+  // ── 생울타리 ──
+  const walls = S.obs.filter((o) => o.kind === 'wall'); for (const o of walls) { const m = mesh(R() < 0.5 ? 'HedgeA' : 'HedgeB', mats.hedge, o.x, o.y, -0.03); m.rotation.y = Math.floor(R() * 4) * Math.PI / 2; m.scale.set(o.hw / 1.4, F.WALL_H / 3, o.hh / 1.4); }
+  const en = [Math.round(Math.cos(S.exitA)), Math.round(Math.sin(S.exitA))], [ex, ey] = G.exitPt(F.R), exT = en[0] ? ey : ex, D = 0.8;
+  for (const [nx, ny] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const end = F.R + (nx ? D : 0), runs = nx === en[0] && ny === en[1] ? [[-end, exT - F.ROAD / 2 - 0.02], [exT + F.ROAD / 2 + 0.02, end]] : [[-end, end]];
+    for (const [a, b] of runs) { const n = Math.max(1, Math.round((b - a) / 2.1)), s = (b - a) / n; for (let i = 0; i < n; i++) { const t = a + s * (i + 0.5), m = mesh(R() < 0.5 ? 'EdgeA' : 'EdgeB', mats.hedge, nx ? nx * F.R : t, nx ? t : ny * F.R, -0.03); m.rotation.y = Math.atan2(-nx, ny); m.scale.x = s / 2.36; } }
+  }
+  // ── 출구: 고양이 귀 돌문 + 문짝 둘 ──
+  const gate = new THREE.Group(); gate.position.copy(W(...G.exitPt(F.R + 0.10))); gate.rotation.y = Math.atan2(-en[0], en[1]); scene.add(gate); gate.add(new THREE.Mesh(P.Arch, mats.gate));
+  const doors = [-1, 1].map((s) => { const d = new THREE.Mesh(P.Door, mats.gate); d.position.x = s * 0.585; d.rotation.y = s > 0 ? Math.PI : 0; gate.add(d); return { d, s }; });
+  const dotT = softDot(), starT = starDot(), sprite = (map, color, blend = THREE.AdditiveBlending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity: 0, depthWrite: false, fog: false, blending: blend }));
+  const exitGlow = sprite(dotT, '#ffb347'); exitGlow.position.copy(W(...G.exitPt(F.R + 0.45), 1.0)); exitGlow.scale.set(2.6, 3.2, 1); scene.add(exitGlow); const exitLamp = new THREE.PointLight('#ffca80', 0, 4.5, 1.4); exitLamp.position.copy(W(...G.exitPt(F.R - 0.1), 0.9)); scene.add(exitLamp);
+
+  // ── 바닥: 길은 장밋빛, 울타리 밑은 물결치는 이끼. 점 색의 알파 = 울타리 밑 그늘 ──
+  const sd = (x, y) => { let d = F.R - Math.max(Math.abs(x), Math.abs(y)); const t = en[0] ? y : x, out = en[0] ? x * en[0] : y * en[1]; if (out > F.R - 0.6) d = Math.max(d, F.ROAD / 2 - Math.abs(t - exT)); for (const o of walls) { const qx = Math.abs(x - o.x) - o.hw, qy = Math.abs(y - o.y) - o.hh; d = Math.min(d, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)); } return d; };
+  { const half = F.R + 1.8, n = Math.round(half * 2 / 0.1), st = half * 2 / n, pos = [], col = [], idx = [], keep = [], [p1, p2, m1, m2] = [FOG_PAL.path, FOG_PAL.path2, FOG_PAL.moss, FOG_PAL.moss2].map(C), k = new THREE.Color(), q = new THREE.Color();
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = -half + i * st, y = -half + j * st, d = sd(x, y); keep.push(d > -0.28); const e = 0.13 + 0.17 * blotch(x * 2.3, y * 2.3, 3); k.copy(p1).lerp(p2, smooth(0.35, 0.8, blotch(x * 1.6, y * 1.6, 7))); q.copy(m1).lerp(m2, smooth(0.3, 0.75, blotch(x * 1.1, y * 1.1, 1))); k.lerp(q, smooth(e + 0.045, e - 0.045, d)); pos.push(x, 0.028 * smooth(e + 0.06, e - 0.05, d), -y); col.push(k.r, k.g, k.b, 0.30 + 0.70 * smooth(-0.05, 0.42, d)); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, e = c + 1; if (keep[a] || keep[b] || keep[c] || keep[e]) idx.push(a, b, e, a, e, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); mats.path = fogMat(clayMaterial('plain', U), MONC.path); scene.add(new THREE.Mesh(g, mats.path)); }
+  // 작은 풀 덩이와 꽃: 울타리 밑에만. 노랑·파랑은 찾을 물건 색이라 안 씀. 유령 화면에는 안 그림
+  const deco = new THREE.Group(); scene.add(deco);
+  for (const [name, count] of [['Puff', 260], ['FlowerS1', 26], ['FlowerS2', 34]]) { const o = new THREE.InstancedMesh(P[name], mats.puff, count), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0); let i = 0; for (let t = 0; i < count && t < 9000; t++) { const x = (R() - 0.5) * F.R * 2, y = (R() - 0.5) * F.R * 2, d = sd(x, y); if (d < 0.01 || d > (name === 'Puff' ? 0.09 : 0.2)) continue; const s = 0.55 + R() * 0.6; M.compose(W(x, y, 0.015), Q.setFromAxisAngle(Y, R() * 6.283), V(s, s, s)); o.setMatrixAt(i++, M); } o.count = i; o.frustumCulled = false; deco.add(o); }
+  // ── 덤불(표지 덤불은 탈출 팀 화면에서만 제 색) ──
+  const bushes = S.obs.filter((o) => o.kind === 'bush').map((o) => { const m = fogMat(propMaterial(U, { rim: 0.26, color: '#e6dcff' }), MONC.hedge); m.transparent = true; const b = mesh({ red: 'BushRed', violet: 'BushViolet', orange: 'BushOrange' }[o.mark] || 'BushG', m, o.x, o.y, -0.01); b.rotation.y = R() * 6.283; b.scale.setScalar(o.r / 0.58); return { o, m }; });
+  // ── 찾을 물건 = 보물 상자. 비춰야만 보이는 것은 그대로(화면 쪽에서 a 를 줌) ──
+  const shadowM = (k = 0.5) => new THREE.MeshBasicMaterial({ map: dotT, color: '#1a1238', transparent: true, opacity: k, depthWrite: false }), shade = (r, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), shadowM(k)); m.position.y = 0.034; m.renderOrder = 1; return m; };
+  const items = S.items.map((it, i) => { const g = new THREE.Group(), n = it.color === 'blue' ? 'ChestBlue' : 'ChestYellow', tint = it.color === 'blue' ? '#6db8ff' : '#ffd25a', m = fogMat(propMaterial(U, { rim: 0.4 }), '#ffffff', { self: 0.85, mon: off }); m.transparent = true; m.opacity = 0;
+    const body = new THREE.Mesh(P[n], m), line = new THREE.Mesh(P[n], new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false, fog: false })), glow = sprite(dotT, tint), sh = shade(0.26, 0), stars = [0, 1, 2, 3].map(() => { const s = sprite(starT, '#fff3c4'); g.add(s); return s; }); glow.scale.setScalar(0.95); glow.position.y = 0.12; g.add(sh, body, line, glow); g.position.copy(W(it.x, it.y)); scene.add(g);
+    return { g, body, line, a: 0, flashT: -9, draw(t, a, fl) { m.opacity = a; body.position.y = 0.03 + Math.abs(Math.sin(t * 2.2 + i)) * 0.025; body.rotation.y = i * 1.3 + Math.sin(t * 1.4 + i) * 0.22; line.position.copy(body.position); line.rotation.copy(body.rotation); line.material.opacity = fl; line.visible = fl > 0; line.scale.setScalar(1.12 + (1 - fl) * 0.5); glow.material.opacity = a * (0.24 + 0.06 * Math.sin(t * 3 + i)); sh.material.opacity = a * 0.6; g.visible = a > 0.004 || fl > 0;
+      stars.forEach((s, k) => { const q = (t * 0.55 + k * 0.25 + i * 0.13) % 1, w = k * 1.7 + i; s.position.set(Math.cos(w) * 0.2, 0.10 + q * 0.26, Math.sin(w) * 0.14); s.scale.setScalar(0.055 * Math.sin(q * Math.PI)); s.material.opacity = a; }); } }; });
+  // ── 유령 ──
+  const ghost = new THREE.Group(), ghostM = fogMat(propMaterial(U, { rim: 0.55, color: '#f4eeff' }), '#ffffff', { self: 0.42, mon: off }), ghostBody = new THREE.Mesh(Gh.Ghost.clone().rotateY(Math.PI), ghostM), ghostGlow = sprite(dotT, '#b9a4ff'), ghostSh = shade(0.5, 0.55); ghostGlow.position.y = 0.5; ghostGlow.scale.set(1.9, 2.0, 1); ghost.add(ghostBody, ghostGlow, ghostSh); scene.add(ghost);
+  // ── 하늘, 별, 울타리 너머 큰 구름(탈출 팀 화면에만) ──
+  const sky = makeSkyDome(U.uT); scene.add(sky); let puff = null;
+  if (clouds) { const N = 13, list = [...Array(N)].map((_, i) => ({ kind: i % 4 })); puff = createClouds(clouds, list, { pal: 'night', halo: 0 }); list.forEach((_, i) => { const a = i / N * 6.283 + R() * 0.3, r = 17 + R() * 5; puff.set(i, Math.cos(a) * r, 3.8 + R() * 3.4, Math.sin(a) * r, 2.2 + R() * 1.5, R() * 6.283, 0.25); }); puff.flush(); scene.add(puff.group); }
+  const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1), moon = new THREE.DirectionalLight('#ffffff', 1); moon.position.set(-4, 9, 5); scene.add(hemi, moon);
+  const looks = ['cat', 'mon'].map((k) => { const p = FOG_PAL[k]; return { fog: new THREE.FogExp2(p.fog, p.dense), bg: C(p.fog), sky: C(p.sky), low: C(p.low), moon: C(p.moon), amb: p.amb, moonK: p.moonK }; }); let openK = 0;
+  return { U, P, items, bushes, ghost, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
+    update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
+    /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기 */
+    pass(ti, cam, plain) { const L = looks[ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat; if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (cat) sky.position.copy(cam.position);
+      for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.10; } };
+}
+
+/** 초록 빛줄기: 손전등에서 멀어질수록, 가장자리로 갈수록 옅어짐. 꼭짓점이 원점, +Z 로 1 */
+export function makeBeam(color) {
+  const g = new THREE.ConeGeometry(1, 1, 40, 12, true); g.translate(0, -0.5, 0); g.rotateX(-Math.PI / 2);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: C(color) }, uK: { value: 0.3 } },
+    vertexShader: 'varying float vZ; varying vec3 vN, vV; void main(){ vZ = position.z; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'varying float vZ; varying vec3 vN, vV; uniform vec3 uC; uniform float uK; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uC, uK * pow(1.0 - clamp(vZ, 0.0, 1.0), 1.15) * smoothstep(0.0, 0.22, e)); \n#include <colorspace_fragment>\n}' });
+  return new THREE.Mesh(g, m);
+}

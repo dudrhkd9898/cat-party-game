@@ -5,6 +5,7 @@ import { loadGLB } from './load-glb.js';
 
 /** 색: 가운데, 가장자리 쪽(밝게 번짐), 윗덩어리의 그늘, 아랫덩어리, 아랫덩어리 가장자리 쪽, 빛나는 테 (모두 영상에서 잰 색) */
 export const CLOUD_PAL = {
+  night: ['#8f7cc9', '#b9a2e0', '#6a5aa8', '#574a97', '#7566b4', '#b39cdc'],      // 밤(안개 미로): 분홍 구름을 달빛 아래로
   pink: ['#f9d6e5', '#fff3ee', '#e3bfe0', '#c8b3ec', '#dccbf7', '#fffdf3'],      // 뒤쪽 큰 구름(분홍빛 흰색) + 연보라 아래
   far: ['#ffd9d2', '#ffeedd', '#f6c2c4', '#e9b9d2', '#f3cbd8', '#fff6e4'],       // 먼바다 구름바다(복숭아빛)
   foam: ['#f4fdff', '#ffffff', '#cdeef4', '#bfe3f0', '#dcf5f8', '#ffffff'],      // 폭포 물보라

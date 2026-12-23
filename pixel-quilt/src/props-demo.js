@@ -10,6 +10,7 @@ const SETS = {
   hide: ['숨바꼭질', [['CellA', 'CellB', 'CellC', 'FallA', 'FallB', 'FallC', 'RockCell', 'PotCell'], ['Fence', 'CAT', 'Lantern', 'LeafPile', 'Hammer', 'Firefly', 'Leaf0', 'Leaf1', 'Leaf2', 'Leaf3']]],
   fish: ['물고기 기계', [['StandBlue', 'TrayBlue', 'FrameRed', 'Stall'], ['FunnelBlue', 'FunnelRed', 'GearBlue', 'GearRed', 'LeverBlue', 'LeverRed', 'LeverBase', 'SpoutBlue', 'Basket', 'CAT', 'Mast', 'Crate', 'Barrel', 'BuoyBlue', 'BuoyRed'], ['Fish0', 'Fish1', 'Fish2', 'Fish9', 'PlankA', 'PlankB', 'Dinghy']]],
   boat: ['종이배', [['Wheel', 'Mill', 'Dock', 'GoalPost', 'WheelPost', 'Crown'], ['BoatBlue', 'BoatRed', 'CAT', 'Bear', 'Beaver', 'Duck', 'Duckling', 'Hive', 'DamA', 'DamGate', 'Stal', 'Log', 'Stump', 'Sign'], ['Balloon0', 'Balloon1', 'Balloon2', 'Oar', 'FlagBlue', 'CannonBlue', 'CannonRed', 'Trunk0', 'Cattail', 'LilyA', 'LilyB', 'Bee', 'Drop', 'Geyser']]],
+  fog: ['안개 미로', [['HedgeA', 'EdgeB', 'Arch', 'HedgeB'], ['BushG', 'BushRed', 'BushViolet', 'BushOrange', 'Door'], ['ChestYellow', 'ChestBlue', 'CAT', 'Torch', 'TuftS1', 'TuftS2', 'FlowerS1', 'FlowerS2']]],
 };
 export { SETS };
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; view.append(renderer.domElement);
