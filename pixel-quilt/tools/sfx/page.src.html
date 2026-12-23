@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥봉섬 효과음 고르기</title>
+<meta name="claude:search" content="고양이 파티 게임 냥봉섬의 효과음을 자리마다 두세 개씩 들어 보고 고르는 페이지. 타이틀, 말판, 미니게임별로 소리 자리가 나뉘어 있고, 누르면 소리가 나며 고른 것이 저장된다. 바다색 머리와 크림색 목록.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+@font-face{font-family:Kedu;src:url(kedu.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light dark;--sea:light-dark(#1f7f88,#0f4c55);--foam:light-dark(#fff,#e9f6f3);--bg:light-dark(#fff6e4,#16262b);--card:light-dark(#fff,#20363c);--ink:light-dark(#4a2c22,#fbeedb);--sub:light-dark(#7a5a4b,#c3b3a2);--line:light-dark(#eadcc3,#34505a);--coral:light-dark(#d9533a,#ff8a70);--pick:light-dark(#ffe9a8,#5a4a1c);--wave:light-dark(#1f7f88,#6fc6c4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;padding-bottom:104px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+h1,h2,h3{font-family:Kedu,Jua,sans-serif;font-weight:400;line-height:1.1;margin:0}
+.in{max-width:1120px;margin:0 auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--sea);color:var(--foam);padding:30px 0 0}
+header .in{display:grid;gap:14px 32px;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+h1{font-size:clamp(32px,6vw,50px)}
+header p{margin:8px 0 0;max-width:56ch}
+.all{min-height:52px;padding:0 24px;border-radius:99px;background:#ffd44c;color:#4a2c22;font:20px/1 Kedu,Jua,sans-serif}
+#sea{display:block;width:100%;height:96px;margin-top:10px}
+nav{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:2px solid var(--line)}
+nav .in{display:flex;gap:6px;overflow-x:auto;padding-block:8px;scrollbar-width:none}
+nav a{flex:none;display:grid;place-items:center;min-height:44px;padding:0 14px;border-radius:99px;color:var(--ink);text-decoration:none}
+nav a.on{background:var(--sea);color:var(--foam)}
+@media(max-width:640px){header .in{grid-template-columns:1fr}.all{width:100%}}
+</style>
+<header><div class="in"><div><h1>냥봉섬 효과음 고르기</h1><p>소리를 누르면 들려요. 추천을 미리 골라 뒀으니 마음에 안 드는 자리만 바꿔 주세요. '3가지'라고 적힌 소리는 누를 때마다 조금씩 달라요. 고른 것은 저절로 저장돼요.</p></div>
+<button class="all" id="all">고른 소리 이어 듣기</button></div><svg id="sea" aria-hidden="true"></svg></header>
+<nav aria-label="자리 묶음"><div class="in" id="nav"></div></nav>
+<style>
+section{padding-top:34px;scroll-margin-top:52px}
+section h2{font-size:30px;margin-bottom:10px}
+.slot{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:8px 22px;padding:16px 0;border-top:2px solid var(--line);scroll-margin:120px}
+.slot h3{font-size:21px;line-height:1.25}.slot p{margin:3px 0 0;color:var(--sub);font-size:15px;line-height:1.4}
+.no{min-height:44px;padding:0;color:var(--sub);text-decoration:underline;text-underline-offset:4px;font-size:15px}
+.slot.none .no{color:var(--coral)}
+.cs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.c{display:grid;grid-template-rows:1fr auto;border-radius:18px;background:var(--card);border:2px solid var(--line);overflow:hidden}
+.c.on{background:var(--pick);border-color:var(--coral)}
+.hear{display:grid;gap:4px;align-content:start;text-align:left;padding:10px 12px 8px}
+.w{display:flex;align-items:center;gap:2px;height:34px}.w i{flex:1;border-radius:3px;background:var(--wave);height:calc(var(--h)*1%)}
+.w i.p{background:var(--coral)}
+.hear b{font-weight:400;font-size:16px;line-height:1.3}.hear small{font-size:13px;color:var(--sub)}
+.sel{min-height:44px;border-top:2px solid var(--line);font-size:15px;display:flex;align-items:center;justify-content:center;gap:7px}
+.sel::before{content:"";box-sizing:border-box;flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--sub)}
+.c.on .sel{border-color:transparent}.c.on .sel::before{border:6px solid var(--coral)}
+@media(max-width:760px){.slot{grid-template-columns:1fr;padding:14px 0 6px}.cs{grid-template-columns:1fr;gap:8px}.c{grid-template:auto/minmax(0,1fr) 104px}.sel{border-top:0;border-left:2px solid var(--line)}.hear{grid-template-columns:88px minmax(0,1fr);column-gap:12px;align-items:center}.w{grid-row:1/3}.hear small{align-self:start}.no{justify-self:start}}
+</style>
+<main class="in" id="main"></main>
+<style>
+.gap ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:2px 28px}
+.gap li{padding:12px 0;border-top:2px solid var(--line)}.gap b{display:block;font:20px/1.3 Kedu,Jua,sans-serif}
+.gap p{margin:0 0 12px;color:var(--sub)}
+label{display:block;font:20px/1.3 Kedu,Jua,sans-serif;margin:30px 0 8px}
+textarea{width:100%;min-height:96px;padding:12px 14px;border:2px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);font:16px/1.5 Jua,sans-serif;resize:vertical}
+.rule{color:var(--sub);font-size:15px}
+#bar{position:fixed;inset:auto 0 0;z-index:4;background:var(--sea);color:var(--foam)}
+#bar .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding-block:12px}
+#now{font-size:16px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#done{min-height:48px;padding:0 22px;border-radius:99px;background:var(--foam);color:#4a2c22;font:19px/1 Kedu,Jua,sans-serif}
+#out{margin-top:16px}#out[hidden]{display:none}
+</style>
+<div class="in"><section class="gap" id="none"><h2>이 묶음에는 없는 소리</h2><p>게임에 필요하지만 받으신 파일에는 맞는 것이 없어서 따로 구해야 해요.</p>
+<ul><li><b>고양이 목소리</b>냥, 하악, 헉, 웃음. 리액션 버튼과 놀랄 때</li><li><b>버튼 톡</b>휴대폰에서 누를 때마다 나는 아주 작은 소리</li><li><b>배경 음악</b>타이틀, 말판, 미니게임, 우승</li><li><b>섬의 배경 소리</b>잔잔한 파도, 새, 밤 풀벌레</li><li><b>물 위 찰박</b>받으신 물소리는 대부분 물속에서 녹음한 거예요</li><li><b>발소리</b>풀, 나무, 모래 위를 걸을 때</li></ul>
+<label for="memo">따로 하고 싶은 말</label><textarea id="memo" placeholder="예: 점프 소리는 더 짧게, 유령은 덜 무섭게"></textarea>
+<div id="out" hidden><label for="txt">고른 목록</label><textarea id="txt" readonly></textarea></div>
+<p class="rule">이 페이지 링크는 혼자만 써 주세요. 받으신 소리의 라이선스가 소리 파일을 남에게 나눠 주는 것을 막고 있어요.</p></section></div>
+<div id="bar"><div class="in"><div id="now" role="status">소리를 불러오는 중</div><button id="done">다 골랐어요</button></div></div>
+<script>
+{
+const G=/*GROUPS*/,M=/*META*/;
+const $=(q,e=document)=>e.querySelector(q),main=$('#main'),now=$('#now'),memo=$('#memo'),KEY='nyb-sfx-1',slots=G.flatMap(g=>g.s),by=Object.fromEntries(slots.map(s=>[s.id,s]));
+let st={sel:{},note:'',done:false,at:0},clips=null,db=null,urls={},turn={},cur=null,seq=null,raf=0;
+const chosen=id=>id in st.sel?st.sel[id]:by[id].c[0];
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.sel)st={...st,...o}}catch(e){}
+$('#nav').innerHTML=G.map(g=>`<a href="#${g.id}">${g.t}</a>`).join('')+'<a href="#none">없는 소리</a>';
+main.innerHTML=G.map(g=>`<section id="${g.id}"><h2>${g.t}</h2>${g.s.map(s=>`<div class="slot" data-s="${s.id}"><div><h3>${s.t}</h3><p>${s.w}</p><button class="no" aria-pressed="false">다 별로예요</button></div><div class="cs">${s.c.map((c,i)=>{const m=M[c];return `<div class="c" data-c="${c}"><button class="hear" aria-label="${s.t}: ${m.ko} 듣기"><span class="w">${[...m.w].map(x=>`<i style="--h:${8+(x.charCodeAt(0)-97)*3.68}"></i>`).join('')}</span><b>${m.ko}</b><small>${m.d.toFixed(1)}초${m.n>1?', '+m.n+'가지':''}${i?'':', 추천'}</small></button><button class="sel" aria-pressed="false">고르기</button></div>`}).join('')}</div></div>`).join('')}</section>`).join('');
+function paint(){for(const e of document.querySelectorAll('.slot')){const c=chosen(e.dataset.s);e.classList.toggle('none',c==='');const n=$('.no',e);n.setAttribute('aria-pressed',c==='');n.textContent=c===''?'다시 찾아 주세요로 표시됨':'다 별로예요';for(const k of e.querySelectorAll('.c')){const on=k.dataset.c===c;k.classList.toggle('on',on);const b=$('.sel',k);b.setAttribute('aria-pressed',on);b.textContent=on?'고름':'고르기'}}}
+const count=()=>{const n=slots.filter(s=>chosen(s.id)==='').length,c=slots.filter(s=>st.sel[s.id]&&st.sel[s.id]!==s.c[0]).length;return `소리 자리 ${slots.length}곳. 바꾼 곳 ${c}, 다시 찾을 곳 ${n}`};
+let tm=0,busy=false,again=false;
+async function push(){if(!db)return;if(busy){again=true;return}busy=true;try{await db.doc('picks/main').set({sel:Object.fromEntries(slots.map(s=>[s.id,chosen(s.id)])),note:st.note,done:st.done,at:st.at})}catch(e){}busy=false;if(again){again=false;push()}}
+function save(){st.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}clearTimeout(tm);tm=setTimeout(push,700)}
+const au=new Audio();
+function url(c){const m=clips[c],k=turn[c]=((turn[c]??-1)+1)%m.length,id=c+k;if(!urls[id]){const b=atob(m[k]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);urls[id]=URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}))}return urls[id]}
+function clear(){cancelAnimationFrame(raf);if(cur)for(const i of cur.querySelectorAll('.w i.p'))i.classList.remove('p');cur=null}
+function tick(){if(!cur)return;const L=cur.querySelectorAll('.w i'),p=au.duration?au.currentTime/au.duration*L.length:0;L.forEach((i,k)=>i.classList.toggle('p',k<=p));raf=requestAnimationFrame(tick)}
+function play(k){if(!clips)return;clear();cur=k;const s=by[k.closest('.slot').dataset.s];now.textContent=`${s.t}: ${M[k.dataset.c].ko}`;au.src=url(k.dataset.c);draw(M[k.dataset.c].w);const p=au.play();if(p)p.catch(()=>{now.textContent='소리가 막혔어요. 한 번 더 눌러 주세요';stop()});raf=requestAnimationFrame(tick)}
+const all=$('#all');
+function stop(){seq=null;all.textContent='고른 소리 이어 듣기'}
+function next(){if(!seq)return;const id=seq.shift();if(!id){stop();now.textContent=count();return}const e=$(`.slot[data-s="${id}"]`),k=$(`.c[data-c="${chosen(id)}"]`,e);e.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});play(k)}
+au.addEventListener('ended',()=>{clear();if(seq)setTimeout(next,420);else now.textContent=count()});
+all.onclick=()=>{if(seq){stop();au.pause();clear();now.textContent=count();return}if(!clips)return;seq=slots.map(s=>s.id).filter(i=>chosen(i)!=='');all.textContent='멈추기';next()};
+main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=b.closest('.slot').dataset.s,k=b.closest('.c');if(b.className==='hear'){if(seq)stop();play(k);return}st.sel[s]=k?k.dataset.c:chosen(s)===''?by[s].c[0]:'';st.done=false;paint();save();if(!seq)now.textContent=count()});
+memo.value=st.note;memo.oninput=()=>{st.note=memo.value;save()};
+const list=()=>G.map(g=>g.t+'\n'+g.s.map(s=>{const c=chosen(s.id);return `- ${s.t}: ${c?M[c].ko+' ('+c+')':'다시 찾기'}`}).join('\n')).join('\n\n')+(st.note?'\n\n하고 싶은 말: '+st.note:'');
+$('#done').onclick=async()=>{st.done=true;save();clearTimeout(tm);if(db){await push();now.textContent='저장했어요. 대화창에 "골랐어"라고 보내 주세요';return}$('#out').hidden=false;$('#txt').value=list();let ok=false;try{await navigator.clipboard.writeText(list());ok=true}catch(e){}now.textContent=ok?'목록을 복사했어요. 대화창에 붙여 넣어 주세요':'아래 목록을 복사해서 대화창에 붙여 넣어 주세요';$('#out').scrollIntoView({block:'center'})};
+const sea=$('#sea');let W='';
+function draw(w){W=w||W||'cegikmonljhfdbacegikmonljhgf';const n=W.length,x=sea.clientWidth||800,f=(k,a)=>{let d=`M0 96V${60+k}`;const p=[...W].map((c,i)=>[i/(n-1)*x,62+k-(c.charCodeAt(0)-97)/25*a*(i%2?1:.45)]);p.forEach((q,i)=>{if(!i){d+=`L${q}`;return}const r=p[i-1],m=(r[0]+q[0])/2;d+=`C${m} ${r[1]} ${m} ${q[1]} ${q[0]} ${q[1]}`});return d+`V96Z`};
+sea.setAttribute('viewBox',`0 0 ${x} 96`);sea.innerHTML=`<path d="${f(4,58)}" fill="#fff" opacity=".22"/><path d="${f(12,40)}" fill="#fff" opacity=".35"/><path d="${f(24,20)}" style="fill:var(--bg)"/>`}
+const ro=new ResizeObserver(()=>draw());ro.observe(sea);
+const links=[...document.querySelectorAll('#nav a')],io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting)links.forEach(a=>{const on=a.hash==='#'+e.target.id;a.classList.toggle('on',on);if(on){const p=a.parentNode;p.scrollLeft=a.offsetLeft-p.offsetLeft-p.clientWidth/2+a.clientWidth/2}})},{rootMargin:'-20% 0px -70% 0px'});
+document.querySelectorAll('section').forEach(s=>io.observe(s));
+paint();
+(async()=>{try{const r=await fetch('clips.json');if(!r.ok)throw 0;const rd=r.body.getReader(),ps=[];let n=0;for(;;){const {done,value}=await rd.read();if(done)break;ps.push(value);n+=value.length;now.textContent=`소리를 불러오는 중 ${(n/1048576).toFixed(1)}MB / 4.2MB`}const a=JSON.parse(await new Blob(ps).text());clips=Object.fromEntries(a.map(x=>[x.id,x.a]));now.textContent=count()}catch(e){now.textContent='소리를 못 불러왔어요. 새로 고쳐 주세요'}})();
+(async()=>{try{db=await window.claude?.use?.('db')||null;if(!db)return;const s=await db.doc('picks/main').get();if(s.exists){const d=s.data();if((d.at||0)>st.at){st={sel:{...d.sel},note:d.note||'',done:!!d.done,at:d.at};if(document.activeElement!==memo)memo.value=st.note;paint();if(clips&&!cur)now.textContent=count()}else if(st.at>(d.at||0))push()}else if(st.at)push()}catch(e){}})();
+}
+</script></body></html>
