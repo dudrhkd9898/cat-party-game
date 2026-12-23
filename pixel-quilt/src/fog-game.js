@@ -253,7 +253,7 @@ export async function runFogGame(o) {
     { s: '3개를 모으면 문이 열려요', set: () => { S.cat.have = 2; goal.x = GX; }, see: (e) => e.type === 'pick' && onF(0, S.cat.x, S.cat.y, 0.2), input: act({ run: { sy: 1 } }) },
     { s: '문으로 나가면 탈출 팀 승리', set: () => { S.open = true; const [a, b] = G.exitPt(F.R - 1.6), [e, f] = G.exitPt(F.R + 1), y = Math.atan2(-(e - a), f - b); body(S.cat, a, b, y); S.yaw[0] = y; S.light = false; body(S.mon, -a, -b, 0); }, now: (t) => t > 1.5 && onF(0, ...G.exitPt(F.R), 0.9), input: act({}) },
     { s: '유령을 비추면 눈이 부셔 멈춰요', set: () => { S.open = false; S.cat.have = 0; stage(-3.4, -1.2, true); }, see: (e) => e.type === 'flash' && onF(0, S.mon.x, S.mon.y, 0.6), input: act({}) },
-    { s: '두 번 잡으면 유령 팀 승리', set: () => { S.cat.caught = 0; stage(-3.4, -1.9, false); }, now: (t) => { goal = t; return t > 1.2 && S.grabOK && onF(1, S.mon.x, S.mon.y, 0.4); }, input: (k) => (who('mon') === k ? { sy: goal < 0.7 ? 0.6 : 0 } : who('run') === k ? { sy: 0.15 } : who('mlook') === k ? { grab: goal > 1 && S.grabOK } : {}) },
+    { s: '두 번 잡으면 유령 팀 승리', set: () => { S.cat.caught = 0; stage(-3.4, -1.9, false); }, now: (t) => { goal = t; return t > 1.2 && (S.grabOK || t > 3) && onF(1, S.mon.x, S.mon.y, 0.4); }, input: (k) => (who('mon') === k ? { sy: goal < 0.7 ? 0.6 : 0 } : who('run') === k ? { sy: 0.15 } : who('mlook') === k ? { grab: goal > 1 && S.grabOK } : {}) },
   ]);
   function stepOnce() {
     const inputs = {};

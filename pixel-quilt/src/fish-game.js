@@ -215,7 +215,7 @@ export async function runFishGame(o) {
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const pace = createPace(() => fit());
-  const fit = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio) * pace.k); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
+  const fit = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio) * pace.k * (wrap.classList.contains('win') ? 1.6 : 1)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
   fit();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';

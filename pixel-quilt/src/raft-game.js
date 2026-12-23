@@ -81,7 +81,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   let U = null;
   const fit = () => {
-    const w = wrap.clientWidth, h = wrap.clientHeight, pr = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2);
+    let w = wrap.clientWidth, h = wrap.clientHeight, pr = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2);
+    if (wrap.classList.contains('win')) pr *= 1.6;      // 시연 창은 작고 그림을 확대하므로 더 촘촘히
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (U) U.uRes.value.set(w * pr, h * pr);
   };
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';

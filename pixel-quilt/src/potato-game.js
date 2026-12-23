@@ -55,7 +55,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   let U = null;
   const fit = () => {
     const w = wrap.clientWidth, h = wrap.clientHeight;
-    const pr = CAMP ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2) : Math.min(1, LOWH / Math.max(1, h));
+    let pr = CAMP ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2) : Math.min(1, LOWH / Math.max(1, h));
+    if (wrap.classList.contains('win')) pr *= 1.6;      // 시연 창은 작고 그림을 확대하므로 더 촘촘히
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (U) U.uRes.value.set(w * pr, h * pr);
   };
   renderer.domElement.style.cssText = `position:absolute;inset:0;width:100%;height:100%;${CAMP ? '' : 'image-rendering:pixelated'}`;
