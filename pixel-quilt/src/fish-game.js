@@ -23,12 +23,13 @@ const STAGE_MSG = { 2: ' · 구멍이 움직여요', 3: ' · 칸막이도 움직
 // 4단계부터 색깔 구멍: 0 노랑 동그란 물고기, 1 초록 긴 물고기, 2 보라 넓적한 물고기(한 가지일 때는 흰색 동그란 물고기)
 export const KIND_COL = ['#f2c84b', '#5cc27a', '#a47be0'];
 export const KIND_NAME = ['노랑 동글이', '초록 길쭉이', '보라 넓적이'];
-const PITCH = THREE.MathUtils.degToRad(56);   // 쟁반 안이 잘 보이게 다른 게임(40°)보다 위에서 내려다봄
+const PITCH = THREE.MathUtils.degToRad(42), FOV = 21;   // 레일과 바다가 보이게 낮춤(2026-12-23). 틀이 높아서 앞 윗테가 쟁반 뒤쪽으로 넘어가 보임
 const W = (x, y, h = 0) => V(x, h, -y);
-const TRAY_X = [-1.4, 1.4], TRAY_H = 1.0, MAX_ANG = THREE.MathUtils.degToRad(7);
+const TRAY_X = [-1.4, 1.4], TRAY_H = 0.8, MAX_ANG = THREE.MathUtils.degToRad(7);
 const gray = (v) => new THREE.MeshStandardMaterial({ color: new THREE.Color(v, v, v), roughness: 1, flatShading: true });
 const shadowAll = (o) => o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
 
+const FRAME_Z = 1.25;   // 쟁반 바닥에서 꼭대기 틀까지
 let LK = null;      // 꾸민 장면(fish-scene.js): 아래 만들기 함수들이 회색 도형 대신 둥근 소품을 씀
 /** 쟁반 안(칸막이·구멍·비탈·회전문): 물고기를 하나 얻을 때마다 새로 만듦 */
 function makeInside(L, team = 0) {
@@ -87,7 +88,7 @@ function makeInside(L, team = 0) {
 /** 쟁반 안(꾸민 장면): 둥근 칸막이, 도톰한 구멍 테, 얼음·해초·자석 칸, 비탈 */
 function makeInsideLook(L, team) {
   const g = new THREE.Group(), movers = g.userData.movers = [], T = TINT[team], at = (m, x, y, h) => { m.position.copy(W(x, y, h)); g.add(m); return m; }, colored = (L.nK || 1) > 1;
-  for (const w of L.walls) { if (w.rim) continue; const m = at(LK.box(w.hx * 2, w.slide ? 0.125 : 0.105, w.hy * 2, w.slide ? T.dark : T.mid, 0.016), w.x, w.y, 0.05); if (w.slide) movers.push({ o: w, meshes: [m], h: 0.05 }); }
+  for (const w of L.walls) { if (w.rim) continue; const m = at(LK.box(w.hx * 2 + 0.022, w.slide ? 0.145 : 0.125, w.hy * 2 + 0.022, w.slide ? T.dark : T.mid, 0.02), w.x, w.y, 0.055); if (w.slide) movers.push({ o: w, meshes: [m], h: 0.055 }); }
   for (const h of L.holes) {
     if (h.move) { const len = h.move.amp * 2 + h.r * 2, a = h.move.ax === 'x'; at(LK.box(a ? len : h.r * 1.4, 0.006, a ? h.r * 1.4 : len, '#d9c8ac', 0.003), a ? h.move.c : h.x, a ? h.y : h.move.c, 0.0); }
     const d = at(new THREE.Mesh(new THREE.CircleGeometry(h.r, 28), new THREE.MeshBasicMaterial({ color: '#3a3154', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })), h.x, h.y, 0.006); d.rotation.x = -Math.PI / 2; d.renderOrder = 1;
@@ -120,11 +121,15 @@ function makeMachine(team) {
   const holder = new THREE.Group();
   holder.position.copy(W(TRAY_X[team], 0, 0));
   if (LK) {
-    const C = team ? 'Red' : 'Blue', T = TINT[team], add = (to, n, x = 0, y = 0, h = 0, s = 1) => { const m = LK.prop(n); m.position.copy(W(x, y, h)); m.scale.setScalar(s); to.add(m); return m; }, side = team === 0 ? -1 : 1, tray = new THREE.Group(), funnel = new THREE.Group(), basket = new THREE.Group();
-    add(holder, 'Stand' + C, 0, 0, -0.045); tray.position.y = TRAY_H; holder.add(tray); add(tray, 'Tray' + C); add(tray, 'Frame' + C); funnel.position.y = 0.36; add(funnel, 'Funnel' + C, 0, 0, 0, 0.92); tray.add(funnel); basket.position.copy(W(side * (FISH.TW / 2 - 0.25), -FISH.TH / 2 - 0.55, 0)); add(basket, 'Basket'); holder.add(basket);
-    const ox = side * FISH.TW / 2, fy = -FISH.TH / 2, path = new THREE.CatmullRomCurve3([W(side * 0.17, -0.12, TRAY_H - 0.18), W(side * 0.4, -0.4, 0.6), W(side * 0.8, fy - 0.15, 0.5), W(side * 0.45, fy - 0.32, 0.38), W(ox - side * 0.25, fy - 0.5, 0.30)]);
-    holder.add(LK.mesh(new THREE.TubeGeometry(path, 64, 0.046, 12, false), T.mid)); for (const u of [0.02, 0.3, 0.62, 0.985]) { const q = path.getPointAt(u), r = LK.mesh(new THREE.TorusGeometry(0.050, 0.013, 10, 20), T.dark); r.position.copy(q); r.lookAt(holder.localToWorld ? q.clone().add(path.getTangentAt(u)) : q); holder.add(r); } for (const u of [0.42, 0.72]) { const q = path.getPointAt(u), l = LK.mesh(new THREE.CapsuleGeometry(0.014, q.y - 0.05, 4, 8), '#8d93ac'); l.position.set(q.x, q.y / 2 - 0.02, q.z); holder.add(l); }
-    return { holder, tray, funnel, basket, side, path };
+    const C = team ? 'Red' : 'Blue', add = (to, n, x = 0, y = 0, h = 0, s = 1) => { const m = LK.prop(n + (n === 'Basket' ? '' : C)); m.position.copy(W(x, y, h)); m.scale.setScalar(s); to.add(m); return m; }, side = team === 0 ? -1 : 1, tray = new THREE.Group(), funnel = new THREE.Group(), basket = new THREE.Group();
+    add(holder, 'Stand'); tray.position.y = TRAY_H; holder.add(tray); add(tray, 'Tray'); const cage = add(tray, 'Frame');
+    // 꼭대기 레일(앞뒤로 구름) → 수레(좌우로 구름) → 줄에 매달린 깔때기. crane.x·y = 지금 자리, tx·ty = 갈 자리
+    const rail = add(tray, 'Rail', 0, 0, FRAME_Z), noShade = [cage, rail], cart = add(rail, 'Cart'); funnel.position.y = -0.015; cart.add(funnel); add(funnel, 'Funnel'); for (let i = 0; i < 4; i++) { const f = LK.fish(i % 3, true); f.position.set(0.09 * Math.cos(i * 1.9), -0.345 + 0.02 * (i % 2), 0.09 * Math.sin(i * 1.9)); f.rotation.set(0.3, i * 2.1, 0.5 - i * 0.3); funnel.add(f); }
+    for (const q of noShade) q.castShadow = false;      // 틀 그림자가 쟁반 위에서 칸막이처럼 보이지 않게
+    const pipe = add(holder, 'Pipe'); if (side < 0) { pipe.geometry = LK.mirror(pipe.geometry); }
+    basket.position.copy(W(side * 0.53, -1.03, 0)); basket.scale.setScalar(1.12); add(basket, 'Basket'); holder.add(basket);
+    const path = new THREE.CatmullRomCurve3([W(side * 0.27, -0.10, 0.60), W(side * 0.28, -0.20, 0.47), W(side * 0.32, -0.40, 0.41), W(side * 0.40, -0.66, 0.385), W(side * 0.46, -0.84, 0.33), W(side * 0.52, -1.00, 0.20)]);
+    return { holder, tray, funnel, basket, side, path, rail, cart, crane: { x: 0, y: 0.45, tx: 0, ty: 0.45, vx: 0, vy: 0, sx: 0, sy: 0, wx: 0, wy: 0 } };
   }
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, TRAY_H - 0.05, 10), gray(0.42)); post.position.y = (TRAY_H - 0.05) / 2; holder.add(post);
   const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.06, 14), gray(0.4)); foot.position.y = 0.03; holder.add(foot);
@@ -232,39 +237,28 @@ export async function runFishGame(o) {
     insides[t] = makeInside(tr.L, t); shadowAll(insides[t]); mc.tray.add(insides[t]);
     if (gears[t]) { mc.tray.remove(gears[t]); gears[t] = null; }
     if (tr.gear) { gears[t] = makeGear(t); shadowAll(gears[t]); mc.tray.add(gears[t]); }
-    const [dx, dy] = cellCenter(...tr.L.drop); mc.funnel.position.x = dx; mc.funnel.position.z = -dy;
+    const [dx, dy] = cellCenter(...tr.L.drop); void dx; void dy;
     builtL[t] = tr.L;
   }
   rebuild(0); rebuild(1);
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
+  const cam = new THREE.PerspectiveCamera(FOV, 1, 1, 60);
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(3.3, 6.3 / asp);   // 기계 둘 + 옆 고양이·바구니가 다 들어오게
-    cam.left = -Hh * asp / 2; cam.right = Hh * asp / 2; cam.top = Hh / 2; cam.bottom = -Hh / 2; cam.updateProjectionMatrix();
-    const up = V(0, Math.cos(PITCH), -Math.sin(PITCH));
-    const n = performance.now();
-    const tgt = V(Math.sin(n / 23) * shake * 0.03, 0.5 + Math.sin(n / 17) * shake * 0.03, 0.05);
-    cam.position.copy(tgt).addScaledVector(dir, -15); LK.fit(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), dir); cam.up.copy(up); cam.lookAt(tgt);
+    const Hh = Math.max(4.0, 7.2 / asp), n = performance.now();   // 좌대와 둘레 바다가 다 들어오게(가운데 깊이에서 보이는 세로 m)
+    const tgt = V(Math.sin(n / 23) * shake * 0.03, 0.56 + Math.sin(n / 17) * shake * 0.03, 0.12);
+    cam.aspect = asp; cam.position.copy(tgt).addScaledVector(dir, -Hh / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))); cam.lookAt(tgt); cam.updateProjectionMatrix(); LK.fit(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), dir);
   }
   // ---------- 고양이 + 레버: 좌우 담당은 기계 바깥 옆, 앞뒤 담당은 기계 앞 ----------
   // 레버 자리: 좌우 레버는 기계 바깥 옆, 앞뒤 레버는 기계 앞. 30초 레버 바꾸기 때 고양이가 서로 자리를 바꿈
-  const spotOf = (team, axis) => { const side = team === 0 ? -1 : 1; return axis === 'x' ? { x: TRAY_X[team] + side * (FISH.TW / 2 + 0.38), y: 0.05, face: side < 0 ? 0 : Math.PI } : { x: TRAY_X[team] - side * 0.35, y: -FISH.TH / 2 - 0.4, face: Math.PI / 2 }; };
+  const spotOf = (team, axis) => { const side = team === 0 ? -1 : 1; return axis === 'x' ? { x: TRAY_X[team] + side * (FISH.TW / 2 + 0.44), y: -0.66, face: side < 0 ? 0 : Math.PI } : { x: TRAY_X[team] - side * 0.42, y: -FISH.TH / 2 - 0.40, face: Math.PI / 2 }; };
   const levers = [0, 1].map((team) => Object.fromEntries(['x', 'y'].map((axis) => {
     const spot = spotOf(team, axis), side = team === 0 ? -1 : 1;
-    // 레버: 땅의 받침 + 기우는 손잡이
-    const lever = new THREE.Group(); lever.position.copy(W(spot.x + Math.cos(spot.face) * 0.17, spot.y + Math.sin(spot.face) * 0.17, 0));
-    lever.add(LK.prop('LeverBase')); const stick = new THREE.Group(); stick.position.y = 0.06; lever.add(stick); stick.add(LK.prop('Lever' + (team ? 'Red' : 'Blue')));
-    lever.rotation.y = axis === 'x' ? 0 : Math.PI / 2;
-    shadowAll(lever); deck.add(lever);
-    // 레버에서 쟁반 모서리로 이어진 쇠막대
-    const rodTo = axis === 'x' ? W(TRAY_X[team] + side * FISH.TW / 2, 0, TRAY_H) : W(spot.x, -FISH.TH / 2, TRAY_H);
-    const rodFrom = lever.position.clone().add(V(0, 0.08, 0));
-    const rod = LK.mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 10), '#a9aec4');
-    rod.position.copy(rodFrom).add(rodTo).multiplyScalar(0.5); rod.scale.y = rodFrom.distanceTo(rodTo);
-    rod.quaternion.setFromUnitVectors(V(0, 1, 0), rodTo.clone().sub(rodFrom).normalize()); deck.add(rod);
+    // 레버: 쟁반 모서리의 이음쇠에 바로 달린 쇠막대 + 고양이가 잡는 공 손잡이(쟁반과 함께 움직임)
+    const T = team ? 'Red' : 'Blue', hinge = LK.prop('Hinge' + T), tip = new THREE.Object3D(); if (axis === 'x') { hinge.position.copy(W(side * (FISH.TW / 2 + 0.115), spot.y, 0)); hinge.rotation.y = side * Math.PI / 2; } else hinge.position.copy(W(spot.x - TRAY_X[team], -FISH.TH / 2 - 0.115, -0.03)); tip.position.set(0, 0, 0.044); hinge.add(tip); machines[team].tray.add(hinge);
+    const rod = LK.mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 1, 12), '#a9aec4'), knob2 = LK.prop('Knob' + T); deck.add(rod, knob2);
     for (const [r, h, c] of [[0.215, 0.018, TINT[team].mid], [0.180, 0.024, TINT[team].light]]) { const pad1 = LK.mesh(new THREE.CylinderGeometry(r, r + 0.006, h, 40), c); pad1.position.copy(W(spot.x, spot.y, h / 2)); deck.add(pad1); }
-    return [axis, { stick, spot }];
+    return [axis, { rod, knob: knob2, tip, spot, axis }];
   })));
   const cats = {};
   for (const k of kinds) {
@@ -442,13 +436,18 @@ export async function runFishGame(o) {
         }
       }
       const breaking = M.S.t >= FISH.BREAK_AT && M.S.t < FISH.BREAK_AT + FISH.BREAK_T;
-      { const [stx, sty] = stormTilt(M.S); deck.rotation.set(-sty * MAX_ANG, 0, -stx * MAX_ANG); }   // 폭풍: 갑판째 기울어짐(규칙의 기울기와 같은 양)
+      { const [stx, sty] = stormTilt(M.S); const [sy, srx, srz] = LK.sway; deck.rotation.set(-sty * MAX_ANG + srx, 0, -stx * MAX_ANG + srz); deck.position.y = sy; }   // 폭풍: 갑판째 기울어짐(규칙의 기울기와 같은 양)
       for (const tr of M.S.trays) {
         const t = tr.team, mc = machines[t]; let f = fishes[t];
         if (builtL[t] !== tr.L) rebuild(t);
         const jit = breaking ? 0.012 : 0;
         mc.tray.rotation.set(-tr.ty * MAX_ANG + (Math.random() - 0.5) * jit, 0, -tr.tx * MAX_ANG + (Math.random() - 0.5) * jit);   // 폭풍 기울기는 갑판(deck)이 맡음
         const sq = (nowMs - shuffleAt[t]) / 300; mc.tray.position.y = TRAY_H + (sq >= 0 && sq < 1 ? 0.04 * Math.sin(sq * Math.PI) : 0) + (breaking ? (Math.random() - 0.5) * 0.01 : 0);
+        {   // 수레: 물고기를 떨어뜨릴 때 그 칸 위로 굴러 가고, 떨어뜨린 뒤에는 안을 가리지 않게 레일 맨 뒤로 물러남. 깔때기는 줄에 매달려 흔들림
+          const K = mc.crane, [dx, dy] = cellCenter(...tr.L.drop), wait = !tr.fish || M.S.t < tr.fish.landAt; K.tx = dx * 0.86; K.ty = wait ? dy * 0.86 : 0.56; const n = Math.max(1, Math.ceil(dt / 0.016)), h = dt / n;
+          for (let i = 0; i < n; i++) { const ax = (K.tx - K.x) * 90 - K.vx * 17, ay = (K.ty - K.y) * 90 - K.vy * 17; K.vx += ax * h; K.vy += ay * h; K.x += K.vx * h; K.y += K.vy * h; K.wx += (-60 * K.sx - 2.6 * K.wx - ax * 0.55) * h; K.sx += K.wx * h; K.wy += (-60 * K.sy - 2.6 * K.wy - ay * 0.55) * h; K.sy += K.wy * h; }
+          K.sx = Math.max(-0.35, Math.min(0.35, K.sx)); K.sy = Math.max(-0.35, Math.min(0.35, K.sy)); mc.rail.position.z = -K.y; mc.cart.position.x = K.x; mc.funnel.rotation.set(-K.sy + tr.ty * MAX_ANG, 0, K.sx + tr.tx * MAX_ANG);
+        }
         const hf = (nowMs - hopFlash[t]) / 250; mc.holder.position.y = hf >= 0 && hf < 1 ? 0.03 * Math.sin(hf * Math.PI) : 0;
         for (const mg of insides[t]?.userData.magnets || []) {   // 켜진 자석: 고리가 안으로 줄어들며 끌어당김을 보여 줌
           const on = magnetOn(mg.t, M.S.t); mg.ring.visible = on;
@@ -499,11 +498,14 @@ export async function runFishGame(o) {
         if (run) { const st = Math.min(d, 2.2 * dt); c.pos.x += (dx / d) * st; c.pos.y += (dy / d) * st; c.face = Math.atan2(dy, dx); } else c.face = sp.face;
         c.g.position.copy(W(c.pos.x, c.pos.y, run ? Math.abs(Math.sin(nowMs / 60)) * 0.04 : 0));
         c.g.rotation.set(0, c.face, 0);
-        const pt = (nowMs - (pressFx[p.kind] ?? -1e9)) / 1000, tt = nowMs / 1000 + kinds.indexOf(p.kind) * 0.3; c.cat.act(run ? [['Jog_Fwd_Loop', tt * 1.3, 1]] : pt < 0.35 ? [['Punch_Jab', pt * 1.6, 1]] : [['Idle_Loop', tt, 1]], tt);
+        const pt = (nowMs - (pressFx[p.kind] ?? -1e9)) / 1000, tt = nowMs / 1000 + kinds.indexOf(p.kind) * 0.3; c.cat.act(run ? [['Jog_Fwd_Loop', tt * 1.3, 1]] : pt < 0.35 ? [['Punch_Jab', pt * 1.6, 1]] : [['Push_Loop', 0.35 + p.inp * 0.12, 0.85], ['Idle_Loop', tt, 0.15]], tt);
         const inp = run ? 0 : p.inp;
         c.body.rotation.set(-inp * 0.15 * (p.axis === 'x' ? 0 : 1), 0, (p.axis === 'x' ? -inp * Math.sign(Math.cos(sp.face)) : 0) * 0.15);
         c.body.position.y = pt < 0.25 ? 0.05 * Math.sin((pt / 0.25) * Math.PI) : 0;
-        levers[p.team][p.axis].stick.rotation.set(0, 0, -p.inp * 0.5);
+        {   // 손잡이 = 이음쇠에서 고양이 두 손까지. 기울이는 쪽으로 밀고 당김
+          const lv = levers[p.team][p.axis], cx = Math.cos(sp.face), cy = Math.sin(sp.face), A = deck.worldToLocal(lv.tip.getWorldPosition(V(0, 0, 0))), push = p.axis === 'x' ? inp * Math.sign(cx) : inp, K2 = W(sp.x + cx * (0.165 + push * 0.045), sp.y + cy * (0.165 + push * 0.045), 0.235 + (A.y - TRAY_H) * 0.8);
+          lv.knob.position.copy(K2); const dv = A.clone().sub(K2), L = dv.length(); lv.rod.position.copy(K2).addScaledVector(dv, 0.5); lv.rod.scale.y = L; dv.divideScalar(L); lv.rod.quaternion.setFromUnitVectors(V(0, 1, 0), dv); lv.knob.quaternion.copy(lv.rod.quaternion);
+        }
         if (c.mark) c.mark.position.copy(W(c.pos.x, c.pos.y, 0.62 + 0.02 * Math.sin(nowMs / 150)));
       }
       if (knob) { const v = myAxis(); knob.style[vert ? 'top' : 'left'] = `${(vert ? (1 - v) : (1 + v)) * 50}%`; }
@@ -511,7 +513,7 @@ export async function runFishGame(o) {
       if (me && mate.press > 0 && M.S.t - mate.press < FISH.HOP_WIN) pad.querySelector('.mpress')?.classList.add('flash'); else pad?.querySelector('.mpress')?.classList.remove('flash');
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (M.S.t - f.t0) / f.dur; if (q >= 1) { f.parent.remove(f.mesh); fx.splice(i, 1); } else f.update(q, M.S.t - f.t0); }
       placeCam(Math.max(0, 1 - (M.S.t - shakeT) / 0.35) + (breaking ? 0.5 : 0) + (stormTilt(M.S)[0] || stormTilt(M.S)[1] ? 0.35 : 0));
-      LK.update(nowMs / 1000); renderer.render(scene, cam);
+      LK.update(nowMs / 1000, dt, cam); LK.render(renderer, cam);
       if (mh) {
         const h = teamHTML(); if (h !== hud._h) hud.innerHTML = hud._h = h;
         mh.draw({ phase, t: M.S.t, left: M.S.dur - M.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
@@ -529,6 +531,6 @@ export async function runFishGame(o) {
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       if (pad) pad.innerHTML = padOld;
     }
-    window.__fish = { scene, cam, renderer, M, cats, input, get phase() { return phase; } };
+    window.__fish = { scene, cam, renderer, machines, LK, deck, M, cats, input, get phase() { return phase; } };
   });
 }
