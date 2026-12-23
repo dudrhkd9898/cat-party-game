@@ -1,6 +1,7 @@
 // 말판을 하는 동안의 휴대폰 화면: TV가 보낸 view 를 그대로 그린다(join.js, 연결 없이 해 보는 title.html?mock=1 이 함께 씀)
 // 주사위·칸 고르기·이동(view.step, view.jump)은 pad-step.js 가 그림: 둘을 갈아 끼우는 곳 = pad-screen.js
 // view = {id, slot, name, color, stam, crowns, head, sub, opts:[{v, b, s, bad}], pick(고르고 나서 확인), go(확인 단추 글), sel}   opts 의 main = 주된 단추, off = 못 누름
+// 레버(view.lever)와 상자(view.box)는 pad-things.js
 // 흔들기 화면 = {…, shake: 단추 글, need(이만큼 흔들면 끝, 없으면 시간이 끝날 때까지)}: 흔들거나 누른 횟수를 {t:'shk', id, n} 으로 보냄
 // 가로 화면(2026-12-23): 왼쪽 = 무슨 일인지, 오른쪽 = 단추. land.js 의 틀 안에 그림
 import { en } from './en-glyph.js';
@@ -36,18 +37,22 @@ export const PAD_CSS = `
 let onShake = [], lastHit = 0;
 if (typeof addEventListener === 'function') addEventListener('devicemotion', (e) => {
   const a = e.accelerationIncludingGravity; if (!a || a.x == null || !onShake.length) return; const n = performance.now();
-  if (Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8) > 9 && n - lastHit > 90) { lastHit = n; onShake = onShake.filter((f) => f()); }
+  if (Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8) > 9 && n - lastHit > 90) { lastHit = n; const L = onShake; onShake = []; onShake.push(...L.filter((f) => f())); }
 });
 function drawShake(el, v, send) {
   const b = document.createElement('button'), bar = document.createElement('i'), txt = document.createElement('span'); let n = 0, sent = 0, timer = 0;
   b.className = 'shake'; txt.innerHTML = mix(v.shake); b.append(bar, txt); el.append(b);
   const flush = () => { timer = 0; if (n !== sent) { sent = n; send({ t: 'shk', id: v.id, n }); } };
   const hit = () => { if (!b.isConnected) return false; n++; if (v.need) bar.style.height = `${Math.min(100, n / v.need * 100)}%`; navigator.vibrate?.(15); if (!timer) timer = setTimeout(flush, 80); return true; };
-  onShake.push(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };
+  shakes(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };
 }
+/** 화면 위쪽: 누구인지, 체력, 왕관 */
+export function headHTML(v) { const [won, all] = String(v.crowns).split('/').map(Number); return `<div class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</div><div class="stat" role="img" aria-label="체력 ${v.stam}, 왕관 ${all || 3}개 중 ${won || 0}개">${svg(HEART, 'h')}<b>${mix(v.stam)}</b>${[0, 1, 2].map((i) => svg(CROWN, i < won ? 'c on' : 'c')).join('')}</div>`; }
+/** 세게 흔들 때마다 f() 를 부름. false 를 돌려주면 그만 */
+export const shakes = (f) => { onShake.push(() => f()); };
 export function drawPad(el, v, send) {
-  const opts = v.opts || [], many = opts.length > 2, [won, all] = String(v.crowns).split('/').map(Number); el.className = `pad${opts.length || v.shake ? ' duo' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
-  el.innerHTML = `<div class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</div><div class="stat" role="img" aria-label="체력 ${v.stam}, 왕관 ${all || 3}개 중 ${won || 0}개">${svg(HEART, 'h')}<b>${mix(v.stam)}</b>${[0, 1, 2].map((i) => svg(CROWN, i < won ? 'c on' : 'c')).join('')}</div><div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}</div>`; const side = document.createElement('div');
+  const opts = v.opts || [], many = opts.length > 2; el.className = `pad${opts.length || v.shake ? ' duo' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
+  el.innerHTML = `${headHTML(v)}<div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}</div>`; const side = document.createElement('div');
   if (v.shake) { drawShake(el, v, send); return; }
   if (opts.length) el.append(side);
   const box = document.createElement('div'); box.className = 'opts' + (many ? ' two' : ''); let go = null;

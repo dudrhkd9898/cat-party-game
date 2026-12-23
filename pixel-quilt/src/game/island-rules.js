@@ -37,6 +37,7 @@ export const CHURU_MAX_P = 0.15;   // 츄르가 드물게 체력 최대가 될 �
 export const EVENT_EVERY = 2;   // 사건은 2라운드마다
 export const BRIDGE = ['cross', 'short', 'closed'];   // 건너기 → 지름길 → 막힘
 export const BRIDGE_NAME = { cross: '건너기', short: '지름길', closed: '막힘' };
+export const BRIDGE_SAY = { cross: '왼쪽 길과 오른쪽 길을 이어요', short: '3칸 위로 바로 가요', closed: '다리 위에서 못 움직여요' };
 
 /** 아이템 (기획서 7장 2026-12-16 정리). target: 다른 고양이를 지목하는지, now: 열자마자 발동 */
 export const ITEMS = {

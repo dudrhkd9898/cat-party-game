@@ -81,4 +81,4 @@ const awake = () => { if (document.visibilityState === 'visible') navigator.wake
 document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible' && state !== 'in' && room) connect(); });
 $('again').onclick = () => { since = performance.now(); show('wait'); connect(); };
 if (room) { show('wait'); awake(); connect(); } else show('noroom');
-window.__join = { get state() { return state; }, get step() { return screen?.step; }, drop: () => conn && conn.close() };
+window.__join = { get state() { return state; }, get step() { return screen?.step; }, get thing() { return screen?.thing; }, drop: () => conn && conn.close() };

@@ -1,6 +1,6 @@
 // 섬 말판 한 판의 진행 (2026-12-22): 등수(미니게임: 지금은 군고구마만 이음, 자리가 비면 컴퓨터 고양이로 채우고 등수는 사람끼리) → 꼴찌 상자 → 라운드 사건(짝수 라운드) → 1등부터 아이템 → 주사위·칸 고르기(휴대폰 pad-step.js, 갈림길도 여기서 함께 고름) → 이동·추락 → 왕관·상자·벌집·레버·종·대결 → 제단.
-// 규칙은 game/island-rules.js, 보이는 것은 board-scene.js, 휴대폰 화면은 pad-view.js. 아직 안 이은 것: 나머지 미니게임(GAMES 의 run 이 없는 것). 상자·대결·사건 화면은 글과 단순한 모양뿐(비주얼 단계에서 꾸밈).
-import { makeIslandRoute, createIslandGame, BRIDGE, BRIDGE_NAME, LAYOUTS, WIN_CROWNS, ITEMS } from './game/island-rules.js';
+// 규칙은 game/island-rules.js, 보이는 것은 board-scene.js, 휴대폰 화면은 pad-view.js. 아직 안 이은 것: 나머지 미니게임(GAMES 의 run 이 없는 것). 상자와 레버는 휴대폰에서 직접 만짐(pad-things.js). 대결·사건 화면은 글과 단순한 모양뿐(비주얼 단계에서 꾸밈).
+import { makeIslandRoute, createIslandGame, BRIDGE, BRIDGE_NAME, BRIDGE_SAY, LAYOUTS, WIN_CROWNS, ITEMS } from './game/island-rules.js';
 import { buildScene } from './board-scene.js';
 import { mix } from './pad-view.js';
 import { createHp, spin, HP_CSS } from './hp-bar.js';
@@ -9,10 +9,9 @@ import { CATS } from './title-cats.js';
 import { INFO } from './mini-hud.js';
 
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };   // 그 눈이 앞에 오는 회전(x, y)
-const BOX_SHAKES = 5, DUEL_T = 5;   // 상자를 여는 흔들기 횟수 · 힘겨루기 시간(초)
+const BOX_SHAKES = 10, DUEL_T = 5;   // 상자를 여는 흔들기 횟수(다 채우고 멈추면 열림) · 힘겨루기 시간(초)
 const ROCK_T = 1, ROCK_SLACK = 0.3;   // 낙석을 피하는 시간(초) + 휴대폰 신호가 오는 동안 봐주는 시간
 const EVENT = { tide: ['밀물', '맨 아래 고양이가 2칸 위로'], wind: ['밤바람', '맨 위 고양이가 1칸 아래로'], crow: ['까마귀', '왕관이 가장 많은 고양이의 왕관 1개를 다른 칸으로'], rock: ['낙석', '1초 안에 휴대폰을 흔들어 피하기'] };
-const BRIDGE_SAY = { cross: '왼쪽 길과 오른쪽 길을 이어요', short: '3칸 위로 바로 가요', closed: '다리 위에서 못 움직여요' };
 // 종을 친 고양이가 고를 미니게임(왕 사냥은 저절로 열리므로 빠짐). team = 2대2: 제단 앞에 고양이가 있으면 못 고름
 const GAMES = [{ v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) }, { v: 'raft', b: '바다 뗏목' }, { v: 'fish', b: '물고기 선별 기계', team: true }, { v: 'boat', b: '종이배 개울 경주', team: true }, { v: 'fog', b: '안개 미로', team: true }];
 const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
@@ -76,7 +75,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     if (play1 && m.id === play1.id) { play1.on(slot, m); return; }
     if (m.t === 'shk') {
       const n = +m.n || 0; if (fight && m.id === fight.id && slot in fight.n) { fight.n[slot] = Math.min(n, (clock() - fight.t0) * 14); return; }   // 1초에 14번까지만 셈
-      if (pending && pending.slot === slot && m.id === pending.id && pending.need) { pending.onSel?.(n); if (n >= pending.need) pending.ok(true); } return;
+      if (pending && pending.slot === slot && m.id === pending.id) { pending.onSel?.(n); if (pending.need && n >= pending.need) pending.ok(true); } return;
     }
     if (pending?.walk && pending.slot === slot && m.id === pending.id) { const L = pending.walk(m.path); if (!L) return; views[slot].step.rolled = true; if (m.t === 'sel') pending.onSel?.(L); else if (m.t === 'act') pending.ok(L); return; }
     if (!pending || pending.slot !== slot || m.id !== pending.id || !pending.opts.some((o) => o.v === m.v && !o.off)) return;
@@ -112,15 +111,15 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   }
 
   // ───────── 상자와 아이템 ─────────
-  const head = (k, h, sub = '') => push(cat(k).slot, { head: h, sub });
+  const head = (k, h, sub = '', got) => push(cat(k).slot, { head: h, sub, got });   // got = 막 연 상자·막 돌린 레버의 결과: 그 물건 화면 위에 띄움
   const look = (...ks) => { X.follow(null); X.frame(ks.map((q) => X.C[ix(q)].pos), { min: 6.5 }); };
   /** 가운데 카드: 상자 → 연 아이템. null = 닫음 */
   function card(name, desc = '') { const e = $('bitem'); e.classList.toggle('on', name != null); if (name != null) e.innerHTML = `<b>${mix(name)}</b><span>${mix(desc)}</span>`; }
   async function openBox(k, why) {
     look(k); say(why); card('상자', '흔들어서 여는 중'); tell(`${pn(k)} 상자`, 'TV를 봐 주세요'); const e = $('bitem');
-    await ask(k, { head: '상자를 받았어요', sub: '휴대폰을 흔들거나 단추를 여러 번 눌러요', shake: '흔들어서 열기', need: BOX_SHAKES }, () => true, (n) => { e.style.setProperty('--r', `${n % 2 ? 5 : -5}deg`); });
+    await ask(k, { box: { need: BOX_SHAKES }, opts: [{ v: 'open' }] }, () => true, (n) => { e.style.setProperty('--r', `${n % 2 ? 5 : -5}deg`); });
     e.style.setProperty('--r', '0deg'); const r = g.giveBox(k), it = ITEMS[r.item]; card(it.name, it.desc); say(`${pn(k)} ${it.name}`); hud();
-    head(k, it.name, r.full ? '가방이 꽉 차서 버렸어요' : it.desc); await X.wait(2);
+    head(k, it.name, r.full ? '가방이 꽉 차서 버렸어요' : it.desc, true); await X.wait(2);
     if (r.full) { say('가방이 꽉 차서 버렸어요'); await X.wait(1.4); }
     if (r.needTarget) {
       const T = g.targets(k, 'cucumber'); if (T.length) { card(null); const v = await who(k, '오이를 누구 앞에 숨길까요?', '그 고양이가 밟으면 놀라서 떨어져요', '여기 숨기기', T, false, true); const at = g.placeCucumber(v); say(at.length ? `${pn(k)}${josa(cat(k).name, '이', '가')} 어딘가에 오이를 숨겼어요` : '숨길 칸이 없어요'); await X.wait(2); }
@@ -183,7 +182,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     const run = await game.run(), id = ++askId, inp = {}, ready = new Set(), last = {}, rung = {}, look = {}, live = (k) => net.linked(look[k].slot) && !bot(look[k].slot);
     for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot }; inp[c.slot] = { x: 0, y: 0, act: false, swing: false }; }
     CATS.filter(([kind]) => !cats.some((c) => c.kind === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
-    const kinds = Object.keys(look), show = (slot, m) => push(slot, { mini: { id, ...m } }), how = (slot) => show(slot, { s: 'how', say: INFO[game.v].name, ready: ready.has(slot), btn: { t: `${BTN.throw}, ${BTN.dash}` } });
+    const kinds = Object.keys(look), show = (slot, m) => push(slot, { mini: { id, ...m } }), how = (slot) => show(slot, { s: 'how', ready: ready.has(slot), btn: { t: `${BTN.throw}, ${BTN.dash}` } });
     const team = {
       game: game.v, look, demo: DEMO, speed, stop: false, ready: () => [keys.filter((k) => ready.has(look[k].slot) || !live(k)).length, keys.length],
       open() { tv.classList.remove('wipe', 'load'); for (const c of cats) how(c.slot); },
@@ -246,9 +245,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   async function lever(k, now) {
     const Bs = N.filter((n) => n.kind === 'bridge'), ends = (s) => route.edges.filter((e) => e.bridge === s), show = (s) => X.showMarks(ends(s).map((e) => ({ id: e.to, text: e.cost, on: true })));
     X.follow(null); X.frame([...Bs.map((n) => X.stand(n.id)), ...[...ends('cross'), ...ends('short')].map((e) => X.stand(e.to))], { min: 8 }); say(`${pn(k)}${josa(cat(k).name, '이', '가')} 돌다리를 돌려요`);
-    const next = BRIDGE[(BRIDGE.indexOf(now) + 1) % BRIDGE.length];
-    const v = await ask(k, { head: '돌다리를 돌려요', sub: `그대로 두면 다음 라운드에 ${BRIDGE_NAME[next]}`, opts: BRIDGE.map((s) => ({ v: s, b: BRIDGE_NAME[s] + (s === now ? ' (지금)' : ''), s: BRIDGE_SAY[s] })), pick: true, go: '돌리기' }, () => BRIDGE[Math.floor(Math.random() * BRIDGE.length)], show);
-    g.setLever(v); show(v); hud(); say(`돌다리 ${BRIDGE_NAME[v]}`); head(k, `돌다리 ${BRIDGE_NAME[v]}`, BRIDGE_SAY[v]); await X.wait(1.8); X.showMarks([]);
+    const v = await ask(k, { lever: { now, opts: BRIDGE.map((s) => ({ v: s, b: BRIDGE_NAME[s] })) }, opts: BRIDGE.map((s) => ({ v: s })) }, () => BRIDGE[Math.floor(Math.random() * BRIDGE.length)], show);
+    g.setLever(v); show(v); hud(); say(`돌다리 ${BRIDGE_NAME[v]}`); head(k, `돌다리 ${BRIDGE_NAME[v]}`, BRIDGE_SAY[v], true); await X.wait(1.8); X.showMarks([]);
   }
   async function turn() {
     const p = g.cur(), k = p.kind, i = ix(k); turnOf = k; hud();

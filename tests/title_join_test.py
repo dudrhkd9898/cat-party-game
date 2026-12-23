@@ -58,8 +58,11 @@ async def main():
             await g.wait_for_function("window.__join.step.state.mode === 'pick' && !window.__join.step.state.flip && document.querySelector('#pad .fh.end')", timeout=90000); await g.wait_for_timeout(700)
         async def go(g):   # 주사위를 두 번 눌러 출발
             await g.evaluate("document.querySelector('#pad .die').click()"); await g.wait_for_function("window.__join.step.state.armed && !window.__join.step.state.flip", timeout=20000); await g.evaluate("document.querySelector('#pad .die').click()")
+        GRAB = "(async () => { const b = document.querySelector('#pad .thing'), q = b.parentNode.getBoundingClientRect(), f = (t, u) => b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, ...(innerHeight > innerWidth ? { clientX: q.right - q.width * 0.45, clientY: q.y + q.height * (0.5 + u) } : { clientX: q.x + q.width * (0.5 + u), clientY: q.y + q.height * 0.45 }) })), nap = (n) => new Promise((r) => setTimeout(r, n)); "
         async def step(g):   # 지금 묻는 것에 아무거나 답함
-            if await g.evaluate("!!document.querySelector('#pad .shake')"): await g.evaluate(SHAKE)
+            if await g.evaluate("window.__join.thing?.kind === 'box'"): await g.evaluate(SHAKE.replace("k < 7", "k < 12"))
+            elif await g.evaluate("window.__join.thing?.kind === 'lever'"): await g.evaluate(GRAB + "f('pointerdown', 0); f('pointerup', 0); })()")   # 잡았다 놓기 = 그대로 둠
+            elif await g.evaluate("!!document.querySelector('#pad .shake')"): await g.evaluate(SHAKE)
             elif await g.evaluate("!!window.__join.step"): await tv.evaluate("window.__board.pending?.walk && window.__board.pending.ok(window.__board.pending.auto())")   # 지나가는 차례는 TV 가 대신 고름(소프트웨어 그림이라 주사위가 느림)
             else:
                 if await g.evaluate("!!document.querySelector('#pad .opts [aria-pressed]')"): await g.click("#pad .opts button")
@@ -71,8 +74,8 @@ async def main():
                 was = await tv.evaluate("window.__board.pending && window.__board.pending.id"); await step(ph[i])
                 try: await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {was}", timeout=20000)
                 except Exception: print("멈춘 자리", i, was, await tv.evaluate("JSON.stringify([window.__board.pending, document.getElementById('bsay').textContent, window.__board.g.S.phase])"), await ph[i].evaluate("JSON.stringify([window.__join.state, window.__join.step?.state, document.getElementById('pad').innerText])")); raise
-        i = await turn_to(".shake"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await step(ph[i])
-        await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); check("흔들어서 상자 열기", True, True)
+        i = await turn_to("[data-k=box]"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await ph[i].evaluate(SHAKE.replace("k < 7", "k < 4")); await tv.wait_for_timeout(2500); check("덜 흔들면 안 열림", [await tv.evaluate("window.__board.pending?.id"), await ph[i].evaluate("window.__join.thing.state.mode")], [items, "shake"]); await ph[i].evaluate("setInterval(() => { if (window.__join.thing?.state?.mode === 'open') window.__opened = 1; }, 30)"); await step(ph[i])
+        await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); check("흔들다 멈추면 상자가 열림", await ph[i].evaluate("window.__opened"), 1); await ph[i].screenshot(path=str(OUT / "pad_box_open.png"))
         i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
         await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) { q.off = performance.now(); window.__late = (window.__late || 0) + 1; } }, 100)")   # 시험 기계가 느려 휴대폰 신호가 늦어도 대신 고르지 않게(늦은 적이 있으면 아래에 적힘)
         for _ in range(20):   # 발판이 둘 넘게 나오는 차례까지
@@ -95,6 +98,11 @@ async def main():
         ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate("window.__join.drop()"); await ph[i].context.set_offline(True)
         await ph[i].goto("about:blank"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
         await ph[i].context.set_offline(False); await ph[i].goto(url); await ph[i].wait_for_function("document.querySelector('#pad h2')", timeout=30000); check("다시 들어오면 말판 화면", await ph[i].evaluate("document.body.classList.contains('play')"), True)
+        # 레버(다음에 멈추는 칸을 레버 칸으로 침): 조금 밀면 안 넘어가고, 끝까지 밀면 넘어가 TV 다리가 그대로 바뀜
+        await tv.evaluate("(() => { const g = window.__board.g, a = g.arrive; g.arrive = () => { const o = a(); if (g.S.phase === 'arriveDone' && !g.S.pending) { g.S.pending = { type: 'lever' }; g.S.bridge = 0; o.lever = { now: 'cross' }; g.arrive = a; } return o; }; })()")
+        i = await turn_to("[data-k=lever]"); ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate(GRAB + "f('pointerdown', -0.12); await nap(200); f('pointermove', -0.07); await nap(500); window.__small = window.__join.thing.state.at; f('pointermove', 0.08); for (let i = 0; i < 50 && !window.__join.thing.state.at; i++) await nap(100); window.__big = window.__join.thing.state.at; })()")
+        await ph[i].screenshot(path=str(OUT / "pad_lever.png")); check("레버: 조금은 버티고 많이 밀면 철컥", await ph[i].evaluate("[window.__small, window.__big]"), [0, 1]); await tv.wait_for_timeout(500); check("TV도 고른 다리를 보여 줌", await tv.evaluate("document.querySelectorAll('.bmark').length > 0"), True)
+        await ph[i].evaluate("document.querySelector('#pad .thing').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }))"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=20000); check("손을 떼면 돌다리가 정해짐", await tv.evaluate("window.__board.g.S.bridge"), 1)
         # 아이템 냥펀치 → 두 휴대폰 흔들기: 더 많이 흔든 쪽이 이기고 왕관을 빼앗음
         i = await turn_to("[data-v=roll]"); j = (i + 1) % 4
         await tv.evaluate(f"(() => {{ const B = window.__board, S = B.g.S, L = B.route.main.L; for (const p of S.players) {{ p.items = []; p.cushion = false; }} S.players[{i}].items = ['punch']; S.players[{i}].pos = L[1]; S.players[{j}].pos = L[3]; S.players[{j}].crowns = 1; S.players[{j}].trail = [L[0], L[1], L[2]]; }})()")

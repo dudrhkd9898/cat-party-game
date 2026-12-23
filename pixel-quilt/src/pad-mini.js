@@ -7,7 +7,6 @@ import { createMotion } from './game/motion.js';
 export const MINI_CSS = `
 .mn { --me: #2f6f86; --side: calc(5cqmax + max(env(safe-area-inset-left), env(safe-area-inset-right), env(safe-area-inset-top), env(safe-area-inset-bottom))); position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--me); color: #fff; font: 20px/1.35 'Kedu', 'Jua', sans-serif; text-align: center; word-break: keep-all; }
 .mn .who { position: absolute; left: var(--side); top: 6cqmin; font-size: 24px; line-height: 1; }
-.mn .say { position: absolute; left: 0; right: 0; top: 14cqmin; font-size: 28px; line-height: 1.2; }
 .mn .stick, .mn .act { position: absolute; bottom: 9cqmin; touch-action: none; }
 .mn .stick { left: var(--side); width: min(58cqmin, 30cqmax); aspect-ratio: 1; border-radius: 50%; background: #0003; }
 .mn .knob { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: #fff4da; }
@@ -16,12 +15,12 @@ export const MINI_CSS = `
 .mn .act span { position: relative; }
 .mn .act.hot { background: #5a3427; color: #fff4da; }
 .mn .act:active { transform: scale(.95); }
-.mn .ok { position: absolute; left: 50%; top: 36cqmin; transform: translateX(-50%); min-width: 25cqmax; min-height: 64px; border: 0; border-radius: 34px; background: #fff4da; color: #5a3427; font: 27px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; }
+.mn .ok { position: absolute; left: 50%; top: 30cqmin; transform: translateX(-50%); min-width: 25cqmax; min-height: 64px; border: 0; border-radius: 34px; background: #fff4da; color: #5a3427; font: 27px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; }
 .mn .ok:disabled { opacity: .55; }
 .mn .cap { position: absolute; left: 0; right: 0; top: -26px; font: 18px/1.2 'Jua', sans-serif; }
-.mn.play .cap, .mn.play .ok, .mn.play .say { display: none; }`;
+.mn.play .cap, .mn.play .ok { display: none; }`;
 export function createMini(el, send) {
-  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><div class="say"></div><button class="ok">준비</button><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><button class="act"><i></i><span></span></button>`;
+  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><button class="ok">준비</button><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><button class="act"><i></i><span></span></button>`;
   const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), act = $('.act'), bar = $('.act i'), txt = $('.act span'), ok = $('.ok'), mo = createMotion();
   let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false;
   const flush = () => { timer = 0; if (v?.s !== 'play' || (x === sent[0] && y === sent[1])) return; sent = [x, y]; sentT = performance.now(); send({ t: 'in', id: v.id, x, y }); };
@@ -40,7 +39,7 @@ export function createMini(el, send) {
     show(view) {
       const m = view.mini, fresh = !v || v.id !== m.id || v.s !== m.s; v = m; on = true; el.style.setProperty('--me', view.color);
       if (fresh) { el.classList.toggle('play', m.s === 'play'); $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}`; sent = [0, 0]; if (m.s === 'play' && (x || y)) aim(x, y); }
-      $('.say').innerHTML = m.say ? mix(m.say) : ''; ok.disabled = !!m.ready; ok.textContent = m.ready ? '기다리는 중' : '준비';
+      ok.disabled = !!m.ready; ok.textContent = m.ready ? '기다리는 중' : '준비';
       const b = m.btn; txt.textContent = b.t; act.classList.toggle('hot', !!b.hot); bar.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
       if (m.bz && m.bz[0] !== bz) { bz = m.bz[0]; navigator.vibrate?.(m.bz[1]); }
     },
