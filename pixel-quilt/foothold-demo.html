@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>발판 비교: 나무와 버섯</title>
+    <title>발판 비교: 둥근 나무와 발바닥</title>
     <link rel="icon" href="data:," />
     <style>
       @font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: swap; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ea; font-family: 'Kedu', system-ui, sans-serif; }
       #view { position: fixed; inset: 0; } #view canvas { display: block; }
       #load { position: fixed; inset: 0; display: grid; place-items: center; color: #5a3427; font-size: 20px; }
-      #bar { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; padding: 0 10px; }
+      #bar { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; gap: 10px; padding: 0 10px; } #bar div { display: flex; justify-content: center; gap: 8px; } [hidden] { display: none !important; }
       #bar button { font: inherit; font-size: 18px; min-height: 54px; padding: 0 14px; border: 0; border-radius: 27px; background: #fff1cf; color: #5a3427; box-shadow: 0 4px 0 #d9b98a; }
       #bar button:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9b98a; } #bar button:focus-visible { outline: 3px solid #2f6f86; outline-offset: 2px; }
       #bar .pick[aria-pressed="true"] { background: #5a3427; color: #fff1cf; box-shadow: 0 4px 0 #33190f; }
       #bar #hide { background: #ef8f35; color: #4a2413; box-shadow: 0 4px 0 #b9641c; }
     </style>
   </head>
-  <body><div id="view"></div><div id="load">불러오는 중</div><div id="bar"><button id="wood" class="pick">나무</button><button id="mush" class="pick">버섯</button><button id="hide">쏙 들어가기</button><button id="land">땅 발판</button><button id="far">멀리 보기</button></div><script type="module" src="./src/foothold-demo.js"></script></body>
+  <body><div id="view"></div><div id="load">불러오는 중</div><div id="bar"><div><button id="round" class="pick">둥근 나무</button><button id="paw" class="pick">발바닥</button></div><div><button id="wall" class="pick">벽</button><button id="land" class="pick">땅</button><button id="rest" class="pick">쉼터</button></div><div><button id="hide">쏙 들어가기</button><button id="far">멀리 보기</button></div></div><script type="module" src="./src/foothold-demo.js"></script></body>
 </html>

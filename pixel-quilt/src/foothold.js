@@ -1,11 +1,12 @@
-// 발판 두 가지 비교(2026-12-23): wood = 둥근 꿀색 판 + 방석 + 고양이 얼굴 등판 / mush = 귀 달린 버섯. 밟으면 말랑, 낮은데 비싼 칸은 벽(땅) 속으로 들어감.
+// 발판(2026-12-23): round = v1 캣워커를 둥글게(널 두 장·받침·등판, 원통) / paw = 사용자가 만든 발바닥 + 같은 받침·등판. 밟으면 눌림, 낮은데 비싼 칸은 벽(땅) 속으로 들어감.
 // 모델 public/foothold/foothold.glb ← tools/foothold/make_foothold.py. 자세는 모두 "지난 시간 → 모습" 함수. 지역 좌표: 벽 = z 0, 나오는 쪽 = +z, 서는 높이 = y 0
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 
 const cl = (x) => Math.min(1, Math.max(0, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-export const FOOT = { Wide: 0.44, Small: 0.38, tip: 0.10, ground: 0.37 };      // 나온 길이 · 들어갔을 때 남는 길이 · 땅 발판의 높이(m)
-export const TINT = { wood: { plain: '#fff0d2', crown: '#ffc52e', box: '#ff8a3c', gear: '#4aa6e4' }, mush: { plain: '#ff7d6b', crown: '#ffd02e', box: '#ff9436', gear: '#4fb0f0' } };   // 칸 종류 = 방석 색 / 갓 색 (나무는 등판도 같은 색, 보통 칸만 보라)
+export const TIP = 0.10, TINT = { plain: '#7a58a6', crown: '#ffc52e', box: '#ff8a3c', gear: '#4aa6e4' };      // 들어갔을 때 남는 길이(m) · 등판 색 = 칸 종류
+const WALL = { round: { Wide: { len: 0.37, stand: 0.20 }, Small: { len: 0.30, stand: 0.17 }, Peg: { len: 0.38, stand: 0.24 } }, paw: { Wide: { len: 0.45, stand: 0.24, th: 0.133 }, Small: { len: 0.34, stand: 0.18, th: 0.099 } } };
+const LAND = { round: { Wide: ['GWideBoard', 0.15], Small: ['GSmallBoard', 0.22], Peg: ['GStump', 0.36] }, paw: { Wide: ['GPawStump', 0.35] } };        // 모델 · 서는 높이
 /** 밟힌 뒤 s 초: 푹 눌렸다가 출렁이며 돌아옴(1 = 가장 눌림) */
 export const pressAt = (s) => (s < 0 ? 0 : s < 0.07 ? ss(0, 0.07, s) : Math.exp(-5.5 * (s - 0.07)) * Math.cos(19 * (s - 0.07)));
 /** 들어가기 시작하고 s 초: 앞으로 살짝 내밀었다가 쏙(0 = 나와 있음, 1 = 들어감) */
@@ -16,20 +17,19 @@ export const pushAt = (s) => (s <= 0 ? 1 : s < 0.24 ? 1 - 1.1 * ss(0, 0.24, s) :
 let once = null;
 export const loadFootholds = (url = window.FOOTHOLD_GLB || './foothold/foothold.glb') => (once ||= loadGLB(url).then((g) => { const o = {}; g.scene.traverse((m) => { if (m.isMesh) o[m.name] = m.geometry; }); return o; }).catch((e) => { once = null; throw e; }));
 
-/** geo = loadFootholds() 결과, mat(색) = 점 색에 그 색을 곱하는 재질. 반환 {group, pose({pull, press, breathe}), top(앞뒤 z) = 그 자리의 윗면 높이, grab = 들어갔을 때 끝을 잡는 높이} */
-export function createFoothold(geo, mat, { style = 'wood', size = 'Wide', kind = 'plain', ground = false } = {}) {
-  const L = FOOT[size], mush = style === 'mush', tip = FOOT.tip + (mush ? 0.07 : 0), group = new THREE.Group(), arm = new THREE.Group(), soft = new THREE.Group(), mid = L / 2 + 0.01;
-  const mk = (to, n, c = '#ffffff', z = 0) => { const m = new THREE.Mesh(geo[n], mat(c)); m.castShadow = m.receiveShadow = true; m.position.z = z; to.add(m); return m; }, back = ground ? -mid : 0, tint = TINT[style][kind];
+/** geo = loadFootholds() 결과, mat(색) = 점 색에 그 색을 곱하는 재질. 반환 {group, pose({pull, press, breathe}), top(앞뒤 z) = 그 자리의 윗면 높이, stand = 고양이가 서는 앞뒤 자리, ground = 땅에서 서는 높이(벽이면 0)} */
+export function createFoothold(geo, mat, { style = 'round', size = 'Wide', kind = 'plain', ground = false } = {}) {
+  const paw = style === 'paw', W = WALL[style][size], [gm, gh] = ground ? LAND[style][size] || LAND[style].Wide : [null, 0], group = new THREE.Group(), arm = new THREE.Group(), soft = new THREE.Group(), th = paw ? (ground ? 0.133 : W.th) : 0;
+  const mk = (to, n, c = '#ffffff', y = 0) => { const m = new THREE.Mesh(geo[n], mat(c)); m.castShadow = m.receiveShadow = true; m.position.y = y; to.add(m); return m; };
   group.add(arm); arm.add(soft);
-  if (mush) { mk(soft, size + 'Cap', tint, back); mk(arm, ground ? 'StemG' : size + 'Stem', '#ffffff', back); if (ground) mk(group, 'MossG'); else mk(group, size + 'Moss'); }
-  else { mk(arm, ground ? 'PlankG' : size + 'Plank'); mk(soft, size + 'Cushion', tint, back); if (ground) { mk(arm, 'Post'); mk(group, 'Foot'); } else { mk(group, size + 'Mount', kind === 'plain' ? '#7a58a6' : tint); mk(group, size + 'Band'); } }
-  const H = mush ? 0.125 : 0.055, SQ = mush ? 0.34 : 0.45, DIP = mush ? 0.012 : 0.008;                          // 말랑한 부분의 두께 · 눌리는 몫 · 전체가 내려앉는 깊이
-  let now = 0, sink = 0;
-  function pose({ pull = 0, press = 0, breathe = 0 } = {}) {
-    now = press; sink = ground ? 0.25 * pull : 0; const k = 1 - SQ * press, slip = cl(pull);
-    soft.scale.set(1 + (mush ? 0.10 : 0) * press, k, 1 + (mush ? 0.08 : 0) * press); soft.position.set(0, -H * (1 - k), ground ? 0 : -mid * (soft.scale.z - 1));   // 아래쪽은 제자리에 두고 윗면만 내려감
-    if (ground) { arm.position.set(0, -sink - DIP * press, 0); arm.rotation.x = 0; return; }
-    const w = 1 - (mush ? 0.18 : 0) * slip; arm.scale.set(w, w, 1); arm.position.set(0, -DIP * press - (mush ? 0.06 : 0) * slip, -pull * (L - tip) + (mush ? 0.003 * breathe : 0)); arm.rotation.x = (mush ? 0.07 : 0.05) * press;
+  if (ground) { mk(arm, gm, '#ffffff', -gh); if (paw) mk(soft, 'GPaw'); }
+  else { mk(group, size + 'Plate', TINT[kind]); if (paw) { mk(arm, size + 'Brace', '#ffffff', -0.045); mk(soft, size + 'Paw'); } else mk(arm, size + 'Board'); }
+  const SQ = paw ? 0.34 : 0, DIP = paw ? 0.006 : 0.016, BEND = ground ? 0 : 0.055; let now = 0, sink = 0;
+  function pose({ pull = 0, press = 0 } = {}) {
+    now = press; sink = ground ? (gh - 0.07) * pull : 0; const k = 1 - SQ * press;
+    soft.scale.set(1 + 0.08 * press * !!paw, k, 1 + 0.06 * press * !!paw); soft.position.y = -th * (1 - k);          // 발바닥은 아래쪽을 두고 윗면만 눌림
+    const kz = ground ? 1 : 1 - cl(pull) * (1 - (TIP + 0.10) / W.len); arm.scale.z = kz;                           // 들어갈 때 길이를 줄여 등판·벽 뒤로 삐져나오지 않게
+    arm.position.set(0, -sink - DIP * press, ground ? 0 : W.len - pull * (W.len - TIP) - kz * W.len); arm.rotation.x = BEND * press;
   }
-  pose(); return { group, pose, size, len: L, ground, grab: mush ? -0.10 : -0.05, top: (z) => -sink - (H * SQ + DIP) * now - Math.sin((ground ? 0 : 0.05) * now) * z };
+  pose(); return { group, pose, size, ground: gh, stand: ground ? 0.02 : W.stand, grab: -0.03, top: (z) => -sink - (th * SQ + DIP) * now - Math.sin(BEND * now) * z };
 }
