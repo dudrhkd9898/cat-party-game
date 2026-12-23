@@ -67,7 +67,7 @@ function play(route, seed, noDuel = false) {
           let best = { k: 0, score: -1, picks: [] };
           const dfs = (tree, k, sum, picks) => {
             for (const c of tree) {
-              if (sum + c.cost > p.stam || c.trap) continue;
+              if (sum + c.cost > p.stam) continue;
               const k2 = k + c.steps, pk = tree.length > 1 ? [...picks, c.i] : picks;
               const score = k2 + (c.crown ? 10 : 0) + (c.special === 'box' ? 1 : 0) + (c.front ? 20 : 0);
               if (score > best.score) best = { k: k2, score, picks: pk };
@@ -107,17 +107,17 @@ function play(route, seed, noDuel = false) {
 for (const length of [20, 30]) {
   console.log(`\n== ${length}칸 판 ==`);
   for (let lay = 0; lay < LAYOUTS; lay++) {
-    const r = makeIslandRoute({ length, layout: lay });
-    console.log(`배치 ${lay}: ${describe(r)}`);
+    for (const luck of ['L', 'R']) { const r = makeIslandRoute({ length, layout: lay, luck });
+    console.log(`배치 ${lay}${luck}: ${describe(r)}`);
     // 말판 모양 검사: 모든 칸이 출발에서 닿고, 제단 앞까지 이어짐
     const reach = new Set([r.start]), q = [r.start];
     while (q.length) { const a = q.shift(); for (const e of r.edges) if (e.from === a && !reach.has(e.to)) { reach.add(e.to); q.push(e.to); } }
     for (const n of r.nodes) if (!reach.has(n.id)) fail(`배치 ${lay}: 닿지 않는 칸 ${n.id} (${n.kind})`);
-    for (const n of r.nodes) if ((n.kind === 'step' || n.kind === 'shelf') && n.fall_to == null) fail(`배치 ${lay}: 떨어질 자리 없음 ${n.id}`);
+    for (const n of r.nodes) if ((n.kind === 'step' || n.kind === 'shelf') && n.fall_to == null) fail(`배치 ${lay}: 떨어질 자리 없음 ${n.id}`); }
   }
   const ends = [], tot = { falls: 0, boo: 0, hidden: 0, duel: 0, vine: 0, bridge: 0, hive: 0, lever: 0, bell: 0 }, crown = {}, events = {};
   for (let i = 0; i < GAMES; i++) {
-    const s = play(makeIslandRoute({ length, layout: i % LAYOUTS }), 1000 + i, process.env.NODUEL === '1');
+    const s = play(makeIslandRoute({ length, layout: i % LAYOUTS, luck: i % 12 < 6 ? 'L' : 'R' }), 1000 + i, process.env.NODUEL === '1');
     ends.push(s.rounds);
     for (const k in tot) tot[k] += s[k];
     for (const k in s.crown) crown[k] = (crown[k] || 0) + s.crown[k];
@@ -128,8 +128,19 @@ for (const length of [20, 30]) {
   const per = (x) => (x / GAMES).toFixed(1);
   const csum = Object.values(crown).reduce((a, b) => a + b, 0);
   console.log(`${GAMES}판: 끝 라운드 보통 ${pct(0.5)} (80%가 ${pct(0.1)}~${pct(0.9)}, 가장 느린 1% ${pct(0.99)})`);
-  console.log(`판마다: 추락 ${per(tot.falls)}(겉보기와 다른 칸 ${per(tot.hidden)}) · 깜짝/오이 ${per(tot.boo)} · 대결 ${per(tot.duel)} · 덩굴 ${per(tot.vine)} · 다리 ${per(tot.bridge)} · 벌집 ${per(tot.hive)} · 레버 ${per(tot.lever)} · 종 ${per(tot.bell)}`);
+  console.log(`판마다: 추락 ${per(tot.falls)}(낮은데 비싼 칸 ${per(tot.hidden)}) · 깜짝/오이 ${per(tot.boo)} · 대결 ${per(tot.duel)} · 덩굴 ${per(tot.vine)} · 다리 ${per(tot.bridge)} · 벌집 ${per(tot.hive)} · 레버 ${per(tot.lever)} · 종 ${per(tot.bell)}`);
   console.log(`왕관 출처: ${Object.entries(crown).map(([k, v]) => `${k} ${Math.round((v / csum) * 100)}%`).join(' · ')} | 사건: ${Object.entries(events).map(([k, v]) => `${k} ${per(v)}`).join(' · ')}`);
+}
+// 두 길의 성격: 체력 합이 비슷한지, 성격이 갈리는지, 구름·이정표
+{
+  let far = 0, ratio = [0, 0, 0, 0], n = 0; const avg = { luck: [0, 0], risk: [0, 0] };
+  for (let i = 0; i < 600; i++) {
+    const rt = makeIslandRoute({ length: 20, layout: i % 6, luck: i % 12 < 6 ? 'L' : 'R' }), g = createIslandGame(rt, CATS, { seed: i }), t = {};
+    for (const s of ['L', 'R']) { let a = 0, prev = rt.start; for (const id of [...rt.main[s], rt.front]) { const e = rt.edges.find((q) => q.from === prev && q.to === id && !q.vine && !q.bridge), c = g.S.real[e.i]; a += c; ratio[c - 1]++; n++; prev = id; } t[s] = a; avg[rt.type[s]][0] += a; avg[rt.type[s]][1] += rt.main[s].length; }
+    if (Math.abs(t.L - t.R) / ((t.L + t.R) / 2) > 0.1001) far++;
+    if (g.S.fog.size !== rt.forks.reduce((a, f) => a + f.ways.reduce((b, w) => b + w.cells.length - 2, 0), 0)) fail('구름 칸 수가 다름');
+  }
+  console.log(`\n두 길: 안전 ${(avg.luck[1] / 600).toFixed(1)}칸 체력 합 ${(avg.luck[0] / 600).toFixed(1)} · 위험 ${(avg.risk[1] / 600).toFixed(1)}칸 체력 합 ${(avg.risk[0] / 600).toFixed(1)} · 10% 넘게 다른 판 ${far}/600 · 1/2/3/4칸 ${ratio.map((x) => Math.round(x / n * 100)).join('/')}%`); if (far > 12) fail('두 길의 체력 합이 너무 다름');
 }
 console.log(errors ? `\n오류 ${errors}개` : '\n오류 없음');
 process.exit(errors ? 1 : 0);

@@ -177,11 +177,11 @@ async function start(length, net, back) {
   tv.classList.add('picked'); await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], doll: dolls[c.k] } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, seed, cats: on, net, clock: () => clock.getElapsedTime() * SPEED, bot: net.bot });
+  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot });
   board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   await B.done; await end(back);
 }
-const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게
+const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 /** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
 function pace() {
   const n = performance.now(), d = n - seenT; seenT = n; if (Q.get('q') || d > 1500) return;
@@ -227,7 +227,7 @@ if (LIVE) window.__room = openTitleRoom({
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
  window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
-// 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &speed= 빠르기)
+// 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기)
 if (!LIVE && Q.get('board')) {
   const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
   setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);

@@ -2,8 +2,9 @@
 // 화면과 따로 떼어 둠: TV + 휴대폰 연결에서도 그대로 씀. 이전 냥봉산 규칙은 board-rules.js(그대로 둠, 지금 board-game.html 이 씀).
 //
 // 이전 규칙과 달라진 것
-// - 판 길이: 짧은 판 20칸(기본)·긴 판 30칸, 라운드 제한 없음. 해변 큰 갈림길 → 왼쪽 길(운과 안전)·오른쪽 길(실력과 위험)
-// - 구름(안개) 없음: 모든 칸이 보임. 대신 '겉보기와 다른 칸' = 체력 2·3칸 발판의 약 30%는 1 더 듦(한 번 밟히면 진짜 값이 보임)
+// - 판 길이: 짧은 판 20칸(기본)·긴 판 30칸, 라운드 제한 없음. 해변 큰 갈림길 → 운과 안전 길(칸 많고 쌈)·실력과 위험 길(칸 적고 비쌈). 어느 쪽이 어느 길인지(luck)는 판마다 다름(2026-12-23)
+// - 발판의 모양(cost 1·2·3 = 낮고 가까움 ~ 높고 멂)과 드는 체력(real)은 대체로 같지만 섞임: 낮은데 비쌈(trap 3~4) · 높거나 먼데 쌈(gift 1). 아무도 안 밟은 칸은 모름
+// - 갈림길(forks)마다 이정표(누가 지나가면 signs 에 들어감)와 구름(fog: 앞 두 칸 뒤 ~ 쉼터 앞, 누가 뛰어든 칸만 걷힘)
 // - 쉼터 선반 5칸마다, 추락하면 바로 아래 쉼터 선반. 대결·냥펀치에서 지면 '지나온 길로' 2칸 아래
 // - 덩굴: 체력 3으로 3칸 위로 한 번에(길마다 하나), 겉보기와 다르지 않음
 // - 왕관 칸 길마다 3개, 상자 칸 길마다 2개(긴 판 3개), 장치 칸 3개(숲 벌집·절벽 레버·두 귀 종)
@@ -21,7 +22,14 @@ export const KING_STAM = { kingWin: { king: 10, hunter: 7 }, huntWin: { king: 7,
 export const DICE_MAX = 6;
 export const BAG_MAX = 2;
 export const WIN_CROWNS = 3;
-export const HIDDEN_P = 0.3;    // 체력 2·3칸 발판이 겉보기보다 1 더 들 확률
+// 두 길의 성격(20칸 판 기준, 긴 판은 칸 수에 맞춰 늘림). sects = 구간별 칸 수, looks = 모양 1·2·3 의 수, trap·gift = 모양과 다른 칸의 수 (밸런스는 나중에)
+export const ROAD = {
+  luck: { sects: [3, 6, 7, 4, 3, 1], looks: [9, 8, 8], trap: 2, gift: 3 },
+  risk: { sects: [3, 4, 5, 2, 2, 1], looks: [3, 3, 12], trap: 3, gift: 3 },
+};
+export const TRAP4 = 0.3;       // 낮은데 비싼 칸이 3이 아니라 4일 확률
+const SMALL = { trap: 0.35, gift: 0.15 };   // 작은 갈림길의 위험한 갈래에서 모양과 다를 확률
+export const SEEN = 2;          // 갈림길에서 구름 없이 보이는 칸 수
 export const BOO_P = 0.05;      // 깜짝 칸
 export const SHELF_EVERY = 5;   // 쉼터 선반 간격(칸)
 export const LENS_CELLS = 5;    // 돋보기로 진짜 값이 보이는 칸 수
@@ -51,61 +59,61 @@ const ODDS_LAST = { climb: 40, attack: 35, dud: 15, rare: 10 };
 
 // ---------------------------------------------------------------------------
 // 말판 모양 (발판을 섬에 놓기 전의 추상 말판: 칸·연결·체력·특별한 칸)
-// 구간 비율 = 기획서 5장 표 (왼쪽 43 : 오른쪽 37), 판 길이에 맞춰 줄임
 const SECTS = ['beach', 'forest', 'cliff', 'face', 'ears', 'altar'];
 export const SECT_NAME = { beach: '해변', forest: '숲', cliff: '절벽', face: '얼굴 벽', ears: '두 귀', altar: '제단' };
-const SECT_L = [3, 11, 14, 8, 5, 2];
-const SECT_R = [5, 9, 12, 6, 3, 2];
 export const LAYOUTS = 6;   // 판 길이마다 미리 만든 배치 6개
 
 /**
- * 냥봉섬 말판 하나. length 20|30, layout 0~5(같은 값 = 같은 말판).
- * nodes: {id, kind: start|step|shelf|bridge|front|top, side L|R|null, sect, idx(출발에서 몇 칸), z, y, fall_to, special}
- * edges: {i, from, to, cost(겉보기 체력), vine?, bridge?: 'in'|'cross'|'short'}
+ * 냥봉섬 말판 하나. length 20|30, layout 0~5, luck 'L'|'R'(운과 안전 길이 있는 쪽). 같은 값 = 같은 말판.
+ * nodes: {id, kind: start|step|shelf|bridge|front|top, side L|R|null, sect, idx(출발에서 몇 칸), z, y, fall_to, special, alt?, way?(갈림길에서 안내선 옆 -1|1)}
+ * edges: {i, from, to, cost(모양 1~3), vine?, bridge?: 'in'|'cross'|'short'}
+ * forks: {i, at, rejoin, ways: [{edge, type: 'luck'|'risk', cells: [칸 id]}]}  forks[0] = 해변 큰 갈림길
  */
-export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
-  const rng = makeRng(0x5eed + length * 101 + layout * 7919);
-  const pick = (a) => a[Math.floor(rng() * a.length)];
-  const nodes = [], edges = [];
+export function makeIslandRoute({ length = 20, layout = 0, luck = layout % 2 ? 'R' : 'L' } = {}) {
+  const rng = makeRng(0x5eed + length * 101 + layout * 7919 + (luck === 'R' ? 40961 : 0));
+  const pick = (a) => a[Math.floor(rng() * a.length)], shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const nodes = [], edges = [], forks = [];
   const node = (o) => { const n = { id: nodes.length, special: null, fall_to: null, ...o }; nodes.push(n); return n; };
   const edge = (from, to, cost, extra = {}) => { const e = { i: edges.length, from, to, cost, ...extra }; edges.push(e); return e; };
-  const cost123 = () => { const r = rng(); return r < 0.25 ? 1 : r < 0.5 ? 2 : 3; };   // 1/2/3 = 25/25/50
-  const scale = length / 40;
+  const scale = length / 20, S5 = SHELF_EVERY;
   const start = node({ kind: 'start', side: null, sect: 'beach', idx: 0, z: 0, y: 0 });
   const front = node({ kind: 'front', side: null, sect: 'altar', idx: 0, z: 0, y: 0 });
   const top = node({ kind: 'top', side: null, sect: 'altar', idx: 0, z: 0, y: 0 });
-  const main = {};   // side → [칸 id, …] (main[side][k] = 출발에서 k+1칸)
+  const main = {}, type = { L: luck === 'L' ? 'luck' : 'risk', R: luck === 'L' ? 'risk' : 'luck' };   // side → [칸 id, …] (main[side][k] = 출발에서 k+1칸)
+  const opening = pick([[1, 2, 1], [2, 1, 2], [1, 2, 2], [2, 1, 1]]), up = {};   // 두 길의 첫 세 칸은 모양이 같음 · up = 칸까지 쌓인 모양 높이
 
   for (const side of ['L', 'R']) {
-    const sec = (side === 'L' ? SECT_L : SECT_R).map((s) => Math.max(1, Math.round(s * scale)));
-    const sectOf = []; sec.forEach((n, si) => { for (let j = 0; j < n; j++) sectOf.push(SECTS[si]); });
-    const L = sectOf.length, y0 = side === 'L' ? -1 : 1;
-    const chain = [];
-    let prev = start, z = 0;
+    const R = ROAD[type[side]], sectOf = R.sects.flatMap((n, si) => Array(Math.max(1, Math.round(n * scale))).fill(SECTS[si]));
+    const L = sectOf.length, y0 = side === 'L' ? -1 : 1, sum = R.looks.reduce((a, b) => a + b, 0), deck = [];
+    R.looks.forEach((n, i) => { for (let j = 0; j < Math.round(n / sum * (L + 1)); j++) deck.push(i + 1); });
+    while (deck.length < L + 1) deck.push(2);
+    for (const c of opening) { const j = deck.indexOf(c); deck.splice(j < 0 ? 0 : j, 1); }
+    const looks = [...opening, ...shuffle(deck)], chain = []; let prev = start, z = 0;
     for (let k = 1; k <= L; k++) {
-      const c = cost123(); z += c * 0.45;
-      const n = node({ kind: k % SHELF_EVERY === 0 ? 'shelf' : 'step', side, sect: sectOf[k - 1], idx: k, z, y: y0 * (1 + 0.15 * Math.sin(k)) });
-      edge(prev.id, n.id, c);
-      chain.push(n.id); prev = n;
+      const c = looks[k - 1]; z += c * 0.45;
+      const n = node({ kind: k % S5 === 0 ? 'shelf' : 'step', side, sect: sectOf[k - 1], idx: k, z, y: y0 * (1 + 0.15 * Math.sin(k)) });
+      edge(prev.id, n.id, c); chain.push(n.id); prev = n; up[n.id] = z / 0.45;
     }
-    edge(prev.id, front.id, cost123());
+    edge(prev.id, front.id, looks[L] || 2);
     main[side] = chain;
     // 떨어질 자리: 바로 아래 쉼터 선반(없으면 출발)
     let rest = start.id;
     for (const id of chain) { nodes[id].fall_to = rest; if (nodes[id].kind === 'shelf') rest = id; }
-    // 작은 갈림길: 숲·절벽에 하나씩 (두 칸짜리 옆길, 왼쪽 길 절벽은 세 갈래)
-    for (const s of ['forest', 'cliff']) {
-      const ks = chain.map((id) => nodes[id]).filter((n) => n.sect === s && n.idx % SHELF_EVERY >= 1 && n.idx % SHELF_EVERY <= 2 && n.idx >= 3 && n.idx + 2 <= L).map((n) => n.idx);
-      if (!ks.length) continue;
-      const a = pick(ks), ways = side === 'L' && s === 'cliff' ? 2 : 1;
-      for (let w = 0; w < ways; w++) {
-        const before = a === 1 ? start.id : chain[a - 2];
-        const n1 = node({ kind: 'step', side, sect: s, idx: a, z: nodes[chain[a - 1]].z, y: nodes[chain[a - 1]].y - y0 * 0.3 * (w + 1), alt: true });
-        const n2 = node({ kind: 'step', side, sect: s, idx: a + 1, z: nodes[chain[a]].z, y: nodes[chain[a]].y - y0 * 0.3 * (w + 1), alt: true });
-        n1.fall_to = nodes[chain[a - 1]].fall_to; n2.fall_to = nodes[chain[a]].fall_to;
-        edge(before, n1.id, cost123()); edge(n1.id, n2.id, cost123()); edge(n2.id, chain[a + 1], cost123());
-      }
-      if (a >= 2) nodes[chain[a - 2]].forkAt = true;
+  }
+  const outs = (id) => edges.filter((e) => e.from === id), into = (id) => edges.find((e) => e.to === id && !e.vine && !e.bridge);
+  forks.push({ i: 0, at: start.id, rejoin: null, ways: ['L', 'R'].map((s) => ({ edge: into(main[s][0]).i, type: type[s], side: s, cells: main[s].slice(0, S5 - 1) })) });
+
+  // 쉼터에서 쉼터까지 한 토막씩: 가운데 토막 = 돌다리, 나머지 = 작은 갈림길(네 칸짜리 안전한 갈래와 세 칸짜리 위험한 갈래가 다음 쉼터에서 만남)
+  const mid = {};
+  for (const side of ['L', 'R']) {
+    const chain = main[side], n = Math.floor((chain.length - 1) / S5) - 1; mid[side] = Math.max(1, Math.floor((n + 1) / 2));
+    for (let s = 1; s <= n; s++) {
+      if (s === mid[side]) continue;
+      const at = chain[s * S5 - 1], cells = chain.slice(s * S5, s * S5 + S5 - 1), rejoin = chain[s * S5 + S5 - 1], w = rng() < 0.5 ? 1 : -1, y0 = side === 'L' ? -1 : 1;
+      cells.forEach((id) => { nodes[id].way = w; }); const alt = []; let prev = at;
+      for (let j = 0; j < 3; j++) { const m = nodes[cells[j]], a = node({ kind: 'step', side, sect: m.sect, idx: m.idx, z: m.z, y: m.y - y0 * 0.45, alt: true, way: -w, fall_to: at }); edge(prev, a.id, j < 2 ? into(cells[j]).cost : 3); alt.push(a.id); prev = a.id; }
+      edge(prev, rejoin, into(rejoin).cost);
+      forks.push({ i: forks.length, at, rejoin, ways: [{ edge: into(cells[0]).i, type: 'luck', cells }, { edge: into(alt[0]).i, type: 'risk', cells: alt }] });
     }
   }
   // 제단 앞·제단 높이
@@ -113,37 +121,25 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
   front.z = Math.max(...nodes.filter((n) => n.side).map((n) => n.z)) + 0.5; top.z = front.z + 0.5; top.idx = front.idx + 1;
   edge(front.id, top.id, 0, { altar: true });
 
-  const out = (id) => edges.filter((e) => e.from === id);
-  const isMain = (id) => nodes[id].side && !nodes[id].alt;
-  // 갈림길·덩굴·다리가 겹치지 않게: k칸 자리를 쓸 수 있는지
-  const used = new Set();
-  const freeRun = (side, a, b) => { for (let k = a; k <= b; k++) { const id = main[side][k - 1]; if (id === undefined || used.has(id) || out(id).length > 1 || nodes[id].forkAt) return false; } return true; };
-  // 돌다리: 절벽, 두 길 사이. 들어가는 칸 La·Rb → 다리 → (건너기) 양쪽 다음 칸 / (지름길) 양쪽 3칸 위
+  // 돌다리: 두 길의 가운데 토막 사이. 들어가는 칸 La·Rb → 다리 → (건너기) 양쪽 다음 칸 / (지름길) 양쪽 3칸 위. 높이가 비슷한 칸끼리
+  const from = {};
   {
-    const cand = (side) => main[side].map((id) => nodes[id]).filter((n) => n.sect === 'cliff' && n.kind === 'step' && freeRun(side, n.idx, n.idx + 3) && n.idx + 3 < main[side].length).map((n) => n.idx);
-    const cl = cand('L'), cr = cand('R');
-    if (cl.length && cr.length) {
-      const a = cl[0], b = cr.reduce((m, k) => (Math.abs(k - a) < Math.abs(m - a) ? k : m), cr[0]);
-      const La = nodes[main.L[a - 1]], Rb = nodes[main.R[b - 1]];
-      const B = node({ kind: 'bridge', side: null, sect: 'cliff', idx: Math.round((a + b) / 2) + 1, z: (La.z + Rb.z) / 2 + 0.2, y: 0, fall_to: La.fall_to });
-      edge(La.id, B.id, 1, { bridge: 'in' }); edge(Rb.id, B.id, 1, { bridge: 'in' });
-      edge(B.id, main.L[a], 1, { bridge: 'cross' }); edge(B.id, main.R[b], 1, { bridge: 'cross' });
-      edge(B.id, main.L[a + 2], 2, { bridge: 'short' }); edge(B.id, main.R[b + 2], 2, { bridge: 'short' });
-      for (const [s, k] of [['L', a], ['R', b]]) for (let j = k; j <= k + 3; j++) used.add(main[s][j - 1]);
-    }
+    let best = null; for (const a of [1, 2]) for (const b of [1, 2]) { const ia = mid.L * S5 + a, ib = mid.R * S5 + b, d = Math.abs(up[main.L[ia - 1]] - up[main.R[ib - 1]]); if (!best || d < best.d) best = { d, a: ia, b: ib }; }
+    const { a, b } = best, La = nodes[main.L[a - 1]], Rb = nodes[main.R[b - 1]]; from.L = a; from.R = b;
+    const B = node({ kind: 'bridge', side: null, sect: 'cliff', idx: Math.round((a + b) / 2) + 1, z: (La.z + Rb.z) / 2 + 0.2, y: 0, fall_to: La.fall_to });
+    edge(La.id, B.id, 1, { bridge: 'in' }); edge(Rb.id, B.id, 1, { bridge: 'in' });
+    edge(B.id, main.L[a], 1, { bridge: 'cross' }); edge(B.id, main.R[b], 1, { bridge: 'cross' });
+    edge(B.id, main.L[a + 2], 2, { bridge: 'short' }); edge(B.id, main.R[b + 2], 2, { bridge: 'short' });
   }
-  // 덩굴: 길마다 하나, 체력 3으로 3칸 위로
+  // 덩굴: 길마다 하나, 체력 3으로 3칸 위로. 마지막 쉼터 위에 자리가 있으면 거기, 없으면 돌다리 토막
   for (const side of ['L', 'R']) {
-    const Lr = main[side].length;
-    const ks = []; for (let k = 2; k + 3 <= Lr - 1; k++) if (nodes[main[side][k - 1]].kind === 'step' && ['forest', 'cliff', 'face'].includes(nodes[main[side][k - 1]].sect) && freeRun(side, k, k + 3)) ks.push(k);
-    if (!ks.length) continue;
-    const k = pick(ks);
+    const L = main[side].length, last = Math.floor((L - 1) / S5) * S5, k = L - last >= 4 ? last + 1 : mid[side] * S5 + (from[side] === mid[side] * S5 + 1 ? 2 : 1);
     edge(main[side][k - 1], main[side][k + 2], 3, { vine: true });
-    for (let j = k; j <= k + 3; j++) used.add(main[side][j - 1]);
   }
   // 특별한 칸 (발판 칸에만, 처음 2칸·마지막 칸 빼고)
+  const own = (side) => nodes.filter((n) => n.side === side);   // 갈림길 두 갈래 모두
   const spot = (side, sect, avoid = new Set()) => {
-    const c = main[side].map((id) => nodes[id]).filter((n) => n.kind === 'step' && !n.special && n.idx >= 3 && n.idx < main[side].length && (!sect || n.sect === sect) && !avoid.has(n.id));
+    const c = own(side).filter((n) => n.kind === 'step' && !n.special && n.idx >= 3 && n.idx < main[side].length && (!sect || n.sect === sect) && !avoid.has(n.id));
     return c.length ? pick(c) : null;
   };
   const near = new Set(nodes.filter((n) => n.kind === 'bridge').flatMap((B) => edges.filter((e) => e.to === B.id).map((e) => e.from)));
@@ -157,29 +153,44 @@ export function makeIslandRoute({ length = 20, layout = 0 } = {}) {
   for (const side of ['L', 'R']) {
     const Lr = main[side].length, thirds = [[3, Lr / 3], [Lr / 3, (2 * Lr) / 3], [(2 * Lr) / 3, Lr - 1]];
     for (const [a, b] of thirds) {   // 왕관 칸 길마다 3개: 세 토막에 하나씩
-      const c = main[side].map((id) => nodes[id]).filter((n) => n.kind === 'step' && !n.special && n.idx >= a && n.idx <= b && n.idx >= 3);
+      const c = own(side).filter((n) => n.kind === 'step' && !n.special && n.idx >= a && n.idx <= b && n.idx >= 3);
       if (c.length) pick(c).special = 'crown';
     }
     for (let i = 0; i < boxes; i++) put(spot(side), 'box');
   }
-  return { length, layout, nodes, edges, start: start.id, front: front.id, top: top.id, main };
+  return { length, layout, luck, type, front_idx: front.idx, nodes, edges, forks, start: start.id, front: front.id, top: top.id, main };
 }
 
 // ---------------------------------------------------------------------------
-/** 게임 하나. kinds = 고양이 이름들(굴리는 순서 아님). 겉보기와 다른 칸·깜짝 칸은 판마다 새로 정함 */
-export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HIDDEN_P, surprise = BOO_P, kingGap = null } = {}) {
+/** 게임 하나. kinds = 고양이 이름들(굴리는 순서 아님). 모양과 다른 칸·깜짝 칸은 판마다 새로 정함 */
+export function createIslandGame(route, kinds, { seed = Date.now(), surprise = BOO_P, kingGap = null } = {}) {
   const rng = makeRng(seed);
   const N = route.nodes, E = route.edges, OUTALL = {}, IN = {};
   for (const e of E) { (OUTALL[e.from] ||= []).push(e); (IN[e.to] ||= []).push(e); }
   const isStep = (id) => N[id].kind === 'step' || N[id].kind === 'bridge';
   const real = {};   // 엣지 번호 → 진짜 체력
-  for (const e of E) real[e.i] = e.cost + (e.cost >= 2 && !e.vine && !e.altar && !e.bridge && N[e.to].kind === 'step' && rng() < hidden ? 1 : 0);
+  const how = {};    // 엣지 번호 → 'trap'(낮은데 비쌈: 발판이 들어가거나 솟음) | 'gift'(높거나 먼데 쌈: 밧줄·접이식 다리)
+  {
+    const plain = (e) => !e.vine && !e.altar && !e.bridge, trap = (e) => { how[e.i] = 'trap'; real[e.i] = e.cost > 1 || rng() < TRAP4 ? 4 : 3; }, gift = (e) => { how[e.i] = 'gift'; real[e.i] = 1; };
+    const roads = ['L', 'R'].map((s) => { const on = new Set([route.start, ...route.main[s]]), es = E.filter((e) => plain(e) && on.has(e.from) && (on.has(e.to) || e.to === route.front)); return { es, step: es.filter((e) => N[e.to].kind === 'step'), R: ROAD[route.type[s]], k: route.main[s].length }; });
+    const draw = (a, n) => { a = a.slice(); const o = []; while (n-- > 0 && a.length) o.push(a.splice(Math.floor(rng() * a.length), 1)[0]); return o; };
+    for (let t = 0; t < 60; t++) {   // 두 길의 체력 합이 10% 안으로 비슷해질 때까지 다시 뽑음
+      for (const e of E) { real[e.i] = e.cost; delete how[e.i]; }
+      const sums = roads.map(({ es, step, R, k }) => { const f = k / R.sects.reduce((a, b) => a + b, 0), low = step.filter((e) => e.cost === 1), n = Math.round(R.trap * f); draw([...low, ...low, ...step.filter((e) => e.cost === 2)], n).forEach(trap); draw(step.filter((e) => e.cost === 3), Math.round(R.gift * f)).forEach(gift); return es.reduce((a, e) => a + real[e.i], 0); });
+      if (Math.abs(sums[0] - sums[1]) <= 0.05 * (sums[0] + sums[1])) break;
+    }
+    for (const f of route.forks.slice(1)) for (const w of f.ways) if (N[w.cells[0]].alt) for (const e of E) if (plain(e) && w.cells.includes(e.to)) { if (e.cost < 3 ? rng() < SMALL.trap : false) trap(e); else if (e.cost === 3 && rng() < SMALL.gift) gift(e); }
+  }
+  const fog = new Set(route.forks.flatMap((f) => f.ways.flatMap((w) => w.cells.slice(SEEN))));   // 구름에 가려진 칸
+  const signs = new Map();   // 갈림길 번호 → 운과 안전 갈래의 엣지 번호(누가 지나가서 드러남)
+  /** 고양이가 길 e 로 뛰어듦: 이정표가 멈추고 그 칸의 구름이 걷힘 */
+  const enter = (e) => { fog.delete(e.to); for (const f of route.forks) if (f.at === e.from && !signs.has(f.i) && f.ways.some((w) => w.edge === e.i)) { signs.set(f.i, f.ways.find((w) => w.type === 'luck').edge); return f.i; } return null; };
   const known = new Set();   // 진짜 값이 드러난 엣지
   const boo = new Set(N.filter((n) => n.kind === 'step' && !n.special && rng() < surprise).map((n) => n.id));
-  const traps = new Set();
+  const traps = new Map();   // 오이: 칸 → 지목당한 고양이(그 고양이가 밟을 때만). 밟기 전에는 어디에도 안 보임
   const crownsLeft = new Set(N.filter((n) => n.special === 'crown').map((n) => n.id));
   const S = {
-    route, N, E, real, known, boo, traps, crownsLeft,
+    route, N, E, real, how, known, boo, traps, crownsLeft, fog, signs,
     round: 1, phase: 'rank',   // rank → (짝수 라운드) event → (차례마다) turnStart → items → roll(→ pickDice) → choose → move(→ fork) → arrive(→ device) → turnEnd … → over
     bridge: 0,                  // BRIDGE[S.bridge]
     bellBy: null, bellFor: 0,  // 종을 친 고양이와 그 고양이가 고르는 라운드
@@ -192,7 +203,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
   const cur = () => P(S.order[S.turn]);
   const at = (p, kind) => N[p.pos].kind === kind;
   const waiting = (p) => at(p, 'front') || at(p, 'top');
-  const progress = (p) => N[p.pos].idx + (at(p, 'front') ? 0.5 : 0);
+  const progress = (p) => { const n = N[p.pos]; return n.side ? n.idx / (route.main[n.side].length + 1) * route.length : at(p, 'front') || at(p, 'top') ? route.length + 0.5 : n.idx / route.front_idx * route.length; };   // 두 길의 칸 수가 달라서 꼭대기까지의 비율로 견줌
   const bstate = () => BRIDGE[S.bridge];
   /** 지금 갈 수 있는 길 (다리는 상태에 따라, 제단으로 오르는 길은 빼고) */
   const OUT = (id) => (OUTALL[id] || []).filter((e) => !e.altar && (!e.bridge || e.bridge === 'in' || e.bridge === bstate()));
@@ -225,7 +236,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
   }
   function placeCucumber(target) {
     const q = P(target), placed = [];
-    for (const e of OUT(q.pos)) if (N[e.to].kind === 'step') { traps.add(e.to); placed.push(e.to); }
+    for (const e of OUT(q.pos)) if (N[e.to].kind === 'step') { traps.set(e.to, q.kind); placed.push(e.to); }
     return placed;
   }
 
@@ -254,7 +265,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
       const es = OUT(p.pos).filter((e) => !e.vine && !e.bridge);
       if (!es.length) break;
       const e = es[Math.floor(rng() * es.length)];
-      p.trail.push(p.pos); p.pos = e.to; known.add(e.i);
+      p.trail.push(p.pos); p.pos = e.to; known.add(e.i); enter(e);
     }
     return p.pos;
   }
@@ -310,7 +321,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
       if (type === 'crow') {
         p.crowns--;
         const occ = new Set(S.players.map((q) => q.pos));
-        const c = N.filter((n) => n.kind === 'step' && !crownsLeft.has(n.id) && !occ.has(n.id) && !n.special);
+        const c = N.filter((n) => n.kind === 'step' && !crownsLeft.has(n.id) && !occ.has(n.id) && !n.special && !fog.has(n.id));   // 구름 속에는 안 떨어뜨림
         const n = c[Math.floor(rng() * c.length)]; crownsLeft.add(n.id); res.dropAt = n.id;
       }
       if (type === 'rock') { res.dodged = dodged; if (!dodged) res.cushion = fall(p, p.trail.at(-1)); }
@@ -362,7 +373,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
   /** 돋보기: 앞 5칸(갈림길이면 갈래마다)의 진짜 체력을 드러냄 */
   function lensView() {
     const shown = [];
-    const walk = (id, d) => { if (d >= LENS_CELLS) return; for (const e of OUT(id)) { known.add(e.i); shown.push(e.i); if (isStep(e.to) || N[e.to].kind === 'shelf') walk(e.to, d + 1); } };
+    const walk = (id, d) => { if (d >= LENS_CELLS) return; for (const e of OUT(id)) { known.add(e.i); fog.delete(e.to); shown.push(e.i); if (isStep(e.to) || N[e.to].kind === 'shelf') walk(e.to, d + 1); } };
     walk(cur().pos, 0);
     return shown;
   }
@@ -392,7 +403,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
       if (!es.length) break;
       if (es.length > 1) { out.push({ fork: true, at: id }); break; }
       const e = es[0];
-      out.push({ to: e.to, cost: shownOf(e), known: known.has(e.i), front: N[e.to].kind === 'front', shelf: N[e.to].kind === 'shelf', trap: traps.has(e.to), special: N[e.to].special, crown: crownsLeft.has(e.to) });
+      out.push({ to: e.to, cost: shownOf(e), known: known.has(e.i), front: N[e.to].kind === 'front', shelf: N[e.to].kind === 'shelf', fog: fog.has(e.to), special: N[e.to].special, crown: crownsLeft.has(e.to) });
       id = e.to;
       if (N[id].kind === 'front') break;
     }
@@ -404,7 +415,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
     return OUT(id).map((e, i) => {
       const steps = e.vine ? 3 : 1;
       if (steps > max) return null;
-      return { i, edge: e.i, to: e.to, cost: shownOf(e), known: known.has(e.i), vine: !!e.vine, bridge: e.bridge || null, special: N[e.to].special, crown: crownsLeft.has(e.to), trap: traps.has(e.to), front: N[e.to].kind === 'front', shelf: N[e.to].kind === 'shelf', steps, next: lookahead(max - steps, e.to) };
+      return { i, edge: e.i, to: e.to, cost: shownOf(e), known: known.has(e.i), vine: !!e.vine, bridge: e.bridge || null, special: N[e.to].special, crown: crownsLeft.has(e.to), fog: fog.has(e.to), front: N[e.to].kind === 'front', shelf: N[e.to].kind === 'shelf', steps, next: lookahead(max - steps, e.to) };
     }).filter(Boolean);
   }
   function choose(k) {
@@ -439,22 +450,22 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
     const steps = e.vine ? 3 : 1;
     if (e.vine && S.moved + 3 > S.go) { S.phase = 'arrive'; return { type: 'stop', vineShort: true }; }   // 덩굴은 3칸을 남겨야 탐
     const from = p.pos, cost = costOf(e);
-    const wasKnown = known.has(e.i); known.add(e.i);
+    const wasKnown = known.has(e.i), sign = enter(e); known.add(e.i);
     if (cost > p.stam) {   // 체력이 모자람: 매달렸다가 아래 쉼터 선반으로
       const soft = fall(p, from);
       S.phase = 'turnEnd';
-      return { type: 'fall', reason: 'stam', edge: e, from, to: p.pos, cost, shown: e.cost, stam: p.stam, cushion: soft, revealed: !wasKnown };
+      return { type: 'fall', reason: 'stam', edge: e, from, to: p.pos, cost, shown: e.cost, stam: p.stam, cushion: soft, revealed: !wasKnown, how: how[e.i], sign };
     }
     p.stam -= cost; S.moved += steps;
     p.trail.push(from); p.pos = e.to;
-    if (traps.has(e.to) || boo.has(e.to)) {   // 오이·깜짝 칸: 놀라서 추락 → 그 뒤엔 평범한 칸
-      const why = traps.has(e.to) ? 'cucumber' : 'boo';
+    if (traps.get(e.to) === p.kind || boo.has(e.to)) {   // 오이·깜짝 칸: 놀라서 추락 → 그 뒤엔 평범한 칸
+      const why = traps.get(e.to) === p.kind ? 'cucumber' : 'boo';
       traps.delete(e.to); boo.delete(e.to);
       const soft = fall(p, from);
       S.phase = 'turnEnd';
-      return { type: 'boo', why, edge: e, from, at: e.to, to: p.pos, cost, stam: p.stam, cushion: soft, revealed: !wasKnown };
+      return { type: 'boo', why, edge: e, from, at: e.to, to: p.pos, cost, stam: p.stam, cushion: soft, revealed: !wasKnown, how: how[e.i], sign };
     }
-    const res = { type: 'hop', edge: e, from, to: e.to, cost, shown: e.cost, stam: p.stam, vine: !!e.vine, revealed: !wasKnown && cost !== e.cost };
+    const res = { type: 'hop', edge: e, from, to: e.to, cost, shown: e.cost, stam: p.stam, vine: !!e.vine, revealed: !wasKnown, how: how[e.i], sign };
     if (N[e.to].kind === 'front') { res.front = true; S.phase = 'arrive'; if (checkWin(p)) res.win = true; }
     return res;
   }
@@ -469,7 +480,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), hidden = HID
     if (n.special === 'lever') { out.lever = { now: bstate(), choices: BRIDGE.slice() }; S.pending = { type: 'lever' }; }
     if (n.special === 'bell') { S.bellBy = p.kind; S.bellFor = S.round + 1; out.bell = { round: S.bellFor }; }
     if (isStep(p.pos)) {
-      const o = S.players.find((q) => q !== p && q.pos === p.pos && !q.guard);
+      const o = S.players.find((q) => q !== p && q.pos === p.pos);   // 빈 상자로 쉬는 고양이도 같은 칸 대결은 함(막아 주는 것은 냥펀치만)
       if (o) out.duel = { a: p.kind, b: o.kind, why: 'same' };
     }
     if (S.phase !== 'over') S.phase = 'arriveDone';

@@ -1,6 +1,6 @@
 # 추상 말판(island-rules.js makeIslandRoute)을 냥봉섬 지형 위에 놓아 보기 (2026-12-17, 사용자 결정: 칸 높이 1칸 0.6m·2칸 1.2m·3칸 1.8m)
-# 실행: node tools/board/dump_route.mjs 20 0 > /tmp/r.json && python3 tools/board/place_island.py /tmp/r.json <결과 이름>
-#   → art/board/<이름>_map.png(위에서 본 지도) · _profile.png(길마다 옆에서 본 높이) · public/board/<이름>.json(칸마다 x,y,z)
+# 실행: node tools/board/dump_route.mjs 20 0 L > /tmp/r.json && python3 tools/board/place_island.py /tmp/r.json board-20-0-L (배치 6 × 운과 안전 길 쪽 L·R = 12장, 한꺼번에 = tools/board/place_all.sh)
+#   → /tmp/board/<이름>_map.png(OUT 으로 바꿈)(위에서 본 지도) · _profile.png(길마다 옆에서 본 높이) · public/board/<이름>.json(칸마다 x,y,z)
 # 방법: 길마다 손으로 그린 안내선(GUIDE)을 따라 칸을 하나씩 놓는다. 다음 칸의 높이 = 지금 칸 + 체력 × 0.6m.
 #   안내선 앞쪽(최대 REACH m 안)에서 지형이 그 높이에 닿는 곳 = 벽 → 그 자리 벽에 붙인 발판.
 #   지형이 그만큼 안 오르면(평평한 곳) = 옆으로 건너는 칸 → 앞으로 FLAT_STEP m, 높이 = 그 자리 땅(징검돌·통나무 같은 건너기).
@@ -12,7 +12,7 @@ RISE = {1: 0.6, 2: 1.2, 3: 1.8}
 REACH = 2.4       # 벽을 찾는 거리
 FLAT_STEP = 0.8   # 평평한 곳에서 한 칸 거리 = (FLAT_STEP + 0.5 × 체력) × f, f 는 길 끝이 제단 앞에 닿게 길마다 찾음
 ZIG = 0.55
-ALT_OFF = 0.9     # 작은 갈림길 옆길을 안내선 옆으로 얼마나
+WAY = 0.85        # 작은 갈림길의 두 갈래를 안내선 양옆으로 얼마나
 
 # 안내선(Blender 좌표 x, y). 섬: 초승달이 남쪽(-y)으로 열림, 산은 북쪽, 폭포는 x=0. 제단 = 두 귀 사이 이마 (0, 16) 높이 20
 GUIDE = {
@@ -57,61 +57,44 @@ class Guide:
         d = self.P[k+1] - self.P[k]; d = d / max(1e-9, np.linalg.norm(d))
         return p, np.array([-d[1], d[0]])   # 자리, 왼쪽 수직
 
-def walk(route, side, g, f, cost_in):
-    N = route['nodes']; s, z = 0.0, hz(*GUIDE[side][0]) + 0.1
-    for id in route['main'][side]:
-        c = [x for x in cost_in[id] if not N[x['from']].get('alt')][0]['cost']; zt = z + RISE[c]; hit = None
-        for ds in np.arange(0.35, REACH, 0.05):
-            p, _ = g.at(s + ds)
-            if hz(*p) >= zt - 0.05: hit = ds; break
-        if hit is not None: s += hit; z = zt
-        else: s += (FLAT_STEP + 0.5 * c) * f; p, _ = g.at(s); z = hz(*p) + 0.05
-    return s, z
+def find(g, s, z, c, off, f):
+    """안내선 옆 off m 를 따라 다음 칸 찾기: (앞으로 간 거리, 높이, 벽인지)"""
+    zt = z + RISE[c]
+    for ds in np.arange(0.35, REACH, 0.05):
+        p, n = g.at(s + ds); q = p + n * off
+        if hz(*q) >= zt - 0.05: return ds, zt, True
+    ds = (FLAT_STEP + 0.5 * c) * f; p, n = g.at(s + ds); q = p + n * off
+    return ds, hz(*q) + 0.05, False
 
 def place(route):
     N, E = route['nodes'], route['edges']
-    cost_in = {}
-    for e in E:
-        if not e.get('vine') and not e.get('bridge') and not e.get('altar'): cost_in.setdefault(e['to'], []).append(e)
-    pos = {route['start']: (*GUIDE['L'][0], hz(*GUIDE['L'][0]) + 0.1)}
-    info = {}
+    look = lambda a, b: next(e['cost'] for e in E if e['from'] == a and e['to'] == b and not e.get('vine') and not e.get('bridge'))
+    z0 = hz(*GUIDE['L'][0]) + 0.1; pos = {route['start']: (*GUIDE['L'][0], z0)}; info = {}
+    def lay(g, ids, prev, s, z, f, keep):
+        """칸을 차례로 놓음. keep 이면 pos·info 에 적음. 마지막 s, z 를 돌려줌"""
+        zig, stack = 1, 0
+        for id in ids:
+            c = look(prev, id); base = WAY * (N[id].get('way') or 0); ds, z, wall = find(g, s, z, c, base, f); s += ds; stack = stack + 1 if wall and ds < 0.6 else 0; off = base
+            if stack: zig = -zig; off += ZIG * zig * (0.5 if base else 1)     # 벽에서 거의 같은 자리에 쌓이면 좌우로
+            if keep: p, n = g.at(s); q = p + n * off; pos[id] = (float(q[0]), float(q[1]), float(z)); info[id] = {'kind': 'wall' if wall else 'cross', 's': float(s)}
+            prev = id
+        return s, z
     for side in 'LR':
-        g = Guide(GUIDE[side])
-        lo, hi = 0.2, 6.0
-        for _ in range(30):   # 평평한 곳 한 칸 거리 배수 f: 마지막 칸이 안내선 끝 0.8m 앞에 오게
-            f = (lo + hi) / 2
-            if walk(route, side, g, f, cost_in)[0] < g.L - 0.8: lo = f
-            else: hi = f
-        s, z = 0.0, hz(*GUIDE[side][0]) + 0.1
-        zig = 1; stack = 0; kinds = []
-        for id in route['main'][side]:
-            e = [x for x in cost_in[id] if not N[x['from']].get('alt')][0]
-            c = e['cost']; zt = z + RISE[c]
-            hit = None
-            for ds in np.arange(0.35, REACH, 0.05):
-                p, _ = g.at(s + ds)
-                if hz(*p) >= zt - 0.05: hit = ds; break
-            if hit is not None:   # 벽에 붙인 발판
-                s += hit; z = zt; kind = 'wall'
-                stack = stack + 1 if hit < 0.6 else 0
-            else:                 # 옆으로 건너는 칸
-                s += (FLAT_STEP + 0.5 * c) * f; p, _ = g.at(s); z = hz(*p) + 0.05; kind = "cross"; stack = 0
-            p, nrm = g.at(s)
-            off = 0.0
-            if stack: zig = -zig; off = ZIG * zig
-            q = p + nrm * off
-            pos[id] = (float(q[0]), float(q[1]), float(z)); kinds.append(kind)
-            info[id] = {'kind': kind, 's': float(s)}
-        info[side] = {'f': round(f, 2), 'end_s': float(s), 'guide_L': float(g.L), 'top_z': float(z), 'wall': kinds.count('wall'), 'cross': kinds.count('cross')}
-    # 작은 갈림길 옆길: 같은 출발 칸 수 자리의 큰길 칸 옆
-    for n in N:
-        if n.get('alt'):
-            main = route['main'][n['side']][n['idx'] - 1]; x, y, z = pos[main]
-            g = Guide(GUIDE[n['side']]); _, nrm = g.at(info[main]['s'])
-            k = 1 + round(abs(n['y'] - N[main]['y']) / 0.3) - 1
-            sgn = 1 if n['side'] == 'L' else -1   # 길 안쪽(섬 가운데 쪽)으로
-            q = np.array([x, y]) - nrm * ALT_OFF * k * sgn
-            pos[n['id']] = (float(q[0]), float(q[1]), float(z))
+        g = Guide(GUIDE[side]); ids = route['main'][side]; best = None
+        for f in np.arange(0.4, 3.0, 0.02):   # 평평한 곳 한 칸 거리 배수 f: 마지막 칸이 안내선 끝 0.8m 앞, 제단 높이 가까이 오게
+            s, z = lay(g, ids, route['start'], 0.0, z0, f, False); bad = abs(s - (g.L - 0.8)) + max(0, s - g.L) * 6 + max(0, z - 20.6) * 0.8
+            if best is None or bad < best[0]: best = (bad, f)
+        f = float(best[1])
+        s, z = lay(g, ids, route['start'], 0.0, z0, f, True); k = [info[i]['kind'] for i in ids]
+        info[side] = {'f': round(f, 2), 'end_s': float(s), 'guide_L': float(g.L), 'top_z': float(z), 'wall': k.count('wall'), 'cross': k.count('cross')}
+        for fk in route['forks'][1:]:   # 작은 갈림길의 다른 갈래: 같은 쉼터에서 안내선 반대쪽 옆으로
+            w = next(w for w in fk['ways'] if N[w['cells'][0]].get('alt')); at = fk['at']
+            if N[at]['side'] != side: continue
+            end = info[fk['rejoin']]['s'] - info[at]['s']; ff = f
+            for _ in range(12):   # 다음 쉼터를 지나치지 않게
+                if lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, False)[0] - info[at]['s'] < end - 0.3: break
+                ff *= 0.8
+            lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, True)
     # 돌다리: 들어오는 두 칸을 폭포 쪽(x = 0)으로 당김(그 높이의 절벽이 끝나는 곳까지, 4m 안), 다리는 둘 사이 조금 위
     for n in N:
         if n['kind'] == 'bridge':
@@ -128,7 +111,7 @@ def place(route):
     return pos, info
 
 if __name__ == '__main__':
-    route = json.load(open(sys.argv[1])); name = sys.argv[2] if len(sys.argv) > 2 else 'board-20-0'
+    route = json.load(open(sys.argv[1])); name = sys.argv[2] if len(sys.argv) > 2 else 'board-20-0-L'
     pos, info = place(route)
     N, E = route['nodes'], route['edges']
     for side in 'LR': print(side, info[side])
@@ -138,18 +121,18 @@ if __name__ == '__main__':
         es = [e for e in E if e['to'] == i and not e.get('vine') and not e.get('bridge') and not e.get('altar')]
         m = [e for e in es if not N[e['from']].get('alt')] or es
         return m[0]['cost'] if m else 0
-    nodes = [{'id': n['id'], 'kind': n['kind'], 'side': n['side'], 'special': n['special'], 'cost': cost_of(n['id']), 'at': info.get(n['id'], {}).get('kind', 'wall'), 'pos': pos[n['id']]} for n in N]
+    nodes = [{'id': n['id'], 'kind': n['kind'], 'side': n['side'], 'special': n['special'], 'way': n.get('way', 0), 'cost': cost_of(n['id']), 'at': info.get(n['id'], {}).get('kind', 'wall'), 'pos': pos[n['id']]} for n in N]
     vines = [[e['from'], e['to']] for e in E if e.get('vine')]
     br = [{'node': n['id'], 'ins': [e['from'] for e in E if e['to'] == n['id']]} for n in N if n['kind'] == 'bridge']
     links = [[e['from'], e['to']] for e in E if not e.get('vine') and not e.get('altar') and not e.get('bridge')]
-    json.dump({'length': route['length'], 'layout': route['layout'], 'nodes': nodes, 'vines': vines, 'bridges': br, 'links': links},
+    json.dump({'length': route['length'], 'layout': route['layout'], 'luck': route['luck'], 'nodes': nodes, 'vines': vines, 'bridges': br, 'links': links},
               open(os.path.join(ROOT, 'public', 'board', name + '.json'), 'w'))
     # ---- 그림
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
     from matplotlib import font_manager as fm
     for f in ['/usr/share/fonts/truetype/nanum/NanumGothic.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc']:
         if os.path.exists(f): fm.fontManager.addfont(f); plt.rcParams['font.family'] = fm.FontProperties(fname=f).get_name(); break
-    out = os.path.join(ROOT, '..', 'art', 'board'); os.makedirs(out, exist_ok=True)
+    out = os.environ.get('OUT', '/tmp/board'); os.makedirs(out, exist_ok=True)
     xs = np.arange(-41, 42, ST); ys = np.arange(-29, 27, ST)
     X0, X1, Y0, Y1 = -17, 15, -1, 18
     mx = (xs >= X0) & (xs <= X1); my = (ys >= Y0) & (ys <= Y1)
@@ -180,7 +163,7 @@ if __name__ == '__main__':
     ax.scatter([], [], c='w', marker='o', edgecolors='k', label='● 벽에 붙인 발판'); ax.scatter([], [], c='w', marker='D', edgecolors='k', label='◆ 옆으로 건너는 칸')
     ax.scatter([], [], c='#8d6e4b', marker='s', label='쉼터 선반'); ax.plot([], [], ':', color='#2b8a3e', lw=2.5, label='덩굴'); ax.plot([], [], color='#7048e8', lw=2.2, label='돌다리 길')
     ax.legend(loc='lower right', fontsize=8, framealpha=0.9)
-    ax.set_title(f"냥봉섬 {'짧은' if route['length'] == 20 else '긴'} 판 배치 {route['layout'] + 1}: 위에서 본 길 (왼쪽 길 주황 점선 · 오른쪽 길 파랑 점선 = 안내선)")
+    ax.set_title(f"냥봉섬 {'짧은' if route['length'] == 20 else '긴'} 판 배치 {route['layout'] + 1}, 운과 안전 = {route['luck']}: 위에서 본 길 (왼쪽 길 주황 점선 · 오른쪽 길 파랑 점선 = 안내선)")
     ax.set_xlim(X0, X1); ax.set_ylim(Y0, Y1); ax.set_aspect('equal'); ax.grid(alpha=0.25)
     fig.tight_layout(); fig.savefig(os.path.join(out, name + '_map.png'), dpi=90); plt.close(fig)
     # 옆에서 본 높이

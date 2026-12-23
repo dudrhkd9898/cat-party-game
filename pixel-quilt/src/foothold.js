@@ -42,5 +42,5 @@ export function createFoothold(geo, mat, { style = 'round', size = 'Wide', kind 
     arm.position.set(0, rise - DIP * press, ground ? 0 : W.len - pull * (W.len - tip) - kz * W.len); arm.rotation.x = BEND * press;
     if (item) { const z = ground ? IZ : Math.max(0.135, IZ - Math.max(0, pull) * (W.len - tip)), u = cl(take / 0.9), up = 0.66 * Math.sin(Math.min(1, u * 1.9) * Math.PI / 2); item.position.set(ITEM_X + (CAT_X - ITEM_X) * ss(0.12, 0.6, u), top(z) + up, z); item.rotation.y = u * 11; item.scale.setScalar(1 - ss(0.72, 1, u)); }      // 발판이 들어가면 물건은 등판에 밀려 끝에 남음. 집으면 튀어 올라 돌다가 사라짐
   }
-  pose(); return { group, pose, size, ground: gh, stand: ground ? 0.02 : W.stand, grab: -0.03, edge: ground ? (paw ? 0.17 : size === 'Peg' ? 0.15 : 0.17) : tip + 0.02, top, item, x: item ? CAT_X : 0 };
+  pose(); return { group, pose, size, ground: gh, stand: ground ? 0.02 : W.stand, grab: -0.03, reach: ground ? 0.17 : W.len + 0.01, edge: ground ? (paw ? 0.17 : size === 'Peg' ? 0.15 : 0.17) : tip + 0.02, top, item, x: item ? CAT_X : 0 };
 }

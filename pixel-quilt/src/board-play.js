@@ -16,12 +16,13 @@ const GAMES = [{ v: 'potato', b: '뜨거운 군고구마' }, { v: 'raft', b: '�
 const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
 
 /** net = {linked(slot), send(slot, view)} · cats = [{slot, name, color, doll}] · clock = 초. 반환 {draw, resize, act(slot, m), done: Promise(이긴 slot), view(slot)} */
-export async function startBoard({ renderer, tv, length, layout, cats, net, clock, seed, bot = () => false }) {
+export async function startBoard({ renderer, tv, length, layout, luck, cats, net, clock, seed, bot = () => false }) {
   const $ = (id) => tv.querySelector('#' + id);
-  layout ??= Math.floor(Math.random() * LAYOUTS); seed ??= (Math.random() * 1e9) | 0;
-  const route = makeIslandRoute({ length, layout }), keys = cats.map((c) => 'p' + c.slot), g = createIslandGame(route, keys, { seed }), S = g.S, N = route.nodes;
+  layout ??= Math.floor(Math.random() * LAYOUTS); luck ??= Math.random() < 0.5 ? 'L' : 'R'; seed ??= (Math.random() * 1e9) | 0;
+  const route = makeIslandRoute({ length, layout, luck }), keys = cats.map((c) => 'p' + c.slot), g = createIslandGame(route, keys, { seed }), S = g.S, N = route.nodes;
   const X = await buildScene(renderer, tv, route, cats, clock), ix = (k) => keys.indexOf(k), cat = (k) => cats[ix(k)], P = (k) => g.P(k), pn = (k) => `${cat(k).slot + 1}P ${cat(k).name}`;
   for (const id of S.crownsLeft) X.addCrown(id);
+  X.brew(S.fog); X.setFog(S.fog);
   keys.forEach((_, i) => X.place(i, route.start));
 
   // ───────── TV 글 ─────────
@@ -29,10 +30,11 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
   const cards = keys.map((k, i) => { const e = document.createElement('div'); e.className = 'bcard'; e.innerHTML = '<div class="ci"></div>'; e.style.setProperty('--c', cats[i].color); $('bcards').append(e); return e; });
   let turnOf = null;
   const bag = (p) => { const L = [...p.items.map((i) => ITEMS[i].name), p.cushion && '쿠션 켜짐', p.furball && `털뭉치 -${p.furball}`, p.rest && '쉬는 중'].filter(Boolean); return L.length ? `<small>${mix(L.join(' · '))}</small>` : ''; };
+  const nextBridge = () => BRIDGE[(BRIDGE.indexOf(g.bridge()) + 1) % BRIDGE.length];      // 레버를 안 당기면 다음 라운드에 이렇게 됨
   function hud() {
     const order = S.order.length ? S.order : keys;
     keys.forEach((k, i) => { const p = P(k), e = cards[i]; e.style.order = order.indexOf(k); e.classList.toggle('on', k === turnOf); e.firstChild.innerHTML = `<b>${mix(pn(k))}</b><span class="st0">체력 ${mix(p.stam)}</span><span>왕관 ${mix(p.crowns)}</span>${bag(p)}`; });
-    $('bround').innerHTML = `<b>${mix(S.round)}라운드</b><span>돌다리 ${BRIDGE_NAME[g.bridge()]}</span>`;
+    $('bround').innerHTML = `<b>${mix(S.round)}라운드</b><span>돌다리 ${BRIDGE_NAME[g.bridge()]}</span><small>다음 ${BRIDGE_NAME[nextBridge()]}</small>`; X.setFog(S.fog); X.setSigns(S.signs);
   }
   function say(text) { const e = $('bsay'); e.innerHTML = text ? mix(text) : ''; e.classList.remove('on'); if (text) { void e.offsetWidth; e.classList.add('on'); } }
   const die = $('bdie');
@@ -86,15 +88,25 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
   // ───────── 이동할 칸 살펴보기 ─────────
   /** 체력을 보여 줘도 되는 칸인지: 밟혔거나 돋보기로 본 칸, 숨은 값이 없는 덩굴·돌다리·쉼터·제단 앞. 나머지는 '?' (2026-12-22 사용자 결정) */
   const sure = (c) => c.known || c.vine || !!c.bridge || c.shelf || c.front;
-  /** 갈 수 있는 길 나무. 휴대폰으로 보내므로 모르는 칸의 체력(cost)은 null: 진짜 값도 겉보기 값도 넣지 않는다 */
-  function paths(list = g.lookahead()) { return list.map((c) => ({ id: c.to, e: c.edge, i: c.i, x: +X.stand(c.to).x.toFixed(2), steps: c.steps, cost: sure(c) ? c.cost : null, lo: S.fx.claw ? 0 : 1, hi: S.fx.claw ? 3 : 4, crown: !!c.crown, next: paths(c.next) })); }
+  /** 갈 수 있는 길 나무. 휴대폰으로 보내므로 모르는 칸의 체력(cost)은 null: 진짜 값도 겉보기 값도 넣지 않는다.
+   *  구름 속 칸부터 그 뒤는 모두 같은 구름(fog): 왕관·체력·덩굴·다리·몇 칸 뒤에 쉼터가 있는지까지 가려서 어느 길인지 짐작할 수 없게 한다. cloud 는 TV 에만 쓰므로 보내기 전에 뺌 */
+  function paths(list = g.lookahead(), veil = null, px = +X.stand(g.cur().pos).x.toFixed(2)) {
+    return (veil ? list.filter((c) => !c.vine && !c.bridge) : list).map((c) => {
+      const v = veil || (c.fog ? { at: c.to, x: px, key: '' } : null), w = v && { ...v, key: `${v.key}-${c.edge}` }, x = v ? v.x : +X.stand(c.to).x.toFixed(2);
+      return { id: v ? 'f' + w.key : c.to, e: c.edge, i: c.i, x, steps: c.steps, cost: !v && sure(c) ? c.cost : null, lo: S.fx.claw ? 0 : 1, hi: S.fx.claw ? 3 : 4, crown: !v && !!c.crown, ...(v ? { fog: true, cloud: v.at } : {}), next: paths(c.next, w, x) };
+    });
+  }
+  const forPad = (list) => list.map(({ cloud, next, ...c }) => ({ ...c, next: forPad(next) }));
   /** 휴대폰이 보낸 길(e 의 목록)을 나무에서 따라감. 없는 길이면 null */
   const walkOf = (tree) => (path) => { if (!Array.isArray(path) || !path.length) return null; const L = []; let at = tree; for (const e of path) { const c = at.find((q) => q.e === e); if (!c) return null; L.push(c); at = c.next; } return L; };
   const far = (L) => L.reduce((a, c) => a + c.steps, 0), all = (tree, up = []) => tree.flatMap((c) => { const L = [...up, c]; return [L, ...all(c.next, L)]; });
   /** 휴대폰이 끊겼을 때 대신 고를 길: 모르는 칸을 2로 어림해 체력이 되는 가장 먼 길 */
   function autoWalk(tree, stam) { const A = all(tree).map((L) => ({ L, n: far(L), s: L.reduce((a, c) => a + (c.cost ?? 2), 0) })), ok = A.filter((a) => a.s <= stam); return (ok.length ? ok.sort((a, b) => b.n - a.n || a.s - b.s) : A.sort((a, b) => a.s - b.s))[0].L; }
   /** TV 칸 표: 갈 수 있는 칸 모두, 고른 길은 주황, 마지막 칸 위에 몇 칸인지 */
-  function showWalk(tree, L) { const m = new Map(); for (const W of all(tree)) { const c = W.at(-1); if (!m.has(c.id)) m.set(c.id, { id: c.id, text: c.cost ?? '?' }); } for (const c of L) m.set(c.id, { id: c.id, text: c.cost ?? '?', on: true }); if (L.length) m.get(L.at(-1).id).end = `${far(L)}칸`; X.showMarks([...m.values()]); }
+  function showWalk(tree, L) {
+    const m = new Map(), end = L.at(-1); for (const W of all(tree)) { const c = W.at(-1); if (!c.fog && !m.has(c.id)) m.set(c.id, { id: c.id, text: c.cost ?? '?' }); } for (const c of L) if (!c.fog) m.set(c.id, { id: c.id, text: c.cost ?? '?', on: true });
+    if (end?.fog) m.set('cloud', { id: 'cloud', text: '?', on: true, at: X.cloudAt(end.cloud), end: `${far(L)}칸` }); else if (end) m.get(end.id).end = `${far(L)}칸`; X.showMarks([...m.values()]);      // 구름 속이면 칸이 아니라 구름 덩어리 위에
+  }
 
   // ───────── 상자와 아이템 ─────────
   const head = (k, h, sub = '') => push(cat(k).slot, { head: h, sub });
@@ -108,15 +120,15 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     head(k, it.name, r.full ? '가방이 꽉 차서 버렸어요' : it.desc); await X.wait(2);
     if (r.full) { say('가방이 꽉 차서 버렸어요'); await X.wait(1.4); }
     if (r.needTarget) {
-      const T = g.targets(k, 'cucumber'); if (T.length) { card(null); const v = await who(k, '오이를 누구 앞에 놓을까요?', '밟으면 놀라서 떨어져요', '여기 놓기', T); const at = g.placeCucumber(v); X.setTraps(S.traps); X.frame([X.C[ix(v)].pos, ...at.map((id) => X.stand(id))], { min: 7 }); say(at.length ? `${pn(v)} 앞에 오이` : '놓을 칸이 없어요'); await X.wait(2); }
-      else { say('오이를 놓을 고양이가 없어요'); await X.wait(1.4); }
+      const T = g.targets(k, 'cucumber'); if (T.length) { card(null); const v = await who(k, '오이를 누구 앞에 숨길까요?', '그 고양이가 밟으면 놀라서 떨어져요', '여기 숨기기', T, false, true); const at = g.placeCucumber(v); say(at.length ? `${pn(k)}${josa(cat(k).name, '이', '가')} 어딘가에 오이를 숨겼어요` : '숨길 칸이 없어요'); await X.wait(2); }
+      else { say('오이를 숨길 고양이가 없어요'); await X.wait(1.4); }
     }
     card(null); hud();
   }
-  /** 고양이 고르기: 고르는 대로 TV 가 그 고양이를 비춤. back = 안 쓰기 단추 */
-  async function who(k, h, sub, go, T, back = false) {
+  /** 고양이 고르기: 고르는 대로 TV 가 그 고양이를 비춤(secret 이면 안 비춤: 오이는 밟기 전에 TV 에 안 나타냄). back = 안 쓰기 단추 */
+  async function who(k, h, sub, go, T, back = false, secret = false) {
     const opts = T.map((q) => ({ v: q, b: pn(q), s: `체력 ${P(q).stam} 왕관 ${P(q).crowns}` })); if (back) opts.push({ v: 'back', b: '안 쓰기' });
-    return ask(k, { head: h, sub, opts, pick: true, go }, () => T[Math.floor(Math.random() * T.length)], (v) => { if (v !== 'back') look(v); });
+    return ask(k, { head: h, sub, opts, pick: true, go }, () => T[Math.floor(Math.random() * T.length)], (v) => { if (v !== 'back' && !secret) look(v); });
   }
   /** 주사위를 굴리기 전: 가방의 아이템을 쓰거나 굴리기. canRoll = 이번에 움직일 수 있는지 */
   async function items(k, canRoll) {
@@ -226,14 +238,14 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
     // 주사위를 굴리고 몇 칸, 어느 길로 갈지: 휴대폰에서 한 번에 고름(갈림길도 여기서 정함)
     const tree = paths(); let L = [], shown = false, auto = false;
     if (tree.length) {
-      const deep = Math.max(...all(tree).map(far)); for (let m = deep; m >= 1; m--) if (X.frame([X.C[i].pos, ...all(tree).filter((q) => far(q) <= m).map((q) => X.stand(q.at(-1).id))], { min: 7 }).d < 17) break;   // 길이 크게 갈라지면 가까운 칸까지만 담음
+      const deep = Math.max(...all(tree).map(far)); for (let m = deep; m >= 1; m--) if (X.frame([X.C[i].pos, ...all(tree).filter((q) => far(q) <= m).map((q) => (q.at(-1).fog ? X.cloudAt(q.at(-1).cloud) : X.stand(q.at(-1).id)))], { min: 7 }).d < 17) break;   // 길이 크게 갈라지면 가까운 칸까지만 담음
       hpShow(k); say(`${pn(k)}${josa(cat(k).name, '이', '가')} 주사위를 굴려요`);
       const sel = (q) => { if (!shown) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`); shown = true; showWalk(tree, q); hp.use(q); };
-      L = await ask(k, { head: '내 차례', step: { dice: n, path: tree, rolled }, walk: walkOf(tree) }, () => { auto = true; return autoWalk(tree, p.stam); }, sel); if (!shown) { sel(L); await X.wait(0.9); }
+      L = await ask(k, { head: '내 차례', step: { dice: n, path: forPad(tree), rolled }, walk: walkOf(tree) }, () => { auto = true; return autoWalk(tree, p.stam); }, sel); if (!shown) { sel(L); await X.wait(0.9); }
       if (auto) push(cat(k).slot, { head: `${far(L)}칸 가기`, bar: { max: p.stam } });   // 대신 골랐으면 휴대폰의 주사위 화면을 닫음
       say(''); await dieIn(far(L));
     } else { head(k, `주사위 ${n}`); await roll([n]); }
-    const go = far(L) || 1, stepId = askId, max = p.stam; let j = 0; g.choose(go); hp.use(L, true); X.showMarks(L.map((c) => ({ id: c.id, text: c.cost ?? '?', on: true }))); say(L.length ? `${go}칸 가기` : '');
+    const go = far(L) || 1, stepId = askId, max = p.stam; let j = 0; g.choose(go); hp.use(L, true); X.showMarks(L.filter((c) => !c.fog).map((c) => ({ id: c.id, text: c.cost ?? '?', on: true }))); say(L.length ? `${go}칸 가기` : '');
     // 이동
     X.follow(i); await X.wait(0.45);
     for (;;) {
@@ -241,14 +253,14 @@ export async function startBoard({ renderer, tv, length, layout, cats, net, cloc
       if (r.type === 'stop') { if (r.vineShort) { say('덩굴은 3칸이 남아야 탈 수 있어요'); await X.wait(1.2); } break; }
       if (r.type === 'fork') { g.pickFork((L[j] || r.options[0]).i); continue; }
       c = L[j++]; if (c) {   // 뛰기 직전: 폰과 TV 에서 같이 ? 가 룰렛처럼 돌다 진짜 체력에 멈춤
-        push(cat(k).slot, { jump: { s: stepId, e: c.e, cost: r.cost }, head: `${go}칸 가기`, bar: { max } }); const m = X.mark(c.id);
+        push(cat(k).slot, { jump: { s: stepId, e: c.e, cost: r.cost }, head: `${go}칸 가기`, bar: { max } }); if (X.setFog(S.fog)) { X.setSigns(S.signs); await X.wait(0.45); } X.setSigns(S.signs); if (c.fog) X.showMarks([{ id: r.edge.to, text: '?', on: true }]); const m = X.mark(r.edge.to);
         if (c.cost == null) { if (m) { m.classList.add('spin'); await spin(m.querySelector('i'), c.lo, c.hi, r.cost, (v) => hp.reel(c, v)); if (r.cost >= 4) tv.animate([{ translate: '0 0' }, { translate: '.5cqw -.4cqw' }, { translate: '-.4cqw .3cqw' }, { translate: '.2cqw -.1cqw' }, { translate: '0 0' }], { duration: 260 }); } hp.fix(c, r.cost); await X.wait(0.25); }
       }
       die.classList.remove('on');
-      if (r.type === 'fall') { hp.bump(1); say('체력이 모자라요'); hp.spend(null, 99); await X.fall(i, r.edge.to, r.to); hpShow(null); X.showMarks([]); head(k, '떨어졌어요', `체력 ${r.cost}이 필요했어요`); hud(); return; }
-      if (c) hp.spend(c, r.cost); if (r.revealed) say('보기보다 높은 칸');
-      if (r.type === 'boo') { await X.hop(i, r.at); X.setTraps(S.traps); hpShow(null); X.showMarks([]); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); return; }
-      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35 }); if (c) X.mark(c.id)?.remove(); hud();
+      if (r.type === 'fall') { hp.bump(1); say('체력이 모자라요'); hp.spend(null, 99); await X.fall(i, r.edge.to, r.to, { how: r.how }); hpShow(null); X.showMarks([]); head(k, '떨어졌어요', `체력 ${r.cost}이 필요했어요`); hud(); return; }
+      if (c) hp.spend(c, r.cost); say(r.revealed && r.how ? (r.how === 'gift' ? '생각보다 쉬운 칸' : '생각보다 힘든 칸') : '');
+      if (r.type === 'boo') { await X.hop(i, r.at, { how: r.how }); X.scare(r.at); hpShow(null); X.showMarks([]); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); return; }
+      await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35, how: r.how }); if (c) X.mark(r.to)?.remove(); hud();
       if (r.front) { if (!r.win) { say(`제단 앞에 왔어요. 왕관 ${WIN_CROWNS}개가 있어야 올라가요`); await X.wait(2); } break; }
       await X.wait(0.12);
     }

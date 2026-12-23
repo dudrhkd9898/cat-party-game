@@ -74,7 +74,7 @@ const state = {
   lay: Q.get('lay') || 'zone',        // 풀 배치(2026-12-11 사용자): zone = 구역별(가장 짙은 초록 구역 = 진한 색 판, 그 다음 초록 구역 = 바탕풀 + 옅은 판, 나머지 = 바탕풀) · dark = 진한 색 판만 · light = 옅은 판만(그 전의 비교)
   tone: Q.get('tone') || 'video',     // 바위 색: video = 참고 영상(햇빛 받는 곳 크림·황토, 그늘 회보라), bright = 회보라(첫 시도), before = 처음 색
   cat: Q.get('cat') || 'on',          // 크기 비교용 임시 고양이(키 0.4m)
-  board: Q.get('board') || 'off',     // 섬 위 말판(2026-12-17, public/board/board-<길이>-<배치>.json, 원래 지형 + 텍스처에서만)
+  board: Q.get('board') || 'off',     // 섬 위 말판(2026-12-17, public/board/board-<길이>-<배치>-<L|R 운과 안전 길 쪽>.json, 원래 지형 + 텍스처에서만)
   kit: Q.get('kit') || 'on',          // 캣워커 발판·쉼터 시안(2026-12-16, 원래 지형 + 텍스처에서만: src/island-catwalk.js)
 };
 const SM = () => state.look === 'smooth';
@@ -565,7 +565,7 @@ const SPOTS = { home: [-3.5, 3.4, 2.0, 3], ma: [-17.65, 11.3, 2.9, 7, 10], kit: 
 function goSpot(name) {
   const [x, y, z, d, dTall] = SPOTS[name];
   if (name === 'kit') { state.ground = 'tex'; state.kit = 'on'; }
-  if (name === 'board') { state.ground = 'tex'; state.kit = 'off'; if (state.board === 'off') state.board = '20-0'; }
+  if (name === 'board') { state.ground = 'tex'; state.kit = 'off'; if (state.board === 'off') state.board = '20-0-L'; }
   target.copy(B(x, y, z)); state.dist = dTall && innerWidth < innerHeight ? dTall : d;      // 세로 화면은 가로가 좁으므로 한 단계 멀리서(바위를 놓은 구간이 한 화면에 들어오게)
   apply();
 }

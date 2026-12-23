@@ -117,7 +117,9 @@ LEVER = [mv(rb(.165, .120, .050, .024, '#6f8ea6'), 0, 0, .025), mv(rb(.085, .034
 def bell(): return [lathe([(0, .0), (.060, .0), (.071, .006), (.072, .018), (.060, .034), (.050, .062), (.044, .086), (.030, .106), (0, .113)], '#ffc62e', 26), ball(0, 0, -.004, .017, '#c9811a', 12), mv(ball(0, 0, 0, .014, '#f0a51c', 12), 0, 0, .118)]
 BELL = [mv(rb(.034, .044, .200, .016, WOOD2), s * .088, 0, .100) for s in (-1, 1)] + [mv(rb(.240, .052, .038, .018, WOOD2), 0, 0, .206)] + [mv(rb(.052, .110, .022, .0105, WOOD2), s * .088, 0, .011) for s in (-1, 1)]
 ITEM = {'Crown': crown(), 'Box': carton(), 'Hive': hive(), 'LeverBase': LEVER[0], 'LeverStick': LEVER[1], 'BellFrame': BELL, 'BellBody': bell()}
-REST = {'House': house(), 'Hammock': hammock(), 'Bed': bed(), 'PadBase': [mv(rb(.54, .46, .06, .029, WOOD2), 0, 0, .03)], 'PadCushion': [mv(pillow(.42, .36, .085, BLUE), 0, 0, .092)], 'Scratcher': scratch(), 'Bridge': bridge()}
+REST = {'House': house(), 'Hammock': hammock(), 'Bed': bed(), 'PadBase': [mv(rb(.54, .46, .06, .029, WOOD2), 0, 0, .03)], 'PadCushion': [mv(pillow(.42, .36, .085, BLUE), 0, 0, .092)], 'Scratcher': scratch(), 'Bridge': bridge(),
+        'Fold': [mv(rb(.150, .36, .046, .021), x, 0, -.023) for x in (-.082, .082)] + [rod((x, -.165, -.030), (x, .165, -.030), .021, WOOD2, 10) for x in (-.17, .17)],      # 접이식 다리 한 마디(길이 0.34m = 이음 막대 사이)
+        'RopeSeg': [tube([(0, 0, 0), (0, 0, -.10), (0, 0, -.20)], .019, ROPE, 8), ball(0, 0, -.20, .036, ROPE, 12, .8)]}      # 매듭 밧줄 한 마디(0.2m, 매듭은 아래)
 g = np.linspace(0, math.pi / 2, 9); GLASS = [lathe([(.24 * math.sin(t), .38 - .24 * math.cos(t)) for t in g], '#dff2ff', 32)]
 
 # ---- 블렌더로 ----
@@ -166,7 +168,7 @@ def paint(name, parts, x, y, px=1024):
     cu = bpy.data.curves.new(name + '_이름', 'FONT'); cu.body = name; cu.size = .06; cu.align_x = 'CENTER'; t = bpy.data.objects.new(name + '_이름', cu); t.location = (x, y - .62, 0); sc.collection.objects.link(t); return o
 W, S, G, Pg = ROUND, ROUND, GROUND, ROUND; x = 0; row = [('둥근_넓은판', W['WideBoard']), ('둥근_넓은판_등판', tint(W['WidePlate'], PLATE)), ('둥근_작은판', W['SmallBoard']), ('둥근_작은판_등판', tint(W['SmallPlate'], PLATE)), ('둥근_원통', W['PegBoard']), ('둥근_원통_등판', tint(W['PegPlate'], PLATE)), ('땅_넓은판', G['GWideBoard']), ('땅_작은판', G['GSmallBoard']), ('땅_그루터기', G['GStump'])]
 for i, (n, p) in enumerate(row): paint(n, p, i * .95, 0)
-for i, (n, p) in enumerate([('쉼터_집', REST['House']), ('쉼터_투명해먹', REST['Hammock']), ('쉼터_반달침대', REST['Bed']), ('쉼터_방석', REST['PadBase'] + REST['PadCushion']), ('스크래처_기둥', REST['Scratcher']), ('출렁다리_1m', REST['Bridge'])]): paint(n, p, i * 1.35, -2.2)
+for i, (n, p) in enumerate([('쉼터_집', REST['House']), ('쉼터_투명해먹', REST['Hammock']), ('쉼터_반달침대', REST['Bed']), ('쉼터_방석', REST['PadBase'] + REST['PadCushion']), ('스크래처_기둥', REST['Scratcher']), ('출렁다리_1m', REST['Bridge']), ('접이식다리_한마디', REST['Fold']), ('밧줄_한마디', REST['RopeSeg'])]): paint(n, p, i * 1.35, -2.2)
 for i, (n, p) in enumerate([('물건_왕관', ITEM['Crown']), ('물건_상자', ITEM['Box']), ('물건_벌집', ITEM['Hive']), ('물건_레버_받침', LEVER[0]), ('물건_레버_막대', LEVER[1]), ('물건_종_틀', BELL), ('물건_종', ITEM['BellBody'])]): paint(n, p, i * .95, 1.1)
 gl = build('쉼터_투명해먹_유리', GLASS); gl.location = (1.35, -2.2, 0); m = bpy.data.materials.new('유리'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.8, .92, 1, 1); b.inputs['Alpha'].default_value = .3; b.inputs['Roughness'].default_value = .08; m.surface_render_method = 'BLENDED'; gl.data.materials.append(m)
 for i, (n, p) in enumerate([('발바닥_넓은것', PAW['WidePaw']), ('발바닥_넓은것_받침', BRACE['WideBrace']), ('발바닥_작은것', PAW['SmallPaw']), ('발바닥_작은것_받침', BRACE['SmallBrace']), ('발바닥_땅_기둥', BRACE['GPawStump'])]): paint(n, p, i * .95, 2.2)

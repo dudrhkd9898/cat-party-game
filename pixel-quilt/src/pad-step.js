@@ -3,7 +3,7 @@
 // 위 상자 = 하트(내 체력), 바로 밑 줄 = 쓸 체력(빗금 = 아는 만큼, ? = 1~4칸으로 늘었다 줄었다). 상자 밖으로 나가면 떨어진다. 빨강은 상자 밖으로 나간 부분에만 쓴다.
 // 휴대폰은 ? 의 진짜 값을 모른다: jump() 로 받은 뒤에만 보여 준다.
 //   const s = createStep(el, {onThrow, onSel(칸 수, 길), onGo(칸 수, 길)})
-//   s.turn({slot, name, color, stam, crowns, dice, path, rolled(이미 굴렸으면 바로 고르기)})   path = [{id(발판), e(그 발판으로 가는 길), x(말판에서 좌우 자리 m), cost(모르면 null), lo, hi, steps, crown, next: [...]}]
+//   s.turn({slot, name, color, stam, crowns, dice, path, rolled(이미 굴렸으면 바로 고르기)})   path = [{id(발판), e(그 발판으로 가는 길), x(말판에서 좌우 자리 m), cost(모르면 null), lo, hi, steps, crown, fog(구름 속: 어디인지 몰라 모두 같은 구름), next: [...]}]
 //   같은 발판에 길이 여럿이면 발판은 하나만 그리고, 누르면 지금 고른 길과 가장 많이 겹치는 길로 고른다.
 //   await s.jump(e, cost)  한 칸 뛰기 직전(? 는 룰렛) → 모자라면 false     s.crown(n)
 import { createDice, qAxis, qMul } from './dice-gl.js';
@@ -25,6 +25,8 @@ export const STEP_CSS = HP_CSS + `
 .st .fh { position: absolute; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); padding: 0; border: 0; background: none; color: inherit; font: inherit; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
 .st .fh u { position: absolute; inset: 0; display: grid; place-items: center; text-decoration: none; border-radius: 22px 18px 24px 19px; background: #fff4da; box-shadow: 0 7px 0 #b99b78; font-size: calc(var(--h) * .7); transition: transform .16s cubic-bezier(.3, 1.8, .5, 1), background .15s, box-shadow .16s; overflow: hidden; }
 .st .fh.q u { color: #a07a55; }
+.st .fh.fog u { background: none; box-shadow: none; overflow: visible; color: #7f93a8; border-radius: 0; } .st .fh.fog:not(.on) u { background: none; box-shadow: none; color: #7f93a8; } .st .fh.fog.end u, .st .fh.fog.here u { background: none; box-shadow: none; } .st .fh.fog::before { display: none; }
+.st .fh.fog svg.cl { position: absolute; left: -9%; top: -30%; width: 118%; height: 160%; fill: #fff; } .st .fh.fog:not(.on) svg.cl { fill: color-mix(in srgb, var(--me) 34%, #fff); } .st .fh.fog u b { position: relative; font-weight: 400; }
 .st .fh::before { content: ''; position: absolute; left: 6%; right: 6%; bottom: -12px; height: 16px; border-radius: 50%; background: #3a201055; opacity: 0; transition: opacity .15s, transform .2s; }
 .st .fh:not(.on) u { background: color-mix(in srgb, var(--me) 66%, #fff4da); box-shadow: 0 3px 0 color-mix(in srgb, var(--me) 84%, #3a2010); color: #fff4da; transform: translateY(4px) scale(.8); }
 .st .fh.end { z-index: 2; } .st .fh.end u { background: #fff; transform: translateY(-13px) scale(1.24); animation: st-bob 1.9s ease-in-out infinite; } .st .fh.end::before { opacity: 1; transform: translateY(5px) scale(1.12); }
@@ -38,6 +40,7 @@ export const STEP_CSS = HP_CSS + `
 .st .fh:focus-visible u, .st .die:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
 .st .die { position: absolute; padding: 0; border: 0; background: none; border-radius: 26px; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: grab; outline-offset: 2px; }
 .st canvas.fx { z-index: 5; } .st canvas.gl { z-index: 4; } .st .die { z-index: 6; }`;
+const CLOUD = '<svg class="cl" viewBox="0 0 120 72" preserveAspectRatio="none"><path d="M24 64a20 20 0 0 1-4-39 23 23 0 0 1 40-13 21 21 0 0 1 36 11 21 21 0 0 1 0 41z"/></svg>';
 const out3 = (t) => 1 - (1 - t) ** 3, ring = (t, f, d) => Math.exp(-t * d) * Math.cos(t * f);
 const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* 못 울림 */ } };
 const TILT = qMul(qAxis(1, 0, 0, 0.5), qAxis(0, 1, 0, -0.62));   // 굴리기 전에는 세 면이 보이게 기울여 둠(나온 숫자로 보이지 않게)
@@ -80,7 +83,7 @@ export function createStep(el, on = {}) {
     if (!pathEl.querySelector('.fh')) {
       pathEl.innerHTML = '<svg class="ln"></svg>'; feet = []; lines = [];
       for (const n of nodes) {
-        let f = feet.find((q) => q.id === n.id); if (!f) { f = { id: n.id, bx: n.x ?? 0, row: 0, ways: [] }; feet.push(f); const b = f.b = document.createElement('button'); b.className = 'fh'; b.innerHTML = `<u></u>${n.crown ? svg(CROWN, 'cr') : ''}`; b.onclick = (e) => { e.stopPropagation(); pick(best(f)); }; pathEl.append(b); }
+        let f = feet.find((q) => q.id === n.id); if (!f) { f = { id: n.id, bx: n.x ?? 0, row: 0, ways: [] }; feet.push(f); const b = f.b = document.createElement('button'); b.className = 'fh'; b.classList.toggle('fog', !!n.fog); b.innerHTML = `<u></u>${n.crown ? svg(CROWN, 'cr') : ''}`; b.onclick = (e) => { e.stopPropagation(); pick(best(f)); }; pathEl.append(b); }
         f.row = Math.max(f.row, n.depth); f.ways.push(n); n.f = f; const a = n.up?.f || null; let l = lines.find((q) => q.a === a && q.b === f); if (!l) lines.push(l = { a, b: f, row: n.depth }); n.l = l;
       }
     }
@@ -90,7 +93,7 @@ export function createStep(el, on = {}) {
   function best(f) { const L = line(), same = (n) => { const a = []; for (let q = n; q; q = q.up) a.unshift(q); let i = 0; while (i < a.length && a[i] === L[i]) i++; return i; }; return f.ways.reduce((a, b) => (same(b) > same(a) ? b : a)); }
   function mark() {
     const L = line(), at = new Map(L.map((n) => [n.f, n])), ways = new Map(L.map((n, i) => [n.l, i]));
-    for (const f of feet) { const n = at.get(f) || f.ways[0], t = n.cost ?? '?'; f.b.classList.toggle('on', at.has(f)); f.b.classList.toggle('end', n === sel && mode !== 'run'); f.b.classList.toggle('q', n.cost == null); f.b.setAttribute('aria-pressed', n === sel); f.b.setAttribute('aria-label', `${n.depth}칸, 체력 ${n.cost ?? '모름'}${n.crown ? ', 왕관' : ''}`); if (f.t !== t) { f.t = t; f.b.firstChild.innerHTML = t === '?' ? '?' : mix(t); } }
+    for (const f of feet) { const n = at.get(f) || f.ways[0], t = n.cost ?? '?'; f.b.classList.toggle('on', at.has(f)); f.b.classList.toggle('end', n === sel && mode !== 'run'); f.b.classList.toggle('q', n.cost == null); f.b.setAttribute('aria-pressed', n === sel); f.b.setAttribute('aria-label', `${n.depth}칸, 체력 ${n.cost ?? '모름'}${n.crown ? ', 왕관' : ''}${n.fog ? ', 구름 속' : ''}`); if (f.t !== t) { f.t = t; f.b.firstChild.innerHTML = n.fog && t === '?' ? `${CLOUD}<b>?</b>` : t === '?' ? '?' : mix(t); } }
     for (const l of lines) { l.f.style.setProperty('--d', `${(ways.get(l) || 0) * 0.055}s`); l.f.classList.toggle('on', ways.has(l)); }
   }
   /** 고른 순간: 아래 발판부터 착착착 솟고, 고른 발판은 꾹 눌렸다 튀어 오름 */
@@ -184,7 +187,7 @@ export function createStep(el, on = {}) {
   }
   /** 물음표 칸이 촤라라락 돌다 진짜 숫자에 멈춤. 1 은 가볍게 통, 4 는 한 박자 늦춰 쿵 */
   async function reel(n, cost) {
-    const b = n.f.b; b.classList.remove('q'); await spin(b.firstChild, n.lo, n.hi, cost, (k) => { hp.reel(n, k); buzz(4); }); hp.fix(n, cost); n.f.t = cost;
+    const b = n.f.b; b.classList.remove('q', 'fog'); b.firstChild.textContent = ''; await spin(b.firstChild, n.lo, n.hi, cost, (k) => { hp.reel(n, k); buzz(4); }); hp.fix(n, cost); n.f.t = cost;
     const q = b.getBoundingClientRect(), r = el.getBoundingClientRect(), x = q.left - r.left + q.width / 2, y = q.top - r.top + q.height / 2; rings.push({ x, y, t: 0, r: 26 + cost * 7, w: 2 + cost * 2 }); if (cost >= 4) { shake.a = 13; buzz([45, 30, 20]); dust(x, y + 16, 12, 1.1); } else buzz(8 + cost * 6);
   }
   addEventListener('resize', resize);
