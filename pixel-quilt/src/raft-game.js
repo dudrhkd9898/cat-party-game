@@ -9,11 +9,12 @@ import { makeFeltDoll } from './felt-doll.js';
 import { createRaft, raftBot, RAFT } from './game/raft-rules.js';
 import { buildRaftScene, placeRaftCam } from './raft-scene.js';
 import { clayMaterial } from './clay-look.js';
+import { createMiniHud } from './mini-hud.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
-const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
+const NAME0 = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
+const COLOR0 = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
 const FOAM = '#f2fbf6', WOOD = '#d9a66b';
 const W = (x, y, h = 0) => V(x, h, -y);
 const SIDE_DIR = { R: [1, 0], L: [-1, 0], B: [0, 1], F: [0, -1] };
@@ -61,10 +62,13 @@ function makeWaveGeo() {
 /**
  * 미니게임 한 판.
  * @param {object} o host, pad, kinds(고양이 이름들), human(내 고양이, null이면 관전), rig·fabrics, seed
+ * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌, 모양은 potato-game.js 와 같음). read(이름) 의 act = 점프, act2 = 밀치기, swing = 위로 휘두르기(점프)
  * @returns {Promise<string[]>} 등수(1등부터) 고양이 이름
  */
-export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff }) {
-  const G = createRaft(kinds, { seed });
+export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, team = null }) {
+  const LOOK = team?.look, NAMES = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].name])) : NAME0, COLOR = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].color])) : COLOR0;
+  let G = createRaft(kinds, { seed }), rank = null;
+  if (team?.demo) Object.assign(G.S, { nextBite: 0.6, nextWave: 3.6, nextBig: 1.6 });   // 시연에서는 상어와 파도가 일찍 와서 무엇을 피하는 놀이인지 보임
   const P = (k) => G.S.players.find((p) => p.kind === k);
   // ---------- 그림 준비 ----------
   const wrap = document.createElement('div');
@@ -83,6 +87,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   hud.innerHTML = '<div class="cbig" style="font-size:22px">바다로 나가는 중…</div>';
+  const mh = team ? createMiniHud(wrap, team, kinds) : null; if (mh) hud.remove();
   const scene = new THREE.Scene();
   const R = await buildRaftScene(scene, { touch: TOUCH }); U = R.U;
   const { raftG, info } = R, RI = info.raft, SEA_Z = info.sea_z, X0 = RI.x0, Y0 = RI.y0;
@@ -189,7 +194,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   // ---------- 고양이 ----------
   const cats = {};
   for (const k of kinds) {
-    const c = makeFeltDoll(fabrics, rig, k);
+    const c = makeFeltDoll(fabrics, rig, LOOK ? LOOK[k].kind : k);
     c.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     raftG.add(c.object);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.13, 24), new THREE.MeshBasicMaterial({ color: COLOR[k], transparent: true, opacity: 0.8, depthWrite: false }));
@@ -209,10 +214,11 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         if (n.emissive) n.emissive.set('#2f6f8a');
         return n;
       });
-      o.material = Array.isArray(o.material) ? ms : ms[0]; o.castShadow = false;
+      o.userData.mat0 = o.material; o.material = Array.isArray(o.material) ? ms : ms[0]; o.castShadow = false;
     });
     c.ghosted = true;
   }
+  function unGhost(c) { c.object.traverse((o) => { if (o.userData.mat0) { o.material = o.userData.mat0; o.userData.mat0 = null; o.castShadow = true; } }); c.ghosted = false; }
   // ---------- 효과 ----------
   const fx = [];
   const sphereG = new THREE.SphereGeometry(1, 8, 6);
@@ -261,7 +267,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     raftG.add(g); return g;
   }
   let shakeT = -9, popText = null, swellArrows = null;
-  const pop = (text, color = '#fff') => { popText = { text, color, at: performance.now() }; };
+  const pop = (text, color = '#fff') => { if (mh) { mh.pop(text); return; } popText = { text, color, at: performance.now() }; };
   // ---------- 조작 ----------
   const input = { jump: false, push: false };
   const keys = new Set();
@@ -273,13 +279,13 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   };
   const kd = (e) => { if (!e.repeat) onKey(e, true); }, ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
-  const padOld = pad.innerHTML;
-  if (human) {
+  const padOld = pad?.innerHTML;
+  if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns"><button class="cjump">점프</button><button class="cpush rpush" style="background:${COLOR[human]}">냥!<i></i></button></div>
       <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 뗏목에서 끝까지 버티기! 점프(또는 휴대폰 위로 휘두르기)로 파도를 넘고, 냥!으로 앞 고양이를 밀어요. 빨간 칸 = 상어가 씹을 칸, 주황 칸 = 물고기가 부술 칸 · 빠지면 물귀신이 되어 냥!으로 폴짝 = 파문</p></div>`;
   } else pad.innerHTML = '<h3>관전 중</h3><p>컴퓨터 고양이들이 뗏목에서 버텨요</p>';
-  const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), btn = pad.querySelector('.rpush'), jbtn = pad.querySelector('.cjump');
+  const stick = pad?.querySelector('.stick'), knob = pad?.querySelector('.knob'), btn = pad?.querySelector('.rpush'), jbtn = pad?.querySelector('.cjump');
   let stickId = null, sx = 0, sy = 0;
   const stickMove = (e) => {
     const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, Rr = r.width / 2;
@@ -296,10 +302,24 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   }
   const mo = createMotion({ onJump: () => { input.jump = true; } });
   const onMotion = (ev) => mo.read(ev);
-  addEventListener('devicemotion', onMotion);
+  if (!team) addEventListener('devicemotion', onMotion);
+  /** 휴대폰 버튼 둘이 지금 하는 일(점프, 밀치기). 물귀신은 하나(폴짝) */
+  function buttonsOf(k) {
+    const p = P(k); if (p.ghost) return [{ mode: 'ghost', left: p.ghostCd, of: RAFT.GHOST_CD }]; if (p.sinkT >= 0) return [{ mode: 'sink', left: RAFT.SINK_T - p.sinkT, of: RAFT.SINK_T }];
+    return [{ mode: 'jump', left: 0, of: 1 }, { mode: 'push', left: p.pushCD, of: RAFT.PUSH_CD }];
+  }
   // ---------- 진행 ----------
-  const mem = Object.fromEntries(kinds.map((k) => [k, {}]));
-  let phase = 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
+  let mem = Object.fromEntries(kinds.map((k) => [k, {}]));
+  /** 시연이 끝나면 처음 상태로 되돌리고 진짜 판을 시작 */
+  function restart() {
+    G = createRaft(kinds, { seed: seed + 1 }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; shakeT = sharkLunge = -9;
+    for (const f of fx) raftG.remove(f.mesh); fx.length = 0; for (const d of drift) raftG.remove(d.o); drift.length = 0;
+    for (const e of fishObjs.values()) raftG.remove(e.o, e.sh); fishObjs.clear(); for (const o of waveObjs.values()) raftG.remove(o.g); waveObjs.clear(); for (const o of ripObjs.values()) raftG.remove(o); ripObjs.clear();
+    for (const m of floatObjs) if (m) m.visible = false; if (swellArrows) { raftG.remove(swellArrows); swellArrows = null; }
+    for (const k of kinds) unGhost(cats[k]); buildRaft(); phase = 'count'; t0 = performance.now(); mh.start();
+  }
+  const speed = team?.speed || 1; let opened = false;
+  let phase = team?.demo ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
   const hudHTML = () => {
     const nowMs = performance.now();
     const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
@@ -307,13 +327,14 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       : popText && nowMs - popText.at < 1300 ? `<div class="cbig" style="font-size:24px;color:${popText.color}">${popText.text}</div>` : '';
     const list = kinds.map((k) => { const p = P(k), out = p.ghost || p.sinkT >= 0; return `<span class="${out ? 'out' : ''}"><i style="background:${COLOR[k]}"></i>${out ? '👻' : ''}${NAMES[k]}</span>`; }).join('');
     let end = '';
-    if (phase === 'end') end = `<div class="cend"><div style="color:#7fe3e0">결과</div>${G.ranking().map((k, i) => { const p = P(k), out = p.ghost || p.sinkT >= 0; return `<div>${i + 1}등 <i style="background:${COLOR[k]}"></i>${NAMES[k]} ${out ? '풍덩' : '끝까지 버팀!'}</div>`; }).join('')}</div>`;
+    if (phase === 'end') end = `<div class="cend"><div style="color:#7fe3e0">결과</div>${rank.map((k, i) => { const p = P(k), out = p.ghost || p.sinkT >= 0; return `<div>${i + 1}등 <i style="background:${COLOR[k]}"></i>${NAMES[k]} ${out ? '풍덩' : '끝까지 버팀!'}</div>`; }).join('')}</div>`;
     return `<div class="ctop"><b>바다 뗏목</b><span class="ctime">${Math.max(0, Math.ceil(G.S.dur - G.S.t))}초</span></div><div class="ccats">${list}</div>${big}${end}`;
   };
   return new Promise((resolve) => {
     let dirty = false, skipTo = 0;
     function onEvent(e) {
       const p = e.who && P(e.who);
+      if (team && phase !== 'demo') { const z = { bigHit: [60, 40, 90], smallHit: 50, waveHit: 70, ripHit: 70, splash: 300 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'pushHit') team.buzz(e.target, 60); if (e.type === 'bump') { team.buzz(e.a, 25); team.buzz(e.b, 25); } }
       if (e.type === 'biteWarn') { pop('🦈 상어가 노린다!', '#ffb0a0'); dirty = true; }
       if (e.type === 'chew') {
         sharkLunge = G.S.t; shakeT = G.S.t - 0.2;
@@ -368,9 +389,11 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (e.type === 'bump') burst(e.x, e.y, 0.2, '#ffffff', 3, 0.015, 0.15, 0.4);
     }
     function frame() {
-      const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000); last = nowMs;
-      if (phase === 'count' && nowMs - t0 > 2400) phase = 'go';
-      if (phase === 'go') {
+      const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
+      if (team?.stop) { cleanup(); return; }
+      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || nowMs - t0 > team.demo * 1000 / speed) restart(); }
+      if (phase === 'go' || phase === 'demo') {
         acc += dt;
         if (skipTo > G.S.t) { acc += skipTo - G.S.t; skipTo = 0; }   // 시험용: 시간 건너뛰기(__raft.skip)
         while (acc >= 1 / 60) {
@@ -382,12 +405,13 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
               if (keys.has('arrowleft') || keys.has('a')) x = -1; if (keys.has('arrowright') || keys.has('d')) x = 1;
               if (keys.has('arrowup') || keys.has('w')) y = 1; if (keys.has('arrowdown') || keys.has('s')) y = -1;
               inputs[k] = { x, y, jump: input.jump, push: input.push }; input.jump = input.push = false;
-            } else inputs[k] = raftBot(G, k, mem[k]);
+            } else { const r = phase === 'go' && team ? team.read(k) : null; inputs[k] = r ? { x: r.x, y: r.y, jump: r.act || r.swing, push: r.act2 } : raftBot(G, k, mem[k]); }
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) onEvent(e);
           G.S.events.length = 0;
-          if (G.S.over) { phase = 'end'; endAt = nowMs; break; }
+          if (G.S.over && phase === 'demo') break;
+          if (G.S.over) { phase = 'end'; endAt = nowMs; rank = G.ranking(); break; }   // 등수는 한 번만 정함(동점은 무작위라 다시 물으면 바뀜)
         }
       }
       if (dirty) { dirty = false; buildRaft(); }
@@ -520,7 +544,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         if (o.doneAt >= 0 && fade <= 0) { raftG.remove(o.g); waveObjs.delete(w); w.vGone = true; continue; }
         const span = (w.dx ? b.y1 - b.y0 : b.x1 - b.x0) + 0.7, mid = w.dx ? bcy : bcx;
         let s, grow;
-        if (St < w.go) { const q = clamp01((St - w.t0) / (w.go - w.t0)); s = w.s0 - 1.1 * (1 - q); grow = 0.25 + 0.75 * q * q; }
+        if (St < w.go) { const q = clamp01((St - w.t0) / (w.go - w.t0)); s = w.s0 - (w.dy < 0 ? 0.25 : 1.1) * (1 - q);   // 뒤에서 오는 파도는 섬과 하늘에 겹치지 않게 바로 뒤에서 솟음
+          grow = 0.25 + 0.75 * q * q; }
         else { s = (w.s ?? (w.s0 + w.span)) + (o.doneAt >= 0 ? (St - o.doneAt) * RAFT.WAVE_SPEED : 0); grow = 1; }
         const crestS = s - RAFT.WAVE_BAND * 0.4;
         const px = w.dx ? w.dx * crestS : mid, py = w.dy ? w.dy * crestS : mid;
@@ -605,11 +630,13 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         }
         const bar = btn.querySelector('i'); if (bar) bar.style.width = `${Math.round(fill * 100)}%`;
       }
+      if (team && (phase === 'count' || phase === 'go')) for (const k of kinds) if (LOOK[k].slot != null) team.button(k, buttonsOf(k));
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (St - f.t0) / f.dur; if (q >= 1) { raftG.remove(f.mesh); if (f.mesh.geometry !== sphereG) f.mesh.traverse?.((m) => { if (m.geometry !== sphereG) m.geometry?.dispose(); }); fx.splice(i, 1); } else if (q >= 0) f.update(q, St - f.t0); }
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.4));
       renderer.render(scene, cam);
-      hud.innerHTML = hudHTML();
-      if (phase === 'end' && nowMs - endAt > 3000) { cleanup(); resolve(G.ranking()); return; }
+      if (mh) mh.draw({ phase, t: G.S.t, left: G.S.dur - G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: !p.out && !p.ghost && p.sinkT < 0 })), holder: null, ranking: rank, at: (p) => { const c = cats[p.kind].object.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } }); else hud.innerHTML = hudHTML();
+      if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
+      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3000)) { cleanup(); resolve(rank); return; }
       raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);
@@ -619,9 +646,9 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
-      pad.innerHTML = padOld;
+      if (pad) pad.innerHTML = padOld;
     }
-    window.__raft = { G, cats, input, scene, R, cam, skip: (sec) => { skipTo = G.S.t + sec; } };
+    window.__raft = { get G() { return G; }, get phase() { return phase; }, cats, input, scene, R, cam, skip: (sec) => { skipTo = G.S.t + sec; } };
   });
 }
 

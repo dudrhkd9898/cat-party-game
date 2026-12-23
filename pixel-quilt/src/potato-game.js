@@ -33,7 +33,7 @@ function pieGeo(r0, r1, frac) { return new THREE.RingGeometry(r0, r1, 28, 1, Mat
 /**
  * 미니게임 한 판.
  * @param {object} o host, pad, kinds(고양이 이름들), human(내 고양이, null이면 관전), rig·fabrics, seed, map(맵 편집기 맵, 없으면 캠프)
- * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌): {look: {이름: {kind, name, color, slot(없으면 컴퓨터)}}, read(이름) → {x, y, act, swing} | null(컴퓨터가 대신), button(이름, 버튼) , buzz(이름, 진동), ready() → [준비한 수, 사람 수], demo: 시연 초, speed, open()(첫 그림을 그림), stop: true 면 그만둠}
+ * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌): {look: {이름: {kind, name, color, slot(없으면 컴퓨터)}}, read(이름) → {x, y, act, act2, swing} | null(컴퓨터가 대신), button(이름, [버튼, 둘째 버튼]), buzz(이름, 진동), ready() → [준비한 수, 사람 수], demo: 시연 초, speed, open()(첫 그림을 그림), stop: true 면 그만둠}
  * @returns {Promise<string[]>} 등수(늦게 탈락한 순) 고양이 이름
  */
 export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, map = null, team = null }) {
@@ -446,7 +446,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         }
         const bar = btn.querySelector('i'); if (bar) bar.style.width = `${Math.round(fill * 100)}%`;
       }
-      if (team && (phase === 'count' || phase === 'go')) for (const k of kinds) if (LOOK[k].slot != null) team.button(k, buttonOf(k));
+      if (team && (phase === 'count' || phase === 'go')) for (const k of kinds) if (LOOK[k].slot != null) team.button(k, [buttonOf(k)]);
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (St - f.t0) / f.dur; if (q >= 1) { scene.remove(f.mesh); f.mesh.geometry.dispose(); fx.splice(i, 1); } else if (q >= 0) f.update(q, St - f.t0); }
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.5));
       renderer.render(scene, cam);
