@@ -1,6 +1,6 @@
 // 바다 뗏목 맵 장면 (2026-12-19 첫 판). tools/maps/make_raft.py 가 만든 raft-sea.glb·.json·-ao.png·-shore.png 를 읽음.
 // 군고구마 캠프(camp-scene.js)와 같은 찰흙 그림(clay-look.js)을 쓰되, 맑은 낮 색과 바다 위 뗏목.
-// 뗏목 조각(판자 15장·통나무 3개·밧줄)은 따로 두어 게임이 하나씩 줄이고 떨어뜨림. 상어·물고기는 본(복제해서 씀).
+// 뗏목 조각(통나무 15개·받침목 3개·밧줄)은 따로 두어 게임이 하나씩 줄이고 떨어뜨림. 상어·물고기는 본(복제해서 씀).
 // 좌표: 뗏목 (x, y) → three (x, 높이, -y). 판자 윗면 = 높이 0.
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
@@ -19,7 +19,7 @@ export function dayColors(U) {
 
 /**
  * o.touch: 휴대폰이면 그림자 지도를 작게
- * 돌려주는 것: info, U, raftG(뗏목과 그 위의 것을 담는 묶음: 기울이고 흔듦), planks[k], logs[i], ropes[{col, log, mesh}],
+ * 돌려주는 것: info, U, raftG(뗏목과 그 위의 것을 담는 묶음: 기울이고 흔듦), logPiece(칸, 길이), beamPiece(길이), ropes[{cols, log, mesh}],
  *   shark·fishSmall·fishBig(본 Mesh, 복제해서 씀), update(t)
  */
 export async function buildRaftScene(scene, o = {}) {
@@ -36,13 +36,14 @@ export async function buildRaftScene(scene, o = {}) {
 
   const tex = (url) => new Promise((res, rej) => new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t); }, undefined, rej));
   const info = await (await fetch(base + name + '.json')).json();
-  const [gltf, aoT, shoreT, sharkG] = await Promise.all([loadGLB(window.RAFT_GLB || base + name + '.glb'), tex(base + info.ao.file), tex(base + info.shore.file), loadProps('shark')]);
+  const [gltf, aoT, shoreT, sharkG, RL] = await Promise.all([loadGLB(window.RAFT_GLB || base + name + '.glb'), tex(base + info.ao.file), tex(base + info.shore.file), loadProps('shark'), loadProps('raftlogs')]);
+  info.sea_z -= 0.05;      // 통나무 뗏목은 받침목까지 두꺼워서 물에 조금 덜 잠기게(2026-12-24)
   U.uAoMap.value = aoT; U.uAoBox.value.set(...info.ao.box); U.uShore.value = shoreT; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max;
 
-  const world = new THREE.Group(); scene.add(world);
+  const world = new THREE.Group(); world.position.y = -0.05; scene.add(world);
   const raftG = new THREE.Group(); scene.add(raftG);
   const mats = {}; const mat = (k) => mats[k] || (mats[k] = clayMaterial(k, U));
-  const planks = [], logs = [], ropes = []; let shark = null, fishSmall = null, fishBig = null;
+  const ropes = []; let shark = null, fishSmall = null, fishBig = null;
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((m) => {
     if (!m.isMesh) return;
@@ -50,20 +51,31 @@ export async function buildRaftScene(scene, o = {}) {
     const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld);
     let kind = nm.startsWith('K_') ? nm.slice(2).replace(/_\d+$/, '') : /^(Plank|Log)_/.test(nm) ? 'wood' : /^Rope_/.test(nm) ? 'rope' : /^Shark/.test(nm) ? 'shark' : /^Fish/.test(nm) ? 'fish' : 'wood';
     const mesh = new THREE.Mesh(g, mat(kind)); mesh.name = nm; mesh.castShadow = true; mesh.receiveShadow = true;
-    let r;
-    if ((r = nm.match(/^Plank_(\d+)/))) { planks[+r[1]] = mesh; raftG.add(mesh); }
-    else if ((r = nm.match(/^Log_(\d+)/))) { logs[+r[1]] = mesh; raftG.add(mesh); }
-    else if ((r = nm.match(/^Rope_(\d+)_(\d+)/))) { ropes.push({ col: +r[1], log: +r[2], mesh }); raftG.add(mesh); }
-    else if (/^Shark/.test(nm)) return;   // 예전 상어(2026-12-23부터 props/shark.glb 를 씀)
+    if (/^(Plank|Log|Rope)_/.test(nm)) return;   // 예전 판자 뗏목(2026-12-24부터 사용자가 만든 통나무·밧줄 props/raftlogs.glb 을 씀)
+    if (/^Shark/.test(nm)) return;   // 예전 상어(2026-12-23부터 props/shark.glb 를 씀)
     else if (/^Fish_small/.test(nm)) fishSmall = mesh;
     else if (/^Fish_big/.test(nm)) fishBig = mesh;
     else world.add(mesh);
   });
   // 상어(tools/creatures/make_shark.py, 사용자 그림대로): 그림은 앞이 +Z → 게임은 앞이 +X, 길이 1.12m
   shark = new THREE.Mesh(sharkG.Shark.rotateY(Math.PI / 2).scale(1.12, 1.12, 1.12), mat('shark')); shark.castShadow = shark.receiveShadow = true;
+  // 뗏목: 사용자가 만든 통나무 둘을 번갈아 깔고 밧줄이 하나씩 넘어감(tools/maps/make_raft_logs.py, 타이틀 뗏목과 같은 방식). 통나무는 칸마다 씹히므로 길이대로 조각을 만듦: 끝 모양은 그대로, 가운데만 늘리고 줄임
+  const RI = info.raft, WOOD = ['#b58560', '#c4966f', '#aa7955', '#bc8c66', '#b07f5b', '#c89b75', '#ad7c58'].map((c) => new THREE.Color(c)), END = new THREE.Color('#ecd0a4'), made = new Map();
+  const stretched = (src, len, turn, col) => {
+    const g = src.clone(), P = g.attributes.position; src.boundingBox || src.computeBoundingBox(); const h = Math.max(src.boundingBox.max.x, -src.boundingBox.min.x), e = 0.012, k = (len / 2 - e) / (h - e);
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), a = Math.abs(x); P.setX(i, a > h - e ? x + Math.sign(x) * (len / 2 - h) : x * k); }
+    if (col) { const C = g.attributes.color; for (let i = 0; i < C.count; i++) { const q = C.getZ(i) < 0.9 ? END : col; C.setXYZ(i, q.r, q.g, q.b); } }
+    if (turn) g.rotateY(turn); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  };
+  const cached = (key, f) => made.get(key) || (made.set(key, f()), made.get(key)), lum = (m) => { m.castShadow = m.receiveShadow = true; return m; };
+  /** c번째 통나무의 길이 len 조각(앞뒤로 누움, 가운데가 원점) */
+  const logPiece = (c, len) => lum(new THREE.Mesh(cached(`${c}:${Math.round(len * 1000)}`, () => stretched(c % 2 ? RL.LogB : RL.LogA, len, c % 4 < 2 ? Math.PI / 2 : -Math.PI / 2, WOOD[(c * 3) % 7])), mat('wood')));
+  const beamPiece = (len) => lum(new THREE.Mesh(cached(`b${Math.round(len * 1000)}`, () => stretched(RL.Beam, len, 0)), mat('wood')));
+  // 밧줄: 칸마다 통나무를 넘는 토막 + 틈마다 받침목을 감은 고리(양옆 통나무가 다 있을 때만)
+  RI.log_y.forEach((y, j) => { for (let c = 0; c < RI.cols; c++) { const x = RI.x0 + (c + 0.5) * RI.cell, m = lum(new THREE.Mesh(c % 2 ? RL.RopeB : RL.RopeA, mat('rope'))); m.position.set(x, 0, -y); raftG.add(m); ropes.push({ cols: [c], log: j, mesh: m }); if (c < RI.cols - 1) { const q = lum(new THREE.Mesh(RL.RopeGap, mat('rope'))); q.position.set(x + RI.cell / 2, 0, -y); raftG.add(q); ropes.push({ cols: [c, c + 1], log: j, mesh: q }); } } });
   const sea = makeSea(U, info.sea_z); scene.add(sea);
   function update(t) { U.uT.value = t; }
-  return { info, U, sun, hemi, fill, world, raftG, planks, logs, ropes, shark, fishSmall, fishBig, sea, update };
+  return { info, U, sun, hemi, fill, world, raftG, logPiece, beamPiece, ropes, shark, fishSmall, fishBig, sea, update };
 }
 
 /** 게임 카메라: 뗏목이 화면 가로의 약 70%, 섬이 수평선에 앉게 수평선 높이를 맞춤 */

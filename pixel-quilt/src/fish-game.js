@@ -245,8 +245,8 @@ export async function runFishGame(o) {
   const dir = V(0, -Math.sin(PITCH), -Math.cos(PITCH));
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h;
-    const Hh = Math.max(4.0, 7.2 / asp), n = performance.now();   // 좌대와 둘레 바다가 다 들어오게(가운데 깊이에서 보이는 세로 m)
-    const tgt = V(Math.sin(n / 23) * shake * 0.03, 0.56 + Math.sin(n / 17) * shake * 0.03, 0.12);
+    const Hh = Math.max(4.5, 7.2 / asp), n = performance.now();   // 좌대·뒤쪽 생선가게·둘레 바다가 다 들어오게(가운데 깊이에서 보이는 세로 m)
+    const tgt = V(Math.sin(n / 23) * shake * 0.03, 0.68 + Math.sin(n / 17) * shake * 0.03, -0.24);
     cam.aspect = asp; cam.position.copy(tgt).addScaledVector(dir, -Hh / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))); cam.lookAt(tgt); cam.updateProjectionMatrix(); LK.fit(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), dir);
   }
   // ---------- 고양이 + 레버: 좌우 담당은 기계 바깥 옆, 앞뒤 담당은 기계 앞 ----------
@@ -411,8 +411,8 @@ export async function runFishGame(o) {
             if (e.type === 'press') pressFx[e.who] = nowMs;
             if (e.type === 'hop') { const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
             if (e.type === 'land') burst(tray, W(e.x, e.y, 0.02), '#dddddd', 4, 0.012, 0.15);
-            if (e.type === 'fall') { burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
-            if (e.type === 'catch') {
+            if (e.type === 'fall') { LK.dogSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
+            if (e.type === 'catch') { LK.dogSee(e.team, true);
               burst(tray, W(e.x, e.y, 0.05), '#ffffff', 14, 0.02, 0.4); toast(e.team, `바구니로! 🐟 ${e.n}`, '#ffe27a'); shakeT = M.S.t;
               // 구멍으로 쏙 → 쟁반 밑 관을 따라 굴러 바구니로
               const rf = makeFishMesh(e.kind, M.S.trays[e.team].L.nK > 1); rf.visible = false; scene.add(rf);
@@ -420,6 +420,7 @@ export async function runFishGame(o) {
             }
             if (e.type === 'shuffle') { toast(e.team, `덜컹, 철컥! ${e.stage}단계${STAGE_MSG[e.stage] || ''}`, '#ffffff'); shuffleAt[e.team] = nowMs; }
             if (e.type === 'wrong') {   // 다른 색 구멍: 감점, 바구니에서 한 마리 빠짐
+              LK.dogSee(e.team, false);
               burst(tray, W(e.x, e.y, 0.03), KIND_COL[e.hole], 10, 0.018, 0.25); toast(e.team, e.lost ? '색이 달라! 🐟 -1' : '색이 달라!', '#ff9a8a');
               if (me && e.team === me.team) shakeT = M.S.t;
               const bf = e.lost && basketFish[e.team].pop(); if (bf) { machines[e.team].basket.remove(bf); burst(machines[e.team].basket, V(0, 0.2, 0), '#ff9a8a', 6, 0.015, 0.2); }
@@ -436,7 +437,7 @@ export async function runFishGame(o) {
         }
       }
       const breaking = M.S.t >= FISH.BREAK_AT && M.S.t < FISH.BREAK_AT + FISH.BREAK_T;
-      { const [stx, sty] = stormTilt(M.S); const [sy, srx, srz] = LK.sway; deck.rotation.set(-sty * MAX_ANG + srx, 0, -stx * MAX_ANG + srz); deck.position.y = sy; }   // 폭풍: 갑판째 기울어짐(규칙의 기울기와 같은 양)
+      { const [stx, sty] = stormTilt(M.S); const [sy, srx, srz] = LK.sway; deck.rotation.set(-sty * MAX_ANG + srx, 0, -stx * MAX_ANG + srz); deck.position.y = sy; LK.storm(-sty * MAX_ANG); }   // 폭풍: 갑판째 기울어짐(규칙의 기울기와 같은 양)
       for (const tr of M.S.trays) {
         const t = tr.team, mc = machines[t]; let f = fishes[t];
         if (builtL[t] !== tr.L) rebuild(t);

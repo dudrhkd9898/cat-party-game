@@ -2,10 +2,11 @@
 import sys, os, math, numpy as np, bpy, cv2
 name, sheet, out = sys.argv[1:4]; HERE = os.path.dirname(os.path.abspath(__file__)); B = os.path.join(HERE, '..', '..', '..', 'art', 'creatures', name + '.blend'); im = cv2.imread(sheet)
 # 방향: (그림에서 칸, 카메라 방향, 위 방향)
-SX = 1; AR = {'ghost': 52000, 'shark': 31000}[name]
+SX = 1; AR = {'ghost': 52000, 'shark': 31000, 'bulldog': 56000}[name]
 VIEW = {'ghost': [('front', (25, 290), (0, -1, 0), (0, 0, 1)), ('back', (300, 555), (0, 1, 0), (0, 0, 1)), ('side', (565, 790), (SX, 0, 0), (0, 0, 1)), ('top', (795, 1055), (0, -.35, 1), (0, 1, 0)), ('bottom', (1060, 1320), (0, -.45, -1), (0, -1, 0))],
+        'bulldog': [('front', (20, 295), (0, -1, 0), (0, 0, 1)), ('back', (295, 568), (0, 1, 0), (0, 0, 1)), ('side', (575, 800), (1, 0, 0), (0, 0, 1)), ('top', (790, 1062), (0, -.20, 1), (0, 1, 0)), ('bottom', (1062, 1330), (0, -.50, -1), (0, -1, 0))],
         'shark': [('front', (30, 265), (0, -1, 0), (0, 0, 1)), ('back', (265, 500), (0, 1, 0), (0, 0, 1)), ('side', (500, 850), (SX, 0, 0), (0, 0, 1)), ('top', (850, 1080), (0, 0, 1), (0, -1, 0)), ('bottom', (1085, 1315), (0, 0, -1), (0, -1, 0))]}[name]
-DIST = {'ghost': 2.6, 'shark': 3.6}[name]; Y1 = {'ghost': 530, 'shark': 585}[name]
+DIST = {'ghost': 2.6, 'shark': 3.6, 'bulldog': 3.4}[name]; Y1 = {'ghost': 530, 'shark': 585, 'bulldog': 585}[name]
 bpy.ops.wm.open_mainfile(filepath=B); S = bpy.context.scene; obs = [o for o in S.objects if o.type == 'MESH']; V = np.concatenate([np.array([(o.matrix_world @ q.co)[:] for q in o.data.vertices]) for o in obs]); C = (V.min(0) + V.max(0)) / 2; R = np.linalg.norm(V - C, axis=1).max()
 S.render.engine = 'CYCLES'; S.cycles.samples = int(os.environ.get('SPP', 24)); S.cycles.use_denoising = True; S.render.film_transparent = True; S.view_settings.view_transform = 'Standard'; W = bpy.data.worlds.new('w'); S.world = W; W.use_nodes = True; W.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .62
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam; cam.data.lens = 36 * DIST / 1.32; N = 420; S.render.resolution_x = S.render.resolution_y = N; from mathutils import Vector, Matrix
@@ -16,7 +17,7 @@ for tag, (x0, x1), d, up in VIEW:
     k = (d * 1.2 + y * 1.5 - x * 1.0).normalized(); key.location = Vector(C) + k * 3; key.rotation_euler = k.to_track_quat('Z', 'Y').to_euler(); key.data.energy = 42; S.render.filepath = '/tmp/gs/r.png'; S.render.image_settings.color_mode = 'RGBA'; bpy.ops.render.render(write_still=True)
     r = cv2.imread('/tmp/gs/r.png', -1).astype(float); a = r[..., 3:] / 255; M = r[..., 3] > 127; pic = r[..., :3] * a + 252 * (1 - a)
     s = im[200:Y1, x0:x1].astype(int); bg = np.median(im[:40].reshape(-1, 3), 0); m = (np.abs(s - bg).max(2) > 14).astype('u1'); n, lb, st, _ = cv2.connectedComponentsWithStats(m); m = lb == 1 + st[1:, 4].argmax(); m = cv2.morphologyEx(m.astype('u1'), cv2.MORPH_CLOSE, np.ones((9, 9), 'u1')).astype(bool)
-    box = lambda m: (lambda ys, xs: (xs.min(), xs.max() + 1, ys.min(), ys.max() + 1))(*np.where(m)); a0, a1, b0, b1 = box(m); c0, c1, e0, e1 = box(M); H = 400; HW = {'ghost': 400, 'shark': 500}[name]
+    box = lambda m: (lambda ys, xs: (xs.min(), xs.max() + 1, ys.min(), ys.max() + 1))(*np.where(m)); a0, a1, b0, b1 = box(m); c0, c1, e0, e1 = box(M); H = 400; HW = {'ghost': 400, 'shark': 500, 'bulldog': 420}[name]
     # 두 그림을 같은 배율로(넓이 기준) 맞춰 겹침
     ka = math.sqrt(AR / m.sum()); kb = math.sqrt(AR / M.sum())
     def fit(I, k, cx, cy, bgc): T = np.float32([[k, 0, HW / 2 - k * cx], [0, k, H / 2 - k * cy]]); return cv2.warpAffine(I, T, (HW, H), flags=cv2.INTER_CUBIC, borderValue=bgc)

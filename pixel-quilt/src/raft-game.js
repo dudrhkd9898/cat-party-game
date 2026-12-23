@@ -104,16 +104,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   }
   const rng = Math.random;
   // ---------- 뗏목: 칸 단위로 그림 ----------
-  const plankLen = RI.rows * RI.cell, logLen = RI.cols * RI.cell + 0.14;
-  for (const m of R.planks) if (m) m.visible = false;
-  for (const m of R.logs) if (m) m.visible = false;
   const logRow = RI.log_y.map((y) => Math.floor((y - Y0) / CELL));
   const jit = Array.from({ length: COLS * ROWS * 2 }, () => 0.012 + rng() * 0.05);   // 씹힌 끝이 들쭉날쭉하게
   const colObjs = Array.from({ length: COLS }, () => []), logObjs = [];
-  /** c번째 판자의 ya~yb 부분(뗏목 좌표 m)을 그리는 조각 */
+  /** c번째 통나무의 ya~yb 부분(뗏목 좌표 m)을 그리는 조각 */
   function plankPiece(c, ya, yb) {
-    const m = R.planks[c].clone(); m.visible = true;
-    m.scale.set(1, 1, (yb - ya) / plankLen); m.position.set(0, 0, -(ya + yb) / 2);
+    const m = R.logPiece(c, yb - ya); m.position.set(X0 + (c + 0.5) * CELL, 0, -(ya + yb) / 2);
     return m;
   }
   const doomKind = (c, r) => G.S.doomed.get(c * ROWS + r);
@@ -121,7 +117,6 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     for (let c = 0; c < COLS; c++) {
       for (const m of colObjs[c]) raftG.remove(m);
       colObjs[c] = [];
-      if (!R.planks[c]) continue;
       for (let r = 0; r < ROWS;) {
         if (!G.has(c, r)) { r++; continue; }
         const doom = doomKind(c, r);
@@ -138,19 +133,18 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     }
     for (const m of logObjs) raftG.remove(m);
     logObjs.length = 0;
-    R.logs.forEach((base, i) => {
-      if (!base) return;
+    RI.log_y.forEach((y, i) => {
       const lr = logRow[i];
       for (let c = 0; c < COLS;) {
         if (!G.has(c, lr)) { c++; continue; }
         let c1 = c; while (c1 + 1 < COLS && G.has(c1 + 1, lr)) c1++;
         const xa = X0 + c * CELL - (c === 0 ? 0.07 : -0.02), xb = X0 + (c1 + 1) * CELL + (c1 === COLS - 1 ? 0.07 : -0.02);
-        const m = base.clone(); m.visible = true; m.scale.set((xb - xa) / logLen, 1, 1); m.position.set((xa + xb) / 2, 0, 0);
+        const m = R.beamPiece(xb - xa); m.position.set((xa + xb) / 2, 0, -y);
         raftG.add(m); logObjs.push(m);
         c = c1 + 1;
       }
     });
-    for (const rp of R.ropes) rp.mesh.visible = G.has(rp.col, logRow[rp.log]);
+    for (const rp of R.ropes) rp.mesh.visible = rp.cols.every((c) => G.has(c, logRow[rp.log]));
     // 바다: 뗏목 네모 + 칸 지도(빠진 칸 둘레 물거품)
     const b = G.box(); U.uRaft.value.set(b.x0, b.y0, b.x1, b.y1);
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) maskData[((r + 1) * (COLS + 2) + c + 1) * 4] = G.has(c, r) ? 255 : 0;
@@ -184,13 +178,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   let shX = 2.4, shY = 0, shHead = Math.PI / 2, shTheta = 0, sharkLunge = -9;
   // ---------- 떠다니는 판자 ----------
   const floatGeo = (() => {
-    const g = R.planks[7].geometry.clone(); g.computeBoundingBox();
-    const c = g.boundingBox.getCenter(V(0, 0, 0)); g.translate(-c.x, -c.y, -c.z);
-    g.scale(RAFT.FLOAT_T / (g.boundingBox.max.x - g.boundingBox.min.x) * 0.95, 1, RAFT.FLOAT_L / plankLen);
+    const g = R.logPiece(7, RAFT.FLOAT_L).geometry.clone(), b = g.boundingBox.clone(), c = b.getCenter(V(0, 0, 0)); g.translate(-c.x, -c.y, -c.z);
+    g.scale(RAFT.FLOAT_T / (b.max.x - b.min.x) * 0.95, 1, 1); g.userData.half = (b.max.y - b.min.y) / 2;
     return g;
   })();
   const floatObjs = [];
-  const FLOAT_TOP = -0.035;   // 떠다니는 판자 윗면 높이(뗏목 윗면 = 0)
+  const FLOAT_TOP = -0.085;   // 떠다니는 판자 윗면 높이(뗏목 윗면 = 0)
   // ---------- 고양이 ----------
   const cats = {};
   for (const k of kinds) {
@@ -444,7 +437,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       for (const [key, kind] of G.S.doomed) {
         const c = Math.floor(key / ROWS), r = key % ROWS, [x, y] = G.cellXY(c, r);
         const m = doomTile(ti++, kind);
-        m.position.copy(W(x, y, 0.006));
+        m.position.copy(W(x, y, 0.016));
         let q, fast;
         if (kind === 'shark') { q = bite ? clamp01((St - bite.t0) / (bite.at - bite.t0)) : 1; fast = key === nextKey && St > bite.at - 0.5; }
         else { const f = G.S.big.find((s) => s.cell && s.cell[0] === c && s.cell[1] === r && !s.broke); q = f ? clamp01((St - f.hit) / RAFT.BIG_FLOP) : 1; fast = q > 0.6; }
@@ -581,7 +574,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const sinkQ = St >= f.sinkAt ? clamp01((St - f.sinkAt) / RAFT.FLOAT_SINK) : 0;
         const [fh, fgx, fgy] = seaAt(f.x, f.y, tSea);
         const top = FLOAT_TOP - heave + fh - (1 - born) * 0.15 - standQ * 0.02 - sinkQ * 0.14;
-        m.position.copy(W(f.x, f.y, top - 0.025));
+        m.position.copy(W(f.x, f.y, top - floatGeo.userData.half));
         const tremble = standQ > 0.7 ? 0.04 * (standQ - 0.7) / 0.3 * Math.sin(nowMs / 30) : 0;
         m.rotation.set(fgy - gy + tremble, f.side === 'F' || f.side === 'B' ? Math.PI / 2 : 0, fgx - gx + sinkQ * 0.3);
         m.material.color.setScalar(1 - standQ * 0.35);

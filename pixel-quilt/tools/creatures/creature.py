@@ -3,7 +3,7 @@
 import os, sys, numpy as np, bpy
 from skimage.measure import marching_cubes
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..')); sys.path.insert(0, os.path.join(HERE, '..', 'props'))
-from blob import lin, smin, sm, mix, V, rotx, roty, rotz, ell, cap
+from blob import lin, smin, sm, mix, V, rotx, roty, rotz, ell, cap, tor
 smax = lambda a, b, k: -smin(-a, -b, k)
 
 def spline(P, n=12, close=True):
@@ -186,3 +186,28 @@ def refine(F, v, P, where, times=1):
             else: Q.append([x for i in range(len(p)) for x in (p[i], mids[i]) if x is not None])
         v = np.r_[v, stick(F, np.array(new), 3, .01)] if new else v; P = Q
     return v, P
+
+def rays(F, C, D, r1=.6, n=70):
+    """C 에서 D 쪽으로 가장 바깥 겉면(밖에서 안으로 훑음)"""
+    D = unit(np.asarray(D, float)); r = np.linspace(r1, .0, n); C = np.asarray(C, float); out = np.zeros(len(D)); b = np.zeros(len(D)); found = np.zeros(len(D), bool)
+    for i in range(1, n): s = F(C + D * r[i]) < 0; new = s & ~found; out[new] = r[i - 1]; b[new] = r[i]; found |= s
+    for _ in range(22): m = (out + b) / 2; s = F(C + D * m[:, None]) > 0; out = np.where(s, m, out); b = np.where(s, b, m)
+    return C + D * ((out + b) / 2)[:, None]
+def cavity(v, P, mats, n, ao, L, steps, lip=.5, half=None, tag='Mouth', into=None):
+    """입 안: 구멍 둘레 L 을 안으로 여러 단 밀고 위아래를 짝지어 막음. steps = [(깊이, 오므림, 입술 방향 섞기, 재질, 가림)]. into = 미는 쪽(없으면 겉면의 반대)"""
+    r = v[L]; o_ = n[L].copy(); G = -o_ if into is None else unit(np.broadcast_to(np.asarray(into, float), r.shape)); w = np.abs(r[:, 0]).max() if half is None else half; h = np.abs(r[:, 0]) / w; zc = np.interp(r[:, 0], *(lambda o: (r[o, 0], np.convolve(np.pad(r[o, 2], 6, 'edge'), np.ones(13) / 13, 'valid')))(np.argsort(r[:, 0]))); c = np.stack([r[:, 0] * .86, r[:, 1] * 0, zc], -1); q = r - c; q[:, 1] = 0; q = unit(q); n = n.copy(); n[L] = unit(o_ * .85 - q * lip); V, N, A = [v], [n], [ao]; k = len(v); prev = np.array(L); P = list(P); mats = list(mats)
+    for dp, sh, t, mat, a in steps:
+        R = r + G * dp * (1 - .75 * h[:, None] ** 3) - q * sh * (1 - .8 * h[:, None] ** 2); V.append(R); N.append(unit(-q + o_ * t)); A.append(np.full(len(R), a)); cur = np.arange(k, k + len(R)); m = len(R); P += [[int(x) for x in (prev[(j + 1) % m], prev[j], cur[j], cur[(j + 1) % m])] for j in range(m)]; mats += [mat] * m; prev = cur; k += m
+    I = list(map(int, prev)); x = V[-1][:, 0]; i0, i1 = int(np.argmin(x)), int(np.argmax(x)); a = [I[(i0 + j) % m] for j in range((i1 - i0) % m + 1)]; b = [I[(i0 - j) % m] for j in range((i0 - i1) % m + 1)]; vv = np.concatenate(V); i = j = 0
+    while i < len(a) - 1 or j < len(b) - 1:
+        if j == len(b) - 1 or (i < len(a) - 1 and vv[a[i + 1], 0] <= vv[b[j + 1], 0]): f = [a[i], b[j], a[i + 1]]; i += 1
+        else: f = [a[i], b[j], b[j + 1]]; j += 1
+        if len(set(f)) == 3: P.append(f); mats.append(tag)
+    n = np.concatenate(N); N2 = n.copy(); N2[I] = unit(o_ + 1e-6); S = set(I); P = [turn(vv, [p], N2 if all(x in S for x in p) else n)[0] for p in P]; return vv, P, mats, n, np.concatenate(A)
+def ring(path, w, prof, name, mat, up=(0, 0, 1)):
+    """닫힌 길을 따라 단면 prof(바깥, 위) 를 돌린 띠(목줄)"""
+    path = np.asarray(path, float); T = unit(np.roll(path, -1, 0) - np.roll(path, 1, 0)); O = unit(np.cross(T, np.asarray(up, float))); U = np.cross(O, T); prof = np.asarray(prof, float); m, n = len(prof), len(path); v = np.concatenate([path + O * a + U * b for a, b in prof]); pn = unit(np.stack([np.roll(prof, -1, 0)[:, 1] - np.roll(prof, 1, 0)[:, 1], -(np.roll(prof, -1, 0)[:, 0] - np.roll(prof, 1, 0)[:, 0])], -1)); c = prof.mean(0); pn *= np.sign(((prof - c) * pn).sum(1).mean()); nn = np.concatenate([O * a + U * b for a, b in pn]); P = [[i * n + j, i * n + (j + 1) % n, ((i + 1) % m) * n + (j + 1) % n, ((i + 1) % m) * n + j] for i in range(m) for j in range(n)]; return Part(name, v, turn(v, P, nn), mat, nn)
+def patch(F, name, mat, uv, at, up, bul=0., n=None):
+    """겉면에 붙인 원판: uv = [고리마다 (점들의 두 자리)], at(uv) → 겉면 점, up = 띄움"""
+    g = [at(np.asarray(q, float)) for q in uv]; k = len(g[-1]); v, P = polar(g, k); b = normal(F, v); t = np.concatenate([np.full(len(q), i / (len(g) - 1)) for i, q in enumerate(g)]); c = v[0]; e = v - c; e -= b * (e * b).sum(1)[:, None]; R = np.linalg.norm(e[-k:], axis=1).mean(); nn = unit(b + e / R * (1.1 * bul / R)); v = v + b * (up + bul * np.sqrt(np.clip(1 - (t * .99) ** 2, 0, 1)))[:, None]; return Part(name, v, turn(v, P, nn), mat, nn)
+def disc(cu, cv, ru, rv, nr=5, ns=24, ang=0.): return [np.c_[cu + ru * i / nr * np.cos(a + ang), cv + rv * i / nr * np.sin(a + ang)] for i in range(nr + 1) for a in (np.arange(ns if i else 1) / ns * 2 * np.pi,)]
