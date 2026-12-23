@@ -6,6 +6,8 @@ import { loadGLB } from './load-glb.js';
 /** 색: 가운데, 가장자리 쪽(밝게 번짐), 윗덩어리의 그늘, 아랫덩어리, 아랫덩어리 가장자리 쪽, 빛나는 테 (모두 영상에서 잰 색) */
 export const CLOUD_PAL = {
   pink: ['#f9d6e5', '#fff3ee', '#e3bfe0', '#c8b3ec', '#dccbf7', '#fffdf3'],      // 뒤쪽 큰 구름(분홍빛 흰색) + 연보라 아래
+  far: ['#ffd9d2', '#ffeedd', '#f6c2c4', '#e9b9d2', '#f3cbd8', '#fff6e4'],       // 먼바다 구름바다(복숭아빛)
+  foam: ['#f4fdff', '#ffffff', '#cdeef4', '#bfe3f0', '#dcf5f8', '#ffffff'],      // 폭포 물보라
   mint: ['#8be3d5', '#c1ebf2', '#a3b4e0', '#c8b3ec', '#d6c6f6', '#fffdf0'],      // 발 딛는 작은 구름(청록) + 연보라 아래
 };
 const VERT = (halo) => `attribute vec3 color; varying vec3 vN, vV, vC; void main(){
@@ -20,18 +22,18 @@ void main(){
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
-const HALO = `varying vec3 vN, vV, vC; uniform vec3 uC[6]; void main(){ float nv = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uC[5], 0.55 * smoothstep(0.0, 0.42, nv)); 
+const HALO = `varying vec3 vN, vV, vC; uniform vec3 uC[6]; uniform float uHalo; void main(){ float nv = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uC[5], uHalo * smoothstep(0.0, 0.42, nv)); 
   #include <colorspace_fragment>
 }`;
 let once = null;
 export const loadClouds = (url = window.CLOUD_GLB || './cloud/cloud.glb') => (once ||= loadGLB(url).then((g) => [0, 1, 2, 3].map((i) => g.scene.getObjectByName('Cloud' + i).geometry)).catch((e) => { once = null; throw e; }));
 
 /** units = [{kind 0~3, …}]. 반환 {group, set(i, x, y, z, r, yaw, 납작 0~1)} 다 놓은 뒤 flush() */
-export function createClouds(geos, units, { pal = 'pink', sun = new THREE.Vector3(-0.3, 0.86, 0.42) } = {}) {
+export function createClouds(geos, units, { pal = 'pink', halo = 0.55, sun = new THREE.Vector3(-0.3, 0.86, 0.42) } = {}) {
   const group = new THREE.Group(), uC = { value: CLOUD_PAL[pal].map((c) => new THREE.Color(c)) }, uSun = { value: sun.clone().normalize() }, slot = [], count = geos.map(() => 0);
   for (const u of units) slot.push([u.kind, count[u.kind]++]);
-  const body = new THREE.ShaderMaterial({ vertexShader: VERT(false), fragmentShader: FRAG, uniforms: { uC, uSun } }), glow = new THREE.ShaderMaterial({ vertexShader: VERT(true), fragmentShader: HALO, uniforms: { uC }, side: THREE.BackSide, transparent: true, depthWrite: false });
-  const M = geos.map((g, k) => [body, glow].map((m, h) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, count[k])); o.count = count[k]; o.frustumCulled = false; o.castShadow = !h; o.renderOrder = h ? 3 : 0; group.add(o); return o; }));
+  const body = new THREE.ShaderMaterial({ vertexShader: VERT(false), fragmentShader: FRAG, uniforms: { uC, uSun } }), glow = new THREE.ShaderMaterial({ vertexShader: VERT(true), fragmentShader: HALO, uniforms: { uC, uHalo: { value: halo } }, side: THREE.BackSide, transparent: true, depthWrite: false });
+  const M = geos.map((g, k) => (halo > 0 ? [body, glow] : [body]).map((m, h) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, count[k])); o.count = count[k]; o.frustumCulled = false; o.castShadow = !h; o.renderOrder = h ? 3 : 0; group.add(o); return o; }));
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   return { group, set(i, x, y, z, r, yaw = 0, flat = 0) { const [k, j] = slot[i]; mat.compose(p.set(x, y, z), q.setFromAxisAngle(Y, yaw), s.set(r * (1 + flat * 0.4), r * (1 - flat), r * (1 + flat * 0.4))); for (const o of M[k]) o.setMatrixAt(j, mat); }, flush() { for (const m of M) for (const o of m) o.instanceMatrix.needsUpdate = true; } };
 }

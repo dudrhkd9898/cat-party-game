@@ -9,7 +9,7 @@ async def main():
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]); errs = []; bad = []
         def check(name, got, want): print(("통과" if got == want else "실패"), name, got); bad.extend([] if got == want else [name])
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=potato"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=potato&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(3):
             g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.add_init_script("window.__way = []; const L = screen.orientation; L.lock = (w) => { window.__way.push(w); return Promise.resolve(); }"); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
@@ -55,7 +55,7 @@ async def raft():
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]); errs = []; bad = []
         def check(name, got, want): print(("통과" if got == want else "실패"), name, got, flush=True); bad.extend([] if got == want else [name])
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=raft"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=raft&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(2):
             g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
@@ -86,7 +86,7 @@ async def team(game):
         b = await p.chromium.launch(args=ARGS); errs = []; bad = []; T = f"window.__{game}"; S = {"fish": f"{T}.M.S", "boat": f"{T}.B.S"}.get(game, f"{T}.G.S"); P = f"{S}.players"
         def check(name, got, want): print(("통과" if got == want else "실패"), f"[{game}] {name}", got, flush=True); bad.extend([] if got == want else [name])
         tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
-        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini={game}"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini={game}&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(3):
             g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)

@@ -50,6 +50,13 @@ async def main():
         # 섬 말판: 차례인 휴대폰만 고르고, 새로고침해도 이어지고, 끊기면 대신 해 줌
         await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
         check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
+        # 말판 연습: 1P 가 고르면 네 휴대폰이 한꺼번에 주사위 화면 → 저마다 끝냄 → 세 줄 + 준비
+        await ph[0].wait_for_function("document.querySelector('#pad button')", timeout=30000); await ph[0].screenshot(path=str(OUT / "pad_intro.png")); await ph[0].click("#pad button.go")
+        for g in ph: await g.wait_for_function("!!window.__join.step", timeout=30000)
+        check("연습: 네 대 모두 주사위 화면", len(ph), 4); await tv.evaluate("[0, 1, 2, 3].forEach((i) => { const v = window.__board.view(i); if (v.step) window.__board.act(i, { t: 'act', id: v.step.id, path: i % 2 ? ['a'] : ['a', 'b'] }); })")
+        await tv.wait_for_function("document.getElementById('brule').className === 'on'", timeout=120000); await tv.screenshot(path=str(OUT / "board_intro.png"))
+        await tv.evaluate("(() => { const id = window.__board.view(0).id; [0, 1, 2, 3].forEach((i) => window.__board.act(i, { t: 'act', id, v: 'ok' })); })()"); await tv.wait_for_function("window.__board.g.S.phase !== 'rank' && window.__board.pending", timeout=120000)
+        check("연습 뒤 모두 출발 칸에서 시작", await tv.evaluate("window.__board.X.C.every((c) => c.node === window.__board.route.start) && window.__board.g.S.players.every((q) => q.crowns === 0)"), True)
         now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("[...document.querySelectorAll('#pad button')].filter((b) => b.offsetParent).length")
         SHAKE = "(async () => { for (let k = 0; k < 7; k++) { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); await new Promise((r) => setTimeout(r, 130)); } })()"
         async def roll(g):   # 주사위 화면: 던지고 발판이 나올 때까지

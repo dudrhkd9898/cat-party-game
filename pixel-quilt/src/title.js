@@ -177,7 +177,7 @@ async function start(length, net, back) {
   tv.classList.add('picked'); await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: CATS[c.k][0], doll: dolls[c.k] } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true });
+  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: { 0: false, 1: true }[Q.get('intro')] ?? null });
   board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   await B.done; await end(back);
 }
@@ -227,7 +227,7 @@ if (LIVE) window.__room = openTitleRoom({
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
  window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
-// 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만)
+// 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
   const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
   setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);

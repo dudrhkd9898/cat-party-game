@@ -25,7 +25,7 @@ function draw(t) {
   const w = $('#view').clientWidth, h = $('#view').clientHeight, pr = Math.min(2, devicePixelRatio); if (renderer.domElement.width !== Math.round(w * pr) || renderer.domElement.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h); }
   cam.aspect = w / h; cam.updateProjectionMatrix(); const tan = Math.tan(Math.PI / 12), fit = (hh, ww) => Math.max(hh / tan, ww / tan / cam.aspect), goal = far ? fit(3.1, 3.4) : fit(1.3, 1.2); d = d && fixed == null ? d + (goal - d) * 0.09 : goal;
   const p = 0.2; cam.position.set(px, at.y + 1.0 + Math.sin(p) * d, pz + Math.cos(p) * d); cam.lookAt(px, at.y + 1.0, pz); cam.updateMatrixWorld();
-  const hz = V(px, cam.position.y, cam.position.z - 390).project(cam); sky.uHorizon.value = hz.y * 0.5 + 0.5; sky.uRes.value.set(w * pr, h * pr); sky.uT.value = look.sea.uIslTime.value = t;
+  const hz = V(px, cam.position.y, cam.position.z - 390).project(cam); sky.uHorizon.value = hz.y * 0.5 + 0.5; sky.uRes.value.set(w * pr, h * pr); sky.uT.value = t; T.update(t);
   sign.update(t); doll.poseMix([['Idle_Loop', t, 1]]); doll.swish(t, 1); renderer.render(scene, cam);
 }
 const btn = (sel, fn) => $(sel).addEventListener('click', fn), mark = () => { $('#pass').textContent = sign.shown ? '다시 모르게 하기' : '고양이가 지나감'; $('#far').textContent = far ? '가까이 보기' : '멀리 보기'; };

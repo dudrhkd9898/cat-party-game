@@ -13,7 +13,7 @@ const SEG = 0.2, FOLD = 0.34;                           // 밧줄 한 마디 · 
 export const DROP_T = 0.6, UNFOLD_T = 0.75, HEAR = 0.45;  // 밧줄이 풀리는 시간 · 다리가 펴지는 시간 · 발판이 들어가거나 솟는 시간
 
 /** look = createIslandLook, terrain = 지형 물체들, geo = loadFootholds(), signGeo = loadSign(), data = 배치 JSON */
-export function createSet({ scene, look, terrain, high, geo, signGeo, cloudGeo, pal, data, route }) {
+export function createSet({ scene, look, terrain, rock = terrain, water = [], high, geo, signGeo, cloudGeo, pal, data, route }) {
   const mats = {}, mat = (c) => (mats[c] ||= look.plainMaterial(c, { vertexColors: true })), ray = new THREE.Raycaster(), F = {}, stands = {}, R = rnd(77 + data.layout * 13 + (data.luck === 'R' ? 7 : 0)), M = new THREE.Matrix4(), v1 = V(), v2 = V();
   const mesh = (g, m = mat('#ffffff')) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
   let t = 0;
@@ -24,9 +24,11 @@ export function createSet({ scene, look, terrain, high, geo, signGeo, cloudGeo, 
     const kind = n.special || 'plain', f = createFoothold(geo, mat, { size: n.special ? 'Wide' : SIZE[n.cost] || 'Small', kind, ground: !w }), g = f.group;
     if (w) {   // 벽이 울퉁불퉁해도 등판이 묻히지 않게 양옆 벽 가운데 가장 튀어나온 곳에 맞춤
       const side = V(w.n.z, 0, -w.n.x); let out = 0, seen = [0, 0];
-      [-0.22, 0.22].forEach((s, i) => { ray.set(w.p.clone().addScaledVector(side, s).addScaledVector(w.n, 0.8).add(V(0, -0.08, 0)), w.n.clone().negate()); ray.far = 1.6; const h = ray.intersectObjects(terrain, true)[0]; seen[i] = h ? 0.8 - h.distance : 0; });
+      [-0.22, 0.22].forEach((s, i) => { ray.set(w.p.clone().addScaledVector(side, s).addScaledVector(w.n, 0.8).add(V(0, -0.08, 0)), w.n.clone().negate()); ray.far = 1.6; const h = ray.intersectObjects(rock, true)[0]; seen[i] = h ? 0.8 - h.distance : 0; });
       out = Math.min(0.25, Math.max(0, ...seen)); g.position.copy(w.p).addScaledVector(w.n, out - 0.02); g.rotation.y = Math.atan2(w.n.x, w.n.z) - Math.atan2(cl((seen[1] - seen[0]) / 2 + 0.5) - 0.5, 0.44) * 0.5;
-    } else { g.position.set(n.pos[0], gy + f.ground - 0.01 + (n.lift || 0), -n.pos[1]); g.rotation.y = R() * 0.5 - 0.25; }
+    } else {      // 얕은 물 위(n.lift)면 윗면이 물에서 12cm 올라오게
+      let up = 0; if (n.lift) { ray.set(V(n.pos[0], gy + 3, -n.pos[1]), V(0, -1, 0)); ray.far = 4; const h = ray.intersectObjects(water, true)[0]; up = h ? Math.max(0, h.point.y + 0.12 - gy - f.ground) : 0; }
+      g.position.set(n.pos[0], gy + f.ground - 0.01 + up, -n.pos[1]); g.rotation.y = R() * 0.5 - 0.25; }
     g.updateMatrixWorld(true); scene.add(g); F[n.id] = { f, wall: !!w, cost: n.cost, pull0: -99, push0: -98, press0: -99, off0: -99, load: 0, busy: 0, take0: -99, taken: false, kind };
     return (stands[n.id] = g.localToWorld(V(f.x, 0, f.stand)));
   }
@@ -103,7 +105,7 @@ export function createSet({ scene, look, terrain, high, geo, signGeo, cloudGeo, 
       for (let k = 0; k < 260; k++) { const i = 1 + Math.floor(R() * (line.length - 1)), p = out(line[i - 1].clone().lerp(line[i], R()).add(V((R() - 0.5) * 3.0, (R() - 0.42) * 1.9, (R() - 0.35) * 0.4)), 1), size = Math.min(1.2 + R() * 0.55, (room(p) - 0.32) / 0.95); if (size >= 0.6) more.push([p, size]); }
       for (const [p, size] of more.sort((a, b) => b[1] - a[1])) if (!puffs.some((q) => q.p.distanceTo(p) < (q.r + size) * 0.47)) put(p, size, false);
     });
-    cloud = createClouds(cloudGeo, puffs, { pal }); scene.add(cloud.group);
+    cloud = createClouds(cloudGeo, puffs, { pal, halo: 0 }); scene.add(cloud.group);
   }
   /** 구름이 걷힌 칸 맞추기. 새로 걷힌 칸이 있으면 true */
   function setFog(fog) {

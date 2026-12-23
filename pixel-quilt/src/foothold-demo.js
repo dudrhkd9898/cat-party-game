@@ -93,7 +93,7 @@ function draw(t) {
   const w = $('#view').clientWidth, h = $('#view').clientHeight, pr = Math.min(2, devicePixelRatio); if (renderer.domElement.width !== Math.round(w * pr) || renderer.domElement.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h); }
   cam.aspect = w / h; cam.updateProjectionMatrix(); const tan = Math.tan(Math.PI / 12), fit = (hh, ww) => Math.max(hh / tan, ww / tan / cam.aspect), goal = far ? fit(3.0, 3.4) : fit(1.45, 1.62), rest = view === 'rest', to = land ? LC : rest ? RC.clone().add(V(0, 0.62, 0)) : V(CX, CY + 0.25, CZ), near = land && !far ? fit(1.12, 1.25) : rest ? fit(1.35, 1.85) * (far ? 1.5 : 1) : goal, p = rest ? 0.42 : 0.3; d = d && fixed == null ? d + (near - d) * 0.09 : near; if (fixed == null) at.lerp(to, 0.09); else at.copy(to);
   if (at.distanceTo(to) > 6) { at.copy(to); d = near; } cam.position.set(at.x, at.y + Math.sin(p) * d, at.z + Math.cos(p) * d); cam.lookAt(at); cam.updateMatrixWorld();
-  const hz = V(at.x, cam.position.y, cam.position.z - 390).project(cam); sky.uHorizon.value = hz.y * 0.5 + 0.5; sky.uRes.value.set(w * pr, h * pr); sky.uT.value = look.sea.uIslTime.value = t;
+  const hz = V(at.x, cam.position.y, cam.position.z - 390).project(cam); sky.uHorizon.value = hz.y * 0.5 + 0.5; sky.uRes.value.set(w * pr, h * pr); sky.uT.value = t; T.update(t);
   show(t); renderer.render(scene, cam);
 }
 const btn = (s, fn) => $(s).addEventListener('click', fn), jumpTo = (s) => { base = performance.now() - s * 1000; };

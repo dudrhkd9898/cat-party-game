@@ -1,13 +1,9 @@
-// TV 섬 말판 장면 (2026-12-22): 지금 섬 지형(island-slice-orig) + 캣워커 발판(island-catwalk) + 고양이 + 카메라.
+// TV 섬 말판 장면 (2026-12-22): 땅·바다·하늘(board-land.js) + 발판(board-set.js) + 고양이 + 카메라.
 // 규칙·진행은 board-play.js. 여기는 보이는 것만: 칸 자리 stand(id), 카메라 frame()/overview(), 고양이 동작 hop/fall/…, 칸 숫자 표. 발판·밧줄·접이식 다리·이정표·구름은 board-set.js.
 import * as THREE from 'three';
-import { loadGLB } from './load-glb.js';
-import { createIslandLook, splitTerrain } from './island-look.js';
-import { grassMask } from './island-turf.js';
-import { buildTufts } from './island-tufts.js';
+import { loadPlants, createPlants } from './board-plants.js';
+import { loadLand, landSky, createFilm } from './board-land.js';
 import { buildBoard } from './island-catwalk.js';
-import { makeUniforms } from './camp-scene.js';
-import { makeSky } from './clay-look.js';
 import { en } from './en-glyph.js';
 import { loadFootholds } from './foothold.js';
 import { loadSign } from './sign-post.js';
@@ -17,69 +13,30 @@ import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
 export const CAT_H = 0.55;
-const VIEW_DIR = B(0, Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3)).normalize();   // 경계선을 다듬을 때 쓴 보는 방향(시험 화면과 같게)
 
-let terrainOnce = null;
-/** 지형·바다·풀은 한 번만 만들어 두고 판마다 다시 씀 */
-export const loadTerrain = (renderer) => (terrainOnce ||= makeTerrain(renderer).catch((e) => { terrainOnce = null; throw e; }));
-async function makeTerrain(renderer) {
-  const dir = './island/', meta = await (await fetch(dir + 'island-slice.json')).json(), look = createIslandLook(meta, { smooth: true }), U = look.uniforms;
-  const tl = new THREE.TextureLoader(), names = ['rock', 'grass', 'dirt', 'sand'];
-  const ld = async (f) => { const t = await tl.loadAsync(dir + 'tex/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
-  const [c, n, glb, shore] = await Promise.all([Promise.all(names.map((k) => ld(k + '_c.jpg'))), Promise.all(names.map((k) => ld(k + '_n.jpg'))), loadGLB(window.ISLAND_GLB_ORIG || dir + 'island-slice-orig.glb'), tl.loadAsync(dir + meta.shore.file)]);
-  look.setTerrainTex({ c, n }, [2, 2, 2, 2]);
-  U.uIslMode.value = 0; U.uIslCrev.value.x = 1; U.uIslStoneCrev.value = 0.5; U.uRimOn.value = 0; U.uRimDetail.value = 0; U.uTxMix.value = 1; U.uTxLine.value = 1; U.uTxPaint.value = 1; U.uTxStrataOn.value = 1;
-  look.setRockTone('video'); look.setGrassTone('video');
-  const group = new THREE.Group(), src = glb.scene.getObjectByName('Island');
-  const p = splitTerrain(src.geometry, meta.P.STEEP, [0, 80], { edge: true, reliefR: 0.9, reliefSmooth: 10, lines: { view: VIEW_DIR.toArray() } }), mat = look.texMaterial();
-  const terrain = new THREE.Group(); for (const g of [p.rock, p.ground]) { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; terrain.add(m); }
-  look.setLineTex(p.linePack); group.add(terrain);
-  for (const [name, color] of [['Waterfall', null], ['FaceHoles', '#3A2C3C'], ['Stone', '#A8949C']]) {
-    const o = glb.scene.getObjectByName(name); if (!o) continue;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; g.computeVertexNormals();
-    const m = new THREE.Mesh(g, color ? look.plainMaterial(color) : look.fallMaterial()); o.updateWorldMatrix(true, false); m.applyMatrix4(o.matrixWorld); m.castShadow = m.receiveShadow = !!color; group.add(m);
-  }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), look.seaMaterial('#8FD1E6', shore, meta.shore)); sea.position.y = meta.shore.seaZ; sea.receiveShadow = true; group.add(sea);
-  group.updateMatrixWorld(true);
-  const tufts = buildTufts(look, grassMask(renderer, look, terrain), terrain.children[1]); if (tufts) group.add(tufts);
-  return { look, meta, group, terrain, high: heightGrid(terrain) };
-}
-/** 위에서 본 높이 지도(0.25m 칸): 카메라와 칸 사이를 땅이 가리는지 빠르게 봄 */
-function heightGrid(terrain) {
-  const ST = 0.25, X0 = -41, Z0 = -27, W = 332, D = 224, H = new Float32Array(W * D).fill(-3), a = V(), b = V(), c = V();
-  for (const m of terrain.children) {
-    const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count;
-    for (let t = 0; t < n; t += 3) {
-      const at = (v, k) => v.fromBufferAttribute(P, I ? I.getX(t + k) : t + k); at(a, 0); at(b, 1); at(c, 2);
-      const den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(den) < 1e-10) continue;
-      for (let j = Math.max(0, Math.ceil((Math.min(a.z, b.z, c.z) - Z0) / ST)); j <= Math.min(D - 1, (Math.max(a.z, b.z, c.z) - Z0) / ST); j++) for (let i = Math.max(0, Math.ceil((Math.min(a.x, b.x, c.x) - X0) / ST)); i <= Math.min(W - 1, (Math.max(a.x, b.x, c.x) - X0) / ST); i++) {
-        const x = X0 + i * ST, z = Z0 + j * ST, u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / den, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / den;
-        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const y = u * a.y + v * b.y + (1 - u - v) * c.y; if (y > H[j * W + i]) H[j * W + i] = y; }
-      }
-    }
-  }
-  return (x, z) => { const i = Math.round((x - X0) / ST), j = Math.round((z - Z0) / ST); return i < 0 || j < 0 || i >= W || j >= D ? -3 : H[j * W + i]; };
-}
+/** 지형·바다는 한 번만 만들어 두고 판마다 다시 씀(board-land.js) */
+export const loadTerrain = () => loadLand();
 
+const SUN = 2.2;   // 햇빛 세기(고양이·나무에 바로 듣고, 땅과 발판은 제 계산에서 1 로 봄)
 const SHIFT = 0.075, ROOM = 0.74;   // 왼쪽 점수 카드만큼 장면 가운데를 오른쪽으로 옮기고, 그 안에 들어오게 맞춤
 const CROWN = (() => { const s = new THREE.Shape(); s.moveTo(-40, -6); for (const [x, y] of [[-47, 40], [-22, 21], [0, 53], [22, 21], [47, 40], [40, -6]]) s.lineTo(x, y); s.quadraticCurveTo(0, -16, -40, -6); return s; })();
 const crownGeo = new THREE.ExtrudeGeometry(CROWN, { depth: 16, bevelEnabled: true, bevelSize: 4, bevelThickness: 4, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -8).scale(0.0036, 0.0036, 0.0036);
 
 /** 판 하나의 장면. route = makeIslandRoute(…), cats = [{doll, slot, color}] */
 export async function buildScene(renderer, tv, route, cats, clock) {
-  const [T, geo, signGeo, cloudGeo] = await Promise.all([loadTerrain(renderer), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds()]), { look, meta } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
-  const sky = makeUniforms(); for (const [k, h] of [['uSkyTL', '#b4d8ea'], ['uSkyTR', '#c3dfec'], ['uSkyHL', '#f3efe0'], ['uSkyHR', '#fbf0dc'], ['uSunGlow', '#1c160c']]) sky[k].value.set(h);
-  sky.uOrtho.value = 0; sky.uHorizon.value = 0.5;
-  const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
-  scene.add(sun, sun.target, makeSky(sky), T.group, new THREE.HemisphereLight('#ffffff', '#e9cfa0', 2.2));   // 둘레 빛은 고양이에게만 듣는다(지형·발판 재질은 제 계산을 씀)
+  const [T, geo, signGeo, cloudGeo, plantGeo] = await Promise.all([loadTerrain(), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds(), loadPlants()]), { look, meta, U: sky } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
+  const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight('#fff4dc', SUN); sun.castShadow = true; sun.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target, landSky(sky), T.group, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 2.05));   // 둘레 빛은 고양이에게만 듣는다(지형·발판 재질은 제 계산을 씀)
+  look.uniforms.uIslSunMax.value = SUN; const plants = createPlants(plantGeo, sky); scene.add(plants.group);
   const data = await (await fetch(`./board/board-${route.length}-${route.layout}-${route.luck}.json`)).json();
-  const set = createSet({ scene, look, terrain: [T.terrain], high: T.high, geo, signGeo, cloudGeo, pal: new URLSearchParams(location.search).get('cloud') || 'pink', data, route });
-  const board = buildBoard(look.plainMaterial('#ffffff', { vertexColors: true }), [T.terrain], data, { step: set.step, shelf: set.shelf }); scene.add(board);
+  const set = createSet({ scene, look, terrain: [T.terrain], rock: [T.rock], water: [T.water], high: T.high, geo, signGeo, cloudGeo, pal: new URLSearchParams(location.search).get('cloud') || 'pink', data, route });
+  const board = buildBoard(look.plainMaterial('#ffffff', { vertexColors: true }), [T.terrain], data, { rock: [T.rock], step: set.step, shelf: set.shelf, altar: plants.throne }); scene.add(board);
   const stands = Object.assign(set.stands, board.userData.stands), N = route.nodes;
   for (const b of data.bridges) { const [p, q] = b.ins.map((i) => stands[i]); stands[b.node] = p.clone().add(q).multiplyScalar(0.5).add(V(0, -0.07 * p.distanceTo(q) - 0.02, 0)); }
   const stand = (id) => stands[id].clone();
 
   set.dots(); set.plant(board.userData.spots);
+  plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0)))]);
   const gold = new THREE.MeshStandardMaterial({ color: '#ffcf33', emissive: '#8a5200', emissiveIntensity: 0.5, roughness: 0.45 });      // 어질어질 별
 
   // 돌·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
@@ -245,13 +202,14 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     const k = 1 - Math.exp(-ease * dt); now.p.lerp(goal.p, k); now.d = Math.exp(lerp(Math.log(now.d), Math.log(goal.d), k)); now.yaw = lerp(now.yaw, goal.yaw, k); now.pit = lerp(now.pit, goal.pit, k);
     cam.position.copy(now.p).addScaledVector(dirOf(now.yaw, now.pit), now.d); cam.lookAt(now.p);
     const sh = t - shakeT; if (sh < 0.5) { const a = 0.05 * (1 - sh * 2) ** 2; cam.position.x += a * Math.sin(sh * 60); cam.position.y += a * Math.sin(sh * 47); }
-    cam.updateMatrixWorld(); sky.uT.value = t; look.sea.uIslTime.value = t; v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
+    cam.updateMatrixWorld(); T.update(t); v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
     let nS = 0; for (const c of C) { drawCat(c); if (c.dizzy > 0) for (let j = 0; j < 3 && nS < 3; j++) { const m = stars[nS++], a = t * 5 + j * 2.09; m.visible = true; m.position.copy(c.pos).add(v1.set(Math.cos(a) * 0.22, CAT_H * 0.75, Math.sin(a) * 0.22 + 0.1)); m.rotation.y = a; } } for (; nS < 3; nS++) stars[nS].visible = false;
     for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
-    renderer.render(scene, cam);
+    film.render(scene, cam, now.d);
   }
+  const film = createFilm(renderer, sky);
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  function dispose() { scene.remove(T.group); film.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
   return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

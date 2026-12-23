@@ -353,7 +353,7 @@ function vine(A, Bp, R) {      // 덩굴: 두 점 사이 늘어진 초록 줄기
   }
   return out;
 }
-export function buildBoard(material, terrain, board, { seed = 11, glassMat = null, paths = 0, step = null, shelf = null } = {}) {      // step(칸, 벽|null, 땅 높이) = 발판을 직접 놓는 함수(섬 말판의 둥근 발판). 고양이가 서는 자리를 돌려줌. shelf(자리, 각도) = 쉼터 선반을 직접 놓는 함수
+export function buildBoard(material, terrain, board, { seed = 11, glassMat = null, paths = 0, step = null, shelf = null, rock = terrain, altar = null } = {}) {      // step(칸, 벽|null, 땅 높이) = 발판을 직접 놓는 함수(섬 말판의 둥근 발판). 고양이가 서는 자리를 돌려줌. shelf(자리, 각도) = 쉼터 선반을 직접 놓는 함수
   const R = rng(seed), ray = new THREE.Raycaster(), group = new THREE.Group(), stands = {}, spots = {};
   group.name = 'Board'; group.userData.spots = spots;
   const put = (parts, pos, yaw, tag) => {
@@ -368,7 +368,7 @@ export function buildBoard(material, terrain, board, { seed = 11, glassMat = nul
     for (let k = 0; k < 8; k++) {
       const a = Math.PI / 2 + k * Math.PI / 4, dir = B(Math.cos(a), Math.sin(a), 0).normalize();
       ray.set(B(x, y, z - 0.15).addScaledVector(dir, -1.2), dir); ray.far = 2.6;
-      const h = ray.intersectObjects(terrain, true)[0]; if (!h) continue;
+      const h = ray.intersectObjects(rock, true)[0]; if (!h) continue;      // rock = 벽만(윗면 덮개가 따로 있는 땅에서)
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); n.y = 0; if (n.lengthSq() < 0.05) continue;
       n.normalize(); if (n.dot(dir) > 0) n.negate();
       const dd = h.distance - 1.2; if (!best || Math.abs(dd) < Math.abs(best.dd)) best = { p: new THREE.Vector3(h.point.x, z, h.point.z), n, dd };
@@ -398,6 +398,7 @@ export function buildBoard(material, terrain, board, { seed = 11, glassMat = nul
       stands[n.id] = pos.clone().add(new THREE.Vector3(0, 0.13, 0)); spots[n.id] = { pos, yaw };
     } else if (n.kind === 'front' || n.kind === 'top') {
       const gy = groundAt(x, y) ?? z;
+      if (n.kind === 'top' && altar) { const p = B(x, y, gy); stands[n.id] = p.clone().add(new THREE.Vector3(0, altar(p), 0)); continue; }
       if (n.kind === 'top') put([at(round(0.45, 0.5, 12, R, { side: '#8E8A80', top: '#C9A23E' }), 0, 0.25, 0)], B(x, y, gy), 0, '제단');
       stands[n.id] = B(x, y, gy + (n.kind === 'top' ? 0.52 : 0.02));
     } else if (n.kind === 'start') {
