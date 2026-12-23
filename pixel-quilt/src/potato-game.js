@@ -2,6 +2,7 @@
 // 규칙은 game/potato-rules.js. 여기서는 그리기 + 조작(화면 조이스틱·냥! / 휴대폰 휘두르기 / 키보드) + 컴퓨터 고양이.
 // runPotatoGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(늦게 탈락한 순 고양이 이름)를 돌려줌.
 // 맵: 주지 않으면 캠프 맵(camp-scene.js, tools/maps/make_camp.py 가 빚음). 맵 편집기에서 만든 맵을 주면 예전 그리기(map-view.js).
+import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
@@ -60,7 +61,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   renderer.domElement.style.cssText = `position:absolute;inset:0;width:100%;height:100%;${CAMP ? '' : 'image-rendering:pixelated'}`;
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
-  const mh = team ? createMiniHud(wrap, team, kinds) : null; if (mh) hud.remove();
+  const mh = team ? createMiniHud(wrap, team, kinds, { zoom: 2.8 }) : null; if (mh) hud.remove();
   const scene = new THREE.Scene();
   let camp = null, mv = null;
   if (CAMP) {
@@ -245,6 +246,15 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   }
   const speed = team?.speed || 1; let opened = false;
   let phase = team?.demo ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0, steamAcc = 0;
+  // 시연 장면. 터지는 것은 마지막 장면까지 미룸
+  const on = (x, y, h = 0.2) => () => frac(W(x, y, h).project(cam)), onCat = (k) => () => frac(cats[k].object.position.clone().setY(cats[k].object.position.y + 0.25).project(cam));
+  const calm = () => { if (G.S.pot && G.S.pot.state !== 'miss') G.S.pot.fuse = 99; }, holder = () => G.S.pot?.state === 'held' && P(G.S.pot.holder);
+  const SC = createScenes(team, [
+    { s: '뜨거운 고구마가 아무에게나 날아와요', set: () => { G.S.nextPotAt = G.S.t + 0.4; }, now: calm, see: (e) => e.type === 'give' && onCat(e.who) },
+    { s: '버튼을 누르거나 휘둘러서 던져요', now: calm, see: (e) => e.type === 'throw' && onCat(e.who), max: 8 },
+    { s: '빗나가면 나에게 돌아와 터져요', now: () => { calm(); const h = holder(); if (h) { const o = G.S.players.filter((q) => q !== h && q.alive), a = Math.atan2(o.reduce((s, q) => s + q.y, 0) / o.length - h.y, o.reduce((s, q) => s + q.x, 0) / o.length - h.x); h.face = a + Math.PI; } }, input: (k, q) => { const h = holder(); return h?.kind === k ? { x: Math.cos(h.face) * 0.2, y: Math.sin(h.face) * 0.2, act: G.S.t - h.holdT > POTATO.HOLD_MIN + 0.1 } : q; }, see: (e) => e.type === 'miss' && on(e.x, e.y, 0.1), max: 8 },
+    { s: '끝까지 남으면 1등', set: () => { const p = G.S.pot; if (p && p.state !== 'miss') p.fuse = G.S.t - p.born + 1.6; }, see: (e) => e.type === 'boom' && on(e.x, e.y) },
+  ]);
   const hudHTML = () => {
     const nowMs = performance.now(), pot = G.S.pot;
     const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
@@ -291,11 +301,12 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || nowMs - t0 > team.demo * 1000 / speed) restart(); }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) restart(); }
       const me = human && P(human);
       if (phase === 'go' || phase === 'demo') {
-        acc += dt;
+        acc += phase === 'demo' && SC ? SC.tick(dt) : dt;
         while (acc >= 1 / 60) {
+          if (phase === 'demo' && SC?.hold) { acc = 0; break; }
           acc -= 1 / 60;
           const inputs = {};
           for (const k of kinds) {
@@ -305,11 +316,11 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
               if (keys.has('arrowup') || keys.has('w')) y = 1; if (keys.has('arrowdown') || keys.has('s')) y = -1;
               inputs[k] = { x, y, act: input.act, throw: input.swing };
               input.act = input.swing = false;
-            } else { const r = phase === 'go' && team ? team.read(k) : null; inputs[k] = r ? { x: r.x, y: r.y, act: r.act, throw: r.swing } : potatoBot(G, k, mem[k]); }
+            } else { const r = phase === 'go' && team ? team.read(k) : null; inputs[k] = r ? { x: r.x, y: r.y, act: r.act, throw: r.swing } : potatoBot(G, k, mem[k]); if (phase === 'demo' && SC) inputs[k] = SC.input(k, inputs[k]); }
           }
-          if (phase === 'demo' && G.S.pot) G.S.pot.fuse = Math.min(G.S.pot.fuse, 4.6);      // 시연에서는 일찍 터져서 무엇을 피하는 놀이인지 보임
+          if (phase === 'demo' && !SC && G.S.pot) G.S.pot.fuse = Math.min(G.S.pot.fuse, 4.6);      // 시연에서는 일찍 터져서 무엇을 피하는 놀이인지 보임
           G.step(1 / 60, inputs);
-          for (const e of G.S.events) onEvent(e, nowMs);
+          for (const e of G.S.events) { onEvent(e, nowMs); if (phase === 'demo') SC?.on(e); }
           G.S.events.length = 0;
           if (G.S.over && phase === 'demo') break;
           if (G.S.over) { phase = 'end'; endAt = nowMs; break; }
@@ -451,9 +462,9 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.5));
       renderer.render(scene, cam);
       wrap.style.filter = nowMs - flash < 90 ? 'brightness(1.5)' : '';
-      if (mh) mh.draw({ phase, t: G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players, holder: pt && (pt.state === 'held' ? pt.holder : pt.state === 'miss' ? pt.thrower : null), ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position; return V(c.x, c.y + 0.52, c.z).project(cam); } }); else hud.innerHTML = hudHTML();
+      if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players, holder: pt && (pt.state === 'held' ? pt.holder : pt.state === 'miss' ? pt.thrower : null), ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position; return V(c.x, c.y + 0.52, c.z).project(cam); } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
-      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3200)) { cleanup(); resolve(G.ranking()); return; }
+      if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(G.ranking()); return; }
       raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);

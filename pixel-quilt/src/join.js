@@ -25,7 +25,7 @@ function pick(m) {
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
   for (const k of [20, 30]) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
-  $('start').disabled = m.len === 30; $('start').textContent = m.len === 30 ? '긴 판은 준비 중' : '이 길로 가기';
+  $('start').textContent = '이 길로 가기';
   $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '판 길이를 골라 주세요' : `${m.boss + 1}P가 판 길이를 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
 }
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }

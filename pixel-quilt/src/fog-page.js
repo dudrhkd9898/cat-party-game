@@ -1,5 +1,5 @@
 // 안개 미로 미니게임 단독 시험 페이지 (휴대폰 하나: 나 + 컴퓨터 3마리, 또는 관전)
-// 첫 판(2026-12-21, 그림은 2026-12-24). ?watch=1 = 바로 관전. 맡을 일(탈출 고양이·시점·괴물·괴물 시점)을 고름.
+// 첫 판(2026-12-21, 그림은 2026-12-24). ?watch=1 = 바로 관전. 맡을 일(탈출 고양이·시점·유령·유령 시점)을 고름.
 // 사진용 주소: ?role=run|look|mon|mlook&t=초&seed=  (그 초까지 컴퓨터로 돌리고 멈춤)
 import { CAVE_CSS } from './cave-game.js';
 import { MAZE_CSS } from './maze-game.js';
@@ -33,13 +33,13 @@ if (Q.has('t')) {
   for (;;) {
     const a = Q.has('watch') && !last ? 'watch' : await ask(`<h3>🌫 안개 미로 · 2대2 <small>3판 격자 미로</small></h3>
       <p>밤 격자 미로(막다른 길 없는 바둑판, 벽은 키보다 높은 생울타리), 길 위에 덤불 10개. <b>탈출 팀</b> = 탈출 고양이(조이스틱) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기). 노랑·파랑 물건은 손전등으로 비춰야만 보여요. 3개를 다 모으면 바깥 테두리 한 곳에 출구가 열려요. 손전등은 연달아 5초까지, 다 쓰면 2.5초 만에 다시 차요(화면 오른쪽 위 게이지).</p>
-      <p>고양이가 멈추면 괴물 눈에 안 보이지만(아주 가까우면 보임) 내 화면도 바깥부터 어두워져요. 덤불에 들어가면 괴물 눈에 안 보여요. 괴물은 손전등을 켰을 때만 내 화면에 보이고, 가까우면 휴대폰이 떨려요. 괴물이 이쪽을 볼 때 손전등으로 눈을 1초 비추면 괴물이 2초 동안 눈부셔 멈춰요.</p>
-      <p><b>괴물 팀</b> = 괴물(조금 빠름) + 괴물 시점·잡기. 초록 빛줄기와 빛이 닿은 곳, 가까이에서 움직이는 고양이를 쫓아요. 시점을 고양이 쪽으로 돌리면 ✋ 표시가 켜지고, 누르면 잡아요. 두 번 잡거나 90초가 지나면 괴물 팀 승리.</p>
-      <p class="note">조이스틱은 짝이 돌린 화면 방향 기준이에요. TV 왼쪽 = 탈출 팀 화면, 오른쪽 = 괴물 팀 화면(색 빠진 밤눈).</p>
+      <p>고양이가 멈추면 유령 눈에 안 보이지만(아주 가까우면 보임) 내 화면도 바깥부터 어두워져요. 덤불에 들어가면 유령 눈에 안 보여요. 유령은 손전등을 켰을 때만 내 화면에 보이고, 가까우면 휴대폰이 떨려요. 유령이 이쪽을 볼 때 손전등으로 눈을 1초 비추면 유령이 2초 동안 눈부셔 멈춰요.</p>
+      <p><b>유령 팀</b> = 유령(조금 빠름) + 유령 시점·잡기. 초록 빛줄기와 빛이 닿은 곳, 가까이에서 움직이는 고양이를 쫓아요. 시점을 고양이 쪽으로 돌리면 ✋ 표시가 켜지고, 누르면 잡아요. 두 번 잡거나 90초가 지나면 유령 팀 승리.</p>
+      <p class="note">조이스틱은 짝이 돌린 화면 방향 기준이에요. TV 왼쪽 = 탈출 팀 화면, 오른쪽 = 유령 팀 화면(색 빠진 밤눈).</p>
       ${last ? `<div class="list"><span class="chip" style="color:${FOG_TEAM[last.winnerTeam].color}">${FOG_TEAM[last.winnerTeam].name} 승</span>${[...last.win, ...last.lose].map((k) => `<span class="chip">${tag(k)} ${FOG_ROLE[last.role[k]]}${k === last.mvp ? ' ⭐' : ''}</span>`).join('')}</div>` : ''}
       <p>무엇을 맡을까요? (나머지 셋은 컴퓨터)</p>
       <div class="grid"><button class="big" data-act="run">🐾 탈출 고양이</button><button class="big" data-act="look">🔦 시점·손전등</button></div>
-      <div class="grid"><button class="big" data-act="mon">👹 괴물</button><button class="big" data-act="mlook">👁 괴물 시점·잡기</button></div>
+      <div class="grid"><button class="big" data-act="mon">👹 유령</button><button class="big" data-act="mlook">👁 유령 시점·잡기</button></div>
       <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
     const role = a === 'watch' ? null : a;
     const { teams, human } = lineup(role);

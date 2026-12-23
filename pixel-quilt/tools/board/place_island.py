@@ -21,6 +21,11 @@ GUIDE = {
   'L': [(-6, 1), (-8, 4), (-9.5, 7), (-10, 9), (-7, 10.2), (-2.6, 10.5), (-3.5, 12.2), (-3.2, 13.1), (-2.2, 13.8), (-1.2, 14.4), (-0.7, 15.4)],
   'R': [(-6, 1), (-2, 1.6), (2, 2), (4.5, 3.5), (5.5, 6), (6, 8), (4.6, 9.8), (2.6, 10.5), (3.5, 12.2), (3.2, 13.1), (2.2, 13.8), (1.2, 14.4), (0.7, 15.4)],
 }
+# 긴 판(30칸)은 칸이 많아 바깥으로 더 돌아 오름(2026-12-24): 왼쪽 = 서쪽 언덕을 한 바퀴, 오른쪽 = 동쪽 언덕을 지나. 배치 12장에서 겹치는 칸이 0 인 선
+GUIDE30 = {
+  'L': [(-6, 1), (-8, 3), (-12, 4.5), (-14.5, 7.5), (-14, 11), (-11, 10.5), (-8.5, 9.3), (-6, 10.4)] + GUIDE['L'][5:],
+  'R': [(-6, 1), (-3, 1.2), (1, 1.8), (4.5, 3.5), (8.5, 5), (11.5, 8.5), (9, 10.5), (6.5, 8.5)] + GUIDE['R'][6:],
+}
 FRONT = (0, 15.2)
 
 def heightmap():
@@ -183,7 +188,7 @@ def place(route):
     return pos, info
 
 if __name__ == '__main__':
-    route = json.load(open(sys.argv[1])); name = sys.argv[2] if len(sys.argv) > 2 else 'board-20-0-L'
+    route = json.load(open(sys.argv[1])); GUIDE.update(GUIDE30 if route['length'] == 30 else {}); name = sys.argv[2] if len(sys.argv) > 2 else 'board-20-0-L'
     pos, info = place(route)
     N, E = route['nodes'], route['edges']
     for side in 'LR': print(side, info[side])

@@ -15,6 +15,8 @@ import { passQuery } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
+import { PAL } from './board-land.js';
+import { loadClouds, createClouds } from './cloud.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,15 +52,14 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 tv.prepend(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 400), U = makeUniforms();
 const setC = (k, h) => U[k].value.set(h);
-setC('uSkyTL', '#b4d8ea'); setC('uSkyTR', '#c3dfec'); setC('uSkyHL', '#f3efe0'); setC('uSkyHR', '#fbf0dc'); setC('uSunGlow', '#1c160c');
-setC('uSeaNear', '#5fb0bc'); setC('uSeaMid', '#7cc2c9'); setC('uSeaFar', '#b2dbdd'); setC('uFoam', '#fdfaf2');
+for (const k in PAL.sky) setC(k, PAL.sky[k]);      // 하늘·바다는 섬 말판과 같은 색(2026-12-24 사용자)
 U.uOrtho.value = 0; U.uSunUV.value.set(0.86, 0.86); U.uGlitter.value.set(0.8, 0.12);
 const CAM = new THREE.Vector3(0, 1.12, 10.1), LOOK = new THREE.Vector3(0, 0.98, 0);
 const touch = navigator.maxTouchPoints > 0;
-const sun = new THREE.DirectionalLight('#fff1cc', 2.55); sun.position.set(-7, 8.5, 9.5); sun.target.position.set(0, 0.5, 1); sun.castShadow = true;
+const sun = new THREE.DirectionalLight('#fff4dc', 2.45); sun.position.set(-7, 8.5, 9.5); sun.target.position.set(0, 0.5, 1); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(touch ? 2048 : 4096); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6.5, bottom: -5.5, near: 1, far: 30 });
-scene.add(sun, sun.target, new THREE.HemisphereLight('#dcf1ff', '#e9cfa0', 1.55), makeSky(U));
+scene.add(sun, sun.target, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 1.75), makeSky(U));
 
 const base = './title/', info = await (await fetch(base + 'title-island.json')).json();
 const raftInfo = await (await fetch(base + 'raft.json')).json();
@@ -66,9 +67,26 @@ const [gltf, raftGltf, shore, rig] = await Promise.all([loadGLB(window.TITLE_GLB
   new THREE.TextureLoader().loadAsync(base + info.shore.file), loadDollRig(undefined, ...(CAT_FILE ? [CAT_FILE, { all: true }] : [null]))]);
 U.uShore.value = shore; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max; U.uAoMap.value = shore;
 scene.add(makeSea(U, info.sea_z));
+// 섬 말판과 같은 색으로 다시 칠함: 모델의 점 색에서는 밝고 어두운 정도만 쓰고 색은 높이마다 아래 표에서(높이 m = 이 장면의 y, 섬의 1m = 0.142)
+const PAINT = {
+  rock: [[0, '#dcb9bb'], [0.5, '#cdaec4'], [1.4, '#bda0c9'], [2.6, '#b396cc']], grass: [[0.05, '#f9d8ae'], [0.22, '#c3e08a'], [1.3, '#b0dc92'], [2.1, '#b2dba6'], [2.5, '#f6b8ca'], [3.0, '#f8bfcf']],
+  cap: [[0, '#fff3f4']], face: [[0, '#e2c4d8']], stone: [[0, '#efdde6']], sand: [[0, '#fbe3c3']], wood: [[0, '#a8705a']],
+}; PAINT.grassblade = PAINT.grass;
+function repaint(geo, kind, mat) {
+  const P = geo.attributes.position, C = geo.attributes.color, S = PAINT[kind]?.map(([h, c]) => [h, new THREE.Color(c)]), out = new Float32Array(P.count * 4), L = new Float32Array(P.count), p = new THREE.Vector3(), c = new THREE.Color(), teal = new THREE.Color('#74cdb4'); let mean = 0;
+  for (let i = 0; i < P.count; i++) mean += L[i] = C.getX(i) * 0.3 + C.getY(i) * 0.6 + C.getZ(i) * 0.1; mean /= P.count;
+  for (let i = 0; i < P.count; i++) {
+    const h = p.fromBufferAttribute(P, i).applyMatrix4(mat).y, k = L[i] / mean;
+    if (S) { let j = 0; while (j < S.length - 1 && h > S[j + 1][0]) j++; const a = S[j], b = S[Math.min(j + 1, S.length - 1)], u = b === a ? 0 : Math.min(1, Math.max(0, (h - a[0]) / (b[0] - a[0]))); c.copy(a[1]).lerp(b[1], u * u * (3 - 2 * u)).multiplyScalar(Math.min(1.25, 0.35 + 0.65 * k)); }
+    else { c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); if (c.g > c.r) c.copy(teal).multiplyScalar(Math.min(1.2, 0.5 + 0.5 * L[i] / 0.2)); }      // 나무: 초록은 말판의 청록으로, 노란 나무는 그대로
+    out.set([c.r, c.g, c.b, C.itemSize > 3 ? C.getW(i) : 1], i * 4);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(out, 4));
+}
+gltf.scene.updateMatrixWorld(true);
 gltf.scene.traverse((m) => {
   if (!m.isMesh) return;
-  const kind = (m.name || m.parent.name).replace(/^K_/, '');
+  const kind = (m.name || m.parent.name).replace(/^K_/, ''); if (PAINT[kind] || kind === 'leaf') repaint(m.geometry, kind, m.matrixWorld);
   m.material = kind === 'water' ? fallMaterial() : kind === 'dark' ? new THREE.MeshBasicMaterial({ color: '#33272a', side: THREE.DoubleSide }) : kind === 'rock' ? rockStrata(clayMaterial(kind, U), 0.142) : clayMaterial(kind, U);
   if (kind === 'grassblade') m.material.side = THREE.DoubleSide;
   m.castShadow = kind !== 'water'; m.receiveShadow = kind !== 'water';
@@ -85,15 +103,11 @@ function fallMaterial() {
       #include <colorspace_fragment>
     }` });
 }
-// 뭉게구름: 둥근 덩어리를 겹쳐 만들고 아주 천천히 흐름
-const clouds = [];
+// 뭉게구름: 말판과 같은 분홍 구름을 멀리 띄워 아주 천천히 흐르게
+const cloudBox = new THREE.Group(); scene.add(cloudBox);
 {
-  const g0 = new THREE.SphereGeometry(1, 20, 14), mat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#a9c9dc', emissiveIntensity: 0.42 });
-  for (const [x, y, z, s] of [[-10.5, 4.4, -13, 1.15], [9.8, 3.7, -15, 1.0], [-13, 2.1, -20, 0.95], [14.5, 6.3, -18, 1.25], [4.5, 1.7, -24, 0.8]]) {
-    const g = new THREE.Group();
-    for (const [a, b, r] of [[0, 0, 0.8], [-0.95, -0.2, 0.55], [0.95, -0.17, 0.6], [-1.65, -0.38, 0.34], [1.7, -0.36, 0.38], [0.42, 0.3, 0.55]]) { const m = new THREE.Mesh(g0, mat); m.position.set(a, b, 0); m.scale.set(r, r * 0.82, r * 0.7); g.add(m); }
-    g.position.set(x, y, z); g.scale.setScalar(s); g.userData.x = x; scene.add(g); clouds.push(g);
-  }
+  const L = [[-10.5, 4.2, -13, 1.7], [-13.2, 3.5, -14, 1.2], [9.8, 3.4, -15, 1.5], [12.2, 2.8, -15.5, 1.0], [-14, 1.7, -20, 1.6], [15, 6.0, -18, 1.9], [17.4, 5.2, -19, 1.2], [4.8, 1.2, -24, 1.4]].map(([x, y, z, r], i) => ({ kind: i % 4, x, y, z, r })), C = createClouds(await loadClouds(), L, { sun: new THREE.Vector3(-0.3, 0.55, 0.78) });
+  L.forEach((q, i) => C.set(i, q.x, q.y, q.z, q.r, i * 1.7, 0.22)); C.flush(); cloudBox.add(C.group);
 }
 
 // ───────── 고양이 ─────────
@@ -172,14 +186,15 @@ function showLen(n, slot) {
 }
 // ───────── 말판 ─────────
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-/** 고른 길이로 섬 말판을 시작. 끝나면 고양이 고르기로 돌아온다(엔딩 화면은 나중에) */
+/** 고른 길이로 섬 말판을 시작. 끝나면 고양이 고르기로 돌아온다('한 판 더'면 같은 고양이·같은 길이로 새 섬에서 다시) */
+let again = false;
 async function start(length, net, back) {
-  tv.classList.add('picked'); await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
+  tv.classList.add('picked'); if (!again) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: CATS[c.k][0], doll: dolls[c.k] } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: { 0: false, 1: true }[Q.get('intro')] ?? null });
+  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
   board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
-  await B.done; await end(back);
+  if ((await B.done)?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
 }
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 /** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
@@ -199,7 +214,7 @@ function draw(t) {
   const g = goT == null ? 0 : cl((t - goT) / SAIL), e = g * g * (3 - 2 * g);
   cam.position.set(CAM.x + m * 0.12 * Math.sin(t * 0.16), CAM.y + m * 0.02 * Math.sin(t * 0.23), CAM.z).lerp(GO_CAM, e); cam.lookAt(look.copy(LOOK).lerp(GO_LOOK, e)); cam.updateMatrixWorld();
   v.set(0, CAM.y, -390).project(cam); U.uHorizon.value = v.y * 0.5 + 0.5;
-  clouds.forEach((g, i) => { g.position.x = g.userData.x + m * ((t * (0.03 + i * 0.006)) % 6); });
+  cloudBox.position.x = m * 1.6 * Math.sin(t * 0.025);
   // 출렁임 + 고양이가 내려앉을 때마다 한 번씩 꾹 눌림
   let dip = 0, roll = 0; for (const c of cats) if (c.t0 != null) { const b = t - c.t0 - FALL; if (b > 0) { const k = Math.exp(-b * 2.6) * Math.sin(b * 8); dip += k * 0.05; roll += k * c.sx * 0.045; } }
   tilt.position.y = info.sea_z - raftInfo.water + 0.012 * Math.sin(t * 1.1) - dip; tilt.rotation.set(0.008 * Math.sin(t * 0.95), 0, 0.010 * Math.sin(t * 0.8 + 1) - roll); tilt.updateMatrixWorld();
@@ -230,5 +245,5 @@ if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop((
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
   const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
-  setTimeout(() => start(20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
+  setTimeout(() => start(Q.get('len') === '30' ? 30 : 20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
 }

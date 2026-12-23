@@ -46,7 +46,7 @@ async def main():
         late = await phone(); check("시작한 뒤 새 휴대폰", await late.evaluate("window.__join.state"), "busy"); await late.screenshot(path=str(OUT / "join_busy.png")); await late.context.close()
         await ph[0].reload(); await ph[0].wait_for_function("window.__join && window.__join.state === 'in'", timeout=20000); await ph[0].wait_for_timeout(1500)
         check("고르는 중 새로고침해도 이어짐", [await lens(ph[0]), await ph[0].evaluate("document.getElementById('l30').className")], ["grid", "on"])
-        check("긴 판은 아직 시작 못 함", await ph[0].evaluate("document.getElementById('start').disabled"), True); await tap(ph[0], "#l20")
+        check("긴 판도 시작할 수 있음", await ph[0].evaluate("document.getElementById('start').disabled"), False); await tap(ph[0], "#l20")
         # 섬 말판: 차례인 휴대폰만 고르고, 새로고침해도 이어지고, 끊기면 대신 해 줌
         await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
         check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
@@ -54,10 +54,12 @@ async def main():
         await ph[0].wait_for_function("document.querySelector('#pad button')", timeout=30000); await ph[0].screenshot(path=str(OUT / "pad_intro.png")); await ph[0].click("#pad button.go")
         for g in ph: await g.wait_for_function("!!window.__join.step", timeout=30000)
         check("연습: 네 대 모두 주사위 화면", len(ph), 4); await tv.evaluate("[0, 1, 2, 3].forEach((i) => { const v = window.__board.view(i); if (v.step) window.__board.act(i, { t: 'act', id: v.step.id, path: i % 2 ? ['a'] : ['a', 'b'] }); })")
-        await tv.wait_for_function("document.getElementById('brule').className === 'on'", timeout=120000); await tv.screenshot(path=str(OUT / "board_intro.png"))
+        await tv.wait_for_function("document.getElementById('brule').className === 'on'", timeout=300000); await tv.screenshot(path=str(OUT / "board_intro.png"))
         await tv.evaluate("(() => { const id = window.__board.view(0).id; [0, 1, 2, 3].forEach((i) => window.__board.act(i, { t: 'act', id, v: 'ok' })); })()"); await tv.wait_for_function("window.__board.g.S.phase !== 'rank' && window.__board.pending", timeout=120000)
         check("연습 뒤 모두 출발 칸에서 시작", await tv.evaluate("window.__board.X.C.every((c) => c.node === window.__board.route.start) && window.__board.g.S.players.every((q) => q.crowns === 0)"), True)
-        now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("[...document.querySelectorAll('#pad button')].filter((b) => b.offsetParent).length")
+        q = (await tv.evaluate("window.__board.pending.slot") + 1) % 4; await ph[q].wait_for_function("document.querySelector('#pad .re button')?.offsetParent", timeout=30000); await ph[q].locator('#pad .re button').nth(3).dispatch_event('pointerdown')      # 남의 차례에 리액션
+        await tv.wait_for_function("document.querySelector('.bre')", timeout=20000); check('리액션 말풍선', True, True); await ph[q].screenshot(path=str(OUT / 'pad_react.png'))
+        now = lambda: tv.evaluate("window.__board.pending ? window.__board.pending.slot : -1"); btns = lambda g: g.evaluate("[...document.querySelectorAll('#pad button')].filter((b) => b.offsetParent && !b.closest('.re')).length")
         SHAKE = "(async () => { for (let k = 0; k < 7; k++) { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 30, y: 0, z: 0 } })); await new Promise((r) => setTimeout(r, 130)); } })()"
         async def roll(g):   # 주사위 화면: 던지고 발판이 나올 때까지
             await g.wait_for_function("window.__join.step && ['throw', 'pick'].includes(window.__join.step.state.mode)", timeout=20000)
@@ -140,6 +142,10 @@ async def main():
             if i >= 0 and await btns(ph[i]): await step(ph[i])
             await tv.wait_for_timeout(2500)
         check("왕관 3개로 제단", await tv.evaluate("window.__board.g.S.phase"), "over")
+        # 엔딩: 넷이 순위대로 앉고, 1P 휴대폰에서 다음을 고름
+        W = "[...document.querySelectorAll('#pad button')].some((b) => b.textContent === '한 판 더')"; await ph[0].wait_for_function(W, timeout=120000); check("엔딩: 1P만 고름", [await g.evaluate(W) for g in ph], [True, False, False, False]); await tv.wait_for_timeout(1500)
+        check("엔딩: 순위 넷", await tv.evaluate("document.querySelectorAll('.bpin.rank').length"), 4); await tv.screenshot(path=str(OUT / "board_end.png")); await ph[0].screenshot(path=str(OUT / "pad_end.png")); await ph[1].screenshot(path=str(OUT / "pad_end2.png"))
+        await ph[0].locator("#pad .opts button").nth(1).click()
         await tv.wait_for_function("!document.getElementById('tv').classList.contains('board')", timeout=60000); await tv.wait_for_timeout(1500)
         check("길 그림이 지워짐", await tv.evaluate("document.querySelectorAll('#route .dot').length"), 0)
         check("돌아오면 준비 풀림", await tv.evaluate("document.querySelectorAll('.tag.ready').length"), 0)

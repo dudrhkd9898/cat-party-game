@@ -3,9 +3,12 @@
 // view = {id, slot, name, color, stam, crowns, head, sub, opts:[{v, b, s, bad}], pick(고르고 나서 확인), go(확인 단추 글), sel}   opts 의 main = 주된 단추, off = 못 누름
 // 레버(view.lever)와 상자(view.box)는 pad-things.js
 // 흔들기 화면 = {…, shake: 단추 글, need(이만큼 흔들면 끝, 없으면 시간이 끝날 때까지)}: 흔들거나 누른 횟수를 {t:'shk', id, n} 으로 보냄
+// 고를 것이 없는 화면(남의 차례)에는 리액션 얼굴 넷: 누르면 {t:'re', v:0~3} → TV 내 고양이 위 말풍선(2026-12-24)
 // 가로 화면(2026-12-23): 왼쪽 = 무슨 일인지, 오른쪽 = 단추. land.js 의 틀 안에 그림
 import { en } from './en-glyph.js';
 import { svg, HEART, CROWN } from './hp-bar.js';
+import { face } from './faces.js';
+import { icon } from './mini-icons.js';
 /** 숫자·영어는 OK Mallang 글자 그림으로, 나머지는 그대로 */
 export const mix = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace(/(?<![&#])\b[0-9A-Z]+(?![a-z;])|[0-9]+/g, (m) => en(m));
 export const PAD_CSS = `
@@ -20,18 +23,21 @@ export const PAD_CSS = `
 .pad h2 { margin: 0; font: 34px/1.25 'Kedu', 'Jua', sans-serif; text-wrap: balance; }
 .pad p { margin: 8px 0 0; }
 .pad .opts { display: grid; gap: 10px; }
-.pad .opts.two { grid-template-columns: 1fr 1fr; }
-.pad button { min-height: 64px; padding: 10px 12px 8px; border: 0; border-radius: 24px; background: #ead9b4; color: #5a3427; font: 25px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pad .opts.two { grid-template-columns: 1fr 1fr; } .pad .opts.two .go { grid-column: 1 / -1; } .pad button .ic { display: block; width: 38px; height: 38px; margin: 0 auto 2px; fill: #d9772a; stroke: #d9772a; stroke-width: .6; stroke-linejoin: round; } .pad button.on .ic { fill: #fff; stroke: #fff; }
+.pad button { --k: #ead9b4; --d: #a8703f; min-height: 64px; padding: 10px 12px 8px; border: 0; border-radius: 26px; background: radial-gradient(70% 46% at 32% 14%, #fff9 0, #fff0 100%), var(--k); box-shadow: inset 0 -8px 11px color-mix(in srgb, var(--d) 50%, #0000), inset 0 5px 6px #fffa, 0 6px 0 color-mix(in srgb, var(--d) 85%, #3a1a10); transition: transform .32s cubic-bezier(.25, 2.3, .45, 1); color: #5a3427; font: 25px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pad button small { display: block; margin-top: 3px; font: 16px/1.25 'Jua', sans-serif; }
 .pad button.bad small { color: #b0362b; }
-.pad button.on { background: #ef8f35; color: #fff; box-shadow: 0 5px 0 #b9611b; }
+.pad button.on { --k: #f59a3f; --d: #b2470f; color: #fff; }
 .pad button.on small { color: #fff; }
-.pad button.go { width: 100%; margin-top: 12px; min-height: 66px; border-radius: 34px; background: #fff4da; box-shadow: 0 5px 0 #0003; font-size: 27px; }
+.pad button.go { width: 100%; margin-top: 12px; min-height: 66px; border-radius: 34px; --k: #fff4da; font-size: 27px; }
 .pad button:disabled { opacity: .45; }
-.pad button.shake { position: relative; overflow: hidden; width: 100%; height: min(230px, 100%); min-height: 170px; border-radius: 34px; background: #fff4da; box-shadow: 0 5px 0 #0003; font-size: 30px; }
+.pad button.shake { position: relative; overflow: hidden; width: 100%; height: min(230px, 100%); min-height: 170px; border-radius: 34px; --k: #fff4da; font-size: 30px; }
 .pad button.shake i { position: absolute; inset: auto 0 0; height: 0; background: #ef8f3588; transition: height .12s; }
 .pad button.shake span { position: relative; }
-.pad button:active { transform: translateY(3px); }
+.pad.idle { grid-template-rows: 1fr auto; padding-bottom: 26px; } .pad .re { display: flex; justify-content: center; gap: 22px; }
+.pad .re button { width: min(108px, 27cqmin); height: min(108px, 27cqmin); min-height: 0; padding: 9px; border-radius: 50%; --k: #fff4da; } .pad .re svg { display: block; width: 100%; height: 100%; pointer-events: none; } .pad .re .hop { animation: rehop .42s cubic-bezier(.3, 0, .3, 1); }
+@keyframes rehop { 0% { transform: scale(1.12, .74) translateY(8px); } 45% { transform: scale(.9, 1.16) translateY(-12px); } 72% { transform: scale(1.08, .92); } 100% { transform: none; } }
+.pad button:active { transform: translateY(4px) scale(1.04, .9); transition: transform .06s; }
 .pad button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }`;
 // 흔들기 세기: 말판 혼자 시험(board-game.js)과 같은 문턱. 한 번 세게 흔들 때마다 1
 let onShake = [], lastHit = 0;
@@ -51,15 +57,16 @@ export function headHTML(v) { const [won, all] = String(v.crowns).split('/').map
 /** 세게 흔들 때마다 f() 를 부름. false 를 돌려주면 그만 */
 export const shakes = (f) => { onShake.push(() => f()); };
 export function drawPad(el, v, send) {
-  const opts = v.opts || [], many = opts.length > 2; el.className = `pad${opts.length || v.shake ? ' duo' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
+  const opts = v.opts || [], many = opts.length > 2 || (opts.length === 2 && opts[0].i); el.className = `pad${opts.length || v.shake ? ' duo' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
   el.innerHTML = `${headHTML(v)}<div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}</div>`; const side = document.createElement('div');
   if (v.shake) { drawShake(el, v, send); return; }
-  if (opts.length) el.append(side);
+  if (!opts.length) { el.classList.add('idle'); const r = document.createElement('div'); r.className = 're'; for (let i = 0; i < 4; i++) { const b = document.createElement('button'); b.innerHTML = face(i, v.color); b.onpointerdown = (e) => { e.preventDefault(); send({ t: 're', v: i }); navigator.vibrate?.(12); b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) send({ t: 're', v: i }); }; r.append(b); } el.append(r); return; }
+  el.append(side);
   const box = document.createElement('div'); box.className = 'opts' + (many ? ' two' : ''); let go = null;
   for (const o of opts) {
     const b = document.createElement('button'); b.dataset.v = o.v;
     if (!v.pick) { if (o.main || opts.length === 1) { b.className = 'go'; b.style.marginTop = '0'; } } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
-    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
+    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = (o.i ? icon(o.i) : '') + mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
     b.onclick = () => { if (!v.pick) { send({ t: 'act', id: v.id, v: o.v }); return; } sel = o.v; for (const q of box.children) { const on = q.dataset.v === String(sel); q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } go.disabled = false; send({ t: 'sel', id: v.id, v: sel }); };
     box.append(b);
   }

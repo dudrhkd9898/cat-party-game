@@ -4,6 +4,8 @@
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
+import { icon, row } from './mini-icons.js';
+import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -66,7 +68,7 @@ export async function runHideGame(o) {
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
-  const mh = team ? createMiniHud(wrap, team, kinds) : null; if (mh) hud.remove();
+  const mh = team ? createMiniHud(wrap, team, kinds, { demo: DEMO, zoom: 1.6 }) : null; if (mh) hud.remove();
   const tags = document.createElement('div'); tags.style.cssText = 'position:absolute;inset:0;pointer-events:none'; wrap.appendChild(tags);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
@@ -239,17 +241,26 @@ export async function runHideGame(o) {
     return `<div class="ctop"><b>덤불 숨바꼭질</b><span>${PHASE[G.S.phase].name}</span><span class="hscore">${marks}</span><span class="ctime">${left.toFixed(0)}초</span></div>${big}${end}`;
   };
   const tmp = V(0, 0, 0);
+  // 시연 장면
+  const on = (x, y, h = 0.2) => () => frac(W(x, y, h).project(cam)), KG = () => G.S.players[0]; let gone = null, hx = null;
+  const SC = createScenes(DEMO ? team : null, [
+    { s: '왕이 움직이면 덤불이 꿈틀대요', set: () => { G.S.t = Math.max(G.S.t, HIDE.HEAD); const m = L.mounds.filter((q) => !q.gone).sort((a, b) => Math.hypot(a.x - 0.6, a.y) - Math.hypot(b.x - 0.6, b.y))[0]; Object.assign(KG(), { x: m.x, y: m.y }); }, input: (k, q) => (k === king ? { x: Math.sin(G.S.t * 2.2), y: 0 } : q), see: (e) => e.type === 'rustle' && G.S.t > HIDE.HEAD + 1.2 && on(e.x, e.y), max: 7 },
+    { s: '뿅망치로 3번 맞히면 사냥꾼 승리', set: () => { hx = hunters[0]; const p = G.S.players.find((q) => q.kind === hx), k = KG(); Object.assign(p, { x: k.x - HIDE.HAM_REACH, y: k.y, vx: 0, vy: 0, face: 0, sta: HIDE.HAM_STA, exh: 0, daze: 0 }); k.safe = 0; }, input: (k, q) => (k === king ? {} : k === hx ? { x: 0, y: 0, face: Math.atan2(KG().y - G.S.players.find((p) => p.kind === hx).y, KG().x - G.S.players.find((p) => p.kind === hx).x), push: true } : { ...q, push: false }), see: (e) => { if (e.type === 'gust') gone = e.gone; return e.type === 'find' && on(e.x, e.y); } },
+    { s: '찾을 때마다 덤불이 줄어요', input: (k, q) => ({ ...q, push: false }), now: (t) => { const m = gone && L.mounds[gone[0]]; return t > 1.4 && (m ? on(m.x, m.y) : true); } },
+    { s: '60초를 버티면 왕 승리', input: (k, q) => ({ ...q, push: false }), now: (t) => t > 1.2 && (() => on(KG().x, KG().y)()) },
+  ]);
   return new Promise((resolve) => {
     function frame() {
       pace.tick(performance.now());
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || nowMs - t0 > team.demo * 1000 / speed) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
       if (phase === 'go' || phase === 'demo') {
-        acc += dt;
+        acc += SC ? SC.tick(dt) : dt;
         while (acc >= 1 / 60) {
+          if (SC?.hold) { acc = 0; break; }
           acc -= 1 / 60;
           const inputs = {};
           for (const k of kinds) {
@@ -261,15 +272,18 @@ export async function runHideGame(o) {
               if (keys.has('arrowup') || keys.has('w')) y = 1; if (keys.has('arrowdown') || keys.has('s')) y = -1;
               inputs[k] = { x, y, push: input.fire }; input.fire = false;
             } else inputs[k] = hideBot(G, k, mem[k]);
+            if (SC) inputs[k] = SC.input(k, inputs[k]);
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
+            SC?.on(e);
             if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, [120, 60, 120]); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
             if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
             if (e.type === 'bonk') { ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
             if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
+            if (e.type === 'phase') mh?.flash(e.phase === 'sunset' ? 'dusk' : 'moon');
             if (e.type === 'phase') pop(e.phase === 'sunset' ? (L.grid ? '🌇 노을: 단풍 든 덤불이 바람에 하나둘 사라져요' : '🌇 노을: 바람에 낙엽이 덤불을 덮어요') : (L.grid ? '🌙 밤: 바람은 계속, 랜턴과 반딧불이로 찾아요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요'), 2000);
             if (e.type === 'gust') { windSweep(e.clear); for (const i of e.gone || []) { const m = L.mounds[i]; goneT.set(i, G.S.t); bits(m.x, m.y, BUSH_H, 10, 0.42, 0.35, 1.2); } }
             if (e.type === 'flash') { wobble.set(e.bush, G.S.t); ringFx(e.x, e.y, 0.1, 0.7, 0.6, 1); const f = G.S.ff.findIndex((q) => q.flashAt === G.S.t); if (f >= 0) ffs[f].boost = 1; }
@@ -348,11 +362,11 @@ export async function runHideGame(o) {
       renderer.render(scene, cam);
       if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
       if (mh) {
-        mh.draw({ phase, t: G.S.t, left: G.S.dur - G.S.t, note: `${PHASE[G.S.phase].name.replace(/[^가-힣]/g, '')} · 찾은 횟수 ${G.S.finds} / ${HIDE.FINDS}`, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
+        mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, note: `${icon({ day: 'sun', sunset: 'dusk', night: 'moon' }[G.S.phase])}&nbsp;${row(G.S.finds, HIDE.FINDS, 'hammer')}`, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
           at: (p) => { const q = G.S.players.find((r) => r.kind === p.kind); return V(0, 0, 0).copy(W(q.x, q.y, q.king ? 0.34 : 0.56)).project(cam); } });
         if (!opened) { opened = true; t0 = performance.now(); team.open(); }
       } else hud.innerHTML = hudHTML();
-      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3200)) { cleanup(); resolve(G.result()); return; }
+      if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(G.result()); return; }
       raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);

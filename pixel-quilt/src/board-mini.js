@@ -3,7 +3,7 @@
 // 게임 하나를 더 이으려면: GAMES 에 run, mini-hud.js INFO 에 글, 게임 쪽 run…Game({ team }) 이 아래 team 을 쓰게 함.
 import { STAM, TEAM_STAM, KING_STAM } from './game/island-rules.js';
 import { CATS } from './title-cats.js';
-import { INFO } from './mini-hud.js';
+import { INFO, closeDemo } from './mini-hud.js';
 
 export const GAMES = [
   { v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) },
@@ -14,13 +14,14 @@ export const GAMES = [
   { v: 'hide', b: '덤불 숨바꼭질', king: true, run: () => import('./hide-game.js').then((m) => m.runHideGame) },
 ];
 export const FORM = (m) => (m.team ? '2대2' : m.king ? '왕 사냥' : '개인전');
-const DEMO = 8, TALK = 60;      // 시연 시간(초). 역할을 정하는 게임은 모두 준비할 때까지, 길어도 TALK 초
+const DEMO = 4, TALK = 90;      // 시연 시간(초). 처음 나온 게임은 장면별 시연이 끝날 때까지(mini-scenes.js), 이 판에서 이미 한 게임은 DEMO 초만. 역할을 정하는 게임은 모두 준비할 때까지, 길어도 TALK 초
+const LIGHT = ['#8cc4ff', '#ff9d86', '#9fe6ae', '#cdb0ff'];      // 이긴 팀의 큰 글자 색
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
 export function createMinis(ctx) {
   const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId } = ctx;
-  let now = null, last = null;
+  let now = null, last = null; const seen = new Set();
   /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
   async function choose(only) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
@@ -33,11 +34,11 @@ export function createMinis(ctx) {
   }
   /** 한 판. 반환 {title, order(사람 고양이, 1등부터), stam(없으면 등수대로), bonus(상자를 더 받는 사냥꾼), rows} */
   async function play({ game, king }) {
-    last = game.v; const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null;
+    last = game.v; const scenes = !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null;
     for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot }; inp[c.slot] = zero(); }
     CATS.filter(([kind]) => !cats.some((c) => c.kind === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
     const kinds = Object.keys(look), slotOf = (k) => look[k].slot, human = (k) => slotOf(k) != null, live = (k) => human(k) && net.linked(slotOf(k)) && !bot(slotOf(k));
-    const rank = [...g.boardRank(), ...kinds.filter((k) => !human(k))], teams = game.team ? [[rank[0], rank[3]], [rank[1], rank[2]]] : null; if (game.v === 'fog' && Math.random() < 0.5) teams.reverse();      // 안개 미로: 어느 팀이 괴물인지는 무작위
+    const rank = [...g.boardRank(), ...kinds.filter((k) => !human(k))], teams = game.team ? [[rank[0], rank[3]], [rank[1], rank[2]]] : null; if (game.v === 'fog' && Math.random() < 0.5) teams.reverse();      // 안개 미로: 어느 팀이 유령인지는 무작위
     const side = (k) => teams?.findIndex((t) => t.includes(k)), mate = (k) => teams[side(k)].find((q) => q !== k), rolesOf = (k) => info.roles?.[side(k)], clash = (k) => !!pick[k] && human(mate(k)) && pick[k] === pick[mate(k)];
     const can = (k) => !info.roles || (!!pick[k] && !clash(k)), who = (k) => (human(k) ? `${slotOf(k) + 1}P ${look[k].name}` : '컴퓨터');
     const show = (k, m) => push(slotOf(k), { mini: { id, ...m } });
@@ -48,7 +49,7 @@ export function createMinis(ctx) {
       show(k, m);
     }
     const team = {
-      game: game.v, look, teams, king, demo: info.roles || king ? TALK : DEMO, speed, stop: false, who,
+      game: game.v, scenes, look, teams, king, demo: info.roles || king ? TALK : DEMO, speed, stop: false, who,
       ready: () => [keys.filter((k) => !live(k) || (ready.has(k) && can(k))).length, keys.length],
       open() { tv.classList.remove('wipe', 'load'); if (!begun) for (const k of keys) how(k); },
       /** TV 시연 카드에 보여 줄 팀과 고른 역할 */
@@ -75,9 +76,9 @@ export function createMinis(ctx) {
       /** 게임이 준 결과 → 사람끼리의 순서와 체력. 처음 부를 때 정해 두고 TV 결과 화면과 말판이 같이 씀 */
       result(r) {
         if (result) return result; const row = (k, label, s) => ({ k, label, who: who(k), stam: s });
-        if (game.team) { const win = [r.mvp, ...r.win.filter((k) => k !== r.mvp)].filter(human), lose = r.lose.filter(human), stam = {}; win.forEach((k, i) => (stam[k] = TEAM_STAM.win + (i ? 0 : TEAM_STAM.mvp))); lose.forEach((k) => (stam[k] = TEAM_STAM.lose)); return (result = { title: `${info.teams[r.winnerTeam]} 승리`, order: [...win, ...lose], won: win, stam, rows: [...win.map((k) => row(k, '승', stam[k])), ...lose.map((k) => row(k, '패', stam[k]))] }); }
-        if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = r.kingWin ? [king, ...H] : [...H, king]; return (result = { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }); }
-        const order = r.filter(human); return (result = { title: '결과', order, rows: order.map((k, i) => row(k, `${i + 1}등`, STAM[i])) });
+        if (game.team) { const win = [r.mvp, ...r.win.filter((k) => k !== r.mvp)].filter(human), lose = r.lose.filter(human), stam = {}; win.forEach((k, i) => (stam[k] = TEAM_STAM.win + (i ? 0 : TEAM_STAM.mvp))); lose.forEach((k) => (stam[k] = TEAM_STAM.lose)); return (result = { title: `${info.teams[r.winnerTeam]} 승리`, big: `${info.teams[r.winnerTeam]} 승리`, tint: LIGHT[game.v === 'fog' ? 2 + r.winnerTeam : r.winnerTeam], order: [...win, ...lose], won: win, stam, rows: [...win.map((k) => row(k, '승', stam[k])), ...lose.map((k) => row(k, '패', stam[k]))] }); }
+        if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = r.kingWin ? [king, ...H] : [...H, king]; return (result = { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', big: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }); }
+        const order = r.filter(human); return (result = { title: '결과', big: `${look[order[0]].slot + 1}P 1등`, order, rows: order.map((k, i) => row(k, `${i + 1}등`, STAM[i])) });
       },
     };
     now = { id, team, on(slot, m) {
@@ -89,7 +90,7 @@ export function createMinis(ctx) {
       else if (m.t === 'act' && can(k) && !ready.has(k)) { ready.add(k); how(k); }
     } };
     tell(game.b, 'TV를 봐 주세요'); say(game.b); await nap(1300 / speed); load.textContent = `${game.b} 준비하는 중`; tv.classList.add('wipe', 'load'); await nap(650); say('');
-    const r = await run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team }); now = null; return team.result(r);
+    const r = await run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team }); now = null; closeDemo(host); return team.result(r);
   }
   return { choose, play, get now() { return now; } };
 }

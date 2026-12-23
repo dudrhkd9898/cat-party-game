@@ -10,7 +10,7 @@ export const THING_CSS = `
 .pad.th { display: block; padding: 0; touch-action: none; overflow: hidden; }
 .pad.th[hidden] { display: none; }
 .th canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .th .shade { position: absolute; left: 0; top: 0; background: radial-gradient(closest-side, #4a1c10 38%, #4a1c1099 66%, #4a1c1000); pointer-events: none; } .th .stage { position: absolute; inset: 0; }
-.pad.th .thing { position: absolute; left: 18%; right: 18%; top: 20%; bottom: 0; min-height: 0; padding: 0; background: none; border-radius: 30px; touch-action: none; cursor: grab; } .pad.th .thing:active { transform: none; }
+.pad.th .thing { position: absolute; left: 18%; right: 18%; top: 20%; bottom: 0; min-height: 0; padding: 0; background: none; border-radius: 30px; box-shadow: none; touch-action: none; cursor: grab; } .pad.th .thing:active { transform: none; }
 .th .way { position: absolute; width: 132px; margin: -39px 0 0 -66px; }
 .pad.th .way { min-height: 78px; padding: 9px 6px 7px; border-radius: 22px 18px 24px 19px; background: color-mix(in srgb, var(--me) 38%, #fff4da); box-shadow: 0 3px 0 color-mix(in srgb, var(--me) 70%, #5a3427); color: #5a3427; font-size: 20px; line-height: 1; transform: scale(.84); transition: transform .2s cubic-bezier(.3, 1.9, .5, 1), opacity .2s; }
 .pad.th .ways.off .way { opacity: 0; pointer-events: none; }
@@ -23,6 +23,8 @@ const PIC = {   // 돌다리의 세 상태 그림: 두 절벽을 이음 / 위로
   short: '<rect class="g" x="0" y="30" width="24" height="16" rx="6"/><rect class="g" x="68" y="12" width="24" height="32" rx="6"/><path class="b" d="M16 25 74 6"/>',
   closed: '<rect class="g" x="0" y="20" width="24" height="24" rx="6"/><rect class="g" x="68" y="20" width="24" height="24" rx="6"/><path class="b" d="M18 15 30 -1M74 15 62 -1"/>',
 };
+/** TV 오른쪽 위의 돌다리 그림(지금·다음) */
+export const BRIDGE_PIC = (s, c = '') => `<svg class="brg ${c}" viewBox="-3 -6 98 56" aria-hidden="true">${PIC[s]}</svg>`;
 const ring = (t, f, d) => Math.exp(-t * d) * Math.cos(t * f), buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* 못 울림 */ } };
 /** 스프링 하나. to(목표, 세기, 멈춤) */
 const spring = (x = 0) => ({ x, v: 0, to(q, dt, k = 420, c = 22) { for (let i = 0, n = Math.ceil(dt / 0.008), h = dt / n; i < n; i++) { this.v += ((q - this.x) * k - this.v * c) * h; this.x += this.v * h; } return this.x; } });

@@ -4,6 +4,8 @@
 // 넣은 물고기는 쟁반 밑에서 구불구불한 관을 따라 굴러 바구니로(2026-12-20). 움직이는 구멍·미닫이 칸막이는 더 짙은 색 + 오가는 홈.
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
+import { icon, row } from './mini-icons.js';
+import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createFish, fishBot, FISH, CW, CH, cellCenter, magnetOn, stormTilt } from './game/fish-rules.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
@@ -219,7 +221,7 @@ export async function runFishGame(o) {
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
-  const mh = team ? createMiniHud(wrap, team, kinds, { names: false }) : null; if (mh) hud.className = 'tg';
+  const mh = team ? createMiniHud(wrap, team, kinds, { names: false, demo: DEMO, zoom: 1.5 }) : null; if (mh) { hud.className = 'tg'; }
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
   // 갑판: 바닥·기계·레버·고양이를 한 묶음으로 → 폭풍 때 통째로 기울어짐(빛·카메라는 그대로)
@@ -292,7 +294,7 @@ export async function runFishGame(o) {
       fx.push({ mesh: m, parent: mc.holder, t0: M.S.t, dur: 1.4 + d, update: (q, tt) => { const u = Math.max(0, tt - d); m.visible = tt > d; m.position.set(Math.cos(a) * u * 0.4, 0.6 + u * 0.9, Math.sin(a) * u * 0.4); m.scale.setScalar(0.6 + u * 1.6); m.material.opacity = 0.9 * (1 - q); } });
     }
   }
-  const toasts = [];
+  const toasts = [], marks = [];      // marks = 넣었거나(+) 잃은 물고기 그림
   const toast = (team, text, color = '#fff') => toasts.push({ team, text, color, at: performance.now() });
   let shakeT = -9; const pressFx = {};
   // ---------- 조작 (미로 쟁반과 같음) ----------
@@ -363,7 +365,7 @@ export async function runFishGame(o) {
   const fishTag = (ti) => { const tr = M.S.trays[ti], b = tr.fish; return b && tr.L.nK > 1 ? ` · <i style="background:${KIND_COL[b.kind]}"></i>${KIND_NAME[b.kind]}` : ''; };
   let opened = false; const speed = team?.speed || 1;
   /** 여러 명이 할 때 TV 글: 기계 위에 팀, 넣은 물고기, 단계 */
-  const teamHTML = () => phase === 'demo' || phase === 'end' ? '' : [0, 1].map((ti) => { const v = W(TRAY_X[ti], FISH.TH / 2 + 0.45, TRAY_H).project(cam), tr = M.S.trays[ti]; return `<div class="tteam" style="--c:${FISH_TINT[ti]};left:${((v.x * 0.5 + 0.5) * 100).toFixed(1)}%">${FISH_TEAM[ti].name} ${mix(tr.score)}마리<small>${mix(tr.stage + 1)}단계${tr.fish && tr.L.nK > 1 ? ` · ${KIND_NAME[tr.fish.kind]}` : ''}</small></div>`; }).join('') + tidy(toastHTML());
+  const teamHTML = () => phase === 'demo' || phase === 'end' ? '' : [0, 1].map((ti) => { const v = W(TRAY_X[ti], FISH.TH / 2 + 0.45, TRAY_H).project(cam), tr = M.S.trays[ti]; return `<div class="tteam" style="--c:${FISH_TINT[ti]};left:${((v.x * 0.5 + 0.5) * 100).toFixed(1)}%"><span class="ks">${icon('fish')}${mix(tr.score)}</span></div>`; }).join('') + marks.filter((q) => performance.now() - q.at < 1000).map((q) => { const v = W(TRAY_X[q.team], 0.3, TRAY_H + 0.5).project(cam); return `<div class="plus${q.bad ? ' bad' : ''}" style="--c:${FISH_TINT[q.team]};left:${((v.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - v.y * 0.5) * 100).toFixed(1)}%">${icon('fish')}</div>`; }).join('');
   const toastHTML = () => { const nowMs = performance.now(); return toasts.filter((q) => nowMs - q.at < 1100).slice(-4).map((q) => { const v = W(TRAY_X[q.team], 0.3, TRAY_H + 0.5).project(cam); return `<div class="mtoast" style="left:${(v.x * 0.5 + 0.5) * 100}%;top:${(0.5 - v.y * 0.5) * 100 - ((nowMs - q.at) / 1100) * 6}%;color:${q.color}">${q.text}</div>`; }).join(''); };
   /** 휴대폰 조작: 지금 맡은 레버(고장 뒤에는 서로 바뀜)와 톡 버튼. 짝이 막 눌렀으면 눌러야 할 때로 보임 */
   const padOf = (k) => { const p = P[k], q = M.S.players.find((r) => r.team === p.team && r !== p), hot = q.press > 0 && M.S.t - q.press < FISH.HOP_WIN; team.button(k, [{ mode: hot ? 'hopnow' : 'hop', hot, left: Math.max(0, M.S.trays[p.team].hopCd + FISH.HOP_CD - M.S.t), of: FISH.HOP_CD }], { ctl: p.axis === 'x' ? 'barh' : 'barv', role: p.axis === 'x' ? '좌우' : '앞뒤' }); };
@@ -387,26 +389,39 @@ export async function runFishGame(o) {
   /** 진동과 TV 가운데 글 */
   function onTeam(e) {
     const T = e.team != null ? teams[e.team] : K, z = { hop: 40, fall: [60, 40, 60], catch: [30, 30, 30], wrong: [60, 40, 60], swap: 200, storm: 200, gust: 60 }[e.type]; if (z) T.forEach((k) => team.buzz(k, z));
-    if (e.type === 'steam') mh.pop('기계가 고장 났어요'); if (e.type === 'swap') mh.pop('레버가 서로 바뀌었어요'); if (e.type === 'storm') mh.pop('폭풍이 와서 갑판이 기울어요');
+    if (e.type === 'steam') mh.flash('wrench'); if (e.type === 'swap') mh.flash('swap'); if (e.type === 'storm') mh.flash('wave');
+    if (e.type === 'catch' || e.type === 'wrong') marks.push({ team: e.team, bad: e.type === 'wrong', at: performance.now() });
   }
+  // 시연 장면
+  const onTray = (ti, x, y, h = 0.04) => () => { const v = W(x, y, h); machines[ti].tray.localToWorld(v); return frac(v.project(cam)); }, fishOf = (ti) => { const tr = M.S.trays[ti], b = tr.fish; return b && tr.fallT < 0 && tr.dropAt < 0 && M.S.t >= b.landAt ? b : null; };
+  /** 물고기를 그 구멍 바로 옆에 놓음(한 번) */
+  let put = false, pressAt = 9; const beside = (ti, gold) => { const b = fishOf(ti); if (put || !b) return; const L = M.S.trays[ti].L, h = L.holes.find((q) => (gold ? q.gold && q.kind === b.kind : !q.gold)); if (!h) return; put = true; const d = Math.hypot(h.x, h.y) || 1; b.x = h.x - h.x / d * h.r * 0.95; b.y = h.y - h.y / d * h.r * 0.95; b.vx = h.x / d * 0.12; b.vy = h.y / d * 0.12; };
+  const pull = (ti, gold) => (k, q) => { const p = P[k], b = fishOf(ti); if (p.team !== ti || !b || !put) return q; const h = M.S.trays[ti].L.holes.find((o) => (gold ? o.gold && o.kind === b.kind : !o.gold)); return { t: Math.max(-1, Math.min(1, (p.axis === 'x' ? h.x - b.x : h.y - b.y) * 12)), press: false }; };
+  const SC = createScenes(team && !again ? team : null, [
+    { s: '둘이 레버를 하나씩 맡아요', now: (t) => t > 2 && (() => frac(levers[0].x.knob.getWorldPosition(V(0, 0, 0)).project(cam))) },
+    { s: '흰 테 구멍에 넣으면 1점', set: () => { put = false; }, now: () => beside(0, true), input: pull(0, true), see: (e) => e.type === 'catch' && e.team === 0 && onTray(0, e.x, e.y) },
+    { s: '검은 구멍은 피해요', set: () => { put = false; }, now: () => beside(1, false), input: pull(1, false), see: (e) => e.type === 'fall' && e.team === 1 && onTray(1, e.x, e.y) },
+    { s: '같이 톡을 누르면 튀어올라요', set: () => { pressAt = 0; }, now: (t) => { pressAt = t; }, input: (k, q) => (P[k].team === 1 && pressAt > 0.8 && fishOf(1) ? { t: 0, press: true } : { ...q, press: false }), see: (e) => e.type === 'hop' && e.team === 1 && fishOf(1) && onTray(1, fishOf(1).x, fishOf(1).y, 0.12), max: 7 },
+  ]);
   return new Promise((resolve) => {
     function frame() {
       pace.tick(performance.now());
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || nowMs - t0 > team.demo * 1000 / speed) { runFishGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { runFishGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
-        acc += dt;
+        acc += SC ? SC.tick(dt) : dt;
         while (acc >= 1 / 60) {
+          if (SC?.hold) { acc = 0; break; }
           acc -= 1 / 60;
           const inputs = {};
-          for (const k of kinds) { const r = phase === 'go' && team ? team.read(k) : null; inputs[k] = r ? { t: P[k].axis === 'x' ? r.x : r.y, press: r.act } : k === human ? { t: myAxis(), press: input.press } : fishBot(M, k, mem[k]); }
+          for (const k of kinds) { const r = phase === 'go' && team ? team.read(k) : null; inputs[k] = r ? { t: P[k].axis === 'x' ? r.x : r.y, press: r.act } : k === human ? { t: myAxis(), press: input.press } : fishBot(M, k, mem[k]); if (SC) inputs[k] = SC.input(k, inputs[k]); }
           input.press = false;
           M.step(1 / 60, inputs);
           for (const e of M.S.events) {
-            if (team && !DEMO) onTeam(e);
+            if (team && !DEMO) onTeam(e); SC?.on(e);
             const tray = e.team != null ? machines[e.team].tray : null;
             if (e.type === 'press') pressFx[e.who] = nowMs;
             if (e.type === 'hop') { const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
@@ -517,10 +532,10 @@ export async function runFishGame(o) {
       LK.update(nowMs / 1000, dt, cam); LK.render(renderer, cam);
       if (mh) {
         const h = teamHTML(); if (h !== hud._h) hud.innerHTML = hud._h = h;
-        mh.draw({ phase, t: M.S.t, left: M.S.dur - M.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
+        mh.draw({ phase, scene: SC?.view, t: M.S.t, left: M.S.dur - M.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
         if (!opened) { opened = true; t0 = performance.now(); team.open(); }
       } else hud.innerHTML = hudHTML();
-      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3200)) { cleanup(); resolve(M.result()); return; }
+      if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(M.result()); return; }
       raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);

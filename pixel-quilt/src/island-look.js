@@ -401,6 +401,7 @@ vec3 islSea(vec3 deep, vec3 p) {
       Object.assign(sh.uniforms, U);
       const rockp = !!m.userData.islRockProp;      // 덧붙인 바위: 색 = 벽과 같은 돌(둥글린 면 방향으로 앞면 색 ~ 윗면 색), 맞닿는 곳 그늘은 지형 높이 지도(uRkH)에서 그리는 점마다 계산
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_toon_pars_fragment>', PARS + (terrain || turf ? TERRAIN_PARS : sea ? SEA_PARS : rockp ? 'varying float vRkTone;\nvarying float vRkCav;\nvarying vec3 vRkWp;\nuniform vec4 uRockProp, uRkBox;\nuniform vec3 uRkAo;\nuniform sampler2D uRkH;\n' : ''));
+      if (!terrain && !turf && !sea && !rockp) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));');      // 작은 면의 점 색은 가장자리에서 0 아래로 넘칠 수 있음(겹쳐 찍기 4번): 그대로 두면 검은 점이 됨
       if (m.defines && 'ISL_TUFT' in m.defines) sh.fragmentShader = sh.fragmentShader.replace('varying vec4 vIslData;', 'varying vec4 vIslData;\nvarying float vTuftH;\nuniform float uIslTuftA;')
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = uIslTuftA;');      // 카메라 필터용 표시(기본 1 = 전과 같음)
       if (sea) {

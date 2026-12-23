@@ -47,7 +47,7 @@ uniform sampler2D uAoMap; uniform vec4 uAoBox; uniform vec3 uAoTint; uniform flo
 float clayAO = 1.0;`)
       .replace('#include <shadowmap_pars_fragment>', SOFT_SHADOW)
       .replace('#include <color_fragment>', `#include <color_fragment>
-clayAO = vColor.a; diffuseColor.a = 1.0;
+clayAO = vColor.a; diffuseColor.a = 1.0; diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));
 #ifdef CLAY_GROUND
   { vec2 auv = vec2((vClayWp.x - uAoBox.x) / (uAoBox.z - uAoBox.x), (-vClayWp.z - uAoBox.y) / (uAoBox.w - uAoBox.y));
     float am = texture2D(uAoMap, auv).r; float up = smoothstep(0.45, 0.8, vClayWn.y);

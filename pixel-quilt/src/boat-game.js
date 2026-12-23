@@ -9,6 +9,8 @@
 //   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
+import { icon, row } from './mini-icons.js';
+import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { makeFeltDoll } from './felt-doll.js';
 import { buildBoatScene } from './boat-scene.js';
@@ -84,7 +86,7 @@ export async function runBoatGame(o) {
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud'; wrap.appendChild(hud);
-  const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false }) : null; if (mh) hud.className = 'tg';
+  const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false, demo: DEMO, zoom: 1 }) : null; if (mh) fit(); if (mh) hud.className = 'tg';
   const scene = new THREE.Scene();
 
   // ---------- 코스 ----------
@@ -486,11 +488,12 @@ export async function runBoatGame(o) {
   }
   const fromPad = (k) => { const r = phase === 'go' && team ? team.read(k) : null; return r && (P[k].role === 'drive' ? { strokeL: r.sL, strokeR: r.sR } : r.u != null ? { aimSet: aimAt(P[k].team, r.u, r.v), fire: r.hold } : { aimD: [-r.ax * 1.1, r.ay * 16], fire: r.hold, center: r.act2 }); };
   const padOf = (k) => { const p = P[k]; if (p.role === 'drive') team.button(k, [], { ctl: 'oars', role: '운전' }); else team.button(k, [{ mode: p.dry ? 'dry' : 'fire', hold: true, hot: p.lock !== -1 && !p.dry }, { mode: 'center' }], { ctl: cal[k]?.drag ? 'aim' : 'gun', role: '사수' }); };
+  let SC = null;
   function stepOnce() {
     const inputs = {};
-    for (const k of kinds) inputs[k] = fromPad(k) || (k === human && still == null ? humanInput() : boatBot(B, k, mem[k]));
+    for (const k of kinds) { inputs[k] = fromPad(k) || (k === human && still == null ? humanInput() : boatBot(B, k, mem[k])); if (SC) inputs[k] = SC.input(k, inputs[k]); }
     B.step(1 / 60, inputs);
-    for (const e of S.events) handle(e);
+    for (const e of S.events) { handle(e); SC?.on(e); }
     S.events.length = 0;
   }
   const BUZZ = { soaked: [80, 40, 80], splashdown: [120, 40, 60], rock: 70, trunk: 80, dam: 70, stal: 90, crown: 60, log: 60, wheel: 90, bank: 30, bees: [40, 40, 40, 40, 40], lift: 120, finish: 200 };
@@ -535,7 +538,7 @@ export async function runBoatGame(o) {
   }
   if (still != null) { while (clock() < still && !S.over) stepOnce(); }
 
-  const crewT = (ti) => S.players.filter((p) => p.team === ti).map((p) => `${num(NAMES[p.kind])} ${ROLE[p.role]}`).join(' · ');
+  const crewT = (ti) => S.players.filter((p) => p.team === ti).map((p) => `<span class="ks">${LOOK[p.kind].slot != null ? num(`${LOOK[p.kind].slot + 1}P`) : ''}${icon(p.role === 'drive' ? 'oar' : 'drop')}</span>`).join(' ');
   /** 화면 반쪽마다 글: 팀·수압·조준점·알림·벌떼 */
   const half = (ti, Wd, Hd) => {
     const b = S.boats[ti], gunP = S.players.find((p) => p.team === ti && p.role === 'gun'), cam = cams[ti], nowMs = performance.now();
@@ -543,12 +546,14 @@ export async function runBoatGame(o) {
     const v = W(wx, wy, C.locate(wx, wy, b.path).q.z + 0.05).project(cam);
     const lock = gunP.lock !== -1, cx = (v.x * 0.5 + 0.5) * 100, cy = (0.5 - v.y * 0.5) * 100;
     const cross = v.z < 1 ? `<div class="xh${lock ? ' lock' : ''}${gunP.firing ? ' shoot' : ''}" style="left:${cx}%;top:${cy}%"></div>` : '';
-    const tank = `<div class="btank${gunP.dry ? ' dry' : ''}"><i style="width:${(gunP.tank / BOAT.TANK) * 100}%"></i><span>💦 수압</span></div>`;
+    const tank = `<div class="btank${gunP.dry ? ' dry' : ''}"><i style="width:${(gunP.tank / BOAT.TANK) * 100}%"></i><span>${icon('drop')}</span></div>`;
     const crew = S.players.filter((p) => p.team === ti).map((p) => `<i style="background:${COLOR[p.kind]}"></i>${NAMES[p.kind]}${p.kind === human ? '(나)' : ''} ${ROLE[p.role]}`).join(' · ');
-    const tl = toasts.filter((o) => o.team === ti && clock() - o.at < 1.1).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${30 + i * 7 - ((clock() - o.at) / 1.1) * 6}%;color:${o.color}">${o.text}</div>`).join('');
+    const tl = team ? '' : toasts.filter((o) => o.team === ti && clock() - o.at < 1.1).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${30 + i * 7 - ((clock() - o.at) / 1.1) * 6}%;color:${o.color}">${o.text}</div>`).join('');
     const bees = S.t - b.beeT < 2.5 ? `<div class="bees">${Array.from({ length: 26 }, (_, i) => `<b style="left:${(i * 37 + Math.sin(nowMs / 90 + i) * 6) % 100}%;top:${(i * 53 + Math.cos(nowMs / 70 + i * 2) * 8) % 100}%"></b>`).join('')}</div>` : '';
-    const done = b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : S.t - b.stunT < BOAT.STUN ? `<div class="bdone bstun">💫 얼얼… 노가 안 먹혀요</div>` : '';
-    return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.boat.tints[ti]};border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="${team ? '' : `background:${BOAT_TEAM[ti].color}`}">${BOAT_TEAM[ti].name}<small>${team ? crewT(ti) : crew}</small></div>${tank}${cross}${tl}${bees}${done}</div>`;
+    const warn = team && [...S.trees.filter((q) => q.state === 'fall' && Math.abs(b.prog - q.s) < 36), ...S.rows.filter((q) => q.state === 'warn' && b.path === 1 && q.s > b.s && q.s - b.s < 26)].length ? `<div class="warn">${icon('up')}</div>` : '';
+    const bd = team && S.t - b.stunT < BOAT.STUN ? W(b.x, b.y, b.z + 0.95).project(cam) : null, dizzy = bd && bd.z < 1 ? `<div class="dizzy" style="left:${((bd.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - bd.y * 0.5) * 100).toFixed(1)}%">${[0, 1, 2].map((i) => `<svg class="ic" style="--d:${-i * 0.37}s" viewBox="0 0 24 24"><path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1L6.4 20l1.2-6.2L3 9.500l6.300-.8Z"/></svg>`).join('')}</div>` : '';
+    const done = team ? (b.done >= 0 ? `<div class="bdone">${icon('flag')}</div>` : warn + dizzy) : b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : S.t - b.stunT < BOAT.STUN ? `<div class="bdone bstun">💫 얼얼… 노가 안 먹혀요</div>` : '';
+    return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.boat.tints[ti]};border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="${team ? '' : `background:${BOAT_TEAM[ti].color}`}">${BOAT_TEAM[ti].name}<small>${team ? crewT(ti) : crew}</small></div>${tank}${cross}${tl}${bees}${done}</div>`.replace(team ? BOAT_TEAM[ti].name : '\0', '');
   };
   const hudHTML = () => {
     const nowMs = performance.now(), Wd = wrap.clientWidth, Hd = wrap.clientHeight;
@@ -561,7 +566,7 @@ export async function runBoatGame(o) {
       const r = B.result();
       end = `<div class="cend"><div style="color:${BOAT_TEAM[r.winnerTeam].color}">${BOAT_TEAM[r.winnerTeam].name} 승리! ${r.finished[r.winnerTeam] ? `${r.time[r.winnerTeam].toFixed(0)}초에 결승선` : `${r.score[0]}% : ${r.score[1]}%`}</div>${[...r.win.map((k) => [k, 1]), ...r.lose.map((k) => [k, 0])].map(([k, w]) => `<div><i style="background:${COLOR[k]}"></i>${NAMES[k]} ${w ? '승' : '패'} · ${ROLE[r.role[k]]} · ${r.role[k] === 'drive' ? `젓기 ${r.strokes[k]} · 영차 ${r.sync[k]}` : `부순 것 ${r.broken[k]}`} · 활약 ${r.goals[k]}${k === r.mvp ? ' ⭐MVP' : ''}</div>`).join('')}</div>`;
     }
-    if (team) return phase === 'end' ? '' : phase === 'cal' ? tidy(calHTML()) : tidy(`${half(0, Wd, Hd)}${half(1, Wd, Hd)}${DEMO ? '' : `<div class="btop"><span class="ctime">${S.pre > 0 ? '' : `${num(Math.floor(S.t))}초`}</span>${map}</div>`}${phase === 'go' ? (S.pre > 0 ? `<div class="cbig">연습이에요. 풍선을 쏴 보세요 ${num(Math.ceil(S.pre))}</div>` : '') : ''}`);
+    if (team) return phase === 'end' ? '' : phase === 'cal' ? tidy(calHTML()) : tidy(`${half(0, Wd, Hd)}${half(1, Wd, Hd)}${DEMO ? '' : `<div class="btop"><span class="ctime">${S.pre > 0 ? '' : num(Math.floor(S.t))}</span>${map}</div>`}${phase === 'go' && S.pre > 0 ? `<div class="cbig">${icon('drop')} ${icon('balloon')} ${num(Math.ceil(S.pre))}</div>` : ''}`);
     return `${half(0, Wd, Hd)}${half(1, Wd, Hd)}<div class="btop"><span class="ctime">${S.pre > 0 ? '' : `${Math.floor(S.t)}초`}</span>${map}</div>${big}${end}`;
   };
 
@@ -660,9 +665,18 @@ export async function runBoatGame(o) {
       renderer.render(scene, cams[ti]);
     }
     hud.innerHTML = hudHTML();
-    if (mh) { mh.draw({ phase, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
+    if (mh) { mh.draw({ phase, scene: SC?.view, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
   }
 
+  // 시연 장면: 배를 그 자리에 놓고 시작
+  const onB = (ti, x, y, z) => () => frac(W(x, y, z).project(cams[ti]), ti), onBoat = (ti, view = ti) => () => { const b = S.boats[ti]; return onB(view, b.x, b.y, b.z + 0.35)(); };
+  const lay = (ti, path, s, lat = 0, u = 3) => { const b = S.boats[ti], p = B.S.C.pos(path, s, lat); Object.assign(b, { x: p.x, y: p.y, z: p.z, path, s, lat, h: Math.atan2(-p.q.tx, p.q.ty), ah: Math.atan2(-p.q.tx, p.q.ty), u, w: 0, vx: p.q.tx * u, vy: p.q.ty * u, hz: 0, hv: 0, fly: false, vz: 0, whirl: null, air: -9, stk: null, sl: null, done: -1 }); b.prog = B.S.C.prog({ path, q: p.q }); };
+  SC = createScenes(DEMO ? team : null, [
+    { s: '운전: 두 엄지로 쓸어 노를 저어요', input: (k, q) => (P[k].team === 0 && P[k].role === 'drive' && S.t % 0.8 < 1 / 60 ? { strokeL: 0.9, strokeR: 0.9 } : q), see: (e) => e.type === 'stroke' && e.team === 0 && e.sync && S.t > 1.4 && onBoat(0) },
+    { s: '사수: 물방울이 뜬 것을 쏴요', set: () => { const lg = S.logs.find((q) => q.alive); if (lg) { lay(0, 0, Math.max(3, lg.s - 5)); lay(1, 0, Math.max(3, lg.s - 11), 0.4); } }, see: (e) => e.type === 'break' && onB(e.team, e.x, e.y, B.S.C.locate(e.x, e.y).q.z + 0.3), max: 7 },
+    { s: '상대 배를 맞히면 멈춰요', set: () => { const b = S.boats[1]; lay(0, b.path, Math.max(1, b.s - 5), 0.2, 2); }, see: (e) => e.type === 'soaked' && onBoat(e.team), max: 7 },
+    { s: '먼저 도착하면 이겨요', set: () => { lay(0, 3, B.S.C.FIN - 8, 0.4, 4); lay(1, 3, B.S.C.FIN - 13, -0.4, 4); }, see: (e) => e.type === 'finish' && onBoat(e.team), max: 7 },
+  ]);
   if (DEMO) while (S.pre > 0) stepOnce();      // 시연은 연습을 건너뛰고 출발부터
   return new Promise((resolve) => {
     let raf = 0;
@@ -672,14 +686,14 @@ export async function runBoatGame(o) {
       if (team?.stop) { cleanup(); return; }
       if (phase === 'cal' && opened && calDone()) { phase = 'count'; t0 = nowMs; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || nowMs - t0 > team.demo * 1000 / speed) { runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { if (phase === 'cal' && !(opened && (cal[k]?.done ?? true))) continue; padOf(k); if (phase !== 'go') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
-        acc += dt;
-        while (acc >= 1 / 60) { acc -= 1 / 60; stepOnce(); if (S.over && DEMO) break; if (S.over) { phase = 'end'; endAt = nowMs; break; } }
+        acc += SC && !(S.over && !SC.done && (S.over = false)) ? SC.tick(dt) : dt;
+        while (acc >= 1 / 60) { if (SC?.hold) { acc = 0; break; } acc -= 1 / 60; stepOnce(); if (S.over && DEMO) break; if (S.over) { phase = 'end'; endAt = nowMs; break; } }
       }
-      draw(dt);
-      if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3500)) { cleanup(); resolve(B.result()); return; }
+      draw(dt, !!SC?.cut());
+      if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3500)) { cleanup(); resolve(B.result()); return; }
       raf = requestAnimationFrame(frame);
     }
     const onResize = () => fit();

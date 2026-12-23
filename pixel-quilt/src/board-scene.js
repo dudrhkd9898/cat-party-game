@@ -8,6 +8,7 @@ import { en } from './en-glyph.js';
 import { loadFootholds } from './foothold.js';
 import { loadSign } from './sign-post.js';
 import { loadClouds } from './cloud.js';
+import { loadProps, propMaterial, prop } from './props.js';
 import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -143,6 +144,19 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     return () => { on = false; two.forEach((c) => { c.busy = false; c.mix = null; c.yaw = 0; }); };
   }
   const cheer = (i, on = true) => { C[i].dance = on; };
+  /** 엔딩: 폴짝 뛰어 앉음. 엉덩이가 자리에 닿게 조금 내리고, 다리가 앞으로 나오게 */
+  async function sit(i, z = 0.09) { const c = C[i], a = c.pos.clone(), b = a.clone().add(V(0, -0.14, z)); c.dance = false; c.busy = true; await run(0.42, (u) => { c.pos.lerpVectors(a, b, smooth(u)); c.pos.y += 0.22 * Math.sin(Math.PI * u); c.mix = u < 0.7 ? [['Jump_Loop', u * 0.5, 1]] : null; c.sit = u >= 0.7; }); land(c, 0.3); }
+  /** 엔딩: 왕좌 옆에서 캣타워가 솟아 list 의 고양이(2등부터)를 태움. 꼴찌부터 하나씩 */
+  let podium = null;
+  async function towers(list, onUp) {
+    const G = await loadProps('tower'), mat = propMaterial(sky, { rim: 0.4, color: '#fff3ea' }), top = stand(route.top), foot = top.y - 0.5, at = []; podium = new THREE.Group(); scene.add(podium);
+    for (const x of [-1.15, 1.15, 1.8, -1.8]) { let z = top.z + 0.25, y = foot; for (const dz of [0.25, 0.45, 0, 0.7]) { const h = T.high(top.x + x, top.z + dz); if (Math.abs(h - foot) < 0.35) { z = top.z + dz; y = h; break; } } at.push(V(top.x + x, Math.min(y, foot + 0.1), z)); }
+    const P = list.map((i, k) => { const m = prop(G, `Perch${k + 2}`, mat), h = [0.49, 0.35, 0.21][k]; m.position.copy(at[k]); m.position.y -= 1.2; podium.add(m); return { c: C[i], m, h, p: at[k] }; });
+    for (const o of P) { o.c.busy = true; stepOn(o.c, null); o.c.node = null; }
+    await run(0.18, (u) => { for (const o of P) o.c.q = u * 0.95; }); for (const o of P) { puff(o.c.pos); o.c.root.visible = false; }
+    for (let k = P.length - 1; k >= 0; k--) { const o = P[k]; o.c.root.visible = true; o.c.q = 0; puff(o.p, 10, 0.45); await run(0.55, (u) => { const e = 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2; o.m.position.y = o.p.y - 1.2 * (1 - e); o.c.pos.set(o.p.x, o.m.position.y + o.h, o.p.z); o.c.q = -0.14 * Math.sin(Math.PI * u); }); o.c.q = 0; land(o.c, 0.3); onUp(o.c.i, k + 2); await wait(0.2); sit(o.c.i, 0.17); await wait(0.45); }
+    return P.map((o) => o.c.pos.clone());
+  }
   const stars = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(crownGeo, gold); m.scale.setScalar(0.28); m.visible = false; scene.add(m); return m; });
   const up = V(), v1 = V(), v2 = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
   /** 팔을 위로(k 만큼): 위팔 뼈가 아래팔을 향하는 방향을 위로 돌림 */
@@ -157,7 +171,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   let shakeT = -9;
   function drawCat(c) {
     const b = t - c.qT, q = c.q + (b < 1.2 ? c.amp * Math.exp(-7 * b) * Math.cos(b * 21) : 0);
-    c.doll.poseMix(c.mix || [[c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); c.doll.swish(t, 1);
+    c.doll.poseMix(c.mix || [[c.sit ? 'Sitting_Idle_Loop' : c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); c.doll.swish(t, 1);
     c.root.position.copy(c.pos); if (c.foot != null) c.root.position.y += set.lift(c.foot); c.root.rotation.set(0, c.yaw, c.tilt); c.root.scale.set(S0 * (1 + q * 0.5), S0 * (1 - q), S0 * (1 + q * 0.5)); if (c.arms > 0) raise(c, c.arms);
     v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1, 0)).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1);
   }
@@ -212,6 +226,6 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   const film = createFilm(renderer, sky);
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); film.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  function dispose() { scene.remove(T.group); if (podium) scene.remove(podium); C.forEach((c) => { c.root.visible = true; }); film.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towers, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }
