@@ -6,8 +6,7 @@ import os, math, numpy as np, bpy, bmesh
 from shapely.geometry import Polygon, LineString
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); ART = os.path.join(ROOT, '..', 'art', 'foothold')
 def lin(h): c = np.array([int(h[i:i+2], 16) for i in (1, 3, 5)]) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-WOOD, WOOD2, PLATE, ROPE, BLUE, CORAL = '#e8b06c', '#d5955a', '#7a58a6', '#f1dcb2', '#6fa3dc', '#f58a6e'
-KIND = {'왕관칸': '#ffc52e', '상자칸': '#ff8a3c', '장치칸': '#4aa6e4'}
+WOOD, WOOD2, PLATE, ROPE, BLUE, CORAL = '#e8b06c', '#d5955a', '#ffffff', '#f1dcb2', '#6fa3dc', '#f58a6e'
 
 # ---- 모양 만들기: 모두 (점, 면) = 사각형 면. 색은 부품 하나에 하나 ----
 def rot(v, axis, deg): a = math.radians(deg); c, s = math.cos(a), math.sin(a); M = {'x': [[1, 0, 0], [0, c, -s], [0, s, c]], 'y': [[c, 0, s], [0, 1, 0], [-s, 0, c]], 'z': [[c, -s, 0], [s, c, 0], [0, 0, 1]]}[axis]; return v @ np.array(M).T
@@ -97,6 +96,27 @@ def bridge(L=1.0, n=7):
     sg = .11; z = lambda t: -sg * 4 * t * (1 - t); o = []
     for i in range(n): t = (i + .5) / n; o.append(mv(tn(rb(.112, .32, .048, .023), 'y', -math.degrees(math.atan2(-sg * 4 * (1 - 2 * t), L))), (t - .5) * L, 0, z(t) - .024))
     return o + [tube([((t - .5) * L, s * .12, z(t) - .052) for t in np.linspace(0, 1, 13)], .015, ROPE) for s in (-1, 1)]
+# ---- 발판 위에 올려놓는 물건(칸 종류, 2026-12-23 사용자: 색 말고 물건으로). 바닥 z 0, 가운데 x·y 0, 앞 = -y ----
+def ball(x, y, z, r, col, n=14, sq=1): return mv(lathe([(r * math.sin(t), -r * sq * math.cos(t)) for t in np.linspace(0, math.pi, 9)], col, n), x, y, z)
+def crown(R=.088, h=.150, t=.020, n=60, k=5):
+    P = [(.5, .05), (.5, .3), (.5, .6), (.5, .92), (.28, .99), (-.28, .99), (-.5, .92), (-.5, .6), (-.5, .3), (-.5, .05), (-.28, 0), (.28, 0)]; a = np.arange(n) * 2 * math.pi / n - math.pi / 2; tall = .50 + .50 * np.abs(np.cos(k * (a + math.pi / 2) / 2)) ** 1.5; V = []
+    for u, v in P: z = h * v * tall; q = R * (1 + .30 * z / h) + u * t; V.append(np.c_[q * np.cos(a), q * np.sin(a), z])
+    m = len(P); F = [[i * n + j, i * n + (j + 1) % n, ((i + 1) % m) * n + (j + 1) % n, ((i + 1) % m) * n + j] for i in range(m) for j in range(n)]; G = '#ffc62e'; o = [(np.concatenate(V), F, G)]
+    c = np.arange(13) * 2 * math.pi / 12; o.append(lathe([(R + .004 + .016 * math.cos(q), .017 + .016 * math.sin(q)) for q in c], '#f0a51c', 36))
+    for i in range(k): b = 2 * math.pi * i / k - math.pi / 2; q = R * 1.30; o.append(ball(q * math.cos(b), q * math.sin(b), h + .006, .019, G)); b += math.pi / k * 0; q = R * 1.09 + .010; o.append(ball(q * math.cos(b), q * math.sin(b), .062, .015, '#ee5f58', 12))
+    return o
+def carton(w=.200, d=.165, h=.125):
+    C, I, L = '#c4905f', '#a8744a', .012; o = [mv(rb(w, d, .014, .006, I), 0, 0, .010)] + [mv(rb(w, .012, h, .0055, C), 0, s * (d / 2 - .006), h / 2) for s in (-1, 1)] + [mv(rb(.012, d, h, .0055, C), s * (w / 2 - .006), 0, h / 2) for s in (-1, 1)]
+    o += [mv(tn(mv(rb(w - .008, .075, .011, .005, '#d6a675'), 0, s * .036, 0), 'x', -s * 28), 0, s * (d / 2 - .004), h - .001) for s in (-1, 1)]                                         # 바깥으로 벌어진 뚜껑
+    o += [mv(tn(mv(rb(.070, d - .008, .011, .005, '#d6a675'), s * .034, 0, 0), 'y', s * 34), s * (w / 2 - .004), 0, h - .001) for s in (-1, 1)]; return o + [mv(rb(.040, .014, h * .62, .006, '#f3e2bd'), 0, -d / 2 + .004, h * .34)]
+def hive():
+    P, z = [(0, 0)], 0
+    for R, t in ((.082, .046), (.100, .050), (.092, .046), (.070, .040), (.040, .034)): q = t / 2; P += [(R - q + q * math.cos(a) * 1.25, z + q + q * math.sin(a)) for a in np.linspace(-1.15, 1.15, 7)]; z += t * .90
+    P += [(.016, z + .008), (0, z + .010)]; return [lathe(P, '#f5b52f', 28), mv(tn(ball(0, 0, 0, .029, '#5b3420', 18, .62), 'x', 90), 0, -.090, .068)]
+LEVER = [mv(rb(.165, .120, .050, .024, '#6f8ea6'), 0, 0, .025), mv(rb(.085, .034, .012, .0055, '#3e5566'), 0, 0, .052)], [rod((0, 0, .03), (0, 0, .165), .012, '#dfe6ea'), ball(0, 0, .185, .033, '#ee5f58', 18)]      # 받침 / 막대(뿌리 z .03 을 축으로 기울임)
+def bell(): return [lathe([(0, .0), (.060, .0), (.071, .006), (.072, .018), (.060, .034), (.050, .062), (.044, .086), (.030, .106), (0, .113)], '#ffc62e', 26), ball(0, 0, -.004, .017, '#c9811a', 12), mv(ball(0, 0, 0, .014, '#f0a51c', 12), 0, 0, .118)]
+BELL = [mv(rb(.034, .044, .200, .016, WOOD2), s * .088, 0, .100) for s in (-1, 1)] + [mv(rb(.240, .052, .038, .018, WOOD2), 0, 0, .206)] + [mv(rb(.052, .110, .022, .0105, WOOD2), s * .088, 0, .011) for s in (-1, 1)]
+ITEM = {'Crown': crown(), 'Box': carton(), 'Hive': hive(), 'LeverBase': LEVER[0], 'LeverStick': LEVER[1], 'BellFrame': BELL, 'BellBody': bell()}
 REST = {'House': house(), 'Hammock': hammock(), 'Bed': bed(), 'PadBase': [mv(rb(.54, .46, .06, .029, WOOD2), 0, 0, .03)], 'PadCushion': [mv(pillow(.42, .36, .085, BLUE), 0, 0, .092)], 'Scratcher': scratch(), 'Bridge': bridge()}
 g = np.linspace(0, math.pi / 2, 9); GLASS = [lathe([(.24 * math.sin(t), .38 - .24 * math.cos(t)) for t in g], '#dff2ff', 32)]
 
@@ -127,7 +147,7 @@ yb, zt = body[0][:, 1].max(), jelly[0][:, 2].max(); PAW = {}
 for n, s, gap in (('WidePaw', .84, -.012), ('SmallPaw', .63, -.012)): PAW[n] = [((v - [0, yb, zt]) * s + [0, gap, 0], f, c) for v, f, c in (body, jelly)]
 yc = (body[0][:, 1].max() + body[0][:, 1].min()) / 2; PAW['GPaw'] = [((v - [0, yc, zt]) * .84 + [0, 0, 0], f, c) for v, f, c in (body, jelly)]
 print('발바닥 크기', {k: np.round(np.ptp(np.concatenate([p[0] for p in q]), 0), 3).tolist() for k, q in PAW.items()})
-game = {n: build(n, p, True) for n, p in {**ROUND, **GROUND, **BRACE, **PAW, **REST, 'Glass': GLASS}.items()}
+game = {n: build(n, p, True) for n, p in {**ROUND, **GROUND, **BRACE, **PAW, **ITEM, **REST, 'Glass': GLASS}.items()}
 print({n: tris(o) for n, o in game.items()})
 for o in sc.objects: o.select_set(o.name in game)
 bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, 'public', 'foothold', 'foothold.glb'), use_selection=True, export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_materials='NONE', export_texcoords=False)
@@ -144,9 +164,10 @@ def paint(name, parts, x, y, px=1024):
     nt.links.new(ca.outputs[0], em.inputs[0]); nt.links.new(em.outputs[0], out.inputs[0]); o.data.materials.append(mat); bpy.ops.object.bake(type='EMIT', margin=8)
     nt.links.new(tex.outputs[0], bs.inputs[0]); nt.links.new(bs.outputs[0], out.inputs[0]); N.remove(em); N.remove(ca); img.pack()
     cu = bpy.data.curves.new(name + '_이름', 'FONT'); cu.body = name; cu.size = .06; cu.align_x = 'CENTER'; t = bpy.data.objects.new(name + '_이름', cu); t.location = (x, y - .62, 0); sc.collection.objects.link(t); return o
-W, S, G, Pg = ROUND, ROUND, GROUND, ROUND; x = 0; row = [('둥근_넓은판', W['WideBoard']), ('둥근_넓은판_등판', tint(W['WidePlate'], PLATE)), ('둥근_넓은판_등판_왕관칸', tint(W['WidePlate'], KIND['왕관칸'])), ('둥근_작은판', W['SmallBoard']), ('둥근_작은판_등판', tint(W['SmallPlate'], PLATE)), ('둥근_작은판_등판_상자칸', tint(W['SmallPlate'], KIND['상자칸'])), ('둥근_작은판_등판_장치칸', tint(W['SmallPlate'], KIND['장치칸'])), ('둥근_원통', W['PegBoard']), ('둥근_원통_등판', tint(W['PegPlate'], PLATE)), ('땅_넓은판', G['GWideBoard']), ('땅_작은판', G['GSmallBoard']), ('땅_그루터기', G['GStump'])]
+W, S, G, Pg = ROUND, ROUND, GROUND, ROUND; x = 0; row = [('둥근_넓은판', W['WideBoard']), ('둥근_넓은판_등판', tint(W['WidePlate'], PLATE)), ('둥근_작은판', W['SmallBoard']), ('둥근_작은판_등판', tint(W['SmallPlate'], PLATE)), ('둥근_원통', W['PegBoard']), ('둥근_원통_등판', tint(W['PegPlate'], PLATE)), ('땅_넓은판', G['GWideBoard']), ('땅_작은판', G['GSmallBoard']), ('땅_그루터기', G['GStump'])]
 for i, (n, p) in enumerate(row): paint(n, p, i * .95, 0)
 for i, (n, p) in enumerate([('쉼터_집', REST['House']), ('쉼터_투명해먹', REST['Hammock']), ('쉼터_반달침대', REST['Bed']), ('쉼터_방석', REST['PadBase'] + REST['PadCushion']), ('스크래처_기둥', REST['Scratcher']), ('출렁다리_1m', REST['Bridge'])]): paint(n, p, i * 1.35, -2.2)
+for i, (n, p) in enumerate([('물건_왕관', ITEM['Crown']), ('물건_상자', ITEM['Box']), ('물건_벌집', ITEM['Hive']), ('물건_레버_받침', LEVER[0]), ('물건_레버_막대', LEVER[1]), ('물건_종_틀', BELL), ('물건_종', ITEM['BellBody'])]): paint(n, p, i * .95, 1.1)
 gl = build('쉼터_투명해먹_유리', GLASS); gl.location = (1.35, -2.2, 0); m = bpy.data.materials.new('유리'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.8, .92, 1, 1); b.inputs['Alpha'].default_value = .3; b.inputs['Roughness'].default_value = .08; m.surface_render_method = 'BLENDED'; gl.data.materials.append(m)
 for i, (n, p) in enumerate([('발바닥_넓은것', PAW['WidePaw']), ('발바닥_넓은것_받침', BRACE['WideBrace']), ('발바닥_작은것', PAW['SmallPaw']), ('발바닥_작은것_받침', BRACE['SmallBrace']), ('발바닥_땅_기둥', BRACE['GPawStump'])]): paint(n, p, i * .95, 2.2)
 for o in USER: o.location.x += 5.2; o.location.y += 3.5; o.name = {'Circle': '내가만든_발바닥_원본', 'Mball.007': '내가만든_젤리_원본'}[o.name]

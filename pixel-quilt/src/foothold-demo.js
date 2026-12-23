@@ -21,18 +21,18 @@ scene.add(sun, sun.target, makeSky(sky), T.group, new THREE.HemisphereLight('#ff
 const mats = {}, mat = (c) => (mats[c] ||= look.plainMaterial(c, { vertexColors: true })), ray = new THREE.Raycaster();
 const hitAt = (x, y, z0 = CZ + 6) => { ray.set(V(x, y, z0), V(0, 0, -1)); return ray.intersectObjects(T.terrain.children)[0]?.point.z ?? CZ; }, down = (x, y, z) => { ray.set(V(x, y, z), V(0, -1, 0)); return ray.intersectObjects(T.terrain.children)[0]?.point.y ?? y; };
 const onWall = (o, x, y, z0) => { const zs = [hitAt(x - 0.25, y - 0.1, z0), hitAt(x + 0.25, y - 0.1, z0), hitAt(x, y, z0), hitAt(x, y - 0.2, z0)], p = createFoothold(geo, mat, o); p.group.position.set(x, y, Math.max(...zs) - 0.02); p.group.rotation.y = -Math.atan2(zs[1] - zs[0], 0.5) * 0.7; return p; };
-const LAY = [[-0.95, -0.55, 'Wide', 'plain'], [0.0, -0.05, 'Small', 'plain'], [0.98, 0.15, 'Wide', 'plain'], [-0.95, 0.85, 'Small', 'box'], [0.1, 1.0, 'Wide', 'crown'], [0.47, -0.42, 'Peg', 'plain']];
+const LAY = [[-0.95, -0.55, 'Wide', 'plain'], [0.0, -0.05, 'Small', 'plain'], [0.98, 0.10, 'Wide', 'crown'], [-0.98, 0.93, 'Wide', 'box'], [0.0, 1.05, 'Wide', 'hive'], [0.98, 1.0, 'Wide', 'lever'], [-0.98, 0.22, 'Wide', 'bell'], [0.47, -0.42, 'Peg', 'plain']];
 const glass = new THREE.MeshPhongMaterial({ color: '#e6f6ff', transparent: true, opacity: 0.28, shininess: 120, specular: '#ffffff', side: THREE.DoubleSide, depthWrite: false }), RC = V(-18.95, 0, -10.05); RC.y = down(-18.95, 4, -10.05);
 /** 쉼터: v1 과 같은 자리(테라스)에 집·투명 해먹·반달 침대·방석·스크래처 기둥 + 출렁다리 */
 function restSet(style) {
   const g = new THREE.Group(), put = (x, y, rz, ...ns) => { const o = new THREE.Group(); for (const n of ns) { const m = new THREE.Mesh(geo[n], n === 'Glass' ? glass : mat('#ffffff')); m.castShadow = m.receiveShadow = n !== 'Glass'; if (n === 'GPaw') m.position.y = 0.17; if (n === 'Glass') m.renderOrder = 5; o.add(m); } o.position.set(x, down(x, 3.2, -y), -y); o.rotation.y = rz * Math.PI / 180; g.add(o); return o; };
   put(-20.25, 10.55, 18, 'House'); put(-19.15, 9.2, -10, 'Hammock', 'Glass'); const bed = put(-18.5, 10.3, 14, 'Bed'), pad = put(-17.75, 9.5, -14, 'PadBase', style === 'paw' ? 'GPaw' : 'PadCushion'), post = put(-19.45, 11.5, 0, 'Scratcher');
-  const step = onWall({ style, size: 'Small', kind: 'gear' }, -18.5, post.position.y + 1.40, -8.4); g.add(step.group);
+  const step = onWall({ style, size: 'Small' }, -18.5, post.position.y + 1.40, -8.4); g.add(step.group);
   const a = post.position.clone().add(V(0.17, 1.41, 0)), b = step.group.localToWorld(V(-0.16, 0, 0.17)), d = b.clone().sub(a), br = new THREE.Mesh(geo.Bridge, mat('#ffffff')); br.castShadow = br.receiveShadow = true; br.position.copy(a).addScaledVector(d, 0.5); br.scale.x = Math.hypot(d.x, d.z); br.rotation.y = -Math.atan2(d.z, d.x); g.add(br);
   const spot = (o, y, soft) => ({ o, y, soft }); return { g, spots: [spot(pad, style === 'paw' ? 0.165 : 0.135, pad.children[1]), spot(bed, 0.13, null)] };
 }
 const sets = {}; for (const style of ['round', 'paw']) {
-  const wall = LAY.filter((l) => style === 'round' || l[2] !== 'Peg').map(([x, y, size, kind]) => onWall({ style, size, kind }, CX + x, CY + y)), land = ['Wide', 'Small', 'Peg', 'Wide'].map((size, i) => { const p = createFoothold(geo, mat, { style, size, ground: true }), x = CX + 0.62 + Math.min(i, 2) * (i === 3 ? 0.71 : 0.68), z = CZ - 0.95; p.group.position.set(x, down(x, CY + 5.2, z) + p.ground, z); return p; }), rest = restSet(style);
+  const wall = LAY.filter((l) => style === 'round' || l[2] !== 'Peg').map(([x, y, size, kind]) => onWall({ style, size, kind }, CX + x, CY + y)), land = ['Wide', 'Small', 'Peg', 'Wide'].map((size, i) => { const p = createFoothold(geo, mat, { style, size, kind: ['box', , , 'crown'][i], ground: true }), x = CX + 0.62 + Math.min(i, 2) * (i === 3 ? 0.71 : 0.68), z = CZ - 0.95; p.group.position.set(x, down(x, CY + 5.2, z) + p.ground, z); return p; }), rest = restSet(style);
   const all = new THREE.Group(); all.add(...wall.map((p) => p.group), ...land.map((p) => p.group), rest.g); scene.add(all); sets[style] = { all, wall, land, rest };
 }
 let style, A, Bp, C, paws, view = Q.get('v') || 'wall', land = false; const LC = sets.round.land[1].group.position.clone().add(V(0, 0.32, 0.1));
@@ -49,7 +49,7 @@ function raise(k) {
 }
 // 대본(초): A 에 섬 → B 로 뜀(말랑) → C 가 쏙 들어감(땅은 쑥 솟음) → 매달려 기어오름(땅은 타고 내려옴) → A 로 돌아옴
 const K = { b: 0.7, pull: 2.2, c: 3.0, grab: 3.5, up: 5.0, push: 5.05, down: 5.75, stand: 5.45, back: 6.7, end: 8.0 }, FLY = 0.52;
-const on = (p) => p.group.localToWorld(V(0, p.top(p.stand), p.stand));
+const on = (p) => p.group.localToWorld(V(p.x, p.top(p.stand), p.stand));
 function arc(a, b, u, high) { const top = Math.max(a.y, b.y) + high, ua = Math.sqrt(top - a.y), ub = Math.sqrt(top - b.y), k = ua / (ua + ub), y = u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2; return V(lerp(a.x, b.x, u), y, lerp(a.z, b.z, u) + 0.22 * Math.sin(Math.PI * u)); }
 function show(t0) {
   if (view === 'rest') return showRest(t0);
@@ -58,12 +58,12 @@ function show(t0) {
   if (land) { const odd = Math.floor(t0 / K.end) & 1; C = paws[2 + odd]; paws[2].group.visible = !odd; paws[3].group.visible = !!odd; }      // 땅: 솟는 발판을 그루터기·널로 번갈아 보여 줌
   A.pose({ press: t < K.b ? stood(t + K.end - landA, 0) : t < landA ? pressAt(t - K.b) * -0.5 : stood(t - landA, 0), breathe: br });
   Bp.pose({ press: t < landB ? 0 : t < K.c ? stood(t - landB, 0) : pressAt(t - K.c) * -0.5, breathe: br });
-  const pull = land ? (t < K.down ? pullAt(t - K.pull) : lowerAt(t - K.down)) : t < K.push ? pullAt(t - K.pull) : pushAt(t - K.push), heave = t > K.grab && t < K.up ? 0.5 * pressAt(t - K.grab) : 0; C.pose({ pull, press: t < K.grab ? 0 : t < K.stand ? heave : t < K.back ? stood(t - K.stand, 0) : pressAt(t - K.back) * -0.5, breathe: br });
+  const pull = land ? (t < K.down ? pullAt(t - K.pull) : lowerAt(t - K.down)) : t < K.push ? pullAt(t - K.pull) : pushAt(t - K.push), heave = t > K.grab && t < K.up ? 0.5 * pressAt(t - K.grab) : 0; C.pose({ take: t < K.back + 0.9 ? t - K.stand : -1, pull, press: t < K.grab ? 0 : t < K.stand ? heave : t < K.back ? stood(t - K.stand, 0) : pressAt(t - K.back) * -0.5, breathe: br });
   if (!land) for (const p of paws.slice(3)) p.pose();
   // 고양이
   let p, q = 0, yaw = 0, tilt = 0, arms = 0, mix = [['Idle_Loop', t0, 1]], dust = null; const squash = (s) => (s > 0 && s < 1 ? 0.3 * Math.exp(-7 * s) * Math.cos(21 * s) : 0);
   const jump = (a, b, s, d, high = 0.32) => { const u = cl(s / d); p = arc(a, b, u, high); q = -0.16 * Math.sin(Math.PI * u); yaw = cl(Math.abs(b.x - a.x)) * Math.sign(b.x - a.x) * 0.8 * (1 - u * 0.7); mix = [['Jump_Loop', u * 0.5, 1]]; arms = 0.6 * Math.sin(Math.PI * u); }, crouch = (s, w = 0.16) => { const u = cl(1 + s / w); q += 0.26 * u; };
-  const tip = C.group.localToWorld(V(0, C.grab + (land ? C.top(0) : 0), C.edge)), hang = tip.clone().add(V(0, -CAT * 0.80, 0.12));
+  const tip = C.group.localToWorld(V(C.x, C.grab + (land ? C.top(0) : 0), C.edge)), hang = tip.clone().add(V(0, -CAT * 0.71, 0.10));
   if (t < K.b) { p = on(A); q = squash(t + K.end - landA); crouch(t - K.b); }
   else if (t < landB) jump(on(A), on(Bp), t - K.b, FLY);
   else if (t < K.c) { p = on(Bp); q = squash(t - landB); dust = t - landB; const s = t - K.pull - 0.2; if (s > 0) { q -= 0.2 * Math.exp(-6 * s) * Math.cos(s * 18); p.y += 0.09 * Math.max(0, Math.sin(Math.PI * cl(s / 0.24))); yaw = 0.7 * sm(s / 0.15); } crouch(t - K.c); }
