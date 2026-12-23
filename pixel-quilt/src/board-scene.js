@@ -18,6 +18,7 @@ export const CAT_H = 0.55;
 export const loadTerrain = () => loadLand();
 
 const SUN = 2.2;   // 햇빛 세기(고양이·나무에 바로 듣고, 땅과 발판은 제 계산에서 1 로 봄)
+const NEAR = 0.72;   // 2026-12-23 사용자: 말판 화면을 확대(전보다 고양이를 1.4배쯤 크게). 섬 전체에서 어디인지는 작은 지도(board-map.js)로
 const SHIFT = 0.075, ROOM = 0.74;   // 왼쪽 점수 카드만큼 장면 가운데를 오른쪽으로 옮기고, 그 안에 들어오게 맞춤
 const CROWN = (() => { const s = new THREE.Shape(); s.moveTo(-40, -6); for (const [x, y] of [[-47, 40], [-22, 21], [0, 53], [22, 21], [47, 40], [40, -6]]) s.lineTo(x, y); s.quadraticCurveTo(0, -16, -40, -6); return s; })();
 const crownGeo = new THREE.ExtrudeGeometry(CROWN, { depth: 16, bevelEnabled: true, bevelSize: 4, bevelThickness: 4, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -8).scale(0.0036, 0.0036, 0.0036);
@@ -168,6 +169,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const seen = (p, dir, d) => { for (let s = 0.5; s < d; s += 0.22) if (T.high(p.x + dir.x * s, p.z + dir.z * s) > p.y + 0.25 + dir.y * s) return false; return true; };
   /** 점들이 다 들어오게. 땅에 가리는 점이 가장 적은 방향을 고르고, 비슷하면 지금 방향에 가까운 쪽 */
   function frame(pts, { min = 6, pad = 1.35, side = 0, cut = false } = {}) {
+    min *= NEAR; pad *= 0.88;
     const box = new THREE.Box3().setFromPoints(pts), mid = box.getCenter(V()), tan = Math.tan(cam.fov * Math.PI / 360);
     let best = null; view = pts.map((p) => p.clone());
     for (const yaw of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) for (const pit of [0.2, 0.36, 0.08, 0.55, 0.75]) {
@@ -182,7 +184,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   function overview(cut) { goal.p.set(-0.5, 10.4, -9); goal.d = 50; goal.yaw = 0; goal.pit = 0.2; ease = 2.2; if (cut) jump(); }
   const jump = () => { now.p.copy(goal.p); now.d = goal.d; now.yaw = goal.yaw; now.pit = goal.pit; };
 
-  function follow(i, d = 6.2) { track = i == null ? null : { c: C[i], d }; }
+  function follow(i, d = 4.9) { track = i == null ? null : { c: C[i], d }; }
 
   // ───────── 칸 위 숫자 표 ─────────
   let marks = [];
@@ -198,7 +200,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     const n = clock(), dt = Math.min(0.1, n - last); last = n; t = n;
     for (const j of [...jobs]) { const s = t - j.t0, u = j.d > 0 ? cl(s / j.d) : 1; j.fn(u, s); if (u >= 1) { jobs.delete(j); j.ok(); } }
     set.update(t, cam.position, now.d > 26 ? [] : track ? [v1.copy(track.c.pos).add(v2.set(0, 0.3, 0)).clone()] : view.filter((p) => ![...set.hidden].some((id) => stands[id].distanceTo(p) < 0.3)));
-    if (track) { goal.p.copy(track.c.pos).add(v1.set(0, 0.7, 0)); goal.d = track.d; ease = 5; const dir = dirOf(goal.yaw, goal.pit); if (!seen(track.c.pos, dir, goal.d)) { for (const [y, p] of [[0, 0.36], [0.5, 0.3], [-0.5, 0.3], [0, 0.7], [0.9, 0.5], [-0.9, 0.5], [0, 1]]) if (seen(track.c.pos, dirOf(y, p), goal.d)) { goal.yaw = y; goal.pit = p; break; } } }
+    if (track) { goal.p.copy(track.c.pos).add(v1.set(0, 0.5, 0)); goal.d = track.d; ease = 5; const dir = dirOf(goal.yaw, goal.pit); if (!seen(track.c.pos, dir, goal.d)) { for (const [y, p] of [[0, 0.36], [0.5, 0.3], [-0.5, 0.3], [0, 0.7], [0.9, 0.5], [-0.9, 0.5], [0, 1]]) if (seen(track.c.pos, dirOf(y, p), goal.d)) { goal.yaw = y; goal.pit = p; break; } } }
     const k = 1 - Math.exp(-ease * dt); now.p.lerp(goal.p, k); now.d = Math.exp(lerp(Math.log(now.d), Math.log(goal.d), k)); now.yaw = lerp(now.yaw, goal.yaw, k); now.pit = lerp(now.pit, goal.pit, k);
     cam.position.copy(now.p).addScaledVector(dirOf(now.yaw, now.pit), now.d); cam.lookAt(now.p);
     const sh = t - shakeT; if (sh < 0.5) { const a = 0.05 * (1 - sh * 2) ** 2; cam.position.x += a * Math.sin(sh * 60); cam.position.y += a * Math.sin(sh * 47); }
@@ -211,5 +213,5 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const film = createFilm(renderer, sky);
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); film.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

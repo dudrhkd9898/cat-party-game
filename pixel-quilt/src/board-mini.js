@@ -42,7 +42,7 @@ export function createMinis(ctx) {
     const can = (k) => !info.roles || (!!pick[k] && !clash(k)), who = (k) => (human(k) ? `${slotOf(k) + 1}P ${look[k].name}` : '컴퓨터');
     const show = (k, m) => push(slotOf(k), { mini: { id, ...m } });
     function how(k) {
-      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', ready: ready.has(k), can: can(k) };
+      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', ready: ready.has(k), can: can(k) };
       if (R) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)], roles: R.map(({ v, b, s }) => ({ v, b, s })), pick: pick[k], mate: { b: who(q), pick: human(q) ? pick[q] : pick[k] && R.find((r) => r.v !== pick[k]).v }, clash: clash(k) });
       else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] } });
       show(k, m);
@@ -64,8 +64,13 @@ export function createMinis(ctx) {
         const at = list.map((b) => (b.left > 0.05 ? Math.round((clock() + b.left) * 5) : 0)), key = `${list.map((b) => b.mode + (b.hot ? '!' : '')).join()}|${o.ctl || ''}|${o.role || ''}`, was = sent[k], bz = rung[k]; if (was && was.key === key && at.every((t, i) => Math.abs(was.at[i] - t) < 2) && was.bz === bz) return;
         const [btn, btn2] = list.map((b) => ({ t: info.btn[b.mode], cd: +(b.left || 0).toFixed(2), of: b.of || 1, hot: b.hot ?? b.mode === info.hot, hold: b.hold })), m = { s: 'play', btn, btn2, up: info.up, bz, drag: info.drag, ...o }; sent[k] = { key, at, bz, m }; show(k, { ...m, map: maps[k] });
       },
+      /** 겨누기 맞추기 화면(boat-game.js). 휴대폰의 대답은 team.onCal(고양이, 메시지) */
+      calibrate(k, i, again) { show(k, { s: 'cal', i, again, ctl: 'gun', role: '사수', btn: { t: '여기' } }); },
+      live,
       /** 그 휴대폰에만 보이는 작은 지도(숨은 왕의 자리) */
       map(k, data) { const t = performance.now(); if (!human(k) || !sent[k] || t - (maps[k + 't'] || 0) < 120) return; maps[k + 't'] = t; maps[k] = data; show(k, { ...sent[k].m, map: data }); },
+      /** 그 휴대폰에만 지금 장면의 상태를(안개 미로: 휴대폰에도 우리 팀 화면) */
+      sync(k, d) { if (live(k)) net.sync?.(slotOf(k), d); },
       buzz(k, z) { if (human(k)) rung[k] = [(rung[k]?.[0] || 0) + 1, z]; },
       /** 게임이 준 결과 → 사람끼리의 순서와 체력. 처음 부를 때 정해 두고 TV 결과 화면과 말판이 같이 씀 */
       result(r) {
@@ -77,7 +82,7 @@ export function createMinis(ctx) {
     };
     now = { id, team, on(slot, m) {
       const q = inp[slot], k = 'p' + slot, num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-      if (m.t === 'in') { if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } }
+      if (m.t === 'cal') team.onCal?.(k, m); else if (m.t === 'in') { if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } }
       else if (m.t === 'hit') { if ('hold' in m) q.hold = !!m.hold; else if ('p' in m) q[m.n === 2 ? 'sR' : 'sL'] = num(m.p, 1); else q[m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; }
       else if (begun || sent[k]) return;
       else if (m.t === 'sel' && rolesOf(k)?.some((r) => r.v === m.v)) { pick[k] = m.v; ready.delete(k); how(k); how(mate(k)); }
@@ -88,4 +93,4 @@ export function createMinis(ctx) {
   }
   return { choose, play, get now() { return now; } };
 }
-const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0 });
+const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0, u: null, v: null });

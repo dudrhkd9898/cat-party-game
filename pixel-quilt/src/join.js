@@ -70,7 +70,7 @@ function dial() {
   const c = conn = peer.connect(titleHostId(room), { reliable: true });
   setTimeout(() => { if (c === conn && !c.open) lost(); }, 10000);
   c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id }); });
-  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'view') pad(m.v); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
+  c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'view') pad(m.v); else if (m.t === 'sync') screen?.sync(m.d); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
   c.on('close', () => { if (c === conn) lost(); });
 }
 setInterval(() => {

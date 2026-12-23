@@ -1,11 +1,13 @@
 // 미니게임을 하는 동안의 휴대폰 화면(2026-12-23, 구성만: 모양은 비주얼 단계에서). TV 가 보내는 view.mini 를 그대로 그린다.
 // {id, s: 'how'(시연, 준비 단추) | 'play', btn: {t 글, cd 다시 쓸 때까지 초, of 전체 초, hot 지금 눌러야 함, hold 누르는 동안}, btn2 둘째 버튼, up: 위로 휘두르기만 버튼으로 침, bz: [번호, 진동]
-//  ctl 조작: stick 조이스틱(기본) | barh·barv 레버 | oars 노 둘 | aim 휴대폰 돌리기·끌기, role 맡은 일, drag 끄는 빠르기, map 숨은 왕의 지도}
+//  ctl 조작: stick 조이스틱(기본) | barh·barv 레버 | oars 노 둘 | aim 휴대폰 돌리기·끌기 | gun 화면이 위로 가게 쥐고 TV 겨누기(pointing.js), role 맡은 일, scene 휴대폰에도 우리 팀 화면을 그림(안개 미로: 상태는 sync 로 옴), drag 끄는 빠르기, map 숨은 왕의 지도}
+// s: 'cal' = 겨누기 맞추기: i 번째 자리(0~4)를 겨눠 버튼 → {t:'cal', id, i} / 이미 맞춰 봤으면 has / 센서가 없으면 none / 잘못 맞췄으면 bad
 // how 에서 팀 게임: team·tint, roles [{v, b, s}], pick 내가 고른 것, mate {b, pick}, clash 겹침, can 준비할 수 있음 / 왕 사냥: lines 안내
 // 보내는 것: {t:'in', id, x, y}(조이스틱·레버, 1초에 30번까지) · {t:'in', id, ax, ay, el}(돌린 만큼: 오른쪽·위 +, 고개) · {t:'hit', id, sw 휘두름, n: 2 둘째, hold: 1|0, p 노 세기} · {t:'sel', id, v 역할} · {t:'act', id, v:'ready'}
 import { mix } from './pad-view.js';
 import { inside } from './land.js';
 import { createMotion } from './game/motion.js';
+import { pointDir, fitPoints, guess, toScreen, recenter } from './pointing.js';
 export const MINI_CSS = `
 .mn { --me: #2f6f86; --side: calc(5cqmax + max(env(safe-area-inset-left), env(safe-area-inset-right), env(safe-area-inset-top), env(safe-area-inset-bottom))); position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--me); color: #fff; font: 20px/1.35 'Kedu', 'Jua', sans-serif; text-align: center; word-break: keep-all; }
 .mn .who { position: absolute; left: var(--side); top: 6cqmin; font-size: 24px; line-height: 1; }
@@ -28,7 +30,7 @@ export const MINI_CSS = `
 .mn .bar b { position: absolute; left: 50%; top: 50%; width: 26cqmin; height: 26cqmin; margin: -13cqmin; border-radius: 50%; background: #fff4da; }
 .mn .oars { inset: 17cqmin var(--side) 7cqmin; display: grid; grid-template-columns: 1fr 1fr; gap: 4cqmax; }
 .mn .oars div { position: relative; display: grid; place-content: center; border-radius: 28px; background: #0003; font-size: 26px; touch-action: none; } .mn .oars small { font: 17px/1.3 'Jua', sans-serif; } .mn .oars .hit { background: #0006; }
-.mn .aim { left: var(--side); top: 17cqmin; bottom: 7cqmin; right: calc(var(--side) + min(50cqmin, 27cqmax) + 3cqmax); display: grid; place-content: center; border-radius: 28px; background: #0003; font: 19px/1.4 'Jua', sans-serif; touch-action: none; }
+.mn .aim { left: var(--side); top: 17cqmin; bottom: 7cqmin; right: calc(var(--side) + min(50cqmin, 27cqmax) + 3cqmax); display: grid; place-content: center; border-radius: 28px; background: #0003; font: 19px/1.4 'Jua', sans-serif; touch-action: none; } .mn .aim b { font: 34px/1.3 'Kedu', 'Jua', sans-serif; }
 .mn.aiming .act.two { right: var(--side); bottom: auto; top: 6cqmin; width: min(50cqmin, 27cqmax); aspect-ratio: auto; height: 50px; border-radius: 25px; }
 .mn canvas { right: var(--side); bottom: 8cqmin; width: 48cqmax; border-radius: 16px; background: #0003; }
 .mn .talk { inset: 17cqmin var(--side) 6cqmin; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2cqmin; }
@@ -37,16 +39,35 @@ export const MINI_CSS = `
 .mn .talk .rs small { display: block; font: 17px/1.3 'Jua', sans-serif; } .mn .talk .rs em { position: absolute; left: 0; right: 0; bottom: 6px; font: 17px/1.2 'Jua', sans-serif; }
 .mn .talk .rs .on { background: #fff4da; color: #5a3427; }
 .mn .talk .ok { position: static; transform: none; min-height: 54px; flex: none; } .mn .talk ul { margin: auto; padding: 0; list-style: none; font: 21px/1.7 'Jua', sans-serif; }
+.mn .scene { position: absolute; inset: 0; z-index: 0; isolation: isolate; container-type: size; --ink: #5a3427; --cream: #fff4da; } .mn.scened { background: #080b10; } .mn.scened > :not(.scene) { z-index: 1; } .mn.scened > .aim { z-index: 0; }
+.mn.scened .stick { background: #fff3; } .mn.scened .knob { background: #fff4dacc; } .mn.scened .act { background: #fff4dae0; } .mn.scened .aim { inset: 0; background: none; border-radius: 0; font-size: 0; } .mn.scened .who { text-shadow: 0 1px 4px #000, 0 0 10px #000; font-size: 20px; }
+.mn .scene .bhalf.one { width: 100%; } .mn .scene .finfo { left: 50%; bottom: auto; top: 4cqh; transform: translateX(-50%); } .mn .scene .finfo span { font-size: 2.2cqw; } .mn .scene .mtoast { font-size: 3cqw; } .mn .scene .fgauge { left: 50%; right: auto; bottom: 5cqh; margin-left: -12cqw; width: 24cqw; height: 3cqw; } .mn .scene .fgauge span { font-size: 2cqw; line-height: 3.2cqw; } .mn .scene .fgauge small { display: none; } .mn .scene .fgrabmark { width: 11cqw; height: 11cqw; font-size: 3.2cqw; }
 .mn [hidden] { display: none; }`;
 /** 휴대폰 뒷면이 향하는 쪽 → [방위(시계 방향 +), 고개(위 +)] 라디안. 어떻게 쥐어도 맞음 */
 function backDir(a, b, g) { const r = Math.PI / 180, cA = Math.cos(a * r), sA = Math.sin(a * r), cB = Math.cos(b * r), sB = Math.sin(b * r), cG = Math.cos(g * r), sG = Math.sin(g * r); return [Math.atan2(-(cA * sG + sA * sB * cG), -(sA * sG - cA * sB * cG)), Math.asin(Math.max(-1, Math.min(1, -cB * cG)))]; }
+let fit = null;      // 겨누기 맞춤 값: 이 휴대폰을 쓰는 동안 기억
 export function createMini(el, send) {
-  el.classList.add('mn'); el.innerHTML = `<div class="who"></div><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><div class="bar" aria-label="레버" hidden><b></b></div>
+  el.classList.add('mn'); el.innerHTML = `<div class="scene" hidden></div><div class="who"></div><div class="stick" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob"></div></div><div class="bar" aria-label="레버" hidden><b></b></div>
     <div class="oars" hidden><div>왼쪽 노<small>아래로 쓸기</small></div><div>오른쪽 노<small>아래로 쓸기</small></div></div><div class="aim" hidden>휴대폰을 돌리거나<br>여기를 끌어요</div><canvas hidden></canvas>
     <button class="act two" hidden><i></i><span></span></button><button class="act one"><i></i><span></span></button><div class="talk" hidden><div class="rs"></div></div><button class="ok">준비</button>`;
   const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), bar = $('.bar'), oars = $('.oars'), pad = $('.aim'), map = $('canvas'), talk = $('.talk'), rs = $('.rs'), B = [$('.one'), $('.two')], ok = $('.ok'), mo = createMotion({ onJump: () => { if (on && v?.up) hit(true); } });
   let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false, ctl = 'stick';
+  // 휴대폰에도 우리 팀 화면(안개 미로): 게임 그림 코드를 그대로 불러와 받은 상태로 그림
+  let view3 = null, sceneKey = '', take = null; const box3 = el.querySelector('.scene');
+  function openScene(sc) {
+    const key = sc ? `${sc.seed}|${sc.team}` : ''; if (key === sceneKey) return; sceneKey = key; view3?.stop(); view3 = null; take = null; box3.hidden = !sc; el.classList.toggle('scened', !!sc); if (!sc) return;
+    Promise.all([import('./fog-game.js'), import('./mini-hud.js')]).then(async ([m, h]) => { if (sceneKey !== key) return; h.useHudCss(); const g = await m.runFogGame({ host: box3, teams: sc.teams, seed: sc.seed, roles: sc.roles, look: sc.look, remote: { team: sc.team, on: (f) => { take = f; } } }); if (sceneKey !== key) g.stop(); else view3 = g; }).catch(() => { if (sceneKey === key) { box3.hidden = true; el.classList.remove('scened'); } });      // 못 그리면 전처럼 TV 만 보고
+  }
   const playing = () => on && v?.s === 'play';
+  // 겨누기: 휴대폰 화면의 위쪽 변이 향하는 쪽
+  let aimP = null, smooth = null, pts = [], calT = 0, uvT = 0, uvS = [9, 9], step = -1;
+  const turnOf = () => { const l = el.closest('.lands'); return (window.screen.orientation?.angle ?? window.orientation ?? 0) + (l && l.clientWidth < l.clientHeight ? 90 : 0); };
+  const mark = () => {      // 보정: 지금 겨눈 곳을 적고 다음 자리로
+    if (!aimP) { send({ t: 'cal', id: v.id, none: true }); return; } const i = v.i; pts[i] = [...aimP]; navigator.vibrate?.(20);
+    if (i === 4) { if (fit && !pts[0]) fit = recenter(fit, aimP); else { fit = pts.filter(Boolean).length === 5 ? fitPoints(pts) : null; if (!fit) { if (v.again) fit = guess(aimP); else { pts = []; send({ t: 'cal', id: v.id, bad: true }); return; } } } pts = []; }
+    send({ t: 'cal', id: v.id, i });
+  };
+  const pointed = () => { if (!playing() || ctl !== 'gun' || !fit || !aimP) return; const [u, w] = toScreen(fit, aimP), t = performance.now(); smooth = smooth ? smooth.map((q, i) => { const d = [u, w][i] - q; return q + d * Math.min(1, 0.25 + Math.abs(d) * 4); }) : [u, w]; const q = smooth.map((a) => Math.round(Math.max(-1.6, Math.min(1.6, a)) * 400) / 400); if (t - uvT < 30 || (q[0] === uvS[0] && q[1] === uvS[1])) return; uvT = t; uvS = q; send({ t: 'in', id: v.id, u: q[0], v: q[1] }); };
   const flush = () => { timer = 0; if (v?.s !== 'play' || (x === sent[0] && y === sent[1])) return; sent = [x, y]; sentT = performance.now(); send({ t: 'in', id: v.id, x, y }); };
   const aim = (nx, ny) => { x = Math.round(nx * 50) / 50; y = Math.round(ny * 50) / 50; if (!timer) timer = setTimeout(flush, Math.max(0, 33 - (performance.now() - sentT))); };
   /** 손가락 하나를 잡고 놓을 때까지 따라감 */
@@ -61,7 +82,7 @@ export function createMini(el, send) {
   // 버튼: 한 번 누르기, 또는 누르는 동안(hold)
   let held = false; const let0 = () => { if (held) { held = false; if (v) send({ t: 'hit', id: v.id, hold: 0 }); } };
   B.forEach((b, i) => {
-    const down = () => { if (!i && v?.btn?.hold) { if (playing() && !held) { held = true; send({ t: 'hit', id: v.id, hold: 1 }); navigator.vibrate?.(12); } } else hit(false, i + 1); };
+    const down = () => { if (v?.s === 'cal') { mark(); return; } if (i && ctl === 'gun') { if (fit && aimP) fit = recenter(fit, aimP); navigator.vibrate?.(12); return; } if (!i && v?.btn?.hold) { if (playing() && !held) { held = true; send({ t: 'hit', id: v.id, hold: 1 }); navigator.vibrate?.(12); } } else hit(false, i + 1); };
     b.onpointerdown = (e) => { grab(e, b); down(); }; b.onpointerup = b.onpointercancel = let0; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) down(); }; b.onkeyup = let0;
   });
   // 노: 아래로 쓸면 한 번 저음(빠를수록 세게). 두 엄지를 같이 쓸면 TV 가 영차로 침
@@ -70,13 +91,14 @@ export function createMini(el, send) {
   // 조준: 끈 만큼 + 휴대폰을 돌린 만큼 모아서 보냄
   let A = [0, 0], el0 = null, prev = null, aid = null, at = [0, 0], aT = 0;
   const flushA = () => { aT = 0; if (!playing() || ctl !== 'aim') return; send({ t: 'in', id: v.id, ax: +A[0].toFixed(4), ay: +A[1].toFixed(4), ...(el0 == null ? {} : { el: +el0.toFixed(3) }) }); A = [0, 0]; };
-  const turn = (dx, dy) => { A[0] += dx; A[1] += dy; if (!aT) aT = setTimeout(flushA, 33); };
+  const turn = (dx, dy) => { view3?.turn(dx); A[0] += dx; A[1] += dy; if (!aT) aT = setTimeout(flushA, 33); };
   pad.onpointerdown = (e) => { aid = e.pointerId; grab(e, pad); at = inside(pad, e.clientX, e.clientY); }; pad.onpointerup = pad.onpointercancel = (e) => { if (e.pointerId === aid) aid = null; };
   pad.onpointermove = (e) => { if (e.pointerId !== aid) return; const p = inside(pad, e.clientX, e.clientY), [gx, gy] = v?.drag || [0.006, 0.006]; turn((p[0] - at[0]) * gx, -(p[1] - at[1]) * gy); at = p; };
-  addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
+  addEventListener('deviceorientation', (e) => { if (!on || e.alpha == null || e.beta == null || e.gamma == null) return; aimP = pointDir(e.alpha, e.beta, e.gamma, turnOf()); pointed(); });
+  addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; view3?.pitch(el0); if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
   ok.onclick = () => { ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
   rs.onclick = (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'sel', id: v.id, v: b.dataset.v }); navigator.vibrate?.(12); } };
-  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'oars' || r.mag <= 16) return; const n = performance.now(); if (n - swing > 600) { swing = n; hit(true); } });
+  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'gun' || ctl === 'oars' || r.mag <= 16) return; const n = performance.now(); if (n - swing > 600) { swing = n; hit(true); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pid != null) drop(); let0(); } });
   /** 숨은 왕의 지도: 덤불 칸(1 덤불 · 0 빈 땅 · 2 막힌 칸)과 내 자리 */
   function drawMap(m) {
@@ -94,15 +116,19 @@ export function createMini(el, send) {
   return {
     show(view) {
       const m = view.mini, fresh = !v || v.id !== m.id || v.s !== m.s; v = m; on = true; el.style.setProperty('--me', m.tint || view.color);
-      if (fresh) { el.classList.toggle('play', m.s === 'play'); sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
+      if (m.s === 'cal' && step !== m.i) { step = m.i; if (m.i === 0 && !m.again) { pts = []; clearTimeout(calT); if (fit) { send({ t: 'cal', id: m.id, has: true }); } else calT = setTimeout(() => { if (on && v?.s === 'cal' && !aimP) send({ t: 'cal', id: m.id, none: true }); }, 1500); } } else if (m.s !== 'cal') step = -1;
+      if (fresh) { el.classList.toggle('play', m.s !== 'how'); smooth = null; sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
       $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}${m.role || m.team ? ` · ${m.role || m.team}` : ''}`;
       const c = m.ctl || 'stick', T = m.s === 'how' && (m.roles || m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
-      stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim'; el.classList.toggle('aiming', c === 'aim'); map.hidden = !m.map; if (m.map) drawMap(m.map);
+      stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim' && c !== 'gun'; pad.innerHTML = m.s === 'cal' ? `<b>${mix(m.i + 1)} / ${mix(5)}</b>휴대폰 화면이 위로 가게 들고<br>TV의 동그라미를 겨눈 다음<br>버튼을 눌러요` : c === 'gun' ? '휴대폰 화면이 위로 가게 들고<br>TV를 겨눠요' : '휴대폰을 돌리거나<br>여기를 끌어요'; pad.dataset.i = m.s === 'cal' ? m.i : ''; el.classList.toggle('aiming', c === 'aim' || c === 'gun'); map.hidden = !m.map; if (m.map) drawMap(m.map);
+      if (m.s === 'how' && m.fog) import('./fog-game.js').catch(() => {}); openScene(m.s === 'play' ? m.scene : null);      // 시연을 보는 동안 미리 받아 둠
       if (fresh || m.s === 'how') drawTalk(m);
       ok.disabled = !!m.ready || m.can === false; ok.textContent = m.ready ? '기다리는 중' : m.clash ? '역할이 겹쳤어요' : m.can === false ? '역할을 골라요' : '준비';
       [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar1 = act.children[0]; act.hidden = !b; if (!b) return; act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); if (m.map && !fresh) return; bar1.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar1.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
       if (m.bz && m.bz[0] !== bz) { bz = m.bz[0]; navigator.vibrate?.(m.bz[1]); }
     },
-    sleep() { if (!on) return; let0(); on = false; pid = aid = null; x = y = 0; knob.style.transform = bar.firstChild.style.transform = ''; v = null; },
+    sync(d) { take?.(d); },
+    get scene() { return view3; },
+    sleep() { if (!on) return; openScene(null); let0(); on = false; pid = aid = null; x = y = 0; knob.style.transform = bar.firstChild.style.transform = ''; v = null; },
   };
 }

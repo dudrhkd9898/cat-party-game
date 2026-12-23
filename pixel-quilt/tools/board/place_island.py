@@ -15,12 +15,13 @@ FLAT_STEP = 0.8   # 평평한 곳에서 한 칸 거리 = (FLAT_STEP + 0.5 × 체
 ZIG = 0.55
 WAY = 0.85        # 작은 갈림길의 두 갈래를 안내선 양옆으로 얼마나
 
-# 안내선(Blender 좌표 x, y). 섬: 초승달이 남쪽(-y)으로 열림, 산은 북쪽, 폭포는 x=0. 제단 = 두 귀 사이 이마 (0, 16) 높이 20
+# 안내선(Blender 좌표 x, y). 섬: 초승달이 남쪽(-y)으로 열림, 산은 북쪽, 폭포는 x=0. 제단 = 두 귀 사이 이마 (0, 16) 높이 20.
+# 2026-12-23 사용자: 긴 판이든 짧은 판이든 도착지는 이마 → 귀 쪽(x ±4.6, y 13.6~15)으로 돌지 않고 두 눈 옆에서 바로 이마 앞턱(y 14)으로 오름. 어느 칸도 이마(20)보다 높지 않다.
 GUIDE = {
-  'L': [(-6, 1), (-8, 4), (-9.5, 7), (-10, 9), (-7, 10.2), (-2.6, 10.5), (-3.2, 12.4), (-4.6, 13.6), (-4.4, 14.8), (-2.6, 15.6), (-1.2, 15.8)],
-  'R': [(-6, 1), (-2, 1.6), (2, 2), (4.5, 3.5), (5.5, 6), (6, 8), (4.6, 9.8), (2.6, 10.5), (3.2, 12.3), (4.6, 13.6), (4.4, 14.8), (2.6, 15.6), (1.2, 15.8)],
+  'L': [(-6, 1), (-8, 4), (-9.5, 7), (-10, 9), (-7, 10.2), (-2.6, 10.5), (-3.5, 12.2), (-3.2, 13.1), (-2.2, 13.8), (-1.2, 14.4), (-0.7, 15.4)],
+  'R': [(-6, 1), (-2, 1.6), (2, 2), (4.5, 3.5), (5.5, 6), (6, 8), (4.6, 9.8), (2.6, 10.5), (3.5, 12.2), (3.2, 13.1), (2.2, 13.8), (1.2, 14.4), (0.7, 15.4)],
 }
-FRONT = (0, 16.2)
+FRONT = (0, 15.2)
 
 def heightmap():
     cache = '/tmp/H.npy'
@@ -111,6 +112,30 @@ def find(g, s, z, c, off, f):
     ds = (FLAT_STEP + 0.5 * c) * f; p, n = g.at(s + ds); q = p + n * off
     return ds, hz(*q) + 0.05, False
 
+NEAR = 0.62      # 두 칸 사이가 이보다 가까우면 발판이 겹쳐 보임
+def spread(pos, info, N):
+    """겹쳐 놓인 칸을 옆으로 벌림. 벽 칸은 높이를 지키고 벽에 붙이고, 땅 칸은 그 자리 땅에"""
+    out, ids = [], sorted(i for i in pos if N[i]['kind'] in ('step', 'shelf'))
+    far = lambda i, q: min(np.linalg.norm(np.subtract(q, pos[j])) for j in ids if j != i)
+    for i in ids:
+        if N[i]['kind'] != 'step' or far(i, pos[i]) >= NEAR: continue
+        x0, y0, z0 = pos[i]; best = None
+        for dx in np.arange(-1.6, 1.61, 0.1):
+            if info[i]['kind'] == 'wall':
+                ys = [y for y in np.arange(y0 - 1.2, y0 + 1.21, 0.05) if hz(x0 + dx, y) >= z0 - 0.05]
+                if not ys: continue
+                q = (float(x0 + dx), float(ys[0]), z0)
+            else:
+                h = hz(x0 + dx, y0) + 0.05
+                if abs(h - z0) > 0.35: continue
+                q = (float(x0 + dx), y0, float(h))
+            if far(i, q) < NEAR + 0.13: continue
+            c = abs(dx) + abs(q[1] - y0)
+            if best is None or c < best[0]: best = (c, q)
+        if best: pos[i] = best[1]; out.append((i, round(best[0], 2)))
+        else: out.append((i, '못 벌림'))
+    return out
+
 def place(route):
     N, E = route['nodes'], route['edges']
     look = lambda a, b: next(e['cost'] for e in E if e['from'] == a and e['to'] == b and not e.get('vine') and not e.get('bridge'))
@@ -140,6 +165,7 @@ def place(route):
                 if lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, False)[0] - info[at]['s'] < end - 0.3: break
                 ff *= 0.8
             lay(g, w['cells'], at, info[at]['s'], pos[at][2], ff, True)
+    info['spread'] = spread(pos, info, N)
     info['moved'] = dry(pos, info, E, N)
     # 돌다리: 들어오는 두 칸을 폭포 쪽(x = 0)으로 당김(그 높이의 절벽이 끝나는 곳까지, 4m 안), 다리는 둘 사이 조금 위
     for n in N:
@@ -161,7 +187,7 @@ if __name__ == '__main__':
     pos, info = place(route)
     N, E = route['nodes'], route['edges']
     for side in 'LR': print(side, info[side])
-    print('물에서 옮긴 칸', info['moved'])
+    print('벌린 칸', info['spread']); print('물에서 옮긴 칸', info['moved'])
     print('altar z', hz(0, 16), 'bridge span', info.get('bridge_span'))
     os.makedirs(os.path.join(ROOT, 'public', 'board'), exist_ok=True)
     def cost_of(i):

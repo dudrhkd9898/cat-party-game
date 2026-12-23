@@ -24,13 +24,25 @@ export async function buildBoatScene(scene, C, avoid = []) {
   const slots = new Map(), plant = (set, n, x, y, h, s, r = R() * 6.283, sq = 1) => { if (avoid.some(([ax, ay, ar]) => Math.hypot(x - ax, y - ay) < ar)) return; const k = `${n}|${Math.floor(x / 24)}|${Math.floor(y / 24)}`; if (!slots.has(k)) slots.set(k, { g: set[n], list: [] }); slots.get(k).list.push([x, y, h, s, r, sq]); };
   // ---------- 둑과 들판 ----------
   const T = [0, 0.33, 0.55, 0.72, 0.84, 0.93], W = T.length + 7;
+  // 2026-12-23: 물길이 갈라지고 합쳐지는 곳에서 땅이 겹치거나 벽처럼 서지 않게, 둑 바깥 땅의 높이는 어느 물길의 둑인지와 상관없이 자리(x, y)로만 정한다(가까운 물길 둑 높이를 거리로 섞음)
+  const bhs = C.paths.map(({ pts }) => pts.map((_, i) => { let v = 0, n = 0; for (let k = Math.max(0, i - 12); k <= Math.min(pts.length - 1, i + 12); k++) { v += bankH(pts[k]); n++; } return v / n; }));
+  const grid = new Map(), CELL = 4; C.paths.forEach((p, pi) => p.pts.forEach((q, i) => { if (i % 2) return; const k = Math.floor(q.x / CELL) * 9973 + Math.floor(q.y / CELL); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([pi, q, bhs[pi][i]]); }));
+  /** (x, y) 둘레의 물길: h 땅 높이, own 내 물길 물가까지 m, other 다른 물길(또는 같은 물길의 먼 굽이) 물가까지 m */
+  const around = (x, y, pi, s0, R1 = 15) => { let W0 = 0, H0 = 0, own = 99, other = 99; const ci = Math.floor(x / CELL), cj = Math.floor(y / CELL), n = Math.ceil(R1 / CELL); for (let a = ci - n; a <= ci + n; a++) for (let b = cj - n; b <= cj + n; b++) for (const [p, q, h] of grid.get(a * 9973 + b) || []) { const d = Math.hypot(x - q.x, y - q.y) - q.hw; if (d > R1) continue; const w = 1 / Math.max(0.12, d) ** 5; W0 += w; H0 += w * (q.z + h); if (p === pi && Math.abs(q.s - s0) < 26) own = Math.min(own, d); else other = Math.min(other, d); } return { h: W0 ? H0 / W0 : 0, own, other }; };
+  /** 이 물길의 물가 자리가 다른 물길의 물속에 얼마나 들어가 있는지. pair = 갈라진 두 길(1·2)끼리, 아니면 이어지는 길과 */
+  const inOther = (x, y, pi, pair) => { let m = -9; const ci = Math.floor(x / CELL), cj = Math.floor(y / CELL); for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) for (const [p, q] of grid.get(a * 9973 + b) || []) { if (p === pi || pair !== (p === 3 - pi)) continue; if (Math.abs((x - q.x) * q.tx + (y - q.y) * q.ty) > 0.27) continue; m = Math.max(m, q.hw - Math.abs(-(x - q.x) * q.ty + (y - q.y) * q.tx)); } return m; };
+  const tips = [];      // 두 물길의 둑이 만나는 뾰족한 끝(바위를 놓아 마무리)
   for (const path of C.paths) {
-    const pts = path.pts, bh = pts.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 12); k <= Math.min(pts.length - 1, i + 12); k++) { s += bankH(pts[k]); n++; } return s / n; }), hi = pts.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 12); k <= Math.min(pts.length - 1, i + 12); k++) { s += pts[k].high ? 1 : 0; n++; } return s / n; });
+    const pi = C.paths.indexOf(path), pts = path.pts, bh = bhs[pi], hi = pts.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 12); k <= Math.min(pts.length - 1, i + 12); k++) { s += pts[k].high ? 1 : 0; n++; } return s / n; });
     const rows = []; for (let i = 0; i < pts.length; i += 2) rows.push(i); if (rows.at(-1) !== pts.length - 1) rows.push(pts.length - 1);
     for (const sd of [1, -1]) {
-      let ext = rows.map((i) => { const q = pts[i]; let d = 0.3; while (d < 13) { const [x, y] = xz(q, sd * (q.hw + d + 0.4)); if (C.locate(x, y).inside > -0.45) break; d += d < 3 ? 0.35 : 0.8; } return d; });
-      ext = ext.map((_, j) => Math.min(...ext.slice(Math.max(0, j - 2), j + 3))); ext = ext.map((_, j) => { const a = ext.slice(Math.max(0, j - 2), j + 3); return a.reduce((s, v) => s + v, 0) / a.length; });
-      const topAt = (j, d) => { const i = rows[j], q = pts[i], far = smooth(4, 12, ext[j]), [x, y] = xz(q, sd * (q.hw + d)); return q.z + bh[i] + 0.05 * smooth(0.3, 0.9, d) + (blotch(x * 0.6, y * 0.6, 3) - 0.45) * 0.35 * smooth(0.8, 3, d) + far * 3.4 * smooth(3.4, 11, d) * (BEACH.has(q.sec) ? 0.3 : 1); };
+      // cut = 이 줄의 물가가 다른 물길의 물속이라 둑이 없는 곳
+      const cut = rows.map((i) => { const [x, y] = xz(pts[i], sd * pts[i].hw); return inOther(x, y, pi, true) > 0.02 ? 2 : inOther(x, y, pi, false) > 0.15 ? 1 : 0; });
+      rows.forEach((i, j) => { if (j && (cut[j] === 2) !== (cut[j - 1] === 2) && rows.length - j > 3 && j > 3) { const [x, y] = xz(pts[i], sd * pts[i].hw); tips.push([x, y, pts[i].z]); } });
+      let ext = rows.map((i, j) => { if (cut[j]) return 0.3; const q = pts[i]; let d = 0.3; while (d < 13) { const [x, y] = xz(q, sd * (q.hw + d)), a = around(x, y, pi, q.s, d + 1.5); if (a.other < a.own - 0.4 || a.other < 0.1) break; d += d < 3 ? 0.3 : 0.7; } return d; });
+      const raw = ext; ext = ext.map((_, j) => { const a = raw.slice(Math.max(0, j - 2), j + 3).filter((v, k) => !cut[Math.max(0, j - 2) + k]); return cut[j] || !a.length ? 0.3 : Math.min(a.reduce((s, v) => s + v, 0) / a.length, raw[j] + 0.5); });
+      const tops = new Map(), topAt = (j, d) => { const i = rows[j], q = pts[i], [x, y] = xz(q, sd * (q.hw + d)), key = `${j}|${d.toFixed(2)}`; if (tops.has(key)) return tops.get(key); const a = around(x, y, pi, q.s), far = Math.min(a.own, a.other), k = smooth(0.25, 0.7, d);
+        const v = (q.z + bh[i]) * (1 - k) + a.h * k + 0.05 * smooth(0.3, 0.9, d) + (blotch(x * 0.6, y * 0.6, 3) - 0.45) * 0.35 * smooth(0.8, 3, far) + 3.4 * smooth(3.4, 11, far) * (BEACH.has(q.sec) ? 0.3 : 1); tops.set(key, v); return v; };
       for (let c0 = 0; c0 < rows.length - 1; c0 += 48) {
         const c1 = Math.min(rows.length - 1, c0 + 48), pos = [], col = [], idx = [];
         for (let j = c0; j <= c1; j++) {
@@ -43,14 +55,14 @@ export async function buildBoatScene(scene, C, avoid = []) {
             c = mixC(wall, hi[i] > 0.5 && d < 0.7 ? CREAM : g, under ? smooth(0.5, 0.75, T[w] + (n1 - 0.5) * 0.25) * (1 - hi[i]) : 1); if (sandy) c.lerp(mixC(SAND, SAND2, n1), under ? 1 : smooth(4.6, 2.6, d + n1)); if (q.sec === 'cave') c.lerp(mixC(SOIL, ROCK, 0.45 + 0.4 * n1), smooth(3.4, 2.4, d)); if (w < 2) c.multiplyScalar(0.92);
             pos.push(x, z, -y); col.push(c.r, c.g, c.b, under ? 0.72 + 0.28 * T[w] : 1);
           }
-          if (j > c0) for (let w = 0; w < W - 1; w++) { const a = (j - c0 - 1) * W + w, b = a + W; sd > 0 ? idx.push(a, b, a + 1, b, b + 1, a + 1) : idx.push(a, a + 1, b, b, a + 1, b + 1); }
+          if (j > c0 && !cut[j] && !cut[j - 1]) for (let w = 0; w < W - 1; w++) { const a = (j - c0 - 1) * W + w, b = a + W; sd > 0 ? idx.push(a, b, a + 1, b, b + 1, a + 1) : idx.push(a, a + 1, b, b, a + 1, b + 1); }
         }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, land); m.castShadow = m.receiveShadow = true; scene.add(m);
       }
       // 심기: 물가(부들·연잎·돌) → 가까운 풀 → 덤불 → 먼 나무
       const near = (i) => (path.pts === C.paths[0].pts && i < 40);
       for (let j = 1; j < rows.length - 1; j++) {
-        const i = rows[j], q = pts[i], e = ext[j], cave = q.sec === 'cave', beach = BEACH.has(q.sec); if (q.fall) continue; const put = (set, n, d, s, o = {}) => { if (d > e - 0.05) return; const [x, y] = xz(q, sd * (q.hw + d)); plant(set, n, x, y, (d > 0.3 ? topAt(j, d) : q.z - 0.3 + (bh[i] + 0.3) * (d + 0.6) / 0.9) + (o.h || 0), s, o.r, o.sq); };
+        const i = rows[j], q = pts[i], e = ext[j], cave = q.sec === 'cave', beach = BEACH.has(q.sec); if (q.fall || cut[j]) continue; const put = (set, n, d, s, o = {}) => { if (d > e - 0.05) return; const [x, y] = xz(q, sd * (q.hw + d)); plant(set, n, x, y, (d > 0.3 ? topAt(j, d) : q.z - 0.3 + (bh[i] + 0.3) * (d + 0.6) / 0.9) + (o.h || 0), s, o.r, o.sq); };
         if (cave) { if (j % 7 === 0 && e > 3.2) put(P, 'TreeB', 3 + R() * (e - 3), 1.5 + R() * 0.5); continue; }
         if (R() < 0.09) put(P, R() < 0.5 ? 'RockB' : 'RockA', 0.10 + R() * 0.15, 0.34 + R() * 0.28, { h: -0.10 });
         if (!q.fast && !beach && R() < 0.07) put(B, 'Cattail', -0.10, 0.55 + R() * 0.25);
@@ -62,6 +74,9 @@ export async function buildBoatScene(scene, C, avoid = []) {
       }
     }
   }
+  // 두 물길 사이 뾰족한 땅끝: 둥근 바위 몇 개로 마무리
+  { const done = []; for (const [x, y, z] of tips) { if (done.some(([a, b]) => Math.hypot(a - x, b - y) < 2.6)) continue; const same = tips.filter(([a, b]) => Math.hypot(a - x, b - y) < 2.6), cx = same.reduce((v, q) => v + q[0], 0) / same.length, cy = same.reduce((v, q) => v + q[1], 0) / same.length; done.push([x, y]); const J = Math.hypot(x - C.paths[1].pts[0].x, y - C.paths[1].pts[0].y) < 12 ? C.paths[1].pts[0] : C.paths[1].pts.at(-1), jl = Math.hypot(x - J.x, y - J.y) || 1, lx = (x - J.x) / jl * 0.5, ly = (y - J.y) / jl * 0.5;      // 땅 안쪽으로 반 m: 배가 바위에 겹치지 않게
+    for (const [ox, oy, k, h] of [[0, 0, 1.5, -0.12], [0.55, 0.3, 0.95, -0.12], [-0.5, 0.35, 1.05, -0.12], [0.1, -0.55, 0.8, -0.16], [-0.35, -0.4, 0.6, -0.16]]) { const r = prop(P, k > 1.2 ? 'RockB' : R() < 0.5 ? 'RockA' : 'RockB', mat); r.position.set(cx + lx + ox, z + h, -(cy + ly + oy)); r.scale.setScalar(k); r.rotation.y = R() * 6; r.name = 'Tip'; scene.add(r); } } }
   // 연잎: 물살이 느린 곳 물가
   const lilies = []; for (const [pi, a, b] of [[0, 3, 11], [0, C.secRange(0, 'dam')[0] + 2, C.secRange(0, 'dam')[0] + 14], [2, 8, C.paths[2].len * 0.44], [3, C.secRange(3, 'whirl')[0] + 14, C.secRange(3, 'whirl')[1] - 4]]) for (let s = a; s < b; s += 1.3 + R() * 1.6) { const q = C.at(pi, s), sd = R() < 0.5 ? 1 : -1, lat = sd * (q.hw - 0.42), [x, y] = xz(q, lat), m = prop(B, R() < 0.4 ? 'LilyB' : 'LilyA', mat); m.scale.setScalar(0.8 + R() * 0.5); m.position.set(x, q.z + C.surf(pi, s, lat) + 0.045, -y); m.rotation.y = R() * 6; m.castShadow = false; scene.add(m); lilies.push(m); }
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); for (const { g, list } of slots.values()) { const im = new THREE.InstancedMesh(g, mat, list.length); list.forEach(([x, y, h, s, r, sq], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, h, -y), qt.setFromAxisAngle(up, r), new THREE.Vector3(s, s * sq, s)))); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); }

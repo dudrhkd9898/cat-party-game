@@ -6,6 +6,7 @@ import { mix } from './pad-view.js';
 import { createHp, spin, HP_CSS, svg, HEART, CROWN } from './hp-bar.js';
 import { en } from './en-glyph.js';
 import { createMinis, GAMES, FORM } from './board-mini.js';
+import { createMap } from './board-map.js';
 
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };   // 그 눈이 앞에 오는 회전(x, y)
 const BOX_SHAKES = 10, DUEL_T = 5;   // 상자를 여는 흔들기 횟수(다 채우고 멈추면 열림) · 힘겨루기 시간(초)
@@ -22,6 +23,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   for (const id of S.crownsLeft) X.addCrown(id);
   X.brew(S.fog); X.setFog(S.fog);
   keys.forEach((_, i) => X.place(i, route.start));
+  const map = createMap($('bmap'), X, route, cats);
 
   // ───────── TV 글 ─────────
   if (!document.getElementById('hpcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hpcss', textContent: HP_CSS }));
@@ -32,7 +34,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   function hud() {
     const order = S.order.length ? S.order : keys;
     keys.forEach((k, i) => { const p = P(k), e = cards[i]; e.style.order = order.indexOf(k); e.classList.toggle('on', k === turnOf); e.firstChild.innerHTML = `<b>${mix(pn(k))}</b><span class="st0">체력 ${mix(p.stam)}</span><span>왕관 ${mix(p.crowns)}</span>${bag(p)}`; });
-    $('bround').innerHTML = `<b>${mix(S.round)}라운드</b><span>돌다리 ${BRIDGE_NAME[g.bridge()]}</span><small>다음 ${BRIDGE_NAME[nextBridge()]}</small>`; X.setFog(S.fog); X.setSigns(S.signs);
+    $('bround').innerHTML = `<b>${mix(S.round)}라운드</b><span>돌다리 ${BRIDGE_NAME[g.bridge()]}</span><small>다음 ${BRIDGE_NAME[nextBridge()]}</small>`; X.setFog(S.fog); X.setSigns(S.signs); map.set(S.fog, S.crownsLeft);
   }
   function say(text) { const e = $('bsay'); e.innerHTML = text ? mix(text) : ''; e.classList.remove('on'); if (text) { void e.offsetWidth; e.classList.add('on'); } }
   const die = $('bdie');
@@ -176,7 +178,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   const minis = createMinis({ g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host: $('mini'), load: $('bload'), push, tell, say, card, wait: (t) => X.wait(t), pn, newId: () => ++askId });
   // ───────── 진행 ─────────
   async function ranks() {
-    turnOf = null; X.follow(null); X.overview(); say(`${S.round}라운드`); tell(`${S.round}라운드`, 'TV를 봐 주세요'); hud(); await X.wait(1.4);
+    turnOf = null; X.follow(null); if (S.round > 1) look(g.boardRank()[0]); else X.overview(); say(`${S.round}라운드`); tell(`${S.round}라운드`, 'TV를 봐 주세요'); hud(); await X.wait(1.4);
     const { chooser, noTeam } = g.minigameInfo(); S.game = null;
     if (chooser) {
       say(`종을 친 ${pn(chooser)}${josa(cat(chooser).name, '이', '가')} 미니게임을 골라요`);
@@ -196,7 +198,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   // ───────── 라운드 사건: 룰렛 → 사건 하나 ─────────
   async function event() {
     const ev = g.rollEvent(), [name, desc] = EVENT[ev.type], k = ev.target, all = Object.values(EVENT), stop = Object.keys(EVENT).indexOf(ev.type) + 12;
-    turnOf = null; hud(); X.follow(null); X.overview(); say('라운드 사건'); tell('라운드 사건', 'TV를 봐 주세요');
+    turnOf = null; hud(); X.follow(null); say('라운드 사건'); tell('라운드 사건', 'TV를 봐 주세요');
     for (let i = 0; i <= stop; i++) { card(all[i % 4][0], '무슨 일이 생길까요?'); await X.wait(0.07 + 0.02 * i * (i / stop)); }
     card(name, desc); say(''); await X.wait(1.8); card(null);
     if (!k) { g.applyEvent(); say({ crow: '왕관을 가진 고양이가 없어서 그냥 지나갔어요', rock: '발판에 선 고양이가 없어서 그냥 지나갔어요' }[ev.type] || '아무 일도 없었어요'); await X.wait(1.8); return; }
@@ -241,9 +243,9 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     // 주사위를 굴리고 몇 칸, 어느 길로 갈지: 휴대폰에서 한 번에 고름(갈림길도 여기서 정함)
     const tree = paths(); let L = [], shown = false, auto = false;
     if (tree.length) {
-      const deep = Math.max(...all(tree).map(far)); for (let m = deep; m >= 1; m--) if (X.frame([X.C[i].pos, ...all(tree).filter((q) => far(q) <= m).map((q) => (q.at(-1).fog ? X.cloudAt(q.at(-1).cloud) : X.stand(q.at(-1).id)))], { min: 7 }).d < 17) break;   // 길이 크게 갈라지면 가까운 칸까지만 담음
+      const see = (q) => (q.at(-1).fog ? X.cloudAt(q.at(-1).cloud) : X.stand(q.at(-1).id)), deep = Math.max(...all(tree).map(far)); for (let m = deep; m >= 1; m--) if (X.frame([X.C[i].pos, ...all(tree).filter((q) => far(q) <= m).map(see)], { min: 7 }).d < 12) break;   // 가까운 칸까지만 담고, 더 멀리 고르면 그 길이 다 보이게 물러남
       hpShow(k); say(`${pn(k)}${josa(cat(k).name, '이', '가')} 주사위를 굴려요`);
-      const sel = (q) => { if (!shown) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`); shown = true; showWalk(tree, q); hp.use(q); };
+      const sel = (q) => { if (!shown) say(`${pn(k)}${josa(cat(k).name, '이', '가')} 몇 칸 갈지 고르는 중`); shown = true; showWalk(tree, q); hp.use(q); X.frame([X.C[i].pos, ...q.map((_, j) => see(q.slice(0, j + 1)))], { min: 7 }); };
       L = await ask(k, { head: '내 차례', step: { dice: n, path: forPad(tree), rolled }, walk: walkOf(tree) }, () => { auto = true; return autoWalk(tree, p.stam); }, sel); if (!shown) { sel(L); await X.wait(0.9); }
       if (auto) push(cat(k).slot, { head: `${far(L)}칸 가기` });   // 대신 골랐으면 휴대폰의 주사위 화면을 닫음
       say(''); await dieIn(far(L));
@@ -315,7 +317,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   return {
     g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; },
     get mini() { return minis.now; },
-    draw() { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(); }, resize: X.resize,
-    close() { dead = true; if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on'); say(''); },
+    draw() { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(); map.draw(turnOf == null ? -1 : ix(turnOf)); }, resize: X.resize,
+    close() { dead = true; if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bmap', 'bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on'); say(''); },
   };
 }

@@ -28,6 +28,8 @@ export function createPadScreen(host, send) {
       if (!open || v.opts || v.shake) { text(v); return; }
       const c = num(v.crowns), done = async () => { if (latest !== v) return; if (c !== crowns) { crowns = c; s.crown(c); await wait(1.1); } else await wait(0.4); if (latest === v) text(v); }; queue = queue.then(done);   // 뛰던 것을 다 보여 준 뒤에 바꿈
     },
+    /** 휴대폰에 그리는 게임 장면의 상태(안개 미로) */
+    sync(d) { mini?.sync(d); },
     get thing() { return things?.kind ? things : null; },
     get step() { return open ? s : null; },
   };

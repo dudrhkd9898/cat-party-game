@@ -14,6 +14,7 @@ import { makeFeltDoll } from './felt-doll.js';
 import { buildBoatScene } from './boat-scene.js';
 import { createBoat, boatBot, BOAT } from './game/boat-rules.js';
 import { createLayerStream } from './water/layerfall.js';
+import { SPOTS } from './pointing.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
 import { createPace } from './mini-pace.js';
 import { mix as num } from './pad-view.js';
@@ -101,6 +102,16 @@ export async function runBoatGame(o) {
       { const g = st.mesh.geometry, P = g.getAttribute('position'), cols = 16, rows = P.count / (cols + 1);
         for (let r = 0; r < rows; r++) { const t = (r / (rows - 1)) * len, hw = at(t)[3] * 1.4;
           for (let j = 0; j <= cols; j++) { const lat = -((j / cols) * 2 - 1) * hw, k = r * (cols + 1) + j; P.setY(k, P.getY(k) + C.surf(pi, t, Math.max(-hw / 1.4, Math.min(hw / 1.4, lat)))); } }
+        // 갈림길·합류: 겹치는 두 물 띠를 두 물길의 한가운데 선에서 자름(무늬는 그대로, 겹쳐서 어긋나 보이지 않게)
+        if (pi === 1 || pi === 2) { const uv = g.getAttribute('uv'), O = C.paths[3 - pi].pts, far = (x, y) => { let d = 1e9; for (const q of O) { const e = Math.hypot(x - q.x, y - q.y); if (e < d) d = e; } return d; };
+          for (const end of [0, 1]) {   // 처음(갈라짐)과 끝(합쳐짐)
+            const row = (r) => { const t = (r / (rows - 1)) * len, [x0, z0, y0, h0] = at(t), [xa, za] = at(Math.max(0, t - 0.05)), [xb, zb] = at(Math.min(len, t + 0.05)), l = Math.hypot(xb - xa, zb - za) || 1; return { t, x0, z0, y0, h0, hw: h0 * 1.4, dx: (xb - xa) / l, dz: (zb - za) / l }; };
+            const list = []; for (let r = 0; r < rows; r++) { const t = (r / (rows - 1)) * len; if (end ? t > len - 14 : t < 14) list.push(r); } if (!end) list.reverse();   // 넓게 벌어진 쪽에서 겹치는 쪽으로
+            const w = row(list[Math.floor(list.length * 0.5)]), sg = far(w.x0 - w.dz * 0.5, -(w.z0 + w.dx * 0.5)) < far(w.x0 + w.dz * 0.5, -(w.z0 - w.dx * 0.5)) ? 1 : -1; let cap = 9;
+            for (const r of list) { const { t, x0, z0, y0, h0, hw, dx, dz } = row(r), pt = (m) => [x0 - dz * sg * m, z0 + dx * sg * m], ok = (m) => { const [x, z] = pt(m); return far(x, -z) >= m - 0.03; };
+              let m0 = hw; if (!ok(hw)) { let a = 0, b = hw; for (let k = 0; k < 9; k++) { const m = (a + b) / 2; ok(m) ? (a = m) : (b = m); } m0 = a; } cap = Math.min(cap, m0); if (cap >= hw) continue;
+              for (let j = 0; j <= cols; j++) { const s = ((j / cols) * 2 - 1) * hw; if (s * sg <= cap) continue; const k = r * (cols + 1) + j, [x, z] = pt(cap); P.setXYZ(k, x, y0 + 0.03 + C.surf(pi, t, -sg * Math.min(cap, h0)), z); uv.setX(k, (sg * cap / hw + 1) / 2); } } }
+          uv.needsUpdate = true; }
         P.needsUpdate = true; g.computeBoundingSphere(); }
       scene.add(st.mesh); streams.push(st);
       // 물 밑 바닥(물이 비치는 가장자리로 보임)
@@ -115,7 +126,7 @@ export async function runBoatGame(o) {
   const foamRow = (q, h, r, w = q.hw * 2, seed = 0) => { const n = Math.round(w / (r * 1.15)), im = new THREE.InstancedMesh(puffG, foamM, n), m4 = new THREE.Matrix4(); for (let i = 0; i < n; i++) { const lat = -w / 2 + (w * (i + 0.5)) / n, k = r * (0.75 + 0.5 * Math.abs(Math.sin(i * 2.3 + seed))), fw = 0.10 * Math.sin(i * 1.7 + seed); im.setMatrixAt(i, m4.makeScale(k, k * 0.55, k).setPosition(q.x - q.ty * lat + q.tx * fw, h, -(q.y + q.tx * lat + q.ty * fw))); } im.receiveShadow = true; scene.add(im); };
   C.steps.forEach((list, pid) => { for (const s0 of list) { const q = C.at(pid, s0 - 0.12), q2 = C.at(pid, s0 + 0.35); foamRow(q, q.z + C.surf(pid, s0 - 0.12, 0) + 0.01, 0.075, q.hw * 1.9, s0); foamRow(q2, q2.z + C.surf(pid, s0 + 0.35, 0) + 0.01, 0.105, q2.hw * 1.8, s0 + 2); } });
   // 긴 길 계단 웅덩이의 턱(낮은 바위 줄)
-  for (const f of [0.5, 0.95]) { const q = C.at(2, C.paths[2].len * f); foamRow(q, q.z + 0.05, 0.13, q.hw * 1.9, f); }
+  for (const f of [0.54, 0.97]) { const n = C.paths[2].len, q = C.at(2, C.JF + (n - C.JF - C.JM) * f); foamRow(q, q.z + 0.05, 0.13, q.hw * 1.9, f); }
   // 폭포 아래 물보라 덩어리
   { const [, s1] = C.secRange(3, 'fall'); for (const [d, r] of [[0.5, 0.30], [0.95, 0.22], [1.5, 0.14]]) { const q = C.at(3, s1 + d); foamRow(q, q.z + 0.05, r, q.hw * 1.8, d * 5); } }
   // 출발 선착장
@@ -320,8 +331,8 @@ export async function runBoatGame(o) {
   // ---------- 배 무게감(보이는 것만: 규칙의 배는 그대로 2D, 물은 건드리지 않음) ----------
   // 높이·앞뒤 기울기·좌우 기울기를 스프링에 달아, 물길 기울기·방향 전환·노 젓기·부딪힘·낙하를 한 박자 늦게 따라가고 넘치게 내려앉음
   const bobS = [0, 1].map(() => ({ y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, init: false, dunk: -9, slam: -9 }));
-  const FL = { KH: 170, CH: 7.5, KP: 105, CP: 5, KR: 75, CR: 4.2, LEN: 0.42 };
-  const bobKick = (ti, { y = 0, p = 0, r = 0, dunk = false } = {}) => { const o = bobS[ti]; o.vy += y; o.vp += p; o.vr += r; if (dunk) o.dunk = S.t; };
+  const FL = { KH: 110, CH: 17, KP: 48, CP: 9.5, KR: 38, CR: 8.5, LEN: 0.42, KICK: 0.5 };   // 2026-12-23 사용자: 무게감. 느리게 따라가고 한 번만 살짝 넘침(전에는 두세 번 출렁임)
+  const bobKick = (ti, { y = 0, p = 0, r = 0, dunk = false } = {}) => { const o = bobS[ti]; o.vy += y * FL.KICK; o.vp += p * FL.KICK; o.vr += r * FL.KICK; if (dunk) o.dunk = S.t; };
   function floatBoat(b, dt) {
     const o = bobS[b.team]; let ty = 0, tp = 0, tr = 0;
     if (b.fly) { tp = Math.max(-0.95, Math.min(0.25, Math.atan2(b.vz, Math.hypot(b.vx, b.vy) + 0.01))); }
@@ -342,7 +353,7 @@ export async function runBoatGame(o) {
     }
     if (!b.fly) {
       // 물 밑으로는 조금만(첨벙 직후에는 더 깊이), 물 위로는 14cm 까지 뜸. 세게 내려앉으면 철썩
-      const lo = ty - (S.t - o.dunk < 0.5 ? 0.2 : 0.07), hi = ty + 0.06;
+      const lo = ty - (S.t - o.dunk < 0.5 ? 0.2 : 0.07), hi = ty + 0.03;
       if (o.y < lo) { if (o.vy < -0.7 && S.t - o.slam > 0.35 && b.air < S.t) { o.slam = S.t; ring(b.x - Math.sin(b.h) * 0.3, b.y + Math.cos(b.h) * 0.3, b.z, 0.12, 0.6, '#ffffff', 0.45); o.vp -= 0.8; } o.y = lo; o.vy = Math.max(0, o.vy); }
       if (o.y > hi) { o.y = hi; o.vy = Math.min(0, o.vy); }
     } else o.y *= 0.8;
@@ -456,11 +467,25 @@ export async function runBoatGame(o) {
 
   // ---------- 진행 ----------
   const mem = Object.fromEntries(kinds.map((k) => [k, {}]));
-  let phase = still != null ? 'go' : DEMO ? 'demo' : 'count', opened = false, t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
+  let phase = still != null ? 'go' : DEMO ? 'demo' : team ? 'cal' : 'count', opened = false, t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
   const speed = team?.speed || 1;
-  /** 휴대폰 → 규칙: 운전은 두 노, 사수는 돌린 만큼 조준 */
-  const fromPad = (k) => { const r = phase === 'go' && team ? team.read(k) : null; return r && (P[k].role === 'drive' ? { strokeL: r.sL, strokeR: r.sR } : { aimD: [-r.ax * 1.1, r.ay * 16], fire: r.hold, center: r.act2 }); };
-  const padOf = (k) => { const p = P[k]; if (p.role === 'drive') team.button(k, [], { ctl: 'oars', role: '운전' }); else team.button(k, [{ mode: p.dry ? 'dry' : 'fire', hold: true, hot: p.lock !== -1 && !p.dry }, { mode: 'center' }], { ctl: 'aim', role: '사수' }); };
+  /** 휴대폰 → 규칙: 운전은 두 노, 사수는 겨눈 곳(센서가 없으면 끈 만큼) */
+  // 사수의 겨누기(2026-12-23 사용자): 휴대폰 화면이 위로 가게 쥐고 TV 를 겨눈 곳이 조준점. 시작 전에 다섯 곳을 겨눠 맞추고, 두 번째부터는 가운데만
+  const CAL_T = 30, cal = {}; let calAt = 0;
+  const guns = () => (team && !DEMO ? kinds.filter((k) => P[k].role === 'gun' && LOOK[k].slot != null) : []);
+  function calStart() { calAt = performance.now(); for (const k of guns()) { cal[k] = { i: 0, done: !team.live(k), drag: false, again: false }; if (!cal[k].done) team.calibrate(k, 0); }
+    team.onCal = (k, m) => { const c = cal[k]; if (!c || c.done) return; calAt = performance.now(); if (m.none) { c.done = c.drag = true; return; } if (m.bad) { c.i = 0; c.again = true; } else if (m.has) c.i = 4; else if (m.i === c.i) { c.i++; c.hit = performance.now(); if (c.i > 4) { c.done = true; return; } } team.calibrate(k, c.i, c.again); }; }
+  const calDone = () => { const now = performance.now(); for (const k of guns()) if (!team.live(k) || now - calAt > CAL_T * 1000 / speed) cal[k].done = true; return guns().every((k) => cal[k].done); };
+  const calHTML = () => { const L = guns().filter((k) => cal[k] && !cal[k].done), again = L.some((k) => cal[k].again); return `<div class="cal"><div class="calm">물대포 겨누기 맞추기<small>${again ? '잘 안 맞아서 처음부터 다시 해요' : '휴대폰 화면이 위로 가게 들고 동그라미를 겨눈 다음 버튼을 눌러요'}</small></div>${L.map((k) => { const [u, v] = SPOTS[cal[k].i], both = L.some((q) => q !== k && cal[q].i === cal[k].i); return `<div class="calp${both && L[0] !== k ? ' b' : ''}" style="--c:${COLOR[k]};left:${(u + 1) * 50}%;top:${(1 - v) * 50}%"><i></i><span>${num(NAMES[k])}</span></div>`; }).join('')}</div>`; };
+  const ray = new THREE.Vector3();
+  /** TV 화면 자리(-1~1) → 조준 [좌우 각, 거리]: 그 자리로 보이는 물 위의 점. 하늘을 겨누면 그쪽으로 가장 멀리 */
+  function aimAt(ti, u, v) {
+    const b = S.boats[ti], cam = cams[ti], nx = Math.max(-0.98, Math.min(0.98, (u + 1) * 2 - 1 - ti * 2)), ny = Math.max(-0.98, Math.min(0.98, v)); ray.set(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize(); const o = cam.position; let px = 0, py = 0;
+    for (let s = 0.6; s < 30; s += s < 8 ? 0.3 : 0.7) { px = o.x + ray.x * s; py = -(o.z + ray.z * s); if (Math.hypot(px - b.x, py - b.y) > BOAT.AIM_MAX || o.y + ray.y * s < C.locate(px, py, b.path).q.z + 0.05) break; }
+    const dx = px - b.x, dy = py - b.y; return [Math.max(-BOAT.YAW_MAX, Math.min(BOAT.YAW_MAX, wrapA(Math.atan2(-dx, dy) - b.ah))), Math.max(BOAT.AIM_MIN, Math.min(BOAT.AIM_MAX, Math.hypot(dx, dy)))];
+  }
+  const fromPad = (k) => { const r = phase === 'go' && team ? team.read(k) : null; return r && (P[k].role === 'drive' ? { strokeL: r.sL, strokeR: r.sR } : r.u != null ? { aimSet: aimAt(P[k].team, r.u, r.v), fire: r.hold } : { aimD: [-r.ax * 1.1, r.ay * 16], fire: r.hold, center: r.act2 }); };
+  const padOf = (k) => { const p = P[k]; if (p.role === 'drive') team.button(k, [], { ctl: 'oars', role: '운전' }); else team.button(k, [{ mode: p.dry ? 'dry' : 'fire', hold: true, hot: p.lock !== -1 && !p.dry }, { mode: 'center' }], { ctl: cal[k]?.drag ? 'aim' : 'gun', role: '사수' }); };
   function stepOnce() {
     const inputs = {};
     for (const k of kinds) inputs[k] = fromPad(k) || (k === human && still == null ? humanInput() : boatBot(B, k, mem[k]));
@@ -536,7 +561,7 @@ export async function runBoatGame(o) {
       const r = B.result();
       end = `<div class="cend"><div style="color:${BOAT_TEAM[r.winnerTeam].color}">${BOAT_TEAM[r.winnerTeam].name} 승리! ${r.finished[r.winnerTeam] ? `${r.time[r.winnerTeam].toFixed(0)}초에 결승선` : `${r.score[0]}% : ${r.score[1]}%`}</div>${[...r.win.map((k) => [k, 1]), ...r.lose.map((k) => [k, 0])].map(([k, w]) => `<div><i style="background:${COLOR[k]}"></i>${NAMES[k]} ${w ? '승' : '패'} · ${ROLE[r.role[k]]} · ${r.role[k] === 'drive' ? `젓기 ${r.strokes[k]} · 영차 ${r.sync[k]}` : `부순 것 ${r.broken[k]}`} · 활약 ${r.goals[k]}${k === r.mvp ? ' ⭐MVP' : ''}</div>`).join('')}</div>`;
     }
-    if (team) return phase === 'end' ? '' : tidy(`${half(0, Wd, Hd)}${half(1, Wd, Hd)}${DEMO ? '' : `<div class="btop"><span class="ctime">${S.pre > 0 ? '' : `${num(Math.floor(S.t))}초`}</span>${map}</div>`}${phase === 'go' ? (S.pre > 0 ? `<div class="cbig">연습이에요. 풍선을 쏴 보세요 ${num(Math.ceil(S.pre))}</div>` : '') : ''}`);
+    if (team) return phase === 'end' ? '' : phase === 'cal' ? tidy(calHTML()) : tidy(`${half(0, Wd, Hd)}${half(1, Wd, Hd)}${DEMO ? '' : `<div class="btop"><span class="ctime">${S.pre > 0 ? '' : `${num(Math.floor(S.t))}초`}</span>${map}</div>`}${phase === 'go' ? (S.pre > 0 ? `<div class="cbig">연습이에요. 풍선을 쏴 보세요 ${num(Math.ceil(S.pre))}</div>` : '') : ''}`);
     return `${half(0, Wd, Hd)}${half(1, Wd, Hd)}<div class="btop"><span class="ctime">${S.pre > 0 ? '' : `${Math.floor(S.t)}초`}</span>${map}</div>${big}${end}`;
   };
 
@@ -635,7 +660,7 @@ export async function runBoatGame(o) {
       renderer.render(scene, cams[ti]);
     }
     hud.innerHTML = hudHTML();
-    if (mh) { mh.draw({ phase, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); } }
+    if (mh) { mh.draw({ phase, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
   }
 
   if (DEMO) while (S.pre > 0) stepOnce();      // 시연은 연습을 건너뛰고 출발부터
@@ -645,9 +670,10 @@ export async function runBoatGame(o) {
       pace.tick(performance.now());
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
+      if (phase === 'cal' && opened && calDone()) { phase = 'count'; t0 = nowMs; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || nowMs - t0 > team.demo * 1000 / speed) { runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
-      if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
+      if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { if (phase === 'cal' && !(opened && (cal[k]?.done ?? true))) continue; padOf(k); if (phase !== 'go') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
         acc += dt;
         while (acc >= 1 / 60) { acc -= 1 / 60; stepOnce(); if (S.over && DEMO) break; if (S.over) { phase = 'end'; endAt = nowMs; break; } }

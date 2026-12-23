@@ -98,9 +98,17 @@ async def team(game):
         if game != "hide":      # 말판 순위: 1P + 컴퓨터 대 2P + 3P
             check("고르기 전에는 준비 못 함", await ok(ph[0]), ["역할을 골라요", True]); await pick(ph[0], 0); await pick(ph[1], 0); await pick(ph[2], 0); await ph[1].wait_for_function("document.querySelector('.mn .ok').textContent.includes('겹')", timeout=20000); check("짝과 겹치면 준비 못 함", [await ok(ph[1]), await ok(ph[2]), await ok(ph[0])], [["역할이 겹쳤어요", True], ["역할이 겹쳤어요", True], ["준비", False]])
             await ph[1].screenshot(path=str(OUT / f"pad_{game}_talk.png")); await tv.screenshot(path=str(OUT / f"{game}_talk.png")); await pick(ph[2], 1); await ph[1].wait_for_function("!document.querySelector('.mn .ok').disabled", timeout=20000)
-        await asyncio.gather(*[g.evaluate("document.querySelector('.mn .ok').click()") for g in ph]); await tv.wait_for_function(f"{T}.phase === 'go'", timeout=120000)
+        await asyncio.gather(*[g.evaluate("document.querySelector('.mn .ok').click()") for g in ph])
+        if game == "boat":      # 사수(3P)는 휴대폰 화면이 위로 가게 쥐고 다섯 곳을 겨눠 맞춤
+            await ph[2].evaluate("window.__E = (h, e) => { const q = (screen.orientation.angle || 0) === 90; for (let i = 0; i < 8; i++) dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: (720 - h) % 360, beta: q ? 0 : e, gamma: q ? -e : 0 })); }; window.__E(30, 0)")
+            await tv.wait_for_function(f"{T}.phase === 'cal'", timeout=120000)
+            for n, (u, v) in enumerate([(-.84, .76), (.84, .76), (-.84, -.76), (.84, -.76), (0, 0)]):
+                await ph[2].wait_for_function(f"document.querySelector('.mn .aim').dataset.i === '{n}'", timeout=60000); await tv.wait_for_timeout(300)
+                if n == 1: await tv.screenshot(path=str(OUT / "boat_cal.png")); await ph[2].screenshot(path=str(OUT / "pad_boat_cal.png"))
+                await ph[2].evaluate(f"window.__E(30 + {u} * 14, 5 + {v} * 9)"); await ph[2].locator(".mn .one").dispatch_event("pointerdown")
+        await tv.wait_for_function(f"{T}.phase === 'go'", timeout=120000)
         for g in ph: await g.wait_for_function("document.querySelector('.mn.play')", timeout=30000)
-        see = lambda g: g.evaluate("['stick', 'bar', 'oars', 'aim', 'canvas'].filter((c) => document.querySelector('.mn ' + (c === 'canvas' ? c : '.' + c)).offsetParent).join()"); K = await tv.evaluate(f"{P}.map((p) => [p.kind, p.team, p.role || p.axis || (p.king ? 'king' : 'hunter')].join(':')).sort()")
+        see = lambda g: g.evaluate("['stick', 'bar', 'oars', 'aim', 'canvas'].filter((c) => document.querySelector('.mn ' + (c === 'canvas' ? '> canvas' : '.' + c)).offsetParent).join()"); K = await tv.evaluate(f"{P}.map((p) => [p.kind, p.team, p.role || p.axis || (p.king ? 'king' : 'hunter')].join(':')).sort()")
         async def drag(g, sel, dx, dy, hold=600):
             x = await g.locator(sel).bounding_box(); cx, cy = x["x"] + x["width"] / 2, x["y"] + x["height"] / 2; await g.mouse.move(cx, cy); await g.mouse.down(); await g.mouse.move(cx + dx / 2, cy + dy / 2); await g.mouse.move(cx + dx, cy + dy); await g.wait_for_timeout(hold); return lambda: g.mouse.up()
         me = lambda i, f: f"{P}.find((p) => p.kind === 'p{i}').{f}"
@@ -110,8 +118,14 @@ async def team(game):
             await tv.evaluate(f"(() => {{ {S}.t = 29.9; }})()"); await ph[0].wait_for_function("document.querySelector('.mn .bar').classList.contains('v')", timeout=60000); check("고장 뒤 레버가 바뀜", await see(ph[0]), "bar")
         if game == "boat":
             check("고른 역할", [k for k in K if k[0] == "p"], ["p0:0:drive", "p1:1:drive", "p2:1:gun"]); check("조작 화면", [await see(g) for g in ph], ["oars", "oars", "aim"]); await tv.evaluate(f"(() => {{ {S}.pre = Math.min({S}.pre, 0.05); }})()"); await tv.wait_for_function(f"{S}.pre <= 0", timeout=30000); n = await tv.evaluate(me(0, "strokes")); up = await drag(ph[0], ".mn .oars div:first-child", 0, 70, 50); await up(); await tv.wait_for_function(f"{me(0, 'strokes')} > {n}", timeout=30000); check("쓸면 자기 배만 저음", await tv.evaluate(me(1, "strokes")), 0)
-            y = await tv.evaluate(me(2, "aim.yaw")); up = await drag(ph[2], ".mn .aim", 60, 0, 50); await up(); await tv.wait_for_function(f"{me(2, 'aim.yaw')} < {y} - 0.1", timeout=30000); check("오른쪽으로 끌면 오른쪽 조준", True, True); await ph[2].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"{me(2, 'firing')}", timeout=30000); await ph[2].locator(".mn .one").dispatch_event("pointerup"); await tv.wait_for_function(f"!{me(2, 'firing')}", timeout=30000); check("누르는 동안만 쏨", True, True)
+            async def at(u, v): await ph[2].evaluate(f"(async () => {{ for (let i = 0; i < 12; i++) {{ window.__E(30 + {u} * 14, 5 + {v} * 9); await new Promise((r) => setTimeout(r, 40)); }} }})()"); await tv.wait_for_timeout(900); return await tv.evaluate(f"[{me(2, 'aim.yaw')}, {me(2, 'aim.dist')}]")
+            lo, hi, lf, rt = await at(.5, -.7), await at(.5, .1), await at(.15, -.3), await at(.85, -.3); check("위를 겨누면 멀리", hi[1] > lo[1] + 0.5, True); check("오른쪽을 겨누면 오른쪽", rt[0] < lf[0] - 0.1, True); print("   ", lo, hi, lf, rt)
+            await ph[2].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"{me(2, 'firing')}", timeout=30000); await ph[2].locator(".mn .one").dispatch_event("pointerup"); await tv.wait_for_function(f"!{me(2, 'firing')}", timeout=30000); check("누르는 동안만 쏨", True, True)
         if game == "fog":
+            for g in ph: await g.wait_for_function("document.querySelector('.mn.scened .scene canvas')", timeout=60000)
+            await tv.wait_for_timeout(1500); near = []
+            for i, g in enumerate(ph): await g.screenshot(path=str(OUT / f"pad_fog_view_{i}.png"))
+            check("휴대폰에도 우리 팀 화면", [await g.evaluate("!!document.querySelector('.mn .scene .bhalf.one')") for g in ph], [True] * 3)
             a = await tv.evaluate(f"{me(0, 'team')}"); me_t = await tv.evaluate(f"{me(1, 'team')}"); check("조작 화면", [await see(g) for g in ph], ["stick", "stick", "aim"]); y = await tv.evaluate(f"{S}.yaw[{me_t}]")
             await ph[2].evaluate("(async () => { const E = (a) => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: a, beta: 0, gamma: -89 })); for (let a = 90; a >= 50; a -= 4) { E(a); await new Promise((r) => setTimeout(r, 30)); } })()"); await tv.wait_for_function(f"Math.abs({S}.yaw[{me_t}] - {y}) > 0.45", timeout=30000); check("휴대폰을 돌리면 그 팀 화면이 돎", True, True)
             o = f"[{S}.cat, {S}.mon][{a}]"; q = await tv.evaluate(f"[{o}.x, {o}.y]"); up = await drag(ph[0], ".mn .stick", 0, -60, 100); await tv.wait_for_function(f"Math.hypot({o}.x - {q[0]}, {o}.y - {q[1]}) > 0.15", timeout=60000); await up(); check("조이스틱으로 움직임", True, True)

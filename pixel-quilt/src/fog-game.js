@@ -45,10 +45,11 @@ function makeMonster() {
  * 미니게임 한 판.
  * @param {object} o host, pad, teams([[탈출 고양이, 시점], [괴물, 괴물 시점]]), human(내 고양이, null이면 관전), role(내 역할), seed, still(초: 그때까지 컴퓨터로 돌리고 멈춤, 사진용), top(오른쪽에 들판 전체)
  */
+// remote = 휴대폰에 우리 팀 화면을 그릴 때(2026-12-23 사용자: 안개 미로는 폰에도 화면이 나와야 함, 괴물 팀도): {team, on(받기 함수)} — 규칙은 돌리지 않고 TV 가 1초에 30번 보내는 상태(pack)를 받아 같은 그림을 그 팀 것만 꽉 차게 그림. 반환 {turn(좌우), pitch(고개), stop()}
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌, teams[0] = 탈출 팀). 시연 → 역할을 정하면 again 으로 한 번 더 불러 진짜 판
 export async function runFogGame(o) {
-  const { host, pad, teams, human = null, role = null, seed = Date.now() & 0xffffff, still = null, top = false, team = null, again = false } = o, DEMO = team?.demo && !again, LOOK = team?.look, K = teams.flat();
-  const NAMES = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].slot != null ? team.who(k) : '컴퓨터'])) : NAMES0, COLOR = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].color])) : COLOR0;
+  const { host, pad, teams, human = null, role = null, seed = Date.now() & 0xffffff, still = null, top = false, team = null, again = false, remote: RM = null } = o, DEMO = team?.demo && !again, LOOK = o.look || team?.look, K = teams.flat();
+  const NAMES = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].slot != null && team ? team.who(k) : '컴퓨터'])) : NAMES0, COLOR = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].color])) : COLOR0;
   const padOld = pad?.innerHTML;
   const G = createFog(teams, { seed, roles: o.roles || (human && role ? { [human]: role } : {}) });
   const S = G.S, F = G.F;
@@ -62,14 +63,14 @@ export async function runFogGame(o) {
   wrap.style.cssText = `position:absolute;inset:0;overflow:hidden;background:${NIGHT};z-index:5`;
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  const LOWH = 360;
+  const LOWH = RM ? 460 : 360;
   const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(1, LOWH / Math.max(1, h))); renderer.setSize(w, h); };
   fit();
   renderer.setScissorTest(true);
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud fog-hud'; wrap.appendChild(hud);
-  const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false }) : null; if (mh) hud.className = 'tg';
+  const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false }) : null; if (mh || RM) hud.className = 'tg';
   const scene = new THREE.Scene();
   const bgCat = new THREE.Color(NIGHT), bgMon = new THREE.Color(MON_NIGHT);
   const fogCat = new THREE.FogExp2(NIGHT, 0.17), fogMon = new THREE.FogExp2(MON_NIGHT, 0.035);   // 괴물 = 탑 뷰라 카메라가 멀어서 옅게(2026-12-22)   // 2026-12-21 사용자: 시야 좁히기
@@ -139,6 +140,7 @@ export async function runFogGame(o) {
   const hitGlow = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); scene.add(hitGlow);
 
   const cams = [new THREE.PerspectiveCamera(70, 1, 0.03, 80), new THREE.PerspectiveCamera(70, 1, 0.05, 80)];
+  if (RM) cams[1].fov = 46;      // 휴대폰은 옆으로 넓어서, 괴물의 동그란 시야가 화면 높이에 꽉 차게 당겨 봄
   const camS = [null, null], pitchS = [0, 0], tilt = [0, 0];      // tilt: 휴대폰을 든 고개(여러 명이 할 때)
   const myLookTeam = me && (me.role === 'look' || me.role === 'mlook') ? me.team : -1;
   const inSolid = (x, y) => G.blocked(x, y, 0.14);
@@ -146,14 +148,14 @@ export async function runFogGame(o) {
   function placeCam(ti, snap) {
     const b = ti ? S.mon : S.cat, yaw = S.yaw[ti], [fx, fy] = dirOf(yaw);
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
-    pitchS[ti] += ((team ? tilt[ti] : myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
+    pitchS[ti] += ((team || RM ? tilt[ti] : myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
     if (ti === 1) {   // 2026-12-22 사용자: 괴물 시점은 위에서 내려다보기(탑 뷰). 괴물이 보는 쪽이 화면 위쪽(조이스틱 기준 그대로)
       const want = { x: b.x - fx * 2.6, y: b.y - fy * 2.6, h: 12 };   // 시야 원(반지름 4.4m)이 화면 폭에 들어오게 높이 12m
       const c = camS[1] || (camS[1] = { ...want });
       const a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a;
       cams[1].position.copy(W(c.x, c.y, c.h));
-      cams[1].lookAt(W(c.x + fx * 3.6, c.y + fy * 3.6, 0));
+      { const a = RM ? 2.9 : 3.6; cams[1].lookAt(W(c.x + fx * a, c.y + fy * a, 0)); }
       return;
     }
     // 탈출 고양이: 바로 뒤 낮은 자리에서 위로 올려다봄(고양이는 화면 아래 가운데, 땅의 물건은 보이게)
@@ -184,7 +186,7 @@ export async function runFogGame(o) {
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   let stickEl = null, knob = null, stickId = null, lightBtn = null, grabBtn = null, nearBar = null, gyBtn = null, sensEl = null;
-  if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 미로에서 찾고 쫓아요</p>`;
+  if (team || RM) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 미로에서 찾고 쫓아요</p>`;
   else if (me.role === 'run' || me.role === 'mon') {
     const run = me.role === 'run', tc = FOG_TEAM[me.team], mate = S.players.find((q) => q.team === me.team && q !== me);
     pad.innerHTML = `<div class="cave-pad fpad">
@@ -275,9 +277,38 @@ export async function runFogGame(o) {
     if (p.role === 'run' || p.role === 'mon') return { sx: r.x, sy: r.y }; if (r.el != null) tilt[p.team] = Math.max(-1, Math.min(0.9, r.el));
     const q = { yawD: -r.ax, center: r.act2 }; if (r.act) p.role === 'look' ? (q.light = !S.light) : (q.grab = true); return q;
   }
+  /** 휴대폰이 같은 미로를 만들 재료 */
+  const SC = (ti) => ({ team: ti, seed, teams, roles: o.roles, look: Object.fromEntries(K.map((k) => [k, { color: COLOR[k], slot: null, name: '' }])) });
   function padOf(k) {
-    const p = S.players.find((q) => q.kind === k); if (p.role === 'run' || p.role === 'mon') { team.button(k, [], { role: '움직이기' }); return; }
-    const low = !S.light && S.bat < F.BAT_MIN; team.button(k, [p.role === 'look' ? { mode: S.light ? 'off' : low ? 'charge' : 'on' } : { mode: 'grab', hot: S.grabOK, left: Math.max(0, S.mon.stunT || 0), of: F.STUN_T }, { mode: 'center' }], { ctl: 'aim', role: p.role === 'look' ? '손전등' : '괴물 눈' });
+    const p = S.players.find((q) => q.kind === k); if (p.role === 'run' || p.role === 'mon') { team.button(k, [], { role: '움직이기', scene: SC(p.team) }); return; }
+    const low = !S.light && S.bat < F.BAT_MIN; team.button(k, [p.role === 'look' ? { mode: S.light ? 'off' : low ? 'charge' : 'on' } : { mode: 'grab', hot: S.grabOK, left: Math.max(0, S.mon.stunT || 0), of: F.STUN_T }, { mode: 'center' }], { ctl: 'aim', role: p.role === 'look' ? '손전등' : '괴물 눈', scene: SC(p.team) });
+  }
+  const evq = [];      // 휴대폰 화면에도 보낼 사건
+  function onEvent(e) {
+    switch (e.type) {
+      case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
+      case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
+      case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
+      case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
+      case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
+      case 'flash': toast(0, `✨ 눈부심! 괴물 ${F.STUN_T}초 멈춤`, '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
+      case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;
+      default:
+    }
+  }
+  /** 휴대폰에 보낼 지금 상태 */
+  const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000; let syncT = 0;
+  const pack = () => { const c = S.cat, m = S.mon, b = S.beam; return { t: r2(S.t), c: [r3(c.x), r3(c.y), r2(c.vx), r2(c.vy), r2(c.face), +c.moving, +!!c.hidden, c.have, c.caught, r2(c.safeT)], m: [r3(m.x), r3(m.y), r2(m.vx), r2(m.vy), r2(m.face), r2(m.stunT)], y: S.yaw.map(r3), l: +S.light, bt: r2(S.bat), b: b && [r2(b.d), r2(b.x), r2(b.y), b.hit ? b.hit.kind || 'wall' : 0], g: S.glow && S.glowAt ? S.glowAt.map(r2) : 0, f: [+!!S.grabOK, +!!S.sees, +!!S.seesMon, +!!S.open], n: r2(S.near), dz: r2(S.dazzle), i: S.items.map((q) => [r2(q.x), r2(q.y), +!!q.taken, +!!q.lit]), dk: r2(dark), ev: evq.splice(0) }; };
+  function sendSync(now) { if (!team || DEMO || phase === 'end' || now - syncT < 32) return; syncT = now; const d = pack(); for (const k of kinds) if (LOOK[k].slot != null) team.sync(k, d); }
+  // 휴대폰: 받은 상태를 부드럽게 따라감. 시점 담당이 휴대폰을 돌린 만큼은 TV 의 대답을 기다리지 않고 바로 보여 줌
+  let got = null; const pend = [], wr = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function follow(dt) {
+    const d = got; if (!d) return; const c = S.cat, m = S.mon, k = 1 - Math.exp(-dt * 16), now = performance.now(), to = (o, x, y) => { if (Math.hypot(x - o.x, y - o.y) > 1.5) { o.x = x; o.y = y; } else { o.x += (x - o.x) * k; o.y += (y - o.y) * k; } }, turn = (a, b, q = k) => a + wr(b - a) * q;
+    S.t += dt; S.t += (d.t - S.t) * 0.2; to(c, d.c[0], d.c[1]); to(m, d.m[0], d.m[1]); [c.vx, c.vy] = [d.c[2], d.c[3]]; c.face = turn(c.face, d.c[4]); c.moving = !!d.c[5]; c.hidden = !!d.c[6]; c.have = d.c[7]; c.caught = d.c[8]; c.safeT = d.c[9]; [m.vx, m.vy] = [d.m[2], d.m[3]]; m.face = turn(m.face, d.m[4]); m.stunT = d.m[5];
+    while (pend.length && now - pend[0][0] > 110) pend.shift(); d.y.forEach((y, i) => { S.yaw[i] = turn(S.yaw[i], y + (i === RM.team ? pend.reduce((a, q) => a + q[1], 0) : 0), 1 - Math.exp(-dt * 28)); });
+    S.light = !!d.l; S.bat = d.bt; S.glow = !!d.g; S.glowAt = d.g || null; [S.grabOK, S.sees, S.seesMon, S.open] = d.f.map(Boolean); S.near = d.n; S.dazzle = d.dz; d.i.forEach(([x, y, a, l], i) => Object.assign(S.items[i], { x, y, taken: !!a, lit: !!l })); dark = d.dk;
+    if (d.b) { const [fx, fy] = dirOf(S.yaw[0]); S.beam = { d: d.b[0], x: c.x + fx * d.b[0], y: c.y + fy * d.b[0], hit: d.b[3] ? { kind: d.b[3] } : null }; } else S.beam = null;
+    for (const e of d.ev.splice(0)) onEvent(e);
   }
   function stepOnce() {
     const inputs = {};
@@ -285,16 +316,7 @@ export async function runFogGame(o) {
     G.step(1 / 60, inputs);
     for (const e of S.events) {
       if (team && !DEMO) { if (e.type === 'catch') K.forEach((k) => team.buzz(k, [120, 60, 120])); if (e.type === 'pick') teams[0].forEach((k) => team.buzz(k, [30, 30, 60])); if (e.type === 'flash') teams[1].forEach((k) => team.buzz(k, 250)); }
-      switch (e.type) {
-        case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
-        case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
-        case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
-        case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
-        case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
-        case 'flash': toast(0, `✨ 눈부심! 괴물 ${F.STUN_T}초 멈춤`, '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
-        case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;
-        default:
-      }
+      onEvent(e); if (team && !DEMO && e.type !== 'light') evq.push(e); else if (team && !DEMO && e.empty) evq.push(e);
     }
     // 멈추면 어두워짐: 멈춘 뒤 0.5초에 걸쳐, 움직이면 0.2초 만에 밝아짐
     dark = Math.min(1, Math.max(0, dark + (S.cat.moving ? -1 / 0.2 : 1 / 0.5) / 60));
@@ -357,6 +379,10 @@ export async function runFogGame(o) {
         if (proj.z < 1) over += `<div class="fgrabmark" style="left:${((proj.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - proj.y * 0.5) * 100).toFixed(1)}%">${team ? '잡기' : '✋'}</div>`;
       }
     }
+    if (RM) {      // 휴대폰: 우리 팀 화면만 꽉 차게, 글은 꼭 필요한 것만
+      const L = ti ? [`${num(S.cat.caught)} / ${num(F.CATCHES)}번 잡음`, S.open ? '출구가 열렸어요' : ''] : [`물건 ${num(S.cat.have)} / ${num(F.NEED)}`, `남은 목숨 ${num(F.CATCHES - S.cat.caught)}`, S.open ? '출구가 열렸어요' : ''];
+      return `<div class="bhalf one">${over}<div class="finfo">${L.map((q) => `<span>${q}</span>`).join('')}</div>${tl}</div>`;
+    }
     if (team) {
       const st = S.mon.stunT > 0 ? '괴물이 눈부셔 해요' : '', L = ti ? [`${num(S.cat.caught)} / ${num(F.CATCHES)}번 잡음`, S.open ? '출구가 열렸어요' : ''] : [`물건 ${num(S.cat.have)} / ${num(F.NEED)}`, `남은 목숨 ${num(F.CATCHES - S.cat.caught)}`, st, S.cat.hidden ? '숨음' : '', S.open ? '출구가 열렸어요' : ''];
       return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.fog.tints[ti]}">${over}<div class="bteam">${INFO.fog.teams[ti]}<small>${S.players.filter((p) => p.team === ti).map((p) => `${num(NAMES[p.kind])} ${INFO.fog.roles[ti].find((r) => r.v === p.role).b}`).join(' · ')}</small></div><div class="finfo">${L.map((q) => `<span>${q}</span>`).join('')}</div>${tl}</div>`;
@@ -372,6 +398,7 @@ export async function runFogGame(o) {
       const r = G.result(), why = { escape: '탈출 성공!', catch: '두 번 잡았다!', time: '시간 끝! 아직 미로 안' }[r.why];
       end = `<div class="cend"><div style="color:${FOG_TEAM[r.winnerTeam].color}">${FOG_TEAM[r.winnerTeam].name} 승리 · ${why}</div>${[...r.win.map((k) => [k, 1]), ...r.lose.map((k) => [k, 0])].map(([k, w]) => `<div><i style="background:${COLOR[k]}"></i>${NAMES[k]} ${w ? '승' : '패'} · ${FOG_ROLE[r.role[k]]}${k === r.mvp ? ' ⭐MVP' : ''}</div>`).join('')}<div style="font-size:13px;color:#d8d3c4">주운 물건 ${r.picks} · 잡힌 횟수 ${r.caught} · ${r.time.toFixed(0)}초</div></div>`;
     }
+    if (RM) return tidy(half(RM.team, hw2, h));
     if (team) return phase === 'end' ? '' : tidy(half(0, hw2, h) + half(1, hw2, h));
     return `${half(0, hw2, h)}${half(1, hw2, h)}<div class="btop"><span class="ctime">${phase === 'count' ? '' : `${Math.max(0, Math.ceil(S.dur - S.t))}초`}</span></div>${big}${end}`;
   };
@@ -409,8 +436,8 @@ export async function runFogGame(o) {
     });
     gate.visible = !S.open;
     // 좌우 반쪽 그리기
-    const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), hw2 = Math.floor(w / 2);
-    for (const ti of [0, 1]) {
+    const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), hw2 = RM ? w : Math.floor(w / 2);
+    for (const ti of RM ? [RM.team] : [0, 1]) {
       const cam = cams[ti], monPass = ti === 1;
       if (S.t - shakeT[ti] < 0.4) { const k = (1 - (S.t - shakeT[ti]) / 0.4) * 0.06; cam.position.x += Math.sin(nowMs / 23) * k; cam.position.y += Math.sin(nowMs / 17) * k; }
       scene.fog = monPass ? fogMon : fogCat; scene.background = monPass ? bgMon : bgCat;
@@ -431,7 +458,7 @@ export async function runFogGame(o) {
           for (const m of q.ms) m.opacity = block ? 0.3 : 1;
         } }
       for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 괴물은 손전등을 켰을 때만 보임
-      renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
+      { const vx = RM ? 0 : ti * hw2; renderer.setViewport(vx, 0, hw2, h); renderer.setScissor(vx, 0, hw2, h); }
       if (top && monPass) {   // 시험용: 오른쪽에 들판 전체(물건도 보임)
         scene.fog = null; hemi.intensity = 1.6; for (const t of tints) t.m.color.copy(t.cat); catG.visible = true; monG.visible = true;
         items.forEach((o, k) => { o.g.visible = true; const keep = o.body.material.opacity; o.body.material.opacity = S.items[k].taken ? 0 : 1; o._keep = keep; });
@@ -454,6 +481,13 @@ export async function runFogGame(o) {
     if (mh) { mh.draw({ phase, t: S.t, left: S.dur - S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? G.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); } }
   }
 
+  if (RM) {
+    let raf = 0; const onSize = () => fit(), obs = new ResizeObserver(onSize); obs.observe(wrap); phase = 'go';
+    RM.on((d) => { if (got) d.ev = [...got.ev, ...d.ev]; got = d; });
+    const loop = () => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; follow(dt); draw(dt); raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
+    const stop = () => { cancelAnimationFrame(raf); obs.disconnect(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('deviceorientation', onOrient); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };
+    return { S, turn(dx) { pend.push([performance.now(), -dx]); }, pitch(el) { tilt[RM.team] = Math.max(-1, Math.min(0.9, el)); }, stop };
+  }
   return new Promise((resolve) => {
     let raf = 0;
     function frame() {
@@ -466,7 +500,7 @@ export async function runFogGame(o) {
         acc += dt;
         while (acc >= 1 / 60) { acc -= 1 / 60; stepOnce(); if (S.over && DEMO) break; if (S.over) { phase = 'end'; endAt = nowMs; break; } }
       }
-      draw(dt);
+      draw(dt); sendSync(nowMs);
       if (phase === 'end' && nowMs - endAt > (team ? 4500 / speed : 3500)) { cleanup(); resolve(G.result()); return; }
       raf = requestAnimationFrame(frame);
     }

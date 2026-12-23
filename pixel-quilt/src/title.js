@@ -219,7 +219,7 @@ if (LIVE) window.__room = openTitleRoom({
   ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
   go: () => { sailing = go(() => window.__room.arrive()); },
   len: (n) => showLen(n, window.__room.boss),
-  start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v) }, () => window.__room.back()),
+  start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, () => window.__room.back()),
   act: (i, m) => board?.act(i, m),
   empty: () => { clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
   link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
@@ -230,5 +230,5 @@ if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop((
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
   const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
-  setTimeout(() => start(20, { linked: () => true, bot: () => bots, send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
+  setTimeout(() => start(20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
 }

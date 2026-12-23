@@ -54,6 +54,9 @@ const CSS = `
 .tg .bees { position: absolute; inset: 0; background: #ffd23f2e; } .tg .bees b { position: absolute; width: 1.2cqw; height: .9cqw; background: #2b2a1e; border: .2cqw solid #ffd23f; border-radius: 50%; }
 .tg .btop { position: absolute; left: 50%; bottom: 2cqh; transform: translateX(-50%); display: grid; justify-items: center; gap: .4cqw; } .tg .btop .ctime { padding: .4cqw 1.2cqw .3cqw; border-radius: 9cqw; background: var(--ink); color: var(--cream); font-size: 1.6cqw; } .tg .btop .ctime:empty { display: none; }
 .tg .bmap { width: 11cqw; height: auto; padding: .4cqw; border-radius: 1cqw; background: #2b3a40a0; }
+.tg .cal { position: absolute; inset: 0; background: #1c3a4299; } .tg .calm { position: absolute; left: 50%; top: 26%; transform: translate(-50%, -50%); padding: 1cqw 2.6cqw .8cqw; border-radius: 2.4cqw; background: var(--cream); color: var(--ink); text-align: center; font-size: 2.8cqw; line-height: 1.3; white-space: nowrap; } .tg .calm small { display: block; font: 1.9cqw/1.4 'Jua', sans-serif; }
+.tg .calp { position: absolute; width: 0; height: 0; transition: left .25s, top .25s; } .tg .calp i { position: absolute; left: -2.6cqw; top: -2.6cqw; width: 5.2cqw; height: 5.2cqw; box-sizing: border-box; border: .7cqw solid var(--c); border-radius: 50%; background: radial-gradient(circle, var(--c) 0 .55cqw, #fff 0 100%); } .tg .calp span { position: absolute; left: 0; top: 3cqw; transform: translateX(-50%); padding: .35cqw 1cqw .3cqw; border-radius: 9cqw; background: var(--c); font-size: 1.5cqw; white-space: nowrap; }
+.tg .calp.b i { left: -3.7cqw; top: -3.7cqw; width: 7.4cqw; height: 7.4cqw; background: none; } .tg .calp.b span { top: -5.6cqw; }
 .tg .cbig { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); padding: .6cqw 2cqw .5cqw; border-radius: 9cqw; background: var(--ink); color: var(--cream); font-size: 2.2cqw; white-space: nowrap; }
 .tg .finfo { position: absolute; left: 1.2cqw; bottom: 3cqh; display: flex; gap: .6cqw; } .tg .finfo span { padding: .4cqw 1cqw .3cqw; border-radius: 9cqw; background: #0a0c14b0; font-size: 1.4cqw; } .tg .finfo span:empty { display: none; }
 .tg .fgauge { left: auto; right: 1.2cqw; } .tg .fvig, .tg .fdark, .tg .fflash { position: absolute; inset: 0; } .tg .fvig { box-shadow: inset 0 0 6cqw 2cqw #b8433a; } .tg .fflash { background: #5fe07a; mix-blend-mode: screen; } .tg .farc { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -63,10 +66,11 @@ const CSS = `
 export const tidy = (h) => h.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/!+|…/g, '');
 /** 단독 시험용 글을 TV 말투로: 그림 문자와 느낌표를 뺌 */
 const clean = (s) => s.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/[!…]+/g, '').replace(/\s+/g, ' ').trim();
+/** 휴대폰에서 게임 장면을 그릴 때도 같은 모양 */
+export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS })); }
 /** o.pins = 머리 위 이름표, o.names = 위쪽 이름 줄(팀 게임은 화면마다 따로 있음) */
 export function createMiniHud(host, team, kinds, { pins: PIN = true, names = true } = {}) {
-  if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS }));
-  const info = INFO[team.game], L = team.look, el = document.createElement('div'), who = (k) => (L[k].slot != null ? `${L[k].slot + 1}P ${L[k].name}` : '컴퓨터'); el.className = 'mh';
+  useHudCss(); const info = INFO[team.game], L = team.look, el = document.createElement('div'), who = (k) => (L[k].slot != null ? `${L[k].slot + 1}P ${L[k].name}` : '컴퓨터'); el.className = 'mh';
   el.innerHTML = `<div class="pins">${kinds.filter(() => PIN).map((k) => `<div class="pin" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : '컴퓨터'}</div>`).join('')}</div><div class="top">${kinds.filter(() => names).map((k) => `<span style="--c:${L[k].color}">${mix(who(k))}</span>`).join('')}<b></b></div><div class="big" role="status"></div><div class="card" hidden></div>`; host.append(el);
   const pins = [...el.querySelector('.pins').children], tops = [...el.querySelector('.top').children], clock = el.querySelector('.top b'), big = el.querySelector('.big'), card = el.querySelector('.card'); let msg = '', at = 0, was = '';
   const set = (key, html, num) => { if (was === key) return; was = key; big.innerHTML = html; big.classList.toggle('num', !!num); };
