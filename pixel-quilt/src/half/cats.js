@@ -1,9 +1,11 @@
-// 새 고양이 일곱 마리(2026-12-24, 캐릭터 채팅에서 만듦): 모델 파일과 물리에 쓰는 값. 파일은 public/figure/cats/<이름>.glb(만들기 tools/cats/pack.mjs), 몸통·팔·다리는 일곱이 똑같고 머리·귀·꼬리·털·얼굴만 다르다.
+// 새 고양이 여덟 마리(2026-12-24, 캐릭터 채팅에서 만듦): 모델 파일과 물리에 쓰는 값. 파일은 public/figure/cats/<이름>.glb(만들기 tools/cats/pack.mjs), 몸통·팔·다리는 모두 똑같고 머리·귀·꼬리·털·얼굴만 다르다.
 // tail = 꼬리 뼈 네 점 [뒤로, 높이] cm, tr = 꼬리 마디 반지름 cm, hr = 머리 공 반지름 cm(모두 같게: 다르게 하면 맞았을 때 날아가는 거리가 고양이마다 달라짐)
 const CAT = { tail: [[6.7, 7.3], [11.4, 5.7], [16.0, 4.55], [21.0, 3.95]], tr: [1.55, 1.55, 1.55], hr: 6.6 };
 const FOLD = { tail: [[6.62, 6.53], [10.16, 6.91], [12.91, 7.35], [16.48, 7.97]], tr: [1.55, 1.73, 1.71], hr: 6.6 };
 const MANUL = { tail: [[6.82, 7.49], [9.59, 5.93], [11.63, 5.05], [14.95, 3.71]], tr: [1.77, 2.17, 2.28], hr: 6.6 };
-export const MODELS = { orange: CAT, calico: CAT, hood: CAT, manul: MANUL, fold_gray: FOLD, fold_cream: FOLD, fold_white: FOLD };
+// ears = 귀가 옆으로 넓어서 팔을 귀 앞쪽으로 드는 고양이(engine.js clearEars). from~to = 손이 이만큼 올라가면, ua·fa = 위팔·아래팔이 향하는 쪽(바깥, 위, 앞)
+const SAND = { tail: [[6.7, 7.24], [10.98, 5.74], [15.04, 4.72], [19.46, 4.06]], tr: [1.38, 1.38, 1.45], hr: 6.6, ears: { from: .1, to: .35, ua: [.5, .35, .8], fa: [.1, .95, .3] } };
+export const MODELS = { orange: CAT, calico: CAT, hood: CAT, manul: MANUL, fold_gray: FOLD, fold_cream: FOLD, fold_white: FOLD, sand: SAND };
 /** 예전 종류 이름으로 부르는 곳(미니게임 단독 페이지)에서는 색이 가까운 고양이로 */
 const OLD = { cheese: 'orange', mack: 'fold_gray', berry: 'fold_white', tux: 'hood', black: 'manul' };
 export const idOf = (kind) => (MODELS[kind] ? kind : OLD[kind] || 'orange');

@@ -47,11 +47,12 @@ export const SEQ = {
 export const CAT = {
   hood:{ opk:.92, fr:1.7, kz:.35, bl:.020, wow:{ os:.92 } }, fold_cream:{ opk:.88, fr:1.35, kz:.5, dl:30, bl:.026 }, fold_white:{ opk:.78, fr:1.6, kz:.5, dl:30, bl:.030, wow:{ os:.86 } },
   manul:{ wide:.13, kl:.5, gy:17, bl:.030, base:{ bw:[-.6,28.5,37,-1.5,-3.5,.8,7.2] }, sad:{ up:.50, upt:8 }, smug:{ up:.50, dn:.20 }, glare:{ up:.52, upt:-5 }, hurt:{ up:.63, dn:.19 } },
+  sand:{ kz:.6, base:{ bw:[1.6,25.5,45,3.4,-7.4,.6,5.8] } },
   fold_gray:{ wide:.07, kl:.75, opk:.74, bl:.030, kz:.5, dl:34, base:{ bw:[-.4,28,38,-.5,-4.5,.8,6.8] }, sad:{ up:.34 }, smug:{ up:.44 }, glare:{ up:.42 }, hurt:{ up:.50 } },
 };
 // 깜빡임 성격: 24장 기준 [감기, 머묾, 뜨기]. 어리고 활기찬 쪽은 짧게, 반쯤 감긴 두 마리는 느릿하게
 const LIVELY = [1.4, 1, 2.8], SLEEPY = [2, 3, 4.2];
-export const TEMPO = { orange:LIVELY, calico:LIVELY, hood:[1.6,1.2,3], fold_cream:LIVELY, fold_white:[1.6,1.2,3], manul:SLEEPY, fold_gray:SLEEPY };
+export const TEMPO = { orange:LIVELY, calico:LIVELY, hood:[1.6,1.2,3], fold_cream:LIVELY, fold_white:[1.6,1.2,3], manul:SLEEPY, fold_gray:SLEEPY, sand:LIVELY };
 
 // ───────── ② 뼈 셈 ─────────
 export const K = 1.24/31.18, F24 = 1/24; const D = Math.PI/180, { sin, cos, abs, min, max, sqrt, exp, PI } = Math;

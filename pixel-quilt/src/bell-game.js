@@ -16,7 +16,7 @@ import { createEars } from './mic.js';
 
 export const BELL_COLOR = { cheese: '#ff9a3c', mack: '#5fa8ff', berry: '#ff77b4', tux: '#b58cff' };
 /** 말판에서 고른 고양이 → 어둠 속 선의 색(이름표 색은 어두워서 까만 화면에 안 보임). 컴퓨터는 회색 */
-const ECHO = { ...BELL_COLOR, calico: '#f3c79a', black: '#63dccb', orange: BELL_COLOR.cheese, hood: BELL_COLOR.tux, fold_gray: BELL_COLOR.mack, manul: '#a5dd62', fold_cream: '#ffe07a', fold_white: BELL_COLOR.berry }, BOT = '#8f96ad';
+const ECHO = { ...BELL_COLOR, calico: '#f3c79a', black: '#63dccb', orange: BELL_COLOR.cheese, hood: BELL_COLOR.tux, fold_gray: BELL_COLOR.mack, manul: '#a5dd62', fold_cream: '#ffe07a', fold_white: BELL_COLOR.berry, sand: '#7fd8cf' }, BOT = '#8f96ad';
 export const BELL_CSS = `
 .bell{position:absolute;inset:0;overflow:hidden;background:#05060c;font-family:'KeduB','Jua',system-ui,sans-serif;color:#fff}
 .bell canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:auto!important}

@@ -79,7 +79,7 @@ export class World {
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export class Cat {
   constructor(world, i, { x = 0, y = 0, z = 0, yaw = 0, obj, kind }) {
-    const { M, RP, RQ } = RIG[kind]; this.RP = RP; this.RQ = RQ;
+    const { M, RP, RQ } = RIG[kind]; this.RP = RP; this.RQ = RQ; this.ears = M.ears;
     this.world = world; this.i = i; this.home = V(x, y, z); this.homeYaw = yaw; this.root = this.home.clone(); this.prev = this.root.clone(); this.vel = V(); this.yaw = yaw; this.mode = 'code'; this.str = 1; this.ko = 0; this.P = idle(i); this.sq = 1; this.sqV = 0; this.sqT = 1; this.blend = 1; this.push = V(); this.boost = {}; this.phase = i; this.tl = V(); this.tw = V(); this.pv = V(); this.prevRel = {}; this.legQ = {}; this.vyaw = yaw; this.passes = [];
     this.obj = obj; this.B = {}; this.obj.traverse((o) => { if (o.isBone) this.B[o.name] = o; });
     this.b = {}; const w = world.w, S_ = (c) => c * K, all = 0xffff, tor = 1 << i, fa = 1 << (i + 4), lm = 1 << (i + 8), own = tor | fa | lm;
@@ -181,13 +181,24 @@ export class Cat {
     }
     if (this.p().y < this.root.y - 4 || !Number.isFinite(this.p().y)) { this.reset(); this.fell = true; }
   }
+  /** 귀가 옆으로 넓은 고양이(cats.js 의 ears = 모래고양이): 손이 귀 높이까지 올라가는 자세면 팔이 귀를 뚫지 않게 귀 앞쪽으로 든다(사용자 결정). 팔을 내린 자세는 그대로 */
+  clearEars(P) {
+    const E = this.ears; if (!E) return P; const R = { ...P }, h = P.head, hi = h.clone().invert();
+    for (const [s, X] of [[1, 'L'], [-1, 'R']]) {
+      const dir = (q) => { const v = V(s, 0, 0).applyQuaternion(q).applyQuaternion(hi); v.x *= s; return v; }, u = dir(P['ua' + X]), f = dir(P['fa' + X]);
+      const w = ease(clamp(((7.6 * u.y + 6 * f.y) / 13.6 - E.from) / (E.to - E.from), 0, 1)); if (w <= 0) continue;
+      const put = (k, v, t) => { const n = v.clone().lerp(V(...t).normalize(), w).normalize(), a = V(v.x * s, v.y, v.z).applyQuaternion(h), b = V(n.x * s, n.y, n.z).applyQuaternion(h); R[k] = Q().setFromUnitVectors(a, b).multiply(P[k]); };
+      put('ua' + X, u, E.ua); put('fa' + X, f, E.fa);
+    }
+    return R;
+  }
   /**
    * 코드가 움직일 때의 근육. 관절마다 '부모를 기준으로 한 자세'를 따라간다 (가슴이 기울면 팔도 같이 기운다).
    * 힘은 덩어리 한가운데가 아니라 관절을 축으로 걸고, 그 아래 달린 부위는 한 몸처럼 같이 돌린다.
    * 그래서 무게와 상관없이 정한 빠르기(f)로 자세에 돌아온다.
    */
   drive() {
-    const dt = DT, P = this.P, l = clamp(S.loose / 100, 0, 1), a = clamp(S.arm / 100, 0, 1);
+    const dt = DT, P = this.clearEars(this.P), l = clamp(S.loose / 100, 0, 1), a = clamp(S.arm / 100, 0, 1);
     const bodyF = Math.exp(lerp(Math.log(2.2), Math.log(.45), l)), bodyZ = lerp(1.6, .6, l), armF = Math.exp(lerp(Math.log(1.3), Math.log(9), a)), armZ = lerp(.3, .75, a);
     for (const k of ORDER) {
       const d = PARTS[k]; if (!d.par) continue;

@@ -8,7 +8,7 @@ export function mugshots(renderer, scene, C, H, unit, size = 192) {
   hid.forEach((o) => { o.visible = false; }); renderer.setClearColor(0, 0); const out = [];
   for (const c of C) {
     const { position: P, rotation: R, scale: S } = c.root, keep = [P.clone(), R.clone(), S.clone()]; P.set(0, 0, 0); R.set(0, -0.32, 0); S.setScalar(unit); c.root.visible = true; c.doll.poseMix([['Idle_Loop', 0, 1]]); c.doll.portrait?.(); c.root.updateMatrixWorld(true);
-    p.setFromMatrixPosition(headOf(c.doll).matrixWorld); const h = Math.max(H * 0.5, H - p.y * 0.86); p.y = (p.y * 0.9 + H) / 2; cam.position.set(p.x, p.y + H * 0.16, p.z + h / 0.33); cam.lookAt(p.x, p.y, p.z);
+    p.setFromMatrixPosition(headOf(c.doll).matrixWorld); const h = Math.max(H * 0.5, H - p.y * 0.86) * (c.doll.wide || 1); p.y = (p.y * 0.9 + H) / 2; cam.position.set(p.x, p.y + H * 0.16, p.z + h / 0.33); cam.lookAt(p.x, p.y, p.z);
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
     const im = g.createImageData(size, size); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const a = (y * size + x) * 4, b = ((size - 1 - y) * size + x) * 4, k = px[a + 3]; for (let j = 0; j < 3; j++) im.data[b + j] = LUT[k ? Math.min(255, px[a + j] * 255 / k) | 0 : 0]; im.data[b + 3] = k; }
     g.putImageData(im, 0, 0); out.push(cv.toDataURL()); c.root.visible = false; P.copy(keep[0]); R.copy(keep[1]); S.copy(keep[2]);

@@ -6,12 +6,12 @@
 import * as THREE from 'three';
 import { start as startPhysics, add, rigOf, body, World, S, DT, V, lerp, clamp, wrap } from './engine.js';
 import { poseOf, HOLD, blend, raise, lean } from './poses.js';
-import { Face, bones as faceBones, keys as faceKeys, face as faceOf } from './face.js';
+import { Face, bones as faceBones, keys as faceKeys } from './face.js';
 import { MODELS, TALL, idOf } from './cats.js';
 import { loadGLB } from '../load-glb.js';
 import { performance as game } from '../pause.js';      // 잠깐 멈추면 고양이도 멈춤
 
-/** 모델을 불러옴. only = 이 종류들만(휴대폰처럼 한 마리면 될 때), 안 쓰면 일곱 마리 모두 */
+/** 모델을 불러옴. only = 이 종류들만(휴대폰처럼 한 마리면 될 때), 안 쓰면 모두 */
 const files = {};
 export async function loadHalf(only) {
   const ids = [...new Set((only || Object.keys(MODELS)).map(idOf))];
@@ -20,6 +20,7 @@ export async function loadHalf(only) {
 /** 게임이 동작 이름을 찾아볼 때 쓰는 목록(동작 파일은 불러오지 않음) */
 export const CLIPS = Object.fromEntries(['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Swim_Idle_Loop', 'Push_Loop', 'Dance_Loop', 'Sitting_Idle_Loop', 'Hit_Knockback', 'LayToIdle'].map((n) => [n, null]));
 const clock = () => window.__clock ?? game.now() / 1000, HIP_Y = .37;
+const FINE = { fine: .0085 };      // 얼굴 값이 이만큼 바뀌어야 다시 셈함
 const live = []; const MAX = 14;   // 물리 세계는 오래 안 그린 고양이 것부터 치운다(타이틀·미니게임을 오가며 쌓이지 않게)
 export const stat = { ms: 0, steps: 0, face: 0 };   // 시험용: 물리와 얼굴에 쓴 시간
 /** 그 종류의 고양이 모두에게 표정을 정해 줌(미니게임 결과처럼 고양이를 직접 들고 있지 않은 곳에서) */
@@ -51,7 +52,7 @@ class HalfDoll extends THREE.Group {
       o.material = mat[n] ??= new THREE.MeshStandardMaterial({ name: n, map: o.material.map, roughness: eye ? .42 : .8 }); if (o.material.map) o.material.map.anisotropy = 4;
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (eye) for (const k of ['castShadow', 'receiveShadow']) Object.defineProperty(o, k, { get: () => false, set() {} });      // 눈알은 그림자를 안 만듦
     });
-    this.mats = Object.values(mat); this.face_ = new Face(rigOf(this.model).face, { fine: .0085 }); this.fb = faceRig(this.model); this.kids = this.B.Head.children; this.head0 = this.B.Head.position.clone(); for (const n in this.fb) if (n !== 'Head') this.B[n].matrixAutoUpdate = false; this.mood = 'base'; this.kept = 9; this.wish = null; this.target = null;
+    this.mats = Object.values(mat); this.face_ = new Face(rigOf(this.model).face, FINE); this.fb = faceRig(this.model); this.kids = this.B.Head.children; this.head0 = this.B.Head.position.clone(); for (const n in this.fb) if (n !== 'Head') this.B[n].matrixAutoUpdate = false; this.mood = 'base'; this.kept = 9; this.wish = null; this.target = null;
     this.mix = [['Idle_Loop', 0, 1]]; this.now = {}; this.arms = 0; this.m = { v: 0, air: 0, side: 1, vy: 0, top: 3 }; this.idx = live.n = (live.n || 0) + 1;
     this.wp = V(); this.wq = new THREE.Quaternion(); this.ws = V(); this.pp = V(); this.root0 = V(); this.squash = V(1, 1, 1); this.draw();
   }
@@ -110,7 +111,7 @@ class HalfDoll extends THREE.Group {
   /** 볼 곳(세계의 점). null 이면 혼자 두리번 */
   look(p) { this.target = p; }
   /** 사진 찍기(이름표 얼굴 mugs.js): 가만히 선 자세와 평소 얼굴로. 다음 장면부터는 다시 저절로 움직임 */
-  portrait() { if (this.c) this.stop(); this.wish = null; this.draw(faceOf(this.model, 'base', this.face_.d)); }
+  portrait() { if (this.c) this.stop(); this.wish = null; this.mood = 'base'; this.kept = 9; this.face_ = new Face(this.face_.d, FINE); this.draw(); }
   act(dt, has, limp) {
     const f = this.face_, w = this.wish; if (w && (w.t -= dt) <= 0) this.wish = null; this.kept += dt;
     const want = this.wish && (this.wish.over || !limp) ? this.wish.name : limp ? 'hurt' : MOOD.find(([k]) => has(k) > .5)?.[1] || 'base';
@@ -135,5 +136,5 @@ const ONE = V(1, 1, 1);
 export function makeHalfDoll(rig, kind) {
   const o = new HalfDoll(kind), bob = new THREE.Group(); bob.position.set(0, .99, .02); o.add(bob); const no = () => {};
   const poseMix = (mix) => { o.mix = mix.filter((x) => x[2] > 0); if (!o.mix.length) o.mix = [['Idle_Loop', 0, 1]]; };
-  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), portrait: () => o.portrait() };
+  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), portrait: () => o.portrait(), wide: MODELS[o.model].ears ? 1.24 : 1 };      // wide = 얼굴 사진을 이만큼 멀리서(귀가 옆으로 넓은 모래고양이)
 }

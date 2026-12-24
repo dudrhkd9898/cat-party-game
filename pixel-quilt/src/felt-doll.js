@@ -29,7 +29,7 @@ export const DOLL_KINDS = {
 // 페이지들이 window.CAT_USER || './figure/cat-user.glb' 를 읽으므로 이 모듈이 먼저 정해 둔다.
 // 2026-12-23: 스코티시 폴드(?cat=fold), 모래고양이(?cat=sand)
 export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb', new: './figure/animals-cat.glb', half: './figure/cats/' };
-// 2026-12-24: ?cat=half = 새 고양이 일곱 마리(텍스처·표정) + 반반 물리(half/doll.js, 모델 목록 half/cats.js), ?cat=new = 얼굴 없는 새 체형에 동작 파일만 튼 것(비교용)
+// 2026-12-24: ?cat=half = 새 고양이 여덟 마리(텍스처·표정) + 반반 물리(half/doll.js, 모델 목록 half/cats.js), ?cat=new = 얼굴 없는 새 체형에 동작 파일만 튼 것(비교용)
 const HALF_ON = new URLSearchParams(location.search).get('cat') === 'half';
 {
   const qc = new URLSearchParams(location.search).get('cat');
