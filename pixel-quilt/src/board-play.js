@@ -197,7 +197,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     const what = mini ? '' : '제비뽑기 ', r = g.setRanks(R.order, { stam: R.stam }); hud(); say(R.won ? R.title : `${what}1등 ${pn(R.order[0])}`);
     for (const c of cats) { const k = 'p' + c.slot; push(c.slot, { head: R.won ? (R.won.includes(k) ? '이겼어요' : '졌어요') : `${what}${P(k).rank}등`, sub: `이번 라운드 체력은 ${P(k).stam}이에요` }); }
     await X.wait(2.2);
-    if (r.frontCrown) { say(`왕좌 앞에 고양이가 있어서 ${pn(r.frontCrown)}${josa(cat(r.frontCrown).name, '이', '가')} 왕관을 받아요`); hud(); await X.wait(2); }
+    if (r.frontCrown) { say(`왕좌 앞에 고양이가 있어서 ${pn(r.frontCrown)}${josa(cat(r.frontCrown).name, '이', '가')} 왕관을 받아요`); hud(); const w = P(r.frontCrown); await X.wait(1.4); if (S.phase !== 'over' && N[w.pos].kind === 'front') await lockShow(ix(w.kind), w.crowns, { slot: cat(w.kind).slot }); }
     if (S.phase !== 'over' && R.bonus) await openBox(R.bonus, `가장 많이 찾은 ${pn(R.bonus)}에게 상자`);
     if (S.phase !== 'over') await openBox(r.lastBox, `꼴찌 ${pn(r.lastBox)}에게 상자`);
     if (S.phase === 'event') await event();
@@ -274,7 +274,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       if (c) hp.spend(c, r.cost);
       if (r.type === 'boo') { await X.hop(i, r.at, { how: r.how }); X.scare(r.at); hpShow(null); X.showMarks([]); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); await tip('boo'); return; }
       await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35, how: r.how }); if (c) X.mark(r.to)?.remove(); hud(); if (r.how) await tip(r.how); if (N[r.to].kind === 'shelf') await tip('shelf');
-      if (r.front) { if (!r.win) { await tip('front'); say(`왕관 ${WIN_CROWNS}개가 있어야 올라가요`); await X.wait(1.6); say(''); } break; }
+      if (r.front) { if (!r.win) { await tip('front'); hpShow(null); X.showMarks([]); await lockShow(i, p.crowns, { slot: cat(k).slot }); } break; }
       await X.wait(0.12);
     }
     hpShow(null); X.showMarks([]);
@@ -296,6 +296,12 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     while ([...lesson.left].some((q) => net.linked(q)) && clock() - t0 < sec) await X.wait(0.1); if (bot(cats[0].slot)) await X.wait(1.5); lesson = null; return id;
   }
   /** 진짜 규칙 상태(g)는 건드리지 않고 장면만 움직임: 주사위 → 칸 고르기 → 뛰기 → 추락 → 왕관 → 왕좌 → 세 줄 */
+  /** 왕좌 앞 자물쇠를 가까이 보며 k 의 왕관을 채움. 3개면 케이지까지 열림, 모자라면 다시 꺼짐. 휴대폰은 왕관이 박힐 때마다 짧게 울림 */
+  async function lockShow(i, n, { fast = false, slot = null } = {}) {
+    const open = n >= WIN_CROWNS, T = [1, 480], at = X.C[i].pos.clone().add({ x: 0, y: 0.75, z: 0 }); for (let j = 0; j < n; j++) T.push(j === WIN_CROWNS - 1 ? 60 : 25, 635); if (open) T.push(260);
+    X.follow(null); X.frame([X.cage.look().add({ x: 0, y: 0.35, z: 0 }), X.C[i].pos], { min: 5, pad: 1.12 }); await X.wait(0.75); if (slot != null) push(slot, { head: open ? '왕좌가 열려요' : 'TV를 봐 주세요', bz: T }); await X.cage.fill(n, at, { fast });
+    if (!open) { await X.wait(0.9); await X.cage.clear(); return; } await X.cage.unlock({ fast }); await X.wait(0.2);
+  }
   async function practice() {
     const k = keys[0], [A, Bc] = route.forks[0].ways[0].cells, st = 4, a = { id: A, e: 'a', i: 0, steps: 1, cost: 1, lo: 1, hi: 4, crown: false, x: +X.stand(A).x.toFixed(2) }, b = { ...a, id: Bc, e: 'b', cost: null, x: +X.stand(Bc).x.toFixed(2), next: [] }; a.next = [b]; const tree = [a], got = {}; turnOf = k; hud();
     X.follow(null); X.frame([X.C[0].pos, X.stand(A), X.stand(Bc)], { min: 6 }); hpShow(k, st); showWalk(tree, [a, b]); hp.use([a, b]); fx.step(1, 5, '주사위 굴리기'); say('주사위를 당겼다 놓아요');
@@ -306,10 +312,10 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     say('물음표는 밟아 봐야 알아요'); await X.wait(0.9); jump('b', 4, 2); const m = X.mark(Bc); if (m) { m.classList.add('spin'); await spin(m.querySelector('i'), 1, 4, 4, (v) => hp.reel(b, v)); } hp.fix(b, 4); await X.wait(0.5);
     fx.step(4, 5, '추락'); say('하트가 모자라면 떨어져요'); hp.bump(1); hp.spend(null, 99); await X.fall(0, Bc, route.start, {}); hpShow(null); X.showMarks([]); for (const c of deep(2)) push(c.slot, { stam: 0, head: '떨어졌어요', sub: '하트 4개가 필요했어요' }); await X.wait(0.8);
     const C = [A, Bc].find((q) => N[q].special !== 'crown'); X.addCrown(C); X.puff(X.stand(C)); fx.step(5, 5, '왕관과 왕좌'); say('왕관 칸에 멈추면 왕관을 얻어요'); await X.wait(1.3); await X.hop(0, C); X.takeCrown(C); X.cheer(0); await X.wait(1.5); X.cheer(0, false);
-    X.puff(X.C[0].pos, 10, 0.5); X.place(0, route.front); turnOf = null; hud(); X.frame([X.stand(route.front), X.stand(route.top)], { min: 7, cut: true }); say(`왕관 ${WIN_CROWNS}개를 모아 왕좌에 먼저 오르면 이겨요`); await X.wait(2.6); await X.hop(0, route.top); X.puff(X.C[0].pos, 12, 0.6); X.cheer(0); await X.wait(1.4);
+    X.puff(X.C[0].pos, 10, 0.5); X.place(0, route.front); turnOf = null; hud(); X.frame([X.stand(route.front), X.stand(route.top)], { min: 7, cut: true }); say(`왕관 ${WIN_CROWNS}개를 모아 왕좌에 먼저 오르면 이겨요`); await X.wait(1); await lockShow(0, WIN_CROWNS, { fast: true }); await X.hop(0, route.top); X.puff(X.C[0].pos, 12, 0.6); X.cheer(0); await X.wait(1.4);
     fx.step(0); const e = $('brule'), cr = svg(CROWN, 'c'), he = svg(HEART, 'h'); e.innerHTML = `<div><i>${cr.repeat(3)}</i><span>왕관을 ${mix(WIN_CROWNS)}개 모아 왕좌에 오르면 이겨요</span></div><div><i>${he.repeat(3)}</i><span>미니게임을 잘할수록 하트를 많이 받아요</span></div><div><i><b>?</b>${he}</i><span>하트보다 비싼 칸을 밟으면 떨어져요</span></div>`; e.classList.add('on'); say('');
     await together(() => ({ stam: 0, head: '이제 진짜로 시작해요', sub: 'TV의 세 줄만 기억하면 돼요', opts: [{ v: 'ok', b: '준비' }] }), (slot, q) => { if (q.t !== 'act') return false; push(slot, { stam: 0, head: '준비 끝', sub: '다른 고양이를 기다리는 중' }); return true; }, 14);
-    e.classList.remove('on'); X.cheer(0, false); X.place(0, route.start);
+    e.classList.remove('on'); X.cheer(0, false); X.place(0, route.start); X.cage.reset();
   }
   async function play() {
     if (intro !== false && (intro || cats.some((c) => net.linked(c.slot) && !bot(c.slot)))) {
@@ -319,7 +325,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     X.overview(true); hud(); tell('냥봉섬에 도착', 'TV를 봐 주세요'); say(`왕관 ${WIN_CROWNS}개를 모아 왕좌에 먼저 오르면 이겨요`); await X.wait(2.6); say('');
     X.frame(X.C.map((c) => c.pos), { min: 7 }); await X.wait(1.1); big('시작', { ms: 1000 }); await X.wait(1.4);
     while (S.phase !== 'over') { if (S.phase === 'rank') await ranks(); else { await turn(); if (S.phase === 'over') break; await X.wait(0.5); g.nextTurn(); } }
-    const w = S.winner, i = ix(w); turnOf = w; hud(); X.follow(null); X.frame([X.stand(route.front), X.stand(route.top)], { min: 7 }); await X.wait(1); await X.hop(i, route.top); X.cheer(i); X.puff(X.C[i].pos, 12, 0.6); return ending(w, i);
+    const w = S.winner, i = ix(w); turnOf = w; hud(); say(''); await lockShow(i, WIN_CROWNS, { slot: cat(w).slot }); X.frame([X.stand(route.front), X.stand(route.top).add({ x: 0, y: 0.5, z: 0 })], { min: 6 }); await X.wait(0.3); await X.hop(i, route.top); X.cheer(i); X.puff(X.C[i].pos, 12, 0.6); return ending(w, i);
   }
   /** 엔딩(2026-12-24 사용자): 1등이 왕좌에 앉고, 옆에서 캣타워가 솟아 나머지가 순위대로 앉음 → 휴대폰에서 '한 판 더'나 '고양이 다시 고르기' */
   async function ending(w, i) {

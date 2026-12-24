@@ -31,7 +31,7 @@ function pick(m) {
 for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
 let padId = 0, screen = null;
-function pad(v) { const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }
+function pad(v) { if (v.bz) navigator.vibrate?.(v.bz); const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }
 /** 전체 화면과 화면 방향 고정: 안드로이드만 됨. 전체 화면은 누를 때만 켤 수 있고, 방향 고정은 전체 화면에서만 됨. 아이폰은 둘 다 막혀 있어 화면을 돌려 그림(land.js) */
 let way = 'portrait';
 function hold(w = way) { if (document.fullscreenElement) window.screen.orientation?.lock?.(way).catch(() => {}); }

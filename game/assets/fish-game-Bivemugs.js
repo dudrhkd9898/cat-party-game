@@ -1,0 +1,1 @@
+export{i as runFishGame}from"./fish-game-BL5OCMMd.js";

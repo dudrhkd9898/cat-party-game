@@ -9,6 +9,7 @@ import { loadFootholds } from './foothold.js';
 import { loadSign } from './sign-post.js';
 import { loadClouds } from './cloud.js';
 import { loadProps, propMaterial, prop } from './props.js';
+import { createCage } from './throne-cage.js';
 import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -26,7 +27,7 @@ const crownGeo = new THREE.ExtrudeGeometry(CROWN, { depth: 16, bevelEnabled: tru
 
 /** 판 하나의 장면. route = makeIslandRoute(…), cats = [{doll, slot, color}] */
 export async function buildScene(renderer, tv, route, cats, clock) {
-  const [T, geo, signGeo, cloudGeo, plantGeo] = await Promise.all([loadTerrain(), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds(), loadPlants()]), { look, meta, U: sky } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
+  const [T, geo, signGeo, cloudGeo, plantGeo, cageGeo] = await Promise.all([loadTerrain(), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds(), loadPlants(), loadProps('cage')]), { look, meta, U: sky } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
   const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight('#fff4dc', SUN); sun.castShadow = true; sun.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target, landSky(sky), T.group, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 2.05));   // 둘레 빛은 고양이에게만 듣는다(지형·발판 재질은 제 계산을 씀)
   look.uniforms.uIslSunMax.value = SUN; const plants = createPlants(plantGeo, sky); scene.add(plants.group);
@@ -35,10 +36,11 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const board = buildBoard(look.plainMaterial('#ffffff', { vertexColors: true }), [T.terrain], data, { rock: [T.rock], step: set.step, shelf: set.shelf, altar: plants.throne }); scene.add(board);
   const stands = Object.assign(set.stands, board.userData.stands), N = route.nodes;
   for (const b of data.bridges) { const [p, q] = b.ins.map((i) => stands[i]); stands[b.node] = p.clone().add(q).multiplyScalar(0.5).add(V(0, -0.07 * p.distanceTo(q) - 0.02, 0)); }
-  const stand = (id) => stands[id].clone();
+  { const f = stands[route.front]; f.z += 0.5; const h = T.high(f.x, f.z); if (Math.abs(h - f.y) < 0.5) f.y = h + 0.02; }      // 왕좌 앞에 서는 자리: 케이지(throne-cage.js)와 자물쇠가 가려지지 않게 조금 앞
+  const stand = (id) => stands[id].clone(), throneAt = stand(route.top).add(V(0, -0.5, 0));
 
   set.dots(); set.plant(board.userData.spots);
-  plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0)))]);
+  plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0))), ...Array.from({ length: 10 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.6283) * 0.85, 0.2, Math.cos(i * 0.6283) * 0.85)))]);
   const gold = new THREE.MeshStandardMaterial({ color: '#ffcf33', emissive: '#8a5200', emissiveIntensity: 0.5, roughness: 0.45 });      // 어질어질 별
 
   // 돌·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
@@ -168,7 +170,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
       q0.setFromUnitVectors(v2, up); q1.identity().slerp(q0, k); a.parent.getWorldQuaternion(q0); a.quaternion.premultiply(q0.clone().invert().multiply(q1).multiply(q0)); a.updateMatrixWorld(true);
     }
   }
-  let shakeT = -9;
+  let shakeT = -9, shakeK = 1;
+  const cage = createCage({ G: cageGeo, mat: propMaterial(sky, { rim: 0.4, color: '#fff3ea' }), scene, cam, at: throneAt, high: T.high, crownGeo, run, wait, puff, shake: (k) => { shakeT = t; shakeK = k; } });
   function drawCat(c) {
     const b = t - c.qT, q = c.q + (b < 1.2 ? c.amp * Math.exp(-7 * b) * Math.cos(b * 21) : 0);
     c.doll.poseMix(c.mix || [[c.sit ? 'Sitting_Idle_Loop' : c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); c.doll.swish(t, 1);
@@ -217,7 +220,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (track) { goal.p.copy(track.c.pos).add(v1.set(0, 0.5, 0)); goal.d = track.d; ease = 5; const dir = dirOf(goal.yaw, goal.pit); if (!seen(track.c.pos, dir, goal.d)) { for (const [y, p] of [[0, 0.36], [0.5, 0.3], [-0.5, 0.3], [0, 0.7], [0.9, 0.5], [-0.9, 0.5], [0, 1]]) if (seen(track.c.pos, dirOf(y, p), goal.d)) { goal.yaw = y; goal.pit = p; break; } } }
     const k = 1 - Math.exp(-ease * dt); now.p.lerp(goal.p, k); now.d = Math.exp(lerp(Math.log(now.d), Math.log(goal.d), k)); now.yaw = lerp(now.yaw, goal.yaw, k); now.pit = lerp(now.pit, goal.pit, k);
     cam.position.copy(now.p).addScaledVector(dirOf(now.yaw, now.pit), now.d); cam.lookAt(now.p);
-    const sh = t - shakeT; if (sh < 0.5) { const a = 0.05 * (1 - sh * 2) ** 2; cam.position.x += a * Math.sin(sh * 60); cam.position.y += a * Math.sin(sh * 47); }
+    const sh = t - shakeT; if (sh < 0.5) { const a = 0.05 * shakeK * (1 - sh * 2) ** 2; cam.position.x += a * Math.sin(sh * 60); cam.position.y += a * Math.sin(sh * 47); } else shakeK = 1;
     cam.updateMatrixWorld(); T.update(t); v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
     let nS = 0; for (const c of C) { drawCat(c); if (c.dizzy > 0) for (let j = 0; j < 3 && nS < 3; j++) { const m = stars[nS++], a = t * 5 + j * 2.09; m.visible = true; m.position.copy(c.pos).add(v1.set(Math.cos(a) * 0.22, CAT_H * 0.75, Math.sin(a) * 0.22 + 0.1)); m.rotation.y = a; } } for (; nS < 3; nS++) stars[nS].visible = false;
@@ -226,6 +229,6 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   const film = createFilm(renderer, sky);
   function resize(w, h, pr) { cam.aspect = w / h; cam.setViewOffset(w, h, -SHIFT * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); if (podium) scene.remove(podium); C.forEach((c) => { c.root.visible = true; }); film.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towers, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  function dispose() { scene.remove(T.group); if (podium) scene.remove(podium); C.forEach((c) => { c.root.visible = true; }); film.dispose(); cage.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towers, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }
