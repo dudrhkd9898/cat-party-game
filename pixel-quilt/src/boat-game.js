@@ -9,6 +9,7 @@
 //   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
+import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';

@@ -2,7 +2,7 @@
 // {id, s: 'how'(시연, 준비 단추) | 'play', btn: {t 글, cd 다시 쓸 때까지 초, of 전체 초, hot 지금 눌러야 함, hold 누르는 동안}, btn2 둘째 버튼, up: 위로 휘두르기만 버튼으로 침, bz: [번호, 진동]
 //  ctl 조작: stick 조이스틱(기본) | barh·barv 레버 | oars 노 둘 | aim 휴대폰 돌리기·끌기 | gun 화면이 위로 가게 쥐고 TV 겨누기(pointing.js), role 맡은 일, scene 휴대폰에도 우리 팀 화면을 그림(안개 미로: 상태는 sync 로 옴), drag 끄는 빠르기, map 숨은 왕의 지도}
 // s: 'cal' = 겨누기 맞추기: i 번째 자리(0~4)를 겨눠 버튼 → {t:'cal', id, i} / 이미 맞춰 봤으면 has / 센서가 없으면 none / 잘못 맞췄으면 bad
-// how 에서 팀 게임: team·tint, roles [{v, b, s}], pick 내가 고른 것, mate {b, pick}, clash 겹침, can 준비할 수 있음 / 왕 사냥: lines 안내
+// how: lines 안내, go 버튼 글(없으면 준비) / s: 'pick' 역할 고르기(TV role-pick.js): team·tint, roles [왼쪽, 오른쪽] {v, b, s, i}, pick 내가 고른 것, lock 짝이 먼저 가져간 역할, mate {b, pick}
 // 보내는 것: {t:'in', id, x, y}(조이스틱·레버, 1초에 30번까지) · {t:'in', id, ax, ay, el}(돌린 만큼: 오른쪽·위 +, 고개) · {t:'hit', id, sw 휘두름, n: 2 둘째, hold: 1|0, p 노 세기} · {t:'sel', id, v 역할} · {t:'act', id, v:'ready'}
 import { mix } from './pad-view.js';
 import { inside } from './land.js';
@@ -114,8 +114,8 @@ export function createMini(el, send) {
   pad.onpointermove = (e) => { if (e.pointerId !== aid) return; const p = inside(pad, e.clientX, e.clientY), [gx, gy] = v?.drag || [0.006, 0.006]; turn((p[0] - at[0]) * gx, -(p[1] - at[1]) * gy); at = p; };
   addEventListener('deviceorientation', (e) => { if (!on || e.alpha == null || e.beta == null || e.gamma == null) return; aimP = pointDir(e.alpha, e.beta, e.gamma, turnOf()); pointed(); });
   addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; view3?.pitch(el0); if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
-  ok.onclick = () => { ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
-  rs.onclick = (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'sel', id: v.id, v: b.dataset.v }); navigator.vibrate?.(12); } };
+  ok.onclick = () => { if (v?.s !== 'pick') ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
+  rs.onclick = (e) => { const b = e.target.closest('button'); if (b) side([...rs.children].indexOf(b)); };
   addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'gun' || ctl === 'oars' || r.mag <= (v?.shake ? 9 : 16)) return; const n = performance.now(); if (n - swing > (v?.shake ? 90 : 600)) { swing = n; hit(true); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pid != null) drop(); let0(); } });
   /** 숨은 왕의 지도: 덤불 칸(1 덤불 · 0 빈 땅 · 2 막힌 칸)과 내 자리 */
@@ -125,24 +125,26 @@ export function createMini(el, send) {
     for (const [px, py] of m.foe) { g.fillStyle = '#5a3427'; g.beginPath(); g.arc(px * map.width, (1 - py) * map.height, 7, 0, 7); g.fill(); }
     g.fillStyle = '#fff4da'; g.strokeStyle = '#5a3427'; g.lineWidth = 3; g.beginPath(); g.arc(m.me[0] * map.width, (1 - m.me[1]) * map.height, 9, 0, 7); g.fill(); g.stroke();
   }
-  /** 시연 때: 팀 게임이면 역할 둘, 왕 사냥이면 안내 */
+  /** 시연 때의 안내 글, 또는 역할 고르기: 왼쪽 역할 · 준비 · 오른쪽 역할 */
   function drawTalk(m) {
-    const T = m.s === 'how' && (m.roles || m.lines); talk.hidden = !T; (T ? talk : el).append(ok); if (!T) return;
-    if (m.lines) { rs.style.display = 'block'; rs.innerHTML = `<ul>${m.lines.map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; return; }
-    rs.style.display = ''; rs.innerHTML = m.roles.map((r) => { const mine = m.pick === r.v, his = m.mate.pick === r.v; return `<button data-v="${r.v}" class="${mine ? 'on clay' : 'dent'}" aria-pressed="${mine}">${r.b}<small>${r.s}</small><em>${[mine && '나', his && mix(m.mate.b)].filter(Boolean).join(', ')}</em></button>`; }).join('');
+    const P = m.s === 'pick', T = P || (m.s === 'how' && m.lines); talk.hidden = !T; talk.classList.toggle('sides', P); (T ? talk : el).append(ok); if (!T) return;
+    rs.style.display = P ? '' : 'block'; if (!P) { rs.innerHTML = `<ul>${m.lines.map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; return; }
+    rs.innerHTML = m.roles.map((r) => { const mine = m.pick === r.v, his = m.mate?.pick === r.v; return `<button data-v="${r.v}" class="${mine ? 'on clay' : 'dent'}" aria-pressed="${mine}"${m.lock === r.v ? ' disabled' : ''}>${icon(r.i)}${r.b}<small>${his ? mix(m.mate.b) : r.s}</small></button>`; }).join('');
   }
+  const side = (i) => { if (v?.s !== 'pick' || v.ready || v.roles[i].v === v.lock || v.roles[i].v === v.pick) return; send({ t: 'sel', id: v.id, v: v.roles[i].v }); navigator.vibrate?.(12); };
+  let sx = null; talk.addEventListener('pointerdown', (e) => { sx = inside(talk, e.clientX, e.clientY)[0]; }); talk.addEventListener('pointerup', (e) => { const d = sx == null ? 0 : inside(talk, e.clientX, e.clientY)[0] - sx; sx = null; if (Math.abs(d) > 45) side(d < 0 ? 0 : 1); });      // 옆으로 밀어도 됨
   return {
     show(view) {
       const m = view.mini, fresh = !v || v.id !== m.id || v.s !== m.s; v = m; on = true; el.style.setProperty('--me', m.tint || view.color);
       if (m.s === 'cal' && step !== m.i) { step = m.i; if (m.i === 0 && !m.again) { pts = []; clearTimeout(calT); if (fit) { send({ t: 'cal', id: m.id, has: true }); } else calT = setTimeout(() => { if (on && v?.s === 'cal' && !aimP) send({ t: 'cal', id: m.id, none: true }); }, 1500); } } else if (m.s !== 'cal') step = -1;
-      if (fresh) { el.classList.toggle('play', m.s !== 'how'); smooth = null; sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
+      if (fresh) { el.classList.toggle('play', m.s !== 'how' && m.s !== 'pick'); smooth = null; sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
       $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}${m.role || m.team ? ` · ${m.role || m.team}` : ''}`;
-      const c = m.ctl || 'stick', T = m.s === 'how' && (m.roles || m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
+      const c = m.ctl || 'stick', T = m.s === 'pick' || (m.s === 'how' && m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
       stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar dent ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim' && c !== 'gun'; pad.innerHTML = m.s === 'cal' ? `<b>${mix(m.i + 1)} / ${mix(5)}</b>휴대폰 화면이 위로 가게 들고<br>TV의 동그라미를 겨눈 다음<br>버튼을 눌러요` : c === 'gun' ? '휴대폰 화면이 위로 가게 들고<br>TV를 겨눠요' : '휴대폰을 돌리거나<br>여기를 끌어요'; pad.dataset.i = m.s === 'cal' ? m.i : ''; el.classList.toggle('aiming', c === 'aim' || c === 'gun'); map.hidden = !m.map; if (m.map) drawMap(m.map);
       if (fresh) { micShow(); if (m.mic && micOn && !mic?.on) micStart(); if (!m.mic) micStop(); vo = 0; }
       if (m.s === 'how' && m.fog) import('./fog-game.js').catch(() => {}); openScene(m.s === 'play' ? m.scene : null);      // 시연을 보는 동안 미리 받아 둠
-      if (fresh || m.s === 'how') drawTalk(m);
-      ok.disabled = !!m.ready || m.can === false; ok.textContent = m.ready ? '기다리는 중' : m.clash ? '역할이 겹쳤어요' : m.can === false ? '역할을 골라요' : '준비';
+      if (fresh || m.s === 'how' || m.s === 'pick') drawTalk(m);
+      if (m.s === 'pick') { ok.disabled = !m.pick; ok.textContent = m.ready ? '준비 취소' : '준비'; } else { ok.disabled = !!m.ready; ok.textContent = m.ready ? '기다리는 중' : m.go || '준비'; }
       [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar1 = act.children[0]; act.hidden = !b; if (!b) return; act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); if (m.map && !fresh) return; bar1.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar1.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
       if (m.bz && m.bz[0] !== bz) { bz = m.bz[0]; navigator.vibrate?.(m.bz[1]); }
     },

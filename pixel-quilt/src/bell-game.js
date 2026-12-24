@@ -1,5 +1,6 @@
 // 개인전 미니게임 "방울 훔치기" 화면(2026-12-24 첫 판). 규칙 game/bell-rules.js, 선 그리기 bell-look.js, 배 bell-scene.js, 마이크 mic.js.
 // 혼자 해 보는 판(나 1마리 + 컴퓨터 3마리, 또는 관전)과, team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌). 시연 → 모두 준비하면 again 으로 한 번 더 불러 진짜 판.
+import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, bellWave, createFlow } from './mini-sfx.js';
 import { sfxLevel } from './sfx.js';
 import * as THREE from 'three';

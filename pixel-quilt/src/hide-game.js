@@ -4,6 +4,7 @@
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
+import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';

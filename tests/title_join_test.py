@@ -86,7 +86,13 @@ async def main():
         i = await turn_to("[data-k=box]"); items = await tv.evaluate("window.__board.pending.id"); await ph[i].screenshot(path=str(OUT / "pad_box.png")); await ph[i].evaluate(SHAKE.replace("k < 7", "k < 4")); await tv.wait_for_timeout(2500); check("덜 흔들면 안 열림", [await tv.evaluate("window.__board.pending?.id"), await ph[i].evaluate("window.__join.thing.state.mode")], [items, "shake"]); await ph[i].evaluate("setInterval(() => { if (window.__join.thing?.state?.mode === 'open') window.__opened = 1; }, 30)"); await step(ph[i])
         await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {items}", timeout=20000); await ph[i].wait_for_function("window.__opened", timeout=15000); check("흔들다 멈추면 상자가 열림", await ph[i].evaluate("window.__opened"), 1); await ph[i].screenshot(path=str(OUT / "pad_box_open.png"))
         i = await turn_to("[data-v=roll]"); await tv.wait_for_timeout(500); check("차례인 휴대폰만 단추", [bool(await btns(g)) for g in ph], [k == i for k in range(4)])
-        await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) { q.off = performance.now(); window.__late = (window.__late || 0) + 1; } }, 100)")   # 시험 기계가 느려 휴대폰 신호가 늦어도 대신 고르지 않게(늦은 적이 있으면 아래에 적힘)
+        # 잠깐 멈춤: 남의 차례인 휴대폰의 이름표 → 모두 멈춤 화면 → 음악 작게 → 다른 휴대폰에서 이어하기
+        k = (i + 1) % 4; await ph[k].click("#pad .pad .who"); await tv.wait_for_function("document.getElementById('tv').classList.contains('paused')", timeout=20000); seen = "getComputedStyle(document.querySelector('#pad .pmenu')).display"
+        for g in ph: await g.wait_for_function(f"{seen} === 'grid'", timeout=20000)
+        await ph[k].click("#pad .pmenu [data-v=music][data-d='-1']"); await tv.wait_for_function("window.__sfx.vol.music === 7", timeout=20000); await ph[i].evaluate("document.querySelector('#pad [data-v=roll]').click()"); await tv.wait_for_timeout(500); check("멈춘 동안에는 진행 안 됨", await now(), i)
+        await tv.screenshot(path=str(OUT / "board_pause.png")); await ph[k].screenshot(path=str(OUT / "pad_pause.png")); await ph[i].click("#pad .pmenu .go"); await tv.wait_for_function("!document.getElementById('tv').classList.contains('paused')", timeout=20000)
+        for g in ph: await g.wait_for_function(f"{seen} === 'none'", timeout=20000)
+        check("이어하면 하던 데서", await now(), i); await tv.evaluate("window.__hold = setInterval(() => { const q = window.__board.pending; if (q && q.off != null) { q.off = performance.now(); window.__late = (window.__late || 0) + 1; } }, 100)")   # 시험 기계가 느려 휴대폰 신호가 늦어도 대신 고르지 않게(늦은 적이 있으면 아래에 적힘)
         for _ in range(20):   # 발판이 둘 넘게 나오는 차례까지
             i = await turn_to(""); await roll(ph[i])
             if await ph[i].evaluate("document.querySelectorAll('#pad .fh').length >= 2"): break

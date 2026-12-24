@@ -2,6 +2,7 @@
 // 휴대폰이 없는 team: 모두 컴퓨터가 움직이고(내가 고른 고양이만 아래 조작판으로), 화면·큰 글자·결과는 board-mini.js 가 주는 team 과 같음
 import { verdict } from './board-mini.js';
 import { INFO } from './mini-hud.js';
+import { music } from './sfx.js';
 const NAME = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' }, COLOR = { cheese: '#ef9a3d', mack: '#6f86b5', berry: '#e8709a', tux: '#4b4a5e' };
 const CSS = `
 @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
@@ -14,6 +15,6 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
 export const watching = (on) => { document.body.classList.toggle('watch', on); dispatchEvent(new Event('resize')); };
 /** game = INFO 의 이름, kinds = 고양이 넷(앞에서부터 1P~4P), teams = 2대2, king = 왕 사냥의 왕 */
 export function soloTeam(game, { kinds, teams = null, king = null }) {
-  const look = Object.fromEntries(kinds.map((k, i) => [k, { kind: k, name: NAME[k], color: COLOR[k], slot: i }])), who = (k) => `${look[k].slot + 1}P ${look[k].name}`, none = () => {}; let result = null;
-  return { game, look, teams, king, who, speed: 1, demo: 0, scenes: false, stop: false, ready: () => [0, 0], open: none, crew: none, begin: () => ({}), read: () => null, button: none, calibrate: none, live: () => false, map: none, sync: none, buzz: none, result: (r) => (result ||= verdict({ info: INFO[game], team: !!teams, teams, king, look, human: () => true, who }, r)) };
+  const look = Object.fromEntries(kinds.map((k, i) => [k, { kind: k, name: NAME[k], color: COLOR[k], slot: i }])), who = (k) => `${look[k].slot + 1}P ${look[k].name}`, none = () => {}; let result = null; music(INFO[game].song || null);
+  return { game, look, teams, king, who, speed: 1, demo: 0, scenes: false, stop: false, ready: () => [0, 0], open: none, begin: () => ({}), read: () => null, button: none, calibrate: none, live: () => false, map: none, sync: none, buzz: none, result: (r) => (result ||= verdict({ info: INFO[game], team: !!teams, teams, king, look, human: () => true, who }, r)) };
 }

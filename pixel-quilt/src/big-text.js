@@ -1,5 +1,6 @@
 // 색은 어디서나 노랑-주황 하나(2026-12-24 사용자: 알록달록하면 촌스러움)
 // 파티 게임의 큰 글자(2026-12-24 사용자: 시작할 때와 끝날 때 큰 글자): 글자가 하나씩 떨어지며 통통 찌그러졌다가, 잠시 뒤 한꺼번에 튀어 나감. 숫자는 OK Mallang 글자 그림
+import { setTimeout } from './pause.js';
 import { en } from './en-glyph.js';
 const CSS = `
 .bigt { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; pointer-events: none; font-family: 'Kedu', 'Jua', sans-serif; color: #fff; }

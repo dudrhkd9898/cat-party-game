@@ -16,6 +16,7 @@ import { restPose } from './rest-poses.js';
 import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 import { createBrawl } from './brawl-cloud.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
+import { mugshots } from './mugs.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -274,5 +275,6 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   let shift = SHIFT, shiftTo = SHIFT, vw = 16, vh = 9;
   function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  return {
+    mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

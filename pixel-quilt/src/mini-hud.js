@@ -1,21 +1,24 @@
 // 말판에서 이어지는 미니게임의 TV 글(2026-12-23, 구성만: 모양은 비주얼 단계에서): 머리 위 이름표, 남은 고양이, 시연 창과 옆의 설명, 시작·끝의 큰 글자, 결과(등수와 받는 체력). 게임 도중에는 글 대신 그림(mini-icons.js).
 // 미니게임마다 INFO 에 이름과 안내, 휴대폰 버튼 이름만 더하면 됨(btn = 버튼이 하는 일 → 글, pad = 시연 때 보여 줄 버튼, hot = 지금 눌러야 하는 일, up: 위로 휘두르기만 버튼으로 침). draw({phase: demo·count·go·end, t, left 남은 초(없어도 됨), count, players:[{kind, alive, hidden}], holder, ranking, at(고양이) → 화면 자리})
-import { sfx } from './sfx.js';
+import { setTimeout } from './pause.js';
+import { sfx, duck } from './sfx.js';
 import { HUD_SKIN } from './ui-look.js';
 import { mix } from './pad-view.js';
 import { icon, row } from './mini-icons.js';
 import { bigText } from './big-text.js';
-// 팀 게임: teams·tints 팀 이름과 색, roles[팀] = 맡을 일 {v, b 이름, s 하는 일}. 왕 사냥: asKing·asHunter = 휴대폰 안내. drag = 조준판을 끄는 빠르기
-const BLUE = ['#3f7fc4', '#c9573f'], LEVER = [{ v: 'x', b: '좌우', s: '쟁반을 왼쪽과 오른쪽으로' }, { v: 'y', b: '앞뒤', s: '쟁반을 앞과 뒤로' }], CREW = [{ v: 'drive', b: '운전', s: '두 엄지로 쓸어 노 젓기' }, { v: 'gun', b: '사수', s: '겨눠서 워터볼 쏘기' }];
+import { face } from './faces.js';
+// song = 음악(sfx.js music). 방울 훔치기는 휴대폰 마이크로 소리를 재는 게임이라 없음
+// 팀 게임: teams·tints 팀 이름과 색, roles[팀] = 맡을 일 [왼쪽, 오른쪽] {v, b 이름, s 하는 일, i 그림}. 왕 사냥: asKing·asHunter = 휴대폰 안내. drag = 조준판을 끄는 빠르기
+const BLUE = ['#3f7fc4', '#c9573f'], LEVER = [{ v: 'x', b: '좌우', s: '쟁반을 왼쪽과 오른쪽으로', i: 'lr' }, { v: 'y', b: '앞뒤', s: '쟁반을 앞과 뒤로', i: 'ud' }], CREW = [{ v: 'drive', b: '운전', s: '두 엄지로 쓸어 노 젓기', i: 'oar' }, { v: 'gun', b: '사수', s: '겨눠서 워터볼 쏘기', i: 'drop' }];
 export const INFO = {
-  potato: { name: '뜨거운 군고구마', btn: { throw: '던지기', wait: '아직 못 던져요', stuck: '못 던져요', doom: '빗나갔어요', dash: '돌진', pallet: '판자 넘기기', ghost: '붙잡기' }, pad: ['던지기, 돌진'], hot: 'throw', how: ['고구마는 언제 터질지 몰라요', '들고 있으면 버튼을 누르거나 휴대폰을 휘둘러 던져요', '못 맞히면 나에게 돌아와 터져요', '끝까지 남으면 1등'] },
-  raft: { name: '바다 뗏목', btn: { jump: '점프', push: '밀치기', ghost: '폴짝', sink: '풍덩' }, pad: ['점프', '밀치기'], up: true, how: ['뗏목에서 끝까지 버티면 1등', '빨간 칸은 상어가, 주황 칸은 물고기가 부숴요', '파도가 오면 점프하거나 휴대폰을 위로 휘둘러요', '빠지면 물귀신이 되어 물결로 밀어요'] },
+  potato: { song: 'potato', name: '뜨거운 군고구마', btn: { throw: '던지기', wait: '아직 못 던져요', stuck: '못 던져요', doom: '빗나갔어요', dash: '돌진', pallet: '판자 넘기기', ghost: '붙잡기' }, pad: ['던지기, 돌진'], hot: 'throw', how: ['고구마는 언제 터질지 몰라요', '들고 있으면 버튼을 누르거나 휴대폰을 휘둘러 던져요', '못 맞히면 나에게 돌아와 터져요', '끝까지 남으면 1등'] },
+  raft: { song: 'fun', name: '바다 뗏목', btn: { jump: '점프', push: '밀치기', ghost: '폴짝', sink: '풍덩' }, pad: ['점프', '밀치기'], up: true, how: ['뗏목에서 끝까지 버티면 1등', '빨간 칸은 상어가, 주황 칸은 물고기가 부숴요', '파도가 오면 점프하거나 휴대폰을 위로 휘둘러요', '빠지면 물귀신이 되어 물결로 밀어요'] },
   bell: { name: '방울 훔치기', btn: { wave: '냥', rope: '대포 쏘기', shake: '흔들기' }, pad: ['냥'], mic: true, sneak: true, how: ['소리를 내야 앞이 보여요', '방울을 주워 내 색 바구니에 넣어요', '유령은 소리를 듣고 와요. 잡히면 방울을 다 쏟아요', '조이스틱을 살짝 밀면 살금살금 걸어요'] },
-  fish: { name: '물고기 선별 기계', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [LEVER, LEVER], btn: { hop: '톡', hopnow: '같이 톡' }, how: ['둘이 레버를 하나씩 잡고 쟁반을 기울여요', '물고기를 흰 테 구멍에 넣으면 한 마리', '검은 구멍에 빠지면 바다로 가요', '둘이 같이 톡을 누르면 물고기가 튀어올라요'] },
-  boat: { name: '종이배 개울 경주', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [CREW, CREW], drag: [0.0054, 0.005], btn: { fire: '발사', dry: '물이 없어요', center: '가운데로' }, how: ['한 명은 노를 젓고 한 명은 워터볼을 쏴요', '두 엄지를 같이 아래로 쓸면 더 빨라요', '노란 물방울이 뜬 것은 쏴서 부숴요', '결승선에 먼저 닿는 팀이 이겨요'] },
-  fog: { name: '안개 미로', teams: ['탈출 팀', '유령 팀'], tints: ['#4a8f5c', '#7a5a8c'], roles: [[{ v: 'run', b: '움직이기', s: '고양이를 움직여 물건 찾기' }, { v: 'look', b: '손전등', s: '휴대폰을 돌려 비추기' }], [{ v: 'mon', b: '움직이기', s: '유령을 움직여 쫓기' }, { v: 'mlook', b: '유령 눈', s: '휴대폰을 돌려 찾고 잡기' }]], drag: [0.012, 0.006],
+  fish: { song: 'fun', name: '물고기 선별 기계', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [LEVER, LEVER], btn: { hop: '톡', hopnow: '같이 톡' }, how: ['둘이 레버를 하나씩 잡고 쟁반을 기울여요', '물고기를 흰 테 구멍에 넣으면 한 마리', '검은 구멍에 빠지면 바다로 가요', '둘이 같이 톡을 누르면 물고기가 튀어올라요'] },
+  boat: { song: 'fun', name: '종이배 개울 경주', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [CREW, CREW], drag: [0.0054, 0.005], btn: { fire: '발사', dry: '물이 없어요', center: '가운데로' }, how: ['한 명은 노를 젓고 한 명은 워터볼을 쏴요', '두 엄지를 같이 아래로 쓸면 더 빨라요', '노란 물방울이 뜬 것은 쏴서 부숴요', '결승선에 먼저 닿는 팀이 이겨요'] },
+  fog: { song: 'sneak', name: '안개 미로', teams: ['탈출 팀', '유령 팀'], tints: ['#4a8f5c', '#7a5a8c'], roles: [[{ v: 'run', b: '움직이기', s: '고양이를 움직여 물건 찾기', i: 'paw' }, { v: 'look', b: '손전등', s: '휴대폰을 돌려 비추기', i: 'torch' }], [{ v: 'mon', b: '움직이기', s: '유령을 움직여 쫓기', i: 'paw' }, { v: 'mlook', b: '유령 눈', s: '휴대폰을 돌려 찾고 잡기', i: 'eye' }]], drag: [0.012, 0.006],
     btn: { on: '불 켜기', off: '불 끄기', charge: '충전 중', grab: '잡기', center: '짝 쪽 보기' }, how: ['탈출 팀은 물건 3개를 비춰 찾고 출구로 나가요', '유령 팀은 고양이를 두 번 잡으면 이겨요', '멈추면 화면이 어두워지는 대신 잘 안 들켜요', '유령 눈을 1초 비추면 눈이 부셔 멈춰요'] },
-  hide: { name: '덤불 숨바꼭질', btn: { ham: '뿅망치', tired: '지쳤어요' }, how: ['왕은 생쥐가 되어 덤불에 숨어요', '왕이 움직이면 그 덤불이 꿈틀대요', '사냥꾼이 뿅망치로 3번 맞히면 이겨요', '60초를 버티면 왕이 이겨요'], asKing: ['덤불에 숨어서 60초를 버텨요', '내 자리는 이 휴대폰에만 보여요', '움직이면 덤불이 꿈틀대요'], asHunter: ['꿈틀대는 덤불을 뿅망치로 내려쳐요', '가까울수록 휴대폰이 자주 떨려요', '셋이 모두 3번 맞히면 이겨요'] },
+  hide: { song: 'sneak', name: '덤불 숨바꼭질', btn: { ham: '뿅망치', tired: '지쳤어요' }, how: ['왕은 생쥐가 되어 덤불에 숨어요', '왕이 움직이면 그 덤불이 꿈틀대요', '사냥꾼이 뿅망치로 3번 맞히면 이겨요', '60초를 버티면 왕이 이겨요'], asKing: ['덤불에 숨어서 60초를 버텨요', '내 자리는 이 휴대폰에만 보여요', '움직이면 덤불이 꿈틀대요'], asHunter: ['꿈틀대는 덤불을 뿅망치로 내려쳐요', '가까울수록 휴대폰이 자주 떨려요', '셋이 모두 3번 맞히면 이겨요'] },
 };
 const CSS = `
 .mh { position: absolute; inset: 0; pointer-events: none; color: var(--ink); font-family: 'Kedu', 'Jua', sans-serif; }
@@ -34,9 +37,9 @@ const CSS = `
 .mh .note .ic { width: 1.9cqw; height: 1.9cqw; color: #d9852e; }
 .mh .flash { position: absolute; left: 50%; top: 27%; width: 9cqw; height: 9cqw; margin: -4.5cqw; display: grid; place-items: center; border-radius: 50%; background: var(--cream); box-shadow: 0 .5cqw 0 #d9a765; color: #d9852e; animation: flash 1.5s both; } .mh .flash .ic { width: 5.6cqw; height: 5.6cqw; }
 @keyframes flash { 0% { transform: scale(0) rotate(-40deg); } 14% { transform: scale(1.2) rotate(8deg); } 22% { transform: scale(.94) rotate(-5deg); } 30%, 82% { transform: none; opacity: 1; } 100% { transform: scale(.3); opacity: 0; } }
-.mh .card.end { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); min-width: 34cqw; padding: 1.2cqw 2.6cqw 1.4cqw; border-radius: 2.4cqw; background: var(--cream); box-shadow: 0 .6cqw 0 #d9a765; white-space: nowrap; animation: cardin .4s cubic-bezier(.3, 1.6, .5, 1); } @keyframes cardin { from { opacity: 0; transform: translate(-50%, -40%) scale(.8); } }
+.mh .card.end { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); display: grid; gap: 1.5cqw; white-space: nowrap; }
 .mh .row .hp { display: inline-flex; align-items: center; gap: .4cqw; } .mh .row .hp svg.h { width: 2.4cqw; height: 2.4cqw; fill: #ee5d78; }
-.mh .row { display: grid; grid-template-columns: 7.6cqw 1fr auto; gap: 1.6cqw; align-items: center; margin-top: .6cqw; font: 2.4cqw/1.4 'Kedu', 'Jua', sans-serif; text-align: left; }
+.mh .row { display: grid; align-items: center; }
 .mh [hidden] { display: none; }
 /* 시연은 따로 뜬 창에서(2026-12-24 사용자): 뒤의 말판은 흐리게, 왼쪽 창에 장면, 오른쪽에 짧은 설명 */
 .demo { background: #3a254266; backdrop-filter: blur(1.1cqw) saturate(1.1); -webkit-backdrop-filter: blur(1.1cqw) saturate(1.1); }
@@ -49,8 +52,6 @@ const CSS = `
 .mpanel .beat { min-height: 10.2cqw; display: grid; align-content: center; } .mpanel .beat span { animation: beat .35s cubic-bezier(.3, 1.5, .5, 1); } @keyframes beat { from { opacity: 0; transform: translateX(2cqw); } }
 .mpanel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .7cqw; font: 1.8cqw/1.35 'Jua', sans-serif; } .mpanel li { padding-left: 1.5cqw; position: relative; } .mpanel li::before { content: ''; position: absolute; left: 0; top: .75cqw; width: .8cqw; height: .8cqw; border-radius: 50%; background: #ffd44c; }
 .mpanel .dots { display: flex; gap: .8cqw; } .mpanel .dots i { width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: #fff6; } .mpanel .dots i.on { background: #ffd44c; width: 3cqw; border-radius: 9cqw; }
-.mpanel .crew { display: grid; gap: .7cqw; text-shadow: none; } .mpanel .crew > div { padding: .6cqw 1.3cqw .5cqw; border-radius: 1.4cqw; background: var(--c); font-size: 1.7cqw; }
-.mpanel .crew p { display: flex; justify-content: space-between; gap: 1cqw; margin: 0; } .mpanel .crew p span:last-child { opacity: .65; } .mpanel .crew p.ok span:last-child { opacity: 1; }
 .mpanel .rdy { display: flex; gap: .6cqw; } .mpanel .rdy i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; border: .35cqw solid #fff; box-sizing: border-box; } .mpanel .rdy i.on { background: #8fe0a0; }
 /* 화면을 둘로 나누는 팀 게임(종이배, 안개 미로)과 물고기 기계의 진행 표시. 이름표 모양은 위와 같음 */
 .tg { position: absolute; inset: 0; pointer-events: none; color: #fff; font: 1.5cqw/1.25 'Kedu', 'Jua', sans-serif; }
@@ -91,14 +92,14 @@ const HEARTS = '<svg class="h" viewBox="0 0 24 24" aria-hidden="true"><path d="M
 export function createMiniHud(host, team, kinds, { pins: PIN = true, names = true, demo = !!team.demo, zoom = 2 } = {}) {
   useHudCss(); const info = INFO[team.game], L = team.look, el = document.createElement('div'), box = host.parentElement; el.className = 'mh'; closeDemo(box);
   el.innerHTML = `<div class="pins">${kinds.filter(() => PIN).map((k) => `<div class="pin" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</div>`).join('')}</div><div class="top">${kinds.filter(() => names).map((k) => `<span class="cat" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</span>`).join('')}<b></b><div class="note"></div></div><div class="look" hidden></div>`; host.append(el);
-  let panel = null; if (demo) { box.classList.add('demo'); host.classList.add('win'); panel = document.createElement('div'); panel.className = 'mpanel'; panel.innerHTML = `<h3>${info.name}</h3><div class="beat"></div><div class="dots"></div><div class="crew"></div><div class="rdy"></div>`; box.append(panel); }
-  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); const label = tops.map((e) => e.innerHTML), nums = []; let was = '', beat = '', crewK = '';
+  let panel = null; if (demo) { box.classList.add('demo'); host.classList.add('win'); panel = document.createElement('div'); panel.className = 'mpanel'; panel.innerHTML = `<h3>${info.name}</h3><div class="beat"></div><div class="dots"></div><div class="rdy"></div>`; box.append(panel); }
+  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); const label = tops.map((e) => e.innerHTML), nums = []; let was = '', beat = '', readyK = '';
   const once = (key, f) => { if (was !== key) { was = key; f(); } }, canvas = () => host.querySelector('canvas');
   function demoView(scene) {
-    const at = scene?.at, [n, all] = team.ready(), T = team.crew?.(), b = scene ? scene.s : 'all', k = JSON.stringify([n, all, T]);
+    const at = scene?.at, [n, all] = (team.dots || team.ready)(), b = scene ? scene.s : 'all', k = `${n}/${all}`;
     ring.hidden = !at; const cv = canvas(); if (at) { ring.style.left = `${(at[0] * 100).toFixed(1)}%`; ring.style.top = `${(at[1] * 100).toFixed(1)}%`; if (cv && zoom !== 1 && !cv.dataset.z) { cv.dataset.z = 1; cv.style.transformOrigin = `${(at[0] * 100).toFixed(1)}% ${(at[1] * 100).toFixed(1)}%`; cv.style.transform = `scale(${zoom})`; } } else if (cv?.dataset.z) { delete cv.dataset.z; cv.style.transform = ''; }
     if (b !== beat) { beat = b; panel.querySelector('.beat').innerHTML = scene ? `<span>${mix(scene.s)}</span>` : `<ul>${info.how.map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; panel.querySelector('.dots').innerHTML = scene ? Array.from({ length: scene.n }, (_, i) => `<i class="${i === scene.i ? 'on' : ''}"></i>`).join('') : ''; }
-    if (k !== crewK) { crewK = k; panel.querySelector('.rdy').innerHTML = Array.from({ length: all }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); panel.querySelector('.rdy').setAttribute('aria-label', `준비 ${n} / ${all}`); panel.querySelector('.crew').innerHTML = T ? T.map((t) => `<div style="--c:${t.color}">${t.list.map((q) => `<p class="${q.ready ? 'ok' : ''}"><span>${mix(q.who)}</span><span>${q.clash ? '겹쳤어요' : q.role || '고르는 중'}</span></p>`).join('')}</div>`).join('') : ''; }
+    if (k !== readyK) { readyK = k; panel.querySelector('.rdy').innerHTML = Array.from({ length: all }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); panel.querySelector('.rdy').setAttribute('aria-label', `준비 ${n} / ${all}`); }
   }
   return {
     /** 단독 시험 때만 나오던 글. 여러 명이 할 때는 글을 띄우지 않음 */
@@ -113,8 +114,8 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
       players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (names && p.num != null && nums[i] !== p.num) { const q = tops[i]; q.innerHTML = `${label[i]}<em>${icon('bell')}<u>${mix(p.num)}</u></em>`; if (nums[i] != null) q.animate([{ scale: 1 }, { scale: 1.3, offset: 0.3 }, { scale: 0.95, offset: 0.65 }, { scale: 1 }], 480); nums[i] = p.num; } if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
       if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
       else if (phase === 'end') once('end', () => {
-        const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed });
-        setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; c.innerHTML = R.rows.map((r) => `<div class="row"><span>${mix(r.label)}</span><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
+        const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed }); duck(6 / team.speed);
+        setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; el.classList.add('fin'); c.innerHTML = R.rows.map((r, i) => `<div class="row${i ? '' : ' first'}" style="--c:${r.color};--n:${R.rows.length - 1 - i}"><b>${mix(r.label)}</b><i>${r.mug ? `<img alt="" src="${r.mug}">` : face(0, r.color)}</i><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
       }); else if (was !== 'go' && phase === 'go') once('go', () => bigText(el, '시작', { size: 22, ms: 850 / team.speed }));
     },
   };

@@ -31,6 +31,8 @@ export const PAD_CSS = `
 .pad button.on small { color: #fff; }
 .pad button.go { width: 100%; margin-top: 12px; min-height: 66px; border-radius: 34px; --k: #fff4da; font-size: 27px; }
 .pad button:disabled { opacity: .45; }
+/* 고를 것이 다섯이 넘으면(미니게임 고르기): 왼쪽 글 밑에 확인 단추, 오른쪽에 세 줄로 */
+.pad.lots { grid-template-columns: minmax(170px, .5fr) 1fr; gap: 0 22px; padding: 58px 40px 16px; } .pad.lots h2 { font-size: 27px; } .pad.lots .opts { grid-template-columns: repeat(3, 1fr); gap: 12px 11px; } .pad.lots .opts button { min-height: 0; padding: 5px 5px 7px; border-radius: 17px; font-size: 17px; } .pad.lots .opts button img { display: block; width: 100%; height: min(20cqmin, 88px); object-fit: cover; margin-bottom: 5px; border-radius: 12px; } .pad.lots .opts small { font-size: 14px; margin-top: 1px; } .pad.lots .go { font-size: 24px; min-height: 56px; }
 .pad button.shake { position: relative; overflow: hidden; width: 100%; height: min(230px, 100%); min-height: 170px; border-radius: 34px; --k: #fff4da; font-size: 30px; }
 .pad button.shake i { position: absolute; inset: auto 0 0; height: 0; background: #ef8f3588; transition: height .12s; }
 .pad button.shake span { position: relative; }
@@ -57,7 +59,7 @@ export function headHTML(v) { const [won, all] = String(v.crowns).split('/').map
 /** 세게 흔들 때마다 f() 를 부름. false 를 돌려주면 그만 */
 export const shakes = (f) => { onShake.push(() => f()); };
 export function drawPad(el, v, send) {
-  const opts = v.opts || [], many = opts.length > 2 || (opts.length === 2 && opts[0].i); el.className = `pad${opts.length || v.shake ? ' duo' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
+  const opts = v.opts || [], many = opts.length > 2, lots = opts.length > 4; el.className = `pad${opts.length || v.shake ? ' duo' : ''}${lots ? ' lots' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
   el.innerHTML = `${headHTML(v)}<div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}</div>`; const side = document.createElement('div');
   if (v.shake) { drawShake(el, v, send); return; }
   if (!opts.length) { el.classList.add('idle'); const r = document.createElement('div'); r.className = 're'; for (let i = 0; i < 4; i++) { const b = document.createElement('button'); b.innerHTML = face(i, v.color); b.onpointerdown = (e) => { e.preventDefault(); send({ t: 're', v: i }); navigator.vibrate?.(12); b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) send({ t: 're', v: i }); }; r.append(b); } el.append(r); return; }
@@ -66,10 +68,10 @@ export function drawPad(el, v, send) {
   for (const o of opts) {
     const b = document.createElement('button'); b.dataset.v = o.v;
     if (!v.pick) { if (o.main || opts.length === 1) { b.className = 'go'; b.style.marginTop = '0'; } } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
-    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = (o.i ? icon(o.i) : '') + mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
+    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = (o.i ? icon(o.i) : '') + (o.img ? `<img alt="" src="${o.img}">` : '') + mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
     b.onclick = () => { if (!v.pick) { send({ t: 'act', id: v.id, v: o.v }); return; } sel = o.v; for (const q of box.children) { const on = q.dataset.v === String(sel); q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } go.disabled = false; send({ t: 'sel', id: v.id, v: sel }); };
     box.append(b);
   }
   side.append(box);
-  if (v.pick) { go = document.createElement('button'); go.className = 'go'; go.textContent = v.go; go.disabled = sel == null; go.onclick = () => send({ t: 'act', id: v.id, v: sel }); side.append(go); }
+  if (v.pick) { go = document.createElement('button'); go.className = 'go'; go.textContent = v.go; go.disabled = sel == null; go.onclick = () => send({ t: 'act', id: v.id, v: sel }); (lots ? el.children[2] : side).append(go); }
 }

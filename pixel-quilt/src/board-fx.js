@@ -1,8 +1,10 @@
 // 말판 TV 의 덧그림(2026-12-24): 연습 걸음 표시(1/5), 처음 만난 것 카드(안내를 켰을 때 한 번씩), 리액션 말풍선, 엔딩의 색종이. 큰 글자는 big-text.js
+import { performance, setTimeout } from './pause.js';
 import { mix } from './pad-view.js';
 import { icon } from './mini-icons.js';
 import { face } from './faces.js';
 import { FX_SKIN } from './ui-look.js';
+import { bigText } from './big-text.js';
 /** 처음 만났을 때 한 번: [그림, 이름, 한 줄] */
 export const TIPS = {
   box: ['box', '상자', '휴대폰을 흔들어 열면 아이템이 나와요'], item: ['churu', '아이템', '두 개까지 들고, 주사위를 굴리기 전에 써요'], event: ['star', '라운드 사건', '두 라운드마다 하나씩 일어나요'],
@@ -21,12 +23,19 @@ const CSS = `
 .bre::after { content: ''; position: absolute; left: 50%; top: 94%; width: 1.7cqw; height: 1.5cqw; margin-left: -.85cqw; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .bcard > .bre { left: calc(100% + 1.6cqw); bottom: auto; top: 50%; margin: -3.7cqw 0 0; transform-origin: -12% 50%; z-index: 2; } .bcard > .bre::after { left: -1.1cqw; top: 50%; margin: -.85cqw 0 0; width: 1.5cqw; height: 1.7cqw; clip-path: polygon(100% 0, 100% 100%, 0 50%); }
 @keyframes bre { 0% { transform: scale(0) rotate(-20deg); } 9% { transform: scale(1.2) rotate(8deg); } 15% { transform: scale(.92) rotate(-4deg); } 21% { transform: none; } 40% { transform: rotate(-7deg); } 55% { transform: rotate(6deg); } 70%, 86% { transform: none; } 100% { transform: scale(0); } }
+.bturn { position: absolute; left: 0; right: 0; top: 50%; height: 15cqw; margin-top: -7.5cqw; z-index: 6; } .bturn > span { position: absolute; inset: 0 -6cqw; transform: skewX(-14deg); animation: bband .42s cubic-bezier(.2, .8, .3, 1); } .bturn.out > span { animation: bbandout .4s cubic-bezier(.6, 0, .9, .4) forwards; } .bturn > img { position: absolute; left: 17cqw; bottom: 0; width: 21cqw; height: 21cqw; animation: bmug .6s .08s cubic-bezier(.3, 1.6, .5, 1) backwards; } .bturn.out > img { animation: bbandout .32s cubic-bezier(.6, 0, .9, .4) forwards; } .bturn > div { position: absolute; left: 37cqw; right: 4cqw; top: 0; bottom: 0; } .bturn .bigt { place-content: center start; }
+@keyframes bband { from { transform: skewX(-14deg) translateX(-104%); } } @keyframes bbandout { to { transform: translateX(108cqw); } } @keyframes bmug { 0% { transform: translateY(60%) scale(.4); opacity: 0; } 60% { opacity: 1; } }
 .bconf { position: absolute; inset: 0; overflow: hidden; } .bconf i { position: absolute; top: -6%; left: var(--x); width: 1.3cqw; height: 2cqw; border-radius: .5cqw; background: var(--c); animation: bconf var(--t) var(--d) linear infinite; } @keyframes bconf { to { transform: translate(var(--dx), 116cqh) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) { .bre { animation: none; } .bconf { display: none; } }`;
 export function createFx(host, X, cards, clock) {
   if (!document.getElementById('bfxcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'bfxcss', textContent: CSS + FX_SKIN }));
   const mk = (id) => { const e = document.createElement('div'); e.id = id; host.append(e); return e; }, step = mk('bstep'), tip = mk('btip'), last = {}; let conf = null;
+  let band = null;
   return {
+    /** 누구 차례인지: 그 고양이 색 띠가 화면을 가로지르고 얼굴과 이름이 크게(1.5초) */
+    turn(name, color, mug) {
+      band?.remove(); const e = band = document.createElement('div'); e.className = 'bturn'; e.style.setProperty('--c', color); e.innerHTML = `<span></span><img alt="" src="${mug}"><div></div>`; host.append(e); bigText(e.lastChild, name, { size: 9.5, ms: 1150 }); setTimeout(() => e.classList.add('out'), 1250); setTimeout(() => e.remove(), 1700);
+    },
     /** 연습 걸음. n 이 없으면 끔 */
     step(n, all, name) { step.classList.toggle('on', !!n); if (n) step.innerHTML = `<b>${mix(n)}</b><span>${name}</span><div>${Array.from({ length: all }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`; },
     tip(key) { tip.classList.toggle('on', !!key); if (key) { const [i, b, s] = TIPS[key]; tip.innerHTML = `<u>${icon(i)}</u><div><b>${b}</b><span>${mix(s)}</span></div>`; } },
@@ -36,6 +45,6 @@ export function createFx(host, X, cards, clock) {
       const at = ok ? c.pin : cards[i], e = document.createElement('div'); c.bub?.remove(); c.bub = e; e.className = 'bre'; e.innerHTML = face(n, color); at.append(e); setTimeout(() => e.remove(), 1900); if (!c.busy) { c.qT = clock(); c.amp = 0.26; } return true;
     },
     confetti(on) { conf?.remove(); conf = null; if (!on) return; conf = document.createElement('div'); conf.className = 'bconf'; const H = ['#ffd44c', '#ff9f5a', '#ff8fae', '#b79bff', '#7ec8f2', '#8fe0a0'], R = Math.random; conf.innerHTML = Array.from({ length: 54 }, (_, i) => `<i style="--x:${(R() * 104 - 4).toFixed(1)}%;--c:${H[i % 6]};--t:${(2.6 + R() * 2.4).toFixed(2)}s;--d:${(-R() * 5).toFixed(2)}s;--dx:${(R() * 16 - 8).toFixed(1)}cqw;--r:${Math.round(R() * 1400 - 700)}deg"></i>`).join(''); host.prepend(conf); },
-    close() { step.remove(); tip.remove(); conf?.remove(); },
+    close() { band?.remove(); step.remove(); tip.remove(); conf?.remove(); },
   };
 }

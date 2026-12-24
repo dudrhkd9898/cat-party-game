@@ -13,7 +13,7 @@ export function createScenes(team, list) {
     tick(dt) {
       if (D.done) return dt; t += dt;
       if (st === 'hold') { if (t < HOLD) return 0; st = 'after'; t = 0; return dt; }
-      if (st === 'after' && (i < 0 || t >= AFTER)) { if (++i >= list.length) { D.done = true; return dt; } st = 'run'; t = 0; ring = null; cut = true; list[i].set?.(); }
+      if (st === 'after' && (i < 0 || t >= AFTER)) { if (++i >= list.length) { D.done = team.seen = true; return dt; } st = 'run'; t = 0; ring = null; cut = true; list[i].set?.(); }
       if (st === 'run') { const r = list[i].now?.(t); if (r) stop(r); else if (t > (list[i].max || 6)) stop(true); }
       return st === 'hold' ? 0 : dt;
     },

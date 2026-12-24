@@ -4,6 +4,7 @@
 // 넣은 물고기는 쟁반 밑에서 구불구불한 관을 따라 굴러 바구니로(2026-12-20). 움직이는 구멍·미닫이 칸막이는 더 짙은 색 + 오가는 홈.
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
+import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';

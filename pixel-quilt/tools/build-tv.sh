@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 npx vite build --config vite.tv.config.mjs
 OUT=../game
 mkdir -p $OUT/figure
-cp -r public/vendor public/fonts public/flora public/route public/cave public/title public/sign public/foothold public/cloud public/props public/sfx $OUT/
+cp -r public/vendor public/fonts public/flora public/route public/cave public/title public/sign public/foothold public/cloud public/props public/sfx public/music public/mini $OUT/
 rm -rf $OUT/island; mkdir -p $OUT/island $OUT/board   # 섬 말판(title.html → board-scene.js)
 cp public/island/island-slice.json public/island/island-shore.png $OUT/island/
 cp public/board/board-*.json public/board/land.glb public/board/land-props.json $OUT/board/
@@ -13,8 +13,8 @@ mkdir -p $OUT/maps && cp public/maps/potato-camp* public/maps/raft-sea* $OUT/map
 cp public/figure/cat-moves.glb public/figure/cat-doll.glb public/figure/cat-user.glb public/figure/manul-cat.glb public/figure/scottish-fold.glb public/figure/sand-cat.glb public/figure/animals-cat.glb $OUT/figure/
 # 짧은 주소: game/ → TV 화면
 cat > $OUT/index.html <<'H'
-<!doctype html><meta charset="utf-8"><title>냥봉산 등반대회</title>
-<script>location.replace('tv-game.html' + location.search)</script>
-<a href="tv-game.html">TV 화면 열기</a>
+<!doctype html><meta charset="utf-8"><title>냥봉섬 왕좌쟁탈전</title>
+<script>location.replace('title.html' + location.search)</script>
+<a href="title.html">TV 화면 열기</a>
 H
 du -sh $OUT

@@ -2,6 +2,7 @@
 // 빗금 = 아는 만큼(고정), ? = lo~hi 칸으로 늘었다 줄었다. 상자 안은 하트와 1:1, 밖으로 나간 부분만 빨강이고 room 을 넘으면 눌려서 납작·통통해짐
 //   const h = createHp(el, {room: () => 상자 밖으로 나가도 되는 폭(px, 상자 왼쪽 안쪽부터 잰 끝), pop(하트 요소), over()})
 //   h.size(하트 폭, 줄 높이) · h.set(체력) · h.use([{cost(모르면 null), lo, hi}], 순서대로인지) · h.reel(칸, 숫자) · await h.spend(칸, 체력) · h.tick(초)
+import { performance, requestAnimationFrame, setTimeout } from './pause.js';
 import { sfx } from './sfx.js';
 import { en } from './en-glyph.js';
 import { paints } from './ui-look.js';

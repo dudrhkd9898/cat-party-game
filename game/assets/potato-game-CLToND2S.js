@@ -1,1 +1,0 @@
-export{n as runPotatoGame}from"./potato-game-B_YA_mab.js";

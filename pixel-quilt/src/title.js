@@ -1,7 +1,8 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
 // 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) 
-import { sfx, loop, startSfx, onSfx } from './sfx.js';
+import { performance, requestAnimationFrame, setTimeout, clearTimeout, paused } from './pause.js';
+import { sfx, loop, music, startSfx, onSfx } from './sfx.js';
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -15,13 +16,14 @@ import { openTitleRoom } from './net/title-room.js';
 import { passQuery } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
+import { createTvMenu } from './tv-menu.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
 import { PAL } from './board-land.js';
 import { addCss, TV_SKIN } from './ui-look.js';
 addCss('uicss', TV_SKIN);
 import { loadClouds, createClouds } from './cloud.js';
 
-startSfx('tv'); loop('island', 1);
+startSfx('tv'); loop('island', 1); music('title');
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LIVE = !!window.Peer && !STILL && Q.get('mock') !== '1';   // 진짜 연결
@@ -199,9 +201,11 @@ async function start(length, net, back) {
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: CATS[c.k][0], doll: dolls[c.k] } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
   const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
-  board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
+  music('board'); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   if ((await B.done)?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
 }
+/** 휴대폰에서 온 것. 멈춘 동안에는 조이스틱을 놓은 것 같은 '지금 상태'만 받음 */
+const hear = (i, m) => { if (!paused() || m.t === 'in' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 /** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
 function pace() {
@@ -211,7 +215,7 @@ function pace() {
 async function end(back) {
   if (!board) return; tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
   for (const c of cats) if (c.k >= 0) { const o = dolls[c.k].object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
-  home(); fit(); back(); await nap(100); tv.classList.remove('wipe');
+  home(); fit(); back(); music('title'); await nap(100); tv.classList.remove('wipe');
 }
 function home() { goT = null; shown = 0; $('route').innerHTML = ''; tv.classList.remove('go', 'len', 'picked'); }
 function draw(t) {
@@ -232,7 +236,8 @@ for (let i = 0; i < N; i++) join(STILL ? 0 : 0.2 + i * 0.3);
 $('add').onclick = () => join(clock.getElapsedTime());
 $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = false; c.hop = -9; }); hud(); };
 $('loading').remove();
-let sailing = 0;
+let sailing = 0; const mock = { pads: {}, back: null };
+const menu = window.__menu = createTvMenu({ tv, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
   join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
@@ -241,8 +246,8 @@ if (LIVE) window.__room = openTitleRoom({
   go: () => { sailing = go(() => window.__room.arrive()); },
   len: (n) => showLen(n, window.__room.boss),
   start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, () => window.__room.back()),
-  act: (i, m) => board?.act(i, m),
-  empty: () => { clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
+  act: hear, menu: (i, m) => menu.act(i, m),
+  empty: () => { menu.hide(); clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
   link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
@@ -254,6 +259,6 @@ if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는�
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
-  const pads = {}, bots = Q.get('bots') === '1'; $('test').remove(); $('note').remove();
-  setTimeout(() => start(Q.get('len') === '30' ? 30 : 20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => board?.act(i, m)) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
+  const pads = mock.pads, bots = Q.get('bots') === '1'; mock.back = () => location.reload(); $('test').remove(); $('note').remove();
+  setTimeout(() => start(Q.get('len') === '30' ? 30 : 20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => (m.t === 'menu' ? menu.act(i, m) : hear(i, m))) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
 }
