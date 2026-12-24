@@ -1,4 +1,6 @@
 // 덤불 숨바꼭질 미니게임 단독 시험 페이지 (휴대폰 하나: 왕 또는 사냥꾼 1마리 + 나머지 컴퓨터, 또는 관전)
+import { startSfx } from './sfx.js';
+startSfx('tv');
 import { CAVE_CSS } from './cave-game.js';
 import { HOCKEY_CSS } from './hockey-game.js';
 import { runHideGame } from './hide-game.js';

@@ -9,6 +9,7 @@
 //   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
+import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
@@ -56,6 +57,7 @@ function makeDrop(LK) { const g = new THREE.Group(); if (!dropM || dropM.userDat
  */
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌). 시연 → 역할을 정하면 again 으로 한 번 더 불러 진짜 판
 export async function runBoatGame(o) {
+  const flow = createFlow('boat', !o.team);
   const { host, pad, teams, human = null, rig, fabrics, seed = Date.now() & 0xffffff, still = null, team = null, again = false } = o, DEMO = team?.demo && !again, LOOK = team?.look, K = teams.flat();
   const NAMES = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].slot != null ? team.who(k) : '컴퓨터'])) : NAMES0, COLOR = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].color])) : COLOR0;
   let { role = null } = o;
@@ -498,6 +500,7 @@ export async function runBoatGame(o) {
   }
   const BUZZ = { soaked: [80, 40, 80], splashdown: [120, 40, 60], rock: 70, trunk: 80, dam: 70, stal: 90, crown: 60, log: 60, wheel: 90, bank: 30, bees: [40, 40, 40, 40, 40], lift: 120, finish: 200 };
   function handle(e) {
+    miniSfx('boat', e, S);
     if (team && !DEMO) { if (e.type === 'bump') K.forEach((k) => team.buzz(k, 70)); else if (BUZZ[e.type] && e.team != null) teams[e.team].forEach((k) => team.buzz(k, BUZZ[e.type])); }
     const b = e.team != null ? S.boats[e.team] : null;
     const zb = b ? b.z : 0;
@@ -665,6 +668,7 @@ export async function runBoatGame(o) {
       renderer.render(scene, cams[ti]);
     }
     hud.innerHTML = hudHTML();
+    flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)) });
     if (mh) { mh.draw({ phase, scene: SC?.view, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
   }
 
@@ -699,6 +703,7 @@ export async function runBoatGame(o) {
     const onResize = () => fit();
     addEventListener('resize', onResize);
     function cleanup() {
+      miniLoop('boat', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('deviceorientation', onOrient);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();

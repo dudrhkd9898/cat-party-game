@@ -4,6 +4,7 @@
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
+import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
@@ -50,6 +51,7 @@ function makeCat(isKing, color) {
 
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌, 덤불 칸 판). 시연 → 모두 준비하면 again 으로 한 번 더 불러 진짜 판
 export async function runHideGame(o) {
+  const flow = createFlow('hide', !o.team);
   const { host, pad, king, hunters, human = null, seed = Date.now() & 0xffffff, quick = false, team = null, again = false } = o, grid = o.grid ?? !!team, DEMO = team?.demo && !again, LOOK = team?.look;
   const NAMES = LOOK ? Object.fromEntries([king, ...hunters].map((k) => [k, team.who(k)])) : NAMES0;
   const G = createHide(king, hunters, { seed, dur: quick ? 25 : HIDE.DUR, grid });
@@ -287,7 +289,7 @@ export async function runHideGame(o) {
           }
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
-            SC?.on(e);
+            miniSfx('hide', e, G.S); SC?.on(e);
             if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, [120, 60, 120]); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
             if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
             if (e.type === 'bonk') bonkFx(e);
@@ -377,6 +379,7 @@ export async function runHideGame(o) {
       placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4));
       renderer.render(scene, cam);
       if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
+      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
       if (mh) {
         mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, note: `${icon({ day: 'sun', sunset: 'dusk', night: 'moon' }[G.S.phase])}&nbsp;${row(G.S.finds, HIDE.FINDS, 'hammer')}`, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
           at: (p) => { const q = G.S.players.find((r) => r.kind === p.kind); return V(0, 0, 0).copy(W(q.x, q.y, q.king ? 0.34 : 0.56)).project(cam); } });
@@ -389,6 +392,7 @@ export async function runHideGame(o) {
     const onResize = () => fit();
     addEventListener('resize', onResize);
     function cleanup() {
+      miniLoop('hide', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();

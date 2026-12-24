@@ -1,4 +1,5 @@
 // 휴대폰 참가 화면 (2026-12-22): TV 타이틀의 QR을 찍으면 바로 이어지고 내 고양이가 TV에 내려온다. 고양이를 옆으로 넘겨 고르고 '준비'. 주소 join.html?room=방코드
+import { startSfx, touch } from './sfx.js';
 import { peerOptions } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
@@ -7,6 +8,7 @@ import { LENGTHS, lengthText } from './title-route.js';
 import { createPadScreen } from './pad-screen.js';
 import { addCss, JOIN_SKIN } from './ui-look.js';
 addCss('uicss', JOIN_SKIN);
+startSfx('pad'); addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled && b.id !== 'ready' && !b.closest('#pad')) touch('tap'); });
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }

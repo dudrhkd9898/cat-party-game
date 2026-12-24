@@ -1,4 +1,6 @@
 // 방울 훔치기 단독 시험 페이지(휴대폰이나 컴퓨터 하나: 나 1마리 + 컴퓨터 3마리, 또는 관전). ?watch=1 바로 관전
+import { startSfx } from './sfx.js';
+startSfx('tv');
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig } from './felt-doll.js';
 import { runBellGame, BELL_CSS, BELL_COLOR } from './bell-game.js';

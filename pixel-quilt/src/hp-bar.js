@@ -2,6 +2,7 @@
 // 빗금 = 아는 만큼(고정), ? = lo~hi 칸으로 늘었다 줄었다. 상자 안은 하트와 1:1, 밖으로 나간 부분만 빨강이고 room 을 넘으면 눌려서 납작·통통해짐
 //   const h = createHp(el, {room: () => 상자 밖으로 나가도 되는 폭(px, 상자 왼쪽 안쪽부터 잰 끝), pop(하트 요소), over()})
 //   h.size(하트 폭, 줄 높이) · h.set(체력) · h.use([{cost(모르면 null), lo, hi}], 순서대로인지) · h.reel(칸, 숫자) · await h.spend(칸, 체력) · h.tick(초)
+import { sfx } from './sfx.js';
 import { en } from './en-glyph.js';
 import { paints } from './ui-look.js';
 export const HEART = 'M12 21.4C5.2 16.4 1.6 12.6 1.6 8.2 1.6 4.9 4.1 2.6 7 2.6c2 0 3.9 1.1 5 3 1.1-1.9 3-3 5-3 2.9 0 5.4 2.3 5.4 5.6 0 4.4-3.6 8.2-10.4 13.2Z', CROWN = 'M3 19.5 1.6 7.2c-.1-.9.9-1.5 1.6-.9L8 10.2l3.1-6.4c.4-.8 1.4-.8 1.8 0L16 10.2l4.8-3.9c.7-.6 1.7 0 1.6.9L21 19.5c-.1.7-.6 1.1-1.3 1.1H4.3c-.7 0-1.2-.4-1.3-1.1Z';
@@ -68,7 +69,7 @@ export function createHp(el, { room, pop = (h) => h.remove(), over = () => {} })
     /** 룰렛이 멈춤: ? 가 빗금이 됨 */
     fix(n, cost) { n.cost = cost; const s = find(n); if (s) { s.e.className = ''; s.e.innerHTML = ''; s.reel = null; } },
     /** 하트가 cost 만큼 하나씩 터지고 그 칸의 줄도 줄어듦 */
-    async spend(n, cost, each = () => {}) { const s = find(n); for (let i = 0; i < cost && stam; i++) { stam--; pop(hs.shift().e); if (s) s.reel = cost - i - 1; each(stam); await wait(0.085); } api.use(segs.filter((q) => q !== s).map((q) => q.n), true); },
+    async spend(n, cost, each = () => {}) { const s = find(n); for (let i = 0; i < cost && stam; i++) { stam--; sfx(`heart${i % 3 + 1}`); pop(hs.shift().e); if (s) s.reel = cost - i - 1; each(stam); await wait(0.085); } api.use(segs.filter((q) => q !== s).map((q) => q.n), true); },
     tick(dt) { for (let n = Math.ceil(dt / 0.017), i = 0; i < n; i++) step(dt / n); show(); },
   };
   return api;
@@ -80,6 +81,6 @@ export async function spin(host, lo, hi, cost, each = () => {}) {
   if (still) { strip.style.transform = `translateY(${-end * h}px)`; each(cost); return; }
   const t0 = performance.now(); await new Promise((done) => { let li = -1; const f = () => {
     const t = Math.min(1, (performance.now() - t0) / 1000 / T), p = !big ? (1 - (1 - t) ** 2.2) * end : t < 0.62 ? out3(t / 0.62) * (end - 1) : t < 0.86 ? end - 1 + 0.14 * (t - 0.62) / 0.24 : end - 1 + lerp(0.14, 1, ((t - 0.86) / 0.14) ** 2);
-    strip.style.transform = `translateY(${(-p * h).toFixed(1)}px)`; const i = Math.min(end, Math.round(p)); if (i !== li) { li = i; each(seq[i]); } if (t < 1) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
+    strip.style.transform = `translateY(${(-p * h).toFixed(1)}px)`; const i = Math.min(end, Math.round(p)); if (i !== li) { li = i; sfx(i === end ? 'wheel-stop' : 'wheel-tick'); each(seq[i]); } if (t < 1) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
   host.animate([{ scale: `${1 + 0.07 * cost} ${1 - 0.09 * cost}` }, { scale: `${1 - 0.03 * cost} ${1 + 0.05 * cost}`, offset: 0.4 }, { scale: '1 1' }], { duration: 200 + cost * 45, easing: 'ease-out' });
 }

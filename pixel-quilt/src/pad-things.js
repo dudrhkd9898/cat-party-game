@@ -2,6 +2,7 @@
 //   레버: 잡고 옮기면 처음엔 뻑뻑하게 버티다가(막대가 휘고 부르르) 어느 정도 넘으면 철컥하고 다음 자리로 넘어감. 손을 떼고 잠깐 두면 고리가 차면서 정해짐. 다시 잡으면 취소
 //   상자: 흔들면 같이 흔들리며 뚜껑이 들썩들썩 열리려고 함 → 충분히 흔든 뒤 멈추면 숨을 들이마시듯 움츠렸다가 활짝. 누르는 것도 한 번 흔든 것으로 셈
 // view.lever = {now, opts: [{v, b}]} → {t:'sel', v}(철컥할 때마다) · {t:'act', v}(정해짐)      view.box = {need} → {t:'shk', n} · {t:'act', v:'open'}(활짝 열리는 순간)
+import { touch } from './sfx.js';
 import { createClay, rotX, rotZ } from './clay-gl.js';
 import { headHTML, mix, shakes } from './pad-view.js';
 import { inside } from './land.js';
@@ -57,7 +58,7 @@ export function createThings(el, send) {
     const o = { x: 0, y: 0, s: 1, pitch: 0.42, k: [1, 1, 1], lean: 0, parts: [] }, mark = () => [...ways.children].forEach((b, i) => b.setAttribute('aria-pressed', i === at));
     const pick = () => send({ t: 'sel', id: v.id, v: opts[at].v });
     function clunk(d) {   // 철컥: 버티던 것이 한 번에 넘어감
-      at += d; tip.v += d * 9; root.v += d * 16; jolt.v -= 8.5; side.v += d * 7; shakeA = 9; mark(); pick(); buzz([14, 16, 46]);
+      at += d; tip.v += d * 9; root.v += d * 16; jolt.v -= 8.5; side.v += d * 7; shakeA = 9; mark(); pick(); touch('lever'); buzz([14, 16, 46]);
       const [x, y] = gl.at(o, Math.tan(ang(at)) * 0.62, 0.5, 0.2); wave(x, y, 16, 8, 0.28, 1.6); burst(x, y, 8, 0.62, ['#fff4da', '#dfe6ea']);
     }
     const angle = (e) => { const [x, y] = inside(stage, e.clientX, e.clientY); return Math.atan2(x - o.x, Math.max(30, o.y - 0.3 * o.s - y)); };
@@ -101,7 +102,7 @@ export function createThings(el, send) {
     /** 한 번 흔듦. d = 흔든 방향과 세기(-1~1) */
     function hit(d = (n % 2 ? -1 : 1) * (0.7 + Math.random() * 0.3)) {
       if (dead || mode !== 'shake') return !dead; n++; hot = Math.min(1, hot + 0.34); quiet = 0; const p = clamp(n / need); say.classList.add('off');
-      x.v += d * W * 1.5; roll.v += d * 7; y.v -= H * (0.7 + Math.random() * 0.5); sq.v += 3.4 * (Math.random() < 0.5 ? -1 : 1); flap.forEach((f, i) => { f.v += (3 + Math.random() * 5) * (0.45 + p) * (i ? 1.5 : 0.5); }); buzz(p >= 1 ? [16, 20, 10] : 12);
+      x.v += d * W * 1.5; roll.v += d * 7; y.v -= H * (0.7 + Math.random() * 0.5); sq.v += 3.4 * (Math.random() < 0.5 ? -1 : 1); flap.forEach((f, i) => { f.v += (3 + Math.random() * 5) * (0.45 + p) * (i ? 1.5 : 0.5); }); touch('shake'); buzz(p >= 1 ? [16, 20, 10] : 12);
       if (p > 0.55) { const [mx, my] = gl.at(o, d * 0.6, 1.3); burst(mx, my, 2, 0.5, ['#ffe08a', '#fff4da'], 1.6); } if (!flush) flush = setTimeout(tell, 80); return true;
     }
     shakes(hit);

@@ -4,6 +4,7 @@
 // 넣은 물고기는 쟁반 밑에서 구불구불한 관을 따라 굴러 바구니로(2026-12-20). 움직이는 구멍·미닫이 칸막이는 더 짙은 색 + 오가는 홈.
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
+import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
@@ -202,6 +203,7 @@ function makeCat(color) {
  */
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌). 시연 → 역할을 정하면 again 으로 한 번 더 불러 진짜 판
 export async function runFishGame(o) {
+  const flow = createFlow('fish', !o.team);
   const { host, pad, teams, human = null, seed = Date.now() & 0xffffff, quick = false, team = null, again = false, roles } = o, DEMO = team?.demo && !again, LOOK = team?.look, K = teams.flat();
   const NAMES = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].name])) : NAMES0, COLOR = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].color])) : COLOR0;
   const M = createFish(teams, { seed, dur: quick ? 30 : FISH.DUR, roles });
@@ -421,7 +423,7 @@ export async function runFishGame(o) {
           input.press = false;
           M.step(1 / 60, inputs);
           for (const e of M.S.events) {
-            if (team && !DEMO) onTeam(e); SC?.on(e);
+            miniSfx('fish', e, M.S); if (team && !DEMO) onTeam(e); SC?.on(e);
             const tray = e.team != null ? machines[e.team].tray : null;
             if (e.type === 'press') pressFx[e.who] = nowMs;
             if (e.type === 'hop') { const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
@@ -530,6 +532,7 @@ export async function runFishGame(o) {
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (M.S.t - f.t0) / f.dur; if (q >= 1) { f.parent.remove(f.mesh); fx.splice(i, 1); } else f.update(q, M.S.t - f.t0); }
       placeCam(Math.max(0, 1 - (M.S.t - shakeT) / 0.35) + (breaking ? 0.5 : 0) + (stormTilt(M.S)[0] || stormTilt(M.S)[1] ? 0.35 : 0));
       LK.update(nowMs / 1000, dt, cam); LK.render(renderer, cam);
+      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: M.S.dur - M.S.t });
       if (mh) {
         const h = teamHTML(); if (h !== hud._h) hud.innerHTML = hud._h = h;
         mh.draw({ phase, scene: SC?.view, t: M.S.t, left: M.S.dur - M.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
@@ -542,6 +545,7 @@ export async function runFishGame(o) {
     const onResize = () => fit();
     addEventListener('resize', onResize);
     function cleanup() {
+      miniLoop('fish', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('deviceorientation', onOrient);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();

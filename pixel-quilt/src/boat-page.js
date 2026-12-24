@@ -1,6 +1,8 @@
 // 종이배 개울 경주 미니게임 단독 시험 페이지 (휴대폰 하나: 나 + 컴퓨터 동료 vs 컴퓨터 2마리, 또는 관전)
 // 2판(2026-12-21): 회색 기본 도형 시험판. 운전(노)·사수(물대포)를 시작할 때 고름.
 // 사진용 주소: ?cat=cheese&role=gun&t=초&seed=  (그 초까지 컴퓨터로 돌리고 멈춤)
+import { startSfx } from './sfx.js';
+startSfx('tv');
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig } from './felt-doll.js';
 import { CAVE_CSS } from './cave-game.js';

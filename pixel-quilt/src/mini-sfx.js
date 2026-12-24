@@ -1,0 +1,47 @@
+// 미니게임의 소리(2026-12-24): 규칙이 낸 사건(S.events) → 소리. 게임마다 miniSfx('이름', 사건, S) 한 줄로 부름. 소리를 바꾸거나 크기를 고칠 때는 이 표만 고침.
+// 한쪽 값 = 소리 이름, [이름, {v 크기, r 높이, d 몇 초 뒤}], 또는 함수(사건, S)
+import { sfx, loop } from './sfx.js';
+const v = (n, k, o) => [n, { v: k, ...o }], hits = (n, count, gap, k = 1) => { for (let i = 0; i < count; i++) sfx(n, { v: k, d: i * gap }); };
+const BUMP = v('boat-bump', 0.9), near = (S, e, r) => S.boats.some((b) => Math.hypot(b.x - e.x, b.y - e.y) < r), ahead = (S, e) => S.boats.some((b) => b.path === 1 && Math.abs(e.s - b.s) < 30);
+const T = {
+  potato: {
+    spawn: 'appear-up', throw: 'swish', give: 'hot', catch: 'hot', miss: v('flop', 0.7), boom: 'boom', dash: v('swish', 0.6), dashHit: 'hit-soft', tag: 'hit-soft', burn: v('hit-soft', 0.8), collapse: 'rock', sparkUp: v('cloud', 0.6),
+    tentIn: 'appear-down', tentOut: 'appear-up', palletDown: v('hit-hard', 0.8), palletHit: 'hit-hard', haunt: 'ghost',
+  },
+  raft: {
+    jump: v('jump', 0.8), land: v('land', 0.6), push: v('swish', 0.6), pushHit: 'hit-soft', bump: v('hit-soft', 0.4), bigHit: 'hit-hard', smallHit: v('hit-soft', 0.5), ripHit: v('hit-soft', 0.6), big: (e) => sfx(e.onRaft ? 'land' : 'splash', { v: 0.7 }), fishBreak: v('chew', 0.7), small: (e) => { if (!e.onRaft) sfx('splash', { v: 0.3 }); },
+    chew: 'chew', drift: v('splash', 0.6), waveWarn: v('wave', 0.8, { d: 0.6 }), swellWarn: v('wave', 1, { d: 0.5 }), floatSpawn: 'appear-up', floatGone: v('splash', 0.5), splash: 'splash', ghost: v('ghost', 1, { d: 0.4 }), hop: v('splash', 0.7),      // 파도 소리는 1초쯤에 철썩: 뗏목에 닿을 때(예고 1.6초)에 맞춤
+  },
+  fish: {
+    drop: v('jump', 0.6), bump: (e) => { if (e.v > 0.7) sfx('hit-soft', { v: Math.min(0.5, e.v * 0.2) }); }, gear: v('wheel-tick', 0.5), steam: () => hits('shake', 9, 0.32, 0.8), swap: 'lever', hop: 'jump', land: v('land', 0.7), catch: () => { sfx('hole'); sfx('get', { d: 0.25 }); }, wrong: 'fail', fall: v('splash', 0.9, { d: 0.15 }), shuffle: v('lever', 0.7),
+    storm: () => { loop('wind', 1); sfx('swish'); }, gust: v('swish', 0.8),
+  },
+  boat: {
+    stroke: v('row', 0.7), throw: v('water-shot', 0.7), soaked: () => { sfx('splash'); sfx('hit-soft', { v: 0.7 }); }, plop: v('splash', 0.2), ballhit: v('hit-soft', 0.5), break: (e) => sfx(e.kind === 'balloon' ? 'cloud' : 'hit-hard', { v: 0.9 }), dry: v('fail', 0.3),
+    splashdown: 'splash', land: v('splash', 0.8), wheel: 'splash', wave: v('splash', 0.5), fall: v('fall', 0.8), lift: 'appear-up', hop: v('jump', 0.8), whirl: v('swish', 0.8), whirlend: v('swish', 0.5), bees: 'bee', finish: 'get', stalfall: (e, S) => { if (ahead(S, e)) sfx('rock', { v: 0.8 }); }, treedown: (e, S) => { if (near(S, e, 10)) { sfx('hit-hard'); sfx('splash', { v: 0.8, d: 0.05 }); } },
+    thud: (e) => { if ((e.k ?? 0.5) > 0.35) sfx('hit-soft', { v: 0.3 + 0.5 * e.k }); }, bank: v('boat-bump', 0.5), bump: BUMP, rock: BUMP, trunk: BUMP, dam: BUMP, stal: BUMP, crown: BUMP, log: BUMP,
+  },
+  fog: {
+    light: (e) => sfx(e.empty ? 'fail' : 'tap', { v: 0.6 }), pick: 'get', open: () => { sfx('lever'); sfx('appear-up', { d: 0.25 }); }, catch: 'ghost-caught', miss: 'swish', flash: 'flash',
+  },
+  hide: {
+    lift: v('swish', 0.5), bonk: (e) => sfx(e.hit ? 'hammer-hit' : 'hammer-miss', { v: e.hit ? 1 : 0.8 }), rustle: v('bush', 0.8), meow: 'mouse', tired: v('fail', 0.4), gust: v('swish', 0.8), flash: v('bush', 0.6), phase: (e) => loop('wind', e.phase === 'sunset' ? 1 : 0),
+  },
+  bell: {
+    pick: 'bell-pick', net: 'net', wiggle: 'net-wiggle', fall: 'hole', pop: 'appear-up', creak: 'floor', crack: v('floor', 0.8), boom: 'cannon', tilt: () => hits('rock', 2, 1.6), bump: 'hit-hard', free: 'appear-up', alert: 'ghost-alert', catch: 'ghost-caught',
+    score: (e, S) => { const c = pour[e.who], n = c && S.t - c.t < 0.6 ? Math.min(8, c.n + 1) : 1; pour[e.who] = { t: S.t, n }; sfx(`bell-score${n}`); },
+  },
+}, pour = {}, walk = {};
+export function miniSfx(game, e, S) { const f = T[game][e.type]; if (!f) return; if (typeof f === 'function') f(e, S); else if (Array.isArray(f)) sfx(...f); else sfx(f); }
+/** 방울 훔치기: 규칙이 퍼뜨리는 소리 물결에서 발소리·방울 소리·유령 흥얼거림을(보이는 물결과 같은 순간). 방울은 두 걸음에 한 번, 많이 들었으면 겹쳐서 */
+export function bellWave(w, S) {
+  if (w.kind === 'hum') { sfx('ghost-hum', { v: 0.7 }); return; } if (w.by === 'ghost' || (w.kind !== 'step' && w.kind !== 'jingle')) return; const p = S.players.find((q) => q.kind === w.by); if (!p || p.hole > 0 || p.net || w.x !== p.x || w.y !== p.y) return;
+  const k = p.sneak ? 0.45 : 1; sfx('step', { v: k }); if (!p.bells || (walk[w.by] = !walk[w.by])) return; sfx('bell-jingle', { v: 0.8 * k }); if (p.bells > 2) sfx('bell-jingle', { v: 0.45 * k, d: 0.07 }); if (p.bells > 5) sfx('bell-jingle', { v: 0.35 * k, d: 0.15 });
+}
+/** 게임이 도는 동안 깔리는 소리. off = 게임이 끝났거나 닫힘 */
+export const miniLoop = (game, on) => { if (game === 'boat') loop('water', on ? 1 : 0); else if (!on) loop('wind', 0); };
+/** 셋·둘·하나, 시작, 남은 10초 째깍, 끝. 화면을 그릴 때마다 불러도 바뀐 순간에만 남. solo = 단독 시험 페이지(여러 명이면 등수는 mini-hud.js 가 북소리 뒤에) */
+export function createFlow(game, solo) {
+  let was = ''; const once = (k, f) => { if (was !== k) { was = k; f(); } };
+  return (phase, { count, left } = {}) => { if (phase === 'count') once(`n${count}`, () => sfx('count')); else if (phase === 'end') once('end', () => { sfx('end'); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; sfx('go'); miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
+}

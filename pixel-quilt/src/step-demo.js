@@ -1,4 +1,6 @@
 // 주사위와 칸 고르기 화면만 휴대폰에서 만져 보는 페이지(TV 없음, 차례마다 체력·주사위·길이 무작위). ?stam=&dice=&fork=1&seed= 로 고정
+import { startSfx } from './sfx.js';
+startSfx('pad');
 import { createStep, STEP_CSS } from './pad-step.js';
 import { createLand, LAND_CSS } from './land.js';
 import { CATS } from './title-cats.js';

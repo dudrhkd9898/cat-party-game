@@ -8,6 +8,8 @@
 // - 움직이기: 조이스틱(시점이 보는 쪽 기준). 키보드 방향키·WASD.
 // - 시점: 휴대폰을 가로로 세워 들고 돌리기(VR 창: 좌우 + 위아래) 또는 조작판 끌기, 가운데 = 짝이 보는 쪽. 키보드 Q·E, C, F = 손전등, 스페이스 = 잡기.
 // runFogGame()은 끝나면 결과(이긴 팀·진 팀, MVP, 주운 물건·잡힌 횟수)를 돌려줌(말판 2대2 룰렛에 붙일 때 그대로 씀).
+import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
+import { sfx } from './sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
@@ -34,6 +36,7 @@ const ITEM_COL = { yellow: '#ffd84a', blue: '#4aa8ff' };
 // remote = 휴대폰에 우리 팀 화면을 그릴 때(2026-12-23 사용자: 안개 미로는 폰에도 화면이 나와야 함, 유령 팀도): {team, on(받기 함수)} — 규칙은 돌리지 않고 TV 가 1초에 30번 보내는 상태(pack)를 받아 같은 그림을 그 팀 것만 꽉 차게 그림. 반환 {turn(좌우), pitch(고개), stop()}
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌, teams[0] = 탈출 팀). 시연 → 역할을 정하면 again 으로 한 번 더 불러 진짜 판
 export async function runFogGame(o) {
+  const flow = createFlow('fog', !o.team); let boo = -9e9;
   const { host, pad, teams, human = null, role = null, seed = Date.now() & 0xffffff, still = null, top = false, team = null, again = false, remote: RM = null } = o, DEMO = team?.demo && !again, LOOK = o.look || team?.look, K = teams.flat();
   const NAMES = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].slot != null && team ? team.who(k) : '컴퓨터'])) : NAMES0, COLOR = LOOK ? Object.fromEntries(K.map((k) => [k, LOOK[k].color])) : COLOR0;
   const padOld = pad?.innerHTML;
@@ -219,6 +222,7 @@ export async function runFogGame(o) {
   }
   const evq = [];      // 휴대폰 화면에도 보낼 사건
   function onEvent(e) {
+    miniSfx('fog', e, S);
     switch (e.type) {
       case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
       case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
@@ -404,6 +408,8 @@ export async function runFogGame(o) {
     if (myTeam === 0 && S.near > 0 && phase === 'go' && nowMs - lastBuzz > 900 - S.near * 600) { lastBuzz = nowMs; navigator.vibrate?.(40 + S.near * 60); }
     const html = hudHTML(hw2, h); if (html !== hudLast) { hud.innerHTML = html; hudLast = html; }
     if (team && phase === 'go' && S.near > 0) teams[0].forEach((k, i) => { if (nowMs - buzzT[i] > 900 - S.near * 600) { buzzT[i] = nowMs; team.buzz(k, Math.round(40 + S.near * 60)); } });      // 유령이 가까우면 탈출 팀 두 휴대폰이 떨림
+    if (phase === 'go' && S.near > 0.05 && nowMs - boo > 9000) { boo = nowMs; sfx('ghost', { v: 0.6 }); }      // 유령이 가까이 오면 으스스
+    flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: S.dur - S.t });
     if (mh) { mh.draw({ phase, scene: SN?.view, t: S.t, left: S.dur - S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? G.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); } }
   }
 
@@ -433,6 +439,7 @@ export async function runFogGame(o) {
     const onResize = () => fit();
     addEventListener('resize', onResize);
     function cleanup() {
+      miniLoop('fog', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('deviceorientation', onOrient);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();

@@ -119,6 +119,7 @@
       #test button:disabled { opacity: .5; }
       #test button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
       #note { margin: 0 auto; padding: 6px 18px 22px; max-width: 640px; text-align: center; font-size: 15px; word-break: keep-all; text-wrap: balance; }
+      #snd { position: absolute; left: 50%; bottom: 2.4cqh; transform: translateX(-50%); z-index: 4; display: none; align-items: center; gap: .7cqw; padding: .7cqw 1.6cqw .6cqw; border-radius: 9cqw; background: #2b1c4ab8; color: #fff; font-size: 1.7cqw; white-space: nowrap; pointer-events: none; } #snd.on { display: flex; } #snd svg { width: 2.1cqw; height: 2.1cqw; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
       #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #9fd8ea; color: var(--ink); font-size: 3cqw; z-index: 5; }
       body.bare { min-height: 100vh; display: grid; place-items: center; }
       body.bare #test, body.bare #note { display: none; }
@@ -138,6 +139,7 @@
         <div id="code">7K2M</div>
       </section>
       <div id="mini"></div>
+      <div id="snd" role="status"></div>
       <div id="bload">섬에 오르는 중</div>
       <div id="loading">섬으로 가는 중…</div>
     </main>

@@ -1,6 +1,8 @@
 // 안개 미로 미니게임 단독 시험 페이지 (휴대폰 하나: 나 + 컴퓨터 3마리, 또는 관전)
 // 첫 판(2026-12-21, 그림은 2026-12-24). ?watch=1 = 바로 관전. 맡을 일(탈출 고양이·시점·유령·유령 시점)을 고름.
 // 사진용 주소: ?role=run|look|mon|mlook&t=초&seed=  (그 초까지 컴퓨터로 돌리고 멈춤)
+import { startSfx } from './sfx.js';
+startSfx('tv');
 import { CAVE_CSS } from './cave-game.js';
 import { MAZE_CSS } from './maze-game.js';
 import { BOAT_CSS } from './boat-game.js';

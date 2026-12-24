@@ -1,5 +1,6 @@
 // TV 섬 말판 장면 (2026-12-22): 땅·바다·하늘(board-land.js) + 발판(board-set.js) + 고양이 + 카메라.
 // 규칙·진행은 board-play.js. 여기는 보이는 것만: 칸 자리 stand(id), 카메라 frame()/overview(), 고양이 동작 hop/fall/…, 칸 숫자 표. 발판·밧줄·접이식 다리·이정표·구름은 board-set.js.
+import { sfx } from './sfx.js';
 import * as THREE from 'three';
 import { loadPlants, createPlants } from './board-plants.js';
 import { loadLand, landSky, createFilm } from './board-land.js';
@@ -79,14 +80,14 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   async function crouch(c, turn = 0) { await run(0.13, (u) => { c.q = 0.28 * u; c.mix = [['Jump_Start', 0.3 + u * 0.2, u], ['Idle_Loop', t, 1 - u]]; c.yaw = turn * u; }); stepOn(c, null); }
   async function leap(c, a, b, high, { arms = 0.7, fast = 1, up = false } = {}) {
     const dy = b.y - a.y, d = a.distanceTo(b), top = Math.max(a.y, b.y) + high, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), turn = cl((b.x - a.x) * 1.2, -0.9, 0.9);
-    await crouch(c, turn);
+    await crouch(c, turn); sfx('jump');
     await run((0.34 + 0.11 * d + Math.max(0, dy) * 0.05) * fast, (u) => {
       const y = u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2;
       c.pos.set(lerp(a.x, b.x, smooth(u) * 0.4 + u * 0.6), y, lerp(a.z, b.z, u) + 0.3 * Math.sin(Math.PI * u) * cl(d)); c.q = -0.16 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; c.yaw = turn * (1 - u * 0.6); c.arms = up ? smooth(u * 1.6) : arms * Math.sin(Math.PI * u);
     }); c.q = 0;
   }
   async function arrive(c, id) {
-    const y0 = c.yaw; c.q = c.arms = c.tilt = 0; stepOn(c, id); land(c); puff(c.pos); settle();
+    const y0 = c.yaw; c.q = c.arms = c.tilt = 0; stepOn(c, id); land(c); sfx('land'); puff(c.pos); settle();
     await run(0.17, (u) => { c.mix = [['Jump_Land', 0.05 + u * 0.24, 1 - u], ['Idle_Loop', t, u]]; c.yaw = y0 * (1 - u); }); c.mix = null; c.yaw = 0; c.busy = false;
   }
   const HAND = cats[0].doll.half ? 0.93 : 0.71;   // 팔을 들었을 때 손 높이(키의 몇 배). 새 체형은 팔이 길다
@@ -94,36 +95,36 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const startle = (c) => run(HEAR, (u, s) => { const k = cl(s / 0.24); c.pos.y = c.y0 + 0.09 * Math.sin(Math.PI * k); c.q = -0.2 * Math.exp(-6 * s) * Math.cos(s * 18); });
   /** 버둥거리며 매달림: h 는 한 번 끌어올리는 박자 */
   const dangle = (c, p, s) => { const h = (s * 1.75) % 1; c.pos.copy(p).y += 0.13 * Math.sin(Math.PI * h) ** 2 * cl(s / 0.3) - 0.05 * cl(s / 0.1); c.arms = 1; c.tilt = 0.2 * Math.exp(-2 * s) * Math.sin(s * 9) + 0.07 * Math.sin(s * 11); c.q = -0.14 * Math.sin(Math.PI * h) ** 2; c.mix = [['Swim_Idle_Loop', s * 2.6, 1]]; };
-  async function mount(c, id, d = 0.45) { const a = c.pos.clone(); await run(d, (u) => { const b = set.top(id); c.pos.set(lerp(a.x, b.x, u), lerp(a.y, b.y, u) + 0.32 * Math.sin(Math.PI * u) * (1 - u * 0.4), lerp(a.z, b.z, u) + 0.1 * Math.sin(Math.PI * u)); c.arms = 1 - u; c.tilt = 0; c.q = -0.12 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); }
+  async function mount(c, id, d = 0.45) { sfx('swish', { v: 0.7 }); const a = c.pos.clone(); await run(d, (u) => { const b = set.top(id); c.pos.set(lerp(a.x, b.x, u), lerp(a.y, b.y, u) + 0.32 * Math.sin(Math.PI * u) * (1 - u * 0.4), lerp(a.z, b.z, u) + 0.1 * Math.sin(Math.PI * u)); c.arms = 1 - u; c.tilt = 0; c.q = -0.12 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); }
   /** 낮은데 비쌈: 발판이 달아나고(벽 속으로 / 땅에서 위로) 고양이는 매달려 기어오름 */
   async function climb(i, id) {
-    const c = C[i], o = set.F[id]; c.busy = true; c.y0 = c.pos.y; set.sink(id); puff(o.wall ? set.stands[id] : set.stands[id].clone().add(v1.set(0, -0.2, 0)), 8, 0.4); await startle(c); await run(0.12, () => {});
-    c.node = id; await leap(c, c.pos.clone(), hangAt(id, true), 0.3, { up: true, fast: 0.8 }); land(c, 0.15); const p = c.pos.clone();
-    await run(1.35, (u, s) => dangle(c, p, s)); if (o.wall) wait(0.05).then(() => set.out(id));
-    await mount(c, id); c.pos.copy(stand(id)); await arrive(c, id); if (!o.wall) { await wait(0.12); set.out(id); c.busy = true; await wait(0.5); land(c, 0.22); puff(c.pos); await wait(0.25); c.busy = false; }
+    const c = C[i], o = set.F[id]; c.busy = true; c.y0 = c.pos.y; set.sink(id); sfx(o.wall ? 'appear-down' : 'appear-up'); puff(o.wall ? set.stands[id] : set.stands[id].clone().add(v1.set(0, -0.2, 0)), 8, 0.4); await startle(c); await run(0.12, () => {});
+    c.node = id; await leap(c, c.pos.clone(), hangAt(id, true), 0.3, { up: true, fast: 0.8 }); land(c, 0.15); const p = c.pos.clone(); sfx('stretch');
+    await run(1.35, (u, s) => dangle(c, p, s)); if (o.wall) wait(0.05).then(() => { set.out(id); sfx('appear-up'); });
+    await mount(c, id); c.pos.copy(stand(id)); await arrive(c, id); if (!o.wall) { await wait(0.12); set.out(id); sfx('appear-down'); c.busy = true; await wait(0.5); land(c, 0.22); puff(c.pos); await wait(0.25); c.busy = false; }
   }
   /** 높은데 쌈: 위에서 매듭 밧줄이 풀려 내려오고 타고 오름 */
   async function ropeUp(i, id, G) {
-    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) { await run(DROP_T + 0.25, (u) => { c.q = u > 0.6 ? -0.06 * Math.sin((u - 0.6) / 0.4 * Math.PI) : 0; }); }
+    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) { sfx('rope'); await run(DROP_T + 0.25, (u) => { c.q = u > 0.6 ? -0.06 * Math.sin((u - 0.6) / 0.4 * Math.PI) : 0; }); }
     c.node = id; const s0 = cl(G.tip.y - c.pos.y - 0.45, 0.45, G.len - 0.12), grip = (s) => G.at(s).add(v2.set(0, -CAT_H * (HAND + 0.03), 0.12)); await leap(c, c.pos.clone(), grip(s0), 0.12, { up: true, fast: 0.8 }); const T1 = Math.max(0.5, (s0 - 0.1) * 0.62);
     await run(T1, (u, s) => { const n = Math.max(2, Math.round((s0 - 0.1) / 0.3)), k = u * n, f = Math.floor(k), w = Math.min(1, f / n + smooth((k - f) * 1.5) / n); c.pos.copy(grip(lerp(s0, 0.1, w))); c.arms = 1; c.yaw = Math.PI; c.tilt = 0.12 * Math.sin(k * Math.PI); c.q = -0.1 * Math.sin(Math.PI * cl((k - f) * 1.5)); c.mix = [['Swim_Idle_Loop', s * 2.6, 1]]; });
     await mount(c, id, 0.4); c.yaw = 0; c.pos.copy(stand(id)); await arrive(c, id);
   }
   /** 먼데 쌈: 발판 밑에 접혀 있던 다리가 펴지고 걸어서 건넘 */
   async function walk(i, id, G) {
-    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) await wait(UNFOLD_T + 0.2); const a = G.at(0), b = G.at(1), yaw = Math.atan2(b.x - a.x, b.z - a.z), p0 = c.pos.clone(); stepOn(c, null); c.node = id;
-    await run(Math.max(0.7, G.len * 0.42), (u, s) => { c.pos.copy(G.at(u)); c.pos.lerp(p0, Math.max(0, 1 - s / 0.15)); c.pos.y += 0.035 * Math.abs(Math.sin(s * 11)); c.yaw = yaw * cl(s / 0.15) * cl((1 - u) / 0.12); c.mix = [['Walk_Loop', s * 1.5, 1]]; });
+    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) { sfx('bridge'); await wait(UNFOLD_T + 0.2); } const a = G.at(0), b = G.at(1), yaw = Math.atan2(b.x - a.x, b.z - a.z), p0 = c.pos.clone(); stepOn(c, null); c.node = id; let foot = -1;
+    await run(Math.max(0.7, G.len * 0.42), (u, s) => { const f = Math.floor(s * 11 / Math.PI); if (f !== foot) { foot = f; sfx('step'); } c.pos.copy(G.at(u)); c.pos.lerp(p0, Math.max(0, 1 - s / 0.15)); c.pos.y += 0.035 * Math.abs(Math.sin(s * 11)); c.yaw = yaw * cl(s / 0.15) * cl((1 - u) / 0.12); c.mix = [['Walk_Loop', s * 1.5, 1]]; });
     c.mix = null; c.pos.copy(stand(id)); await arrive(c, id);
   }
   /** 오이를 밟음(2026-12-24 사용자): 굳었다가 → 푹 움츠리고 → 높은 포물선으로 튀어 올라 한 바퀴 돌며 떨어질 칸까지. 앞의 땅에 걸리지 않게 바깥으로 휨 */
   const FLY_UP = 2.6;
   async function launch(c, to) {
-    const y0 = c.pos.y, x0 = c.pos.x, H = CAT_H * 0.5;
+    const y0 = c.pos.y, x0 = c.pos.x, H = CAT_H * 0.5; sfx('scare');
     await run(0.42, (u, s) => { c.q = u < 0.6 ? -0.16 * smooth(s / 0.07) : lerp(-0.16, 0.42, smooth((u - 0.6) / 0.4)); c.arms = u < 0.6 ? smooth(s / 0.07) : 1 - smooth((u - 0.6) / 0.4); c.pos.x = x0 + (u < 0.6 ? 0.012 * Math.sin(s * 90) : 0); c.mix = [['Idle_Loop', 0.4, 1]]; });
-    c.pos.set(x0, y0, c.pos.z); stepOn(c, null); c.node = to; const a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + FLY_UP, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), spin = b.x < a.x ? 1 : -1;
+    c.pos.set(x0, y0, c.pos.z); stepOn(c, null); c.node = to; const a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + FLY_UP, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), spin = b.x < a.x ? 1 : -1; sfx('swish'); sfx('fall', { d: ua * 0.44 });
     const at = (u, out, p) => p.set(lerp(a.x, b.x, u), u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2, lerp(a.z, b.z, u) + out * Math.sin(Math.PI * u) ** 0.8);
     let out = 0.5; for (; out < 4; out += 0.3) { let ok = true; for (let u = 0.08; u < 0.95 && ok; u += 0.05) { at(u, out, v1); if (T.high(v1.x, v1.z) > v1.y - 0.05) ok = false; } if (ok) break; }
-    puff(a, 14, 0.7); shakeT = t; let tr = 0;      // ♪ 뿅
+    puff(a, 14, 0.7); shakeT = t; let tr = 0;
     await run((ua + dn) * 0.44, (u, s) => {
       at(u, out, c.pos); const w = smooth(u / 0.92) * Math.PI * 2 * spin; c.tilt = w; c.pos.x += Math.sin(w) * H; c.pos.y += H - Math.cos(w) * H;
       c.q = u < k ? -0.3 * (1 - u / k) : -0.12 * (u - k) / (1 - k); c.arms = 1; c.mix = u < k ? [['Swim_Idle_Loop', s * 3.4, 1]] : [['Hit_Knockback', lerp(0.05, 0.3, (u - k) / (1 - k)), 1]];
@@ -134,34 +135,34 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   async function fall(i, at, to, { hang = 1.1, how = null } = {}) {
     const c = C[i], o = set.F[at], trap = how === 'trap' && o, g = o ? null : stand(at).add(V(0, -CAT_H * (HAND + 0.24), 0.16)); c.busy = true;
     if (hang) {
-      if (trap) { c.y0 = c.pos.y; set.sink(at); await startle(c); await wait(0.12); } const p = g || hangAt(at, !!trap);
+      if (trap) { c.y0 = c.pos.y; set.sink(at); sfx(o.wall ? 'appear-down' : 'appear-up'); await startle(c); await wait(0.12); } const p = g || hangAt(at, !!trap);
       await leap(c, c.pos.clone(), p, 0.25, { up: true, fast: 0.85 });
-      await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at));
+      sfx('stretch'); await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at));
     }
     if (hang === 0) await launch(c, to);
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
-    if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
-    c.arms = c.tilt = 0; land(c, 0.5); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
+    if (hang !== 0) sfx('fall'); if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
+    c.arms = c.tilt = 0; land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
     c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false;
   }
   /** 털뭉치 던지기 */
-  async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; land(c, 0.4); puff(c.pos); }
+  async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; sfx('swish'); await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; sfx('hit-soft'); land(c, 0.4); puff(c.pos); }
   /** 낙석: d 초 동안 고양이에게 떨어짐. dodged() 가 참이 되면 고양이가 옆으로 비켰다가 돌아옴. 반환 = 떨어지기 전에 피했는지 */
   async function rock(i, d, dodged) {
-    const c = C[i], a = c.pos.clone(); let at = null; stone.visible = true; c.busy = true;
+    const c = C[i], a = c.pos.clone(); let at = null; stone.visible = true; c.busy = true; sfx('rock', { d: Math.max(0, d - 1.1) });
     const side = (s) => { if (at == null) return; const u = cl((s - at) / 0.22); c.pos.copy(a).add(v1.set(0.42 * smooth(u), 0.22 * Math.sin(Math.PI * u), 0)); };
     await run(d, (u, s) => { if (at == null && dodged()) at = s; side(s); stone.position.copy(a).add(v2.set(0, 0.4 + 6 * (1 - u * u), 0.05)); stone.rotation.set(u * 5, u * 3, 0); });
-    if (at == null && dodged()) at = d; shakeT = t; puff(a, 9, 0.5);
+    if (at == null && dodged()) at = d; sfx(at == null ? 'hit-hard' : 'land'); shakeT = t; puff(a, 9, 0.5);
     await run(0.7, (u, s) => { side(d + s); stone.position.copy(a).add(v2.set(-0.7 * u, 0.4 + 1.2 * u - 7 * u * u, 0.05 + 1.6 * u)); stone.rotation.x += 0.1; if (at == null && s > 0.05) stone.visible = u < 1; }); stone.visible = false;
     if (at != null) { const b = c.pos.clone(); await run(0.25, (u) => { c.pos.lerpVectors(b, a, smooth(u)); }); } c.busy = false; settle(); return at != null;
   }
   /** 두 고양이가 한 칸에서 치고받음(먼지 구름). 반환한 함수를 부르면 끝 */
   function brawl(i, j, id) {
     const two = [C[i], C[j]], p = stand(id); let on = true; two.forEach((c) => { c.busy = true; });
-    (async () => { while (on) await run(0.16, (u) => { if (!on) return; two.forEach((c, k) => { const s = k ? 1 : -1; c.pos.copy(p).add(v1.set(s * (0.2 - 0.05 * Math.sin(u * 6.28 + k * 3)), 0, 0)); c.yaw = -s * 1.3; c.mix = [[k ? 'Punch_Cross' : 'Punch_Jab', t * 1.6, 1]]; }); }).then(() => { if (on) puff(p.clone().add(V((Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.25, 0.15)), 4, 0.42); }); })();
+    (async () => { while (on) await run(0.16, (u) => { if (!on) return; two.forEach((c, k) => { const s = k ? 1 : -1; c.pos.copy(p).add(v1.set(s * (0.2 - 0.05 * Math.sin(u * 6.28 + k * 3)), 0, 0)); c.yaw = -s * 1.3; c.mix = [[k ? 'Punch_Cross' : 'Punch_Jab', t * 1.6, 1]]; }); }).then(() => { if (on) sfx('hit-soft', { v: 0.6 }); if (on) puff(p.clone().add(V((Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.25, 0.15)), 4, 0.42); }); })();
     return () => { on = false; two.forEach((c) => { c.busy = false; c.mix = null; c.yaw = 0; }); };
   }
   const cheer = (i, on = true) => { C[i].dance = on; };
@@ -170,7 +171,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   /** n 등의 쉬는 자세로 들어감. dip = 앉은 자리가 출렁이는 정도 */
   const relax = (c, n, dip = null) => { c.dance = false; c.busy = true; c.mix = null; c.rest = { P: restPose(c.doll, c.root, n, CAT_H), t0: t, y0: c.yaw, dip }; };
   /** 폴짝 뛰어 왕좌에 앉음 */
-  async function sit(i) { const c = C[i], a = c.pos.clone(), b = stand(route.top).add(V(0, 0.02, -0.03)); c.dance = false; c.busy = true; stepOn(c, null); await run(0.42, (u) => { c.pos.lerpVectors(a, b, smooth(u)); c.pos.y += 0.24 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); relax(c, 1); land(c, 0.3); }
+  async function sit(i) { const c = C[i], a = c.pos.clone(), b = stand(route.top).add(V(0, 0.02, -0.03)); c.dance = false; c.busy = true; stepOn(c, null); await run(0.42, (u) => { c.pos.lerpVectors(a, b, smooth(u)); c.pos.y += 0.24 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); relax(c, 1); land(c, 0.3); sfx('land'); }
   /** 왕좌 밑이 열리고 캣타워로 솟음. first = 1등 */
   async function towerUp(first) {
     const c = C[first], y0 = c.pos.y; tower = createTower({ G: await loungeP, mat: propMaterial(sky, { rim: 0.4, color: '#fff3ea' }), scene, at: throneAt, throne: plants.group.getObjectByName('Throne'), run, wait, puff, shake: (k) => { shakeT = t; shakeK = k; } });
@@ -183,8 +184,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   async function towerSeat(i, n) {
     const c = C[i], s = tower.seat(n), side = { 2: [[-2.0, 1.55], [-1.6, 1.4]], 3: [[2.05, 1.5], [1.7, 1.3]], 4: [[1.1, 1.9], [0.9, 1.6]] }[n]; let from = null;
     for (const [x, z] of side) { const h = T.high(throneAt.x + x, throneAt.z + z); if (Math.abs(h - throneAt.y) < 0.6) { from = V(throneAt.x + x, h, throneAt.z + z); break; } } from ||= throneAt.clone().add(V(side[1][0], 0, side[1][1]));
-    c.hide = false; c.root.visible = true; c.q = c.arms = c.tilt = 0; c.mix = null; c.pos.copy(from); land(c, 0.35); puff(from, 10, 0.45); await wait(0.3); const mid = from.clone().lerp(s, 0.5); mid.y = Math.max(T.high(mid.x, mid.z), throneAt.y - 0.2); if (Math.abs(mid.y - throneAt.y) < 0.6 && n !== 4) { await leap(c, from, mid, 0.25, { fast: 0.85 }); land(c, 0.25); puff(c.pos, 5, 0.25); }
-    await leap(c, c.pos.clone(), s, 0.38, { up: s.y - c.pos.y > 0.6 }); c.arms = 0; c.pos.copy(s); tower.bounce(n); land(c, 0.3); puff(s, 6, 0.3); relax(c, n, () => tower.dip(n)); await wait(0.75);
+    c.hide = false; c.root.visible = true; c.q = c.arms = c.tilt = 0; c.mix = null; c.pos.copy(from); land(c, 0.35); sfx('appear-up', { v: 0.7 }); puff(from, 10, 0.45); await wait(0.3); const mid = from.clone().lerp(s, 0.5); mid.y = Math.max(T.high(mid.x, mid.z), throneAt.y - 0.2); if (Math.abs(mid.y - throneAt.y) < 0.6 && n !== 4) { await leap(c, from, mid, 0.25, { fast: 0.85 }); land(c, 0.25); puff(c.pos, 5, 0.25); }
+    await leap(c, c.pos.clone(), s, 0.38, { up: s.y - c.pos.y > 0.6 }); c.arms = 0; c.pos.copy(s); tower.bounce(n); land(c, 0.3); sfx('land'); puff(s, 6, 0.3); relax(c, n, () => tower.dip(n)); await wait(0.75);
   }
   const stars = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(crownGeo, gold); m.scale.setScalar(0.28); m.visible = false; scene.add(m); return m; });
   const up = V(), v1 = V(), v2 = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();

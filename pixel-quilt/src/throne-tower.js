@@ -1,5 +1,6 @@
 // 엔딩 캣타워(2026-12-24 사용자): 1등이 왕좌에 앉으면 왕좌 밑 둥근 바닥이 꽃잎처럼 열리고, 왕좌가 캣타워째 솟으며, 자리 셋(뒤가 높은 쟁반·숨숨집 지붕·해먹)이 차례로 펴져 서로 이어진 네 자리가 됨.
-// 모두 앉으면 햇빛 한 줄기가 1등 자리에 비침. 모양 tools/props/make_lounge.py → public/props/lounge.glb (자리 AT·높이 HI·UP 이 거기와 같아야 함). 움직임은 말판 시계(run·wait). ♪ = 소리 넣을 자리.
+// 모두 앉으면 햇빛 한 줄기가 1등 자리에 비침. 모양 tools/props/make_lounge.py → public/props/lounge.glb (자리 AT·높이 HI·UP 이 거기와 같아야 함). 움직임은 말판 시계(run·wait).
+import { sfx } from './sfx.js';
 import * as THREE from 'three';
 import { prop } from './props.js';
 export const UP = 1.45, CZ = 0.22, AT = { 2: [-0.84, 0.18], 3: [0.84, 0.14], 4: [-0.10, 0.80] }, HI = { 2: 0.98, 3: 0.76, 4: 0.25 };      // CZ = 바닥판 가운데(왕좌보다 앞)
@@ -29,25 +30,25 @@ export function createTower({ G, mat, scene, at, throne, run, wait, puff, shake 
     group, seat, look: () => [at.clone().add(V(0, UP + 1.5, 0)), seat(2).add(V(-0.45, 0, 0)), seat(3).add(V(0.45, 0.4, 0)), seat(4).add(V(0, -0.2, 0.6))],
     /** 바닥이 부르르 → 금테와 문이 드러남 → 꽃잎처럼 열림. ride(올라간 높이) = 왕좌에 앉은 고양이를 같이 옮김 */
     async open(ride) {
-      const lift = (y) => { throne.position.y = y0 + y; ride(y); };      // ♪ 우르릉
+      const lift = (y) => { throne.position.y = y0 + y; ride(y); }; sfx('rock');
       rim.visible = true; for (const o of petals) o.g.visible = true; for (let i = 0; i < 10; i++) wait(i * 0.05).then(() => { const a = i * 2.4; puff(at.clone().add(V(Math.sin(a) * 1.35, 0, CZ + Math.cos(a) * 1.35)), 3, 0.2); });
       shake(0.9); await run(0.7, (u, s) => { const y = -0.16 * (1 - sm(u * 1.3)); rim.position.y = y; for (const o of petals) o.g.position.y = y; lift(0.012 * Math.sin(s * 70) * (1 - u)); });
-      lift(0); await wait(0.12); hole.visible = glow.visible = true; shake(0.7);      // ♪ 철커덩, 스르륵
+      lift(0); await wait(0.12); hole.visible = glow.visible = true; shake(0.7); sfx('lever'); sfx('bridge', { d: 0.1 });
       await run(0.75, (u) => { petals.forEach((o, i) => { const e = back(cl(u * 1.25 - (i % 2) * 0.12), 1.2); o.m.position.z = 0.42 * e; o.m.scale.set(1 - 0.32 * cl(e), 1, 1 - 0.52 * cl(e)); o.m.position.z += 0.62 * cl(e); o.m.position.y = 0.09 * Math.sin(Math.PI * cl(e)) + 0.03 * cl(e); }); glowM.uniforms.uK.value = 0.75 * sm(u); lift(-0.03 * Math.sin(Math.PI * u)); });
     },
     /** 왕좌가 기둥째 솟음 */
     async rise(ride) {
-      frame.visible = true; const put = (y) => { throne.position.y = y0 + y; frame.position.y = y - UP; ride(y); }; await run(0.22, (u) => put(-0.06 * sm(u))); shake(1);      // ♪ 뿅 하고 솟음
+      frame.visible = true; const put = (y) => { throne.position.y = y0 + y; frame.position.y = y - UP; ride(y); }; await run(0.22, (u) => put(-0.06 * sm(u))); shake(1); sfx('appear-up');
       for (let i = 0; i < 8; i++) puff(at.clone().add(V(Math.sin(i * 0.785) * 1.1, 0.05, CZ + Math.cos(i * 0.785) * 1.1)), 3, 0.3);
       await run(1.0, (u) => { const e = back(u, 1.15); put(-0.06 * (1 - cl(u * 5)) + UP * e); }); put(UP); kick = 1; run(1.2, (u) => { glowM.uniforms.uK.value = 0.75 - 0.5 * sm(u); });
     },
     /** n 등 자리가 제자리에서 통통 펴짐 */
-    async sprout(n) { const m = seats[n]; m.visible = true; m.position.y = HI[n]; puff(seat(n).add(V(0, -0.15, 0.25)), 7, 0.3); kick = Math.max(kick, 0.5); await run(0.62, (u) => { const e = back(u, 2.4), w = back(cl(u * 1.5), 1.6); m.scale.set(Math.max(0.01, w), Math.max(0.01, e), Math.max(0.01, w)); m.rotation.y = 0.8 * (AT[n][0] < 0 ? 1 : -1) * (1 - back(u, 1.3)); }); m.scale.setScalar(1); m.rotation.y = 0; },      // ♪ 뽁
+    async sprout(n) { sfx('appear-up'); const m = seats[n]; m.visible = true; m.position.y = HI[n]; puff(seat(n).add(V(0, -0.15, 0.25)), 7, 0.3); kick = Math.max(kick, 0.5); await run(0.62, (u) => { const e = back(u, 2.4), w = back(cl(u * 1.5), 1.6); m.scale.set(Math.max(0.01, w), Math.max(0.01, e), Math.max(0.01, w)); m.rotation.y = 0.8 * (AT[n][0] < 0 ? 1 : -1) * (1 - back(u, 1.3)); }); m.scale.setScalar(1); m.rotation.y = 0; },
     /** 고양이가 내려앉아 출렁. 반환 = 자리의 눌린 정도(고양이도 같이 내려감) */
     bounce(n) { wob[n] = 0; kick = 1; run(0.9, (u, s) => { wob[n] = -0.055 * Math.exp(-5 * s) * Math.cos(s * 19); seats[n].position.y = HI[n] + wob[n]; seats[n].rotation.z = (AT[n][0] < 0 ? -1 : 1) * wob[n] * 0.35; }).then(() => { wob[n] = 0; }); },
     dip: (n) => wob[n] || 0,
     /** 햇빛 한 줄기가 1등 자리로. 끝나면 켜진 채로 있음 */
-    async sun(d = 2.4) { top.copy(at).add(V(0, UP + 0.75, 0)); ray.position.copy(top).addScaledVector(dir, 2.35); pool.position.copy(top).add(V(0, 0, 0.05)); ray.visible = pool.visible = motes.visible = true; await run(d, (u) => { sunOn = sm(u); }); sunOn = 1; },
+    async sun(d = 2.4) { sfx('get'); top.copy(at).add(V(0, UP + 0.75, 0)); ray.position.copy(top).addScaledVector(dir, 2.35); pool.position.copy(top).add(V(0, 0, 0.05)); ray.visible = pool.visible = motes.visible = true; await run(d, (u) => { sunOn = sm(u); }); sunOn = 1; },
     update(t, cam) {
       glowM.uniforms.uT.value = rayM.uniforms.uT.value = t; kick += (0.16 - kick) * 0.018; poms.forEach((m, i) => { m.rotation.z = kick * 0.55 * Math.sin(t * 3.1 + i * 1.7); m.rotation.x = kick * 0.3 * Math.sin(t * 2.6 + i); }); if (!ray.visible) return; const k = sunOn * (1 + 0.05 * Math.sin(t * 0.9)); rayM.uniforms.uK.value = 0.22 * k; pool.material.opacity = 0.09 * k; pool.quaternion.copy(cam.quaternion); pool.scale.setScalar(2.7); motes.material.opacity = 0.95 * sunOn;
       for (let i = 0; i < N; i++) { const [a, b, c, e] = seed[i], h = ((b - t * (0.018 + 0.02 * c)) % 1 + 1) % 1, r = (0.25 + 0.55 * (1 - h)) * Math.sqrt(e), w = a * 6.283 + t * 0.15 * (c - 0.5); pos[i * 3] = top.x + dir.x * (h * 3.2 - 0.6) + Math.cos(w) * r + 0.05 * Math.sin(t * 0.8 + a * 9); pos[i * 3 + 1] = top.y + dir.y * (h * 3.2 - 0.6) + 0.05 * Math.sin(t * 0.7 + c * 9); pos[i * 3 + 2] = top.z + dir.z * (h * 3.2 - 0.6) + Math.sin(w) * r; } mg.attributes.position.needsUpdate = true;

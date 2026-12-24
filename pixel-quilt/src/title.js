@@ -1,6 +1,7 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
 // 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) 
+import { sfx, loop, startSfx, onSfx } from './sfx.js';
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -20,11 +21,14 @@ import { addCss, TV_SKIN } from './ui-look.js';
 addCss('uicss', TV_SKIN);
 import { loadClouds, createClouds } from './cloud.js';
 
+startSfx('tv'); loop('island', 1);
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const STILL = Q.get('still') === '1', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LIVE = !!window.Peer && !STILL && Q.get('mock') !== '1';   // 진짜 연결
 if (LIVE || Q.get('ui') === '0') document.body.classList.add('bare');
 const tv = $('tv');
+// 브라우저는 화면을 한 번 누르기 전까지 소리를 막음: 그동안만 아래에 한 줄
+if (!STILL) onSfx(({ blocked, off }) => { const e = $('snd'); e.classList.toggle('on', blocked || off); if (blocked || off) e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5m0-5l-5 5"/></svg>${blocked ? '화면을 한 번 누르면 소리가 나요' : `${en('M')}을 누르면 소리가 나요`}`; });
 const CAT_FILE = { user: './figure/cat-user.glb', ...CAT_FILES }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
 
 // ───────── 로고(케듀체 Line, 속은 B 로 채움) ─────────
@@ -136,7 +140,7 @@ const cats = SPOT.map(([x, z], i) => {
 });
 /** 자리 c 의 고양이를 k 번으로. 바뀌면 한 바퀴 돌며 뿅 */
 function setCat(c, k, now = -9, dir = 1) {
-  if (c.k !== k) { if (c.k >= 0) c.root.remove(dolls[c.k].object); c.k = k; c.root.add(dolls[k].object); c.poseMix = dolls[k].poseMix; c.swap = now; c.dir = dir; }
+  if (c.k !== k) { if (c.k >= 0) sfx('swish'); if (c.k >= 0) c.root.remove(dolls[c.k].object); c.k = k; c.root.add(dolls[k].object); c.poseMix = dolls[k].poseMix; c.swap = now; c.dir = dir; }
   c.tag.style.setProperty('--c', CATS[k][2]); c.tag.innerHTML = `${en(`${c.i + 1}P`)} ${CATS[k][1]}`;
 }
 function setReady(c, on, now) { c.ready = on; c.tag.classList.toggle('ready', on); if (on) c.hop = now; }
@@ -159,7 +163,7 @@ function updateCat(c, now) {
     if (hop >= 0 && hop < 0.42) { h = 0.13 * Math.sin(Math.PI * hop / 0.42); sy *= 1 + 0.06 * Math.sin(Math.PI * hop / 0.42); }
     const cheer = here() === 4 ? cl((now - Math.max(...cats.map((o) => o.t0)) - 1.2) / 0.4) : 0;   // 넷이 다 모이면 신나서 춤
     c.poseMix(w > 0 ? [[clip('Jump_Land'), Math.min(b * 0.9, 0.5), w], ['Idle_Loop', now + c.i * 0.7, 1 - w]] : cheer > 0 ? [['Idle_Loop', now + c.i * 0.7, 1 - cheer], [clip('Dance_Loop'), now + c.i * 0.13, cheer]] : [['Idle_Loop', now + c.i * 0.7, 1]]);
-    if (!c.hit && b < 0.3) { c.hit = true; cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.sx - c.sx) * 0.05; }); }
+    if (!c.hit && b < 0.3) { c.hit = true; sfx('land'); cats.forEach((o) => { if (o !== c && o.t0 != null && o.hit) o.hop = now + 0.04 + Math.abs(o.sx - c.sx) * 0.05; }); }
   }
   if (c.t1 != null) { const u = (now - c.t1) / FALL; h = DROP * u * u; sy = 1 + 0.16 * u; }
   if (sw < 0.5) { const u = 1 - (1 - sw / 0.5) ** 3; c.root.rotation.y = c.yaw + c.dir * 6.2832 * (u - 1); sy *= 1 - 0.3 * Math.exp(-sw * 8) * Math.cos(sw * 20); } else c.root.rotation.y = c.yaw;
@@ -176,7 +180,7 @@ const clock = { t0: performance.now(), getElapsedTime() { return (performance.no
 const SAIL = 2.6, GO_CAM = new THREE.Vector3(1.0, 2.35, 4.6), GO_LOOK = new THREE.Vector3(1.85, 1.75, -2.9), look = new THREE.Vector3(); let goT = null;
 /** 섬으로 다가간 뒤 판 길이 고르기 */
 function go(arrive) {
-  const now = clock.getElapsedTime(); goT = now; tv.classList.add('go'); cats.forEach((c, i) => { if (c.t0 != null) c.hop = now + i * 0.08; });
+  const now = clock.getElapsedTime(); goT = now; sfx('go'); tv.classList.add('go'); cats.forEach((c, i) => { if (c.t0 != null) c.hop = now + i * 0.08; });
   return setTimeout(arrive, SAIL * 1000);
 }
 let shown = 0;

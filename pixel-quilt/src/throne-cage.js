@@ -1,6 +1,7 @@
 // 왕좌를 둘러싼 케이지와 왕관 자물쇠(2026-12-24 사용자): 왕좌 앞에 오면 가진 왕관이 하나씩 날아와 판의 왕관 자리를 채움.
 // 3개가 다 차면 크게 번쩍 → 철컥(고리가 튀어 오름) → 자물쇠와 테가 내려가고 창살이 앞에서 뒤로 차례로 땅속에 들어감. 모자라면 잠깐 보여 주고 다시 꺼짐.
-// 모양 tools/props/make_cage.py → public/props/cage.glb (반지름 R 이 거기와 같아야 함). 움직임은 말판 시계(run·wait)를 씀. 소리 자리: ♪ 표시한 곳.
+// 모양 tools/props/make_cage.py → public/props/cage.glb (반지름 R 이 거기와 같아야 함). 움직임은 말판 시계(run·wait)를 씀. 소리는 sfx(…).
+import { sfx } from './sfx.js';
 import * as THREE from 'three';
 import { prop } from './props.js';
 const R = 0.8, BARS = 16, LOCK = { y: 0.98, z: R + 0.075 }, SOCK = [[-0.215, -0.045], [0, -0.012], [0.215, -0.045]], S = 0.56;
@@ -36,31 +37,34 @@ export function createCage({ G, mat, scene, cam, at, high, crownGeo, run, wait, 
   async function one(j, from, fast) {
     const m = new THREE.Mesh(crownGeo, lit[j].material), a = from.clone(), b = here(lit[j]), side = (j - 1) * 0.35; scene.add(m);
     await run(fast ? 0.32 : 0.5, (u) => { const e = u * u * (3 - 2 * u); m.position.lerpVectors(a, b, e); m.position.y += 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.4); m.position.x += side * Math.sin(Math.PI * u); m.position.z += 0.5 * Math.sin(Math.PI * u); m.rotation.y = u * Math.PI * 4; m.scale.setScalar(u < 0.2 ? back(u / 0.2) * 0.95 : 0.95 + (S - 0.95) * sm((u - 0.2) / 0.8)); });
-    scene.remove(m); lit[j].visible = true; n = j + 1; ring(b, 0.42, 0.45); burst(b, 9, 0.42, 0.55); jolt(0.12 + j * 0.05);      // ♪ 삥(하나씩 높은 음)
+    scene.remove(m); lit[j].visible = true; n = j + 1; ring(b, 0.42, 0.45); burst(b, 9, 0.42, 0.55); jolt(0.12 + j * 0.05); sfx(`crown${j + 1}`);
     run(0.55, (u, s) => { lit[j].material.emissiveIntensity = 0.6 + 2.6 * Math.exp(-6 * s); lit[j].scale.setScalar(S * (1 + 0.45 * Math.exp(-7 * s) * Math.cos(s * 20))); }).then(() => { lit[j].scale.setScalar(S); lit[j].material.emissiveIntensity = 0.6; });
   }
   const C = {
     group, get open() { return !lock.visible; }, look: () => at.clone().add(V(0, LOCK.y, LOCK.z)), front: Array.from({ length: 10 }, (_, i) => at.clone().add(V(Math.sin(i * 0.6283) * R, 0.2, Math.cos(i * 0.6283) * R))),
     /** k 개를 채움. from = 고양이 머리 위. 0 개면 덜컹거리기만 */
     async fill(k, from, { fast = false } = {}) {
-      const id = ++gen; if (!k) { await jolt(0.2); await wait(0.1); return jolt(0.14); }      // ♪ 덜컹
+      const id = ++gen; if (!k) { sfx('shake'); await jolt(0.2); await wait(0.1); sfx('shake'); return jolt(0.14); }
       for (let j = 0; j < k && id === gen; j++) { await one(j, from, fast); await wait(fast ? 0.04 : 0.16); }
     },
     /** 모자랄 때: 채운 왕관이 뒤에서부터 꺼짐 */
-    async clear() { gen++; for (let j = n - 1; j >= 0; j--) { const m = lit[j]; await run(0.2, (u) => { m.scale.setScalar(S * Math.max(0.001, 1 - sm(u))); m.material.emissiveIntensity = 0.6 * (1 - u); }); m.visible = false; m.scale.setScalar(S); m.material.emissiveIntensity = 0.6; } n = 0; },
+    async clear() { gen++; if (n) sfx('fail', { v: 0.7 }); for (let j = n - 1; j >= 0; j--) { const m = lit[j]; await run(0.2, (u) => { m.scale.setScalar(S * Math.max(0.001, 1 - sm(u))); m.material.emissiveIntensity = 0.6 * (1 - u); }); m.visible = false; m.scale.setScalar(S); m.material.emissiveIntensity = 0.6; } n = 0; },
     /** 3개가 다 찼을 때: 크게 번쩍 → 철컥 → 차례로 땅속으로 */
     async unlock({ fast = false } = {}) {
       const p = here(lit[1]); await wait(fast ? 0.1 : 0.28);
       // 모으기: 셋이 같이 움츠렸다가
       await run(0.26, (u) => { lock.scale.setScalar(1 - 0.10 * sm(u)); for (const m of lit) m.material.emissiveIntensity = 0.6 + 1.2 * u; });
-      // 터짐: 빛줄기, 고리 셋, 별, 화면 흔들림. ♪ 팡파르
+      // 터짐: 빛줄기, 고리 셋, 별, 화면 흔들림.
+      sfx('fanfare');
       shake(1.6); burst(p, fast ? 18 : 34, 1.5, 1.05); ring(p, 1.5, 0.75); run(0.09, () => {}).then(() => ring(p, 1.0, 0.7, '#ffc0d4')); run(0.18, () => {}).then(() => ring(p, 2.0, 0.85, '#d9c2ff')); if (!fast) run(0.42, () => {}).then(() => burst(p, 20, 1.0, 0.9));
       sun.visible = true; run(1.5, (u, s) => { sun.position.copy(p).addScaledVector(v1.copy(cam.position).sub(p).normalize(), -0.16); sun.quaternion.copy(cam.quaternion); sun.rotateZ(s * 0.7); sun.scale.setScalar(1.35 * back(cl(u * 4))); sun.material.opacity = 0.85 * sm(u * 8) * sm((1 - u) * 2.2); }).then(() => { sun.visible = false; });
       await run(fast ? 0.5 : 0.95, (u, s) => { lock.scale.setScalar(1 + 0.26 * Math.exp(-5 * s) * Math.cos(s * 17)); lit.forEach((m, j) => { const w = cl((s - j * 0.1) / 0.5); m.rotation.y = Math.PI * 2 * sm(w); m.position.y = SOCK[j][1] - 0.03 + 0.05 * Math.sin(Math.PI * w); m.position.z = 0.082 + 0.07 * Math.sin(Math.PI * w); m.material.emissiveIntensity = 0.9 + 2.2 * Math.exp(-3 * s); }); });
       lock.scale.setScalar(1); for (const m of lit) m.rotation.y = 0;
-      // 철컥: 고리가 튀어 오르며 한쪽이 빠짐. ♪ 철컥
+      // 철컥: 고리가 튀어 오르며 한쪽이 빠짐.
+      sfx('lever', { d: 0.08 });
       await run(0.09, (u) => { shackle.position.y = 0.27 - 0.03 * u; }); shake(0.8); jolt(0.22, 0.5); burst(at.clone().add(V(0, LOCK.y + 0.3, LOCK.z)), 8, 0.35, 0.4); await run(0.42, (u, s) => { shackle.position.y = 0.24 + 0.15 * back(cl(u * 2.2)); shackle.rotation.y = 0.75 * back(cl((u - 0.15) * 2)); }); await wait(0.16);
-      // 자물쇠와 테가 먼저, 그다음 창살이 앞에서 뒤로. ♪ 스르륵
+      // 자물쇠와 테가 먼저, 그다음 창살이 앞에서 뒤로.
+      sfx('bridge', { d: 0.1 });
       const drop = (o, y0, dy, d, up) => run(d, (u) => { o.position.y = y0 + (u < 0.22 ? up * Math.sin(u / 0.22 * Math.PI / 2) : up - (dy + up) * ((u - 0.22) / 0.78) ** 1.8); }).then(() => { o.visible = false; });
       drop(lock, LOCK.y, LOCK.y + 0.55, 0.62, 0.07).then(() => puff(at.clone().add(V(0, 0, LOCK.z)), 8, 0.4)); hoops.forEach((h, i) => run(0.08 * (1 - i), () => {}).then(() => drop(h.m, h.y, h.y + 0.12, 0.55, 0.04))); await wait(0.36);
       const all = []; for (let i = 0; i < bars.length; i += 2) { for (const o of [bars[i], bars[i + 1]]) all.push(drop(o.b, o.y, 1.5, fast ? 0.42 : 0.62, 0.06).then(() => { const q = at.clone().add(o.f.position); puff(q, 4, 0.16); return run(0.18, (u) => { o.f.scale.setScalar(1 - sm(u) * 0.999); }); }).then(() => { o.f.visible = false; })); await wait(fast ? 0.05 : 0.1); } await Promise.all(all);

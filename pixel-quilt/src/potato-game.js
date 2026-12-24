@@ -2,6 +2,7 @@
 // 규칙은 game/potato-rules.js. 여기서는 그리기 + 조작(화면 조이스틱·냥! / 휴대폰 휘두르기 / 키보드) + 컴퓨터 고양이.
 // runPotatoGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(늦게 탈락한 순 고양이 이름)를 돌려줌.
 // 맵: 주지 않으면 캠프 맵(camp-scene.js, tools/maps/make_camp.py 가 빚음). 맵 편집기에서 만든 맵을 주면 예전 그리기(map-view.js).
+import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createMotion } from './game/motion.js';
@@ -38,6 +39,7 @@ function pieGeo(r0, r1, frac) { return new THREE.RingGeometry(r0, r1, 28, 1, Mat
  * @returns {Promise<string[]>} 등수(늦게 탈락한 순) 고양이 이름
  */
 export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, map = null, team = null }) {
+  const flow = createFlow('potato', !team);
   const LOOK = team?.look, NAMES = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].name])) : NAME0, COLOR = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].color])) : COLOR0;
   const CAMP = !map || map.camp;
   let G = createPotato(kinds, { seed, map: CAMP ? null : map });
@@ -280,6 +282,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   };
   return new Promise((resolve) => {
     function onEvent(e, nowMs) {
+      miniSfx('potato', e, G.S);
       const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { catch: [60, 40, 60], give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
       if (e.type === 'spawn') { const f = G.S.fire; burst(f.x, f.y, 0.3, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.3, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
       if (e.type === 'give') { pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.05, 0.4, HOT, 0.5); }
@@ -476,6 +479,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.5));
       renderer.render(scene, cam);
       wrap.style.filter = nowMs - flash < 90 ? 'brightness(1.5)' : '';
+      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)) });
       if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players, holder: pt && (pt.state === 'held' ? pt.holder : pt.state === 'miss' ? pt.thrower : null), ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position; return V(c.x, c.y + 0.52, c.z).project(cam); } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
       if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(G.ranking()); return; }
@@ -485,6 +489,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     const onResize = () => { fit(); };
     addEventListener('resize', onResize);
     function cleanup() {
+      miniLoop('potato', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();

@@ -1,6 +1,7 @@
 // 섬 말판에서 하는 미니게임(2026-12-23): 무엇을 할지 고르기(룰렛) → 시연(팀 게임은 짝끼리 역할을 정함) → 각자 휴대폰으로 → 결과와 체력.
 // 형식 셋: 개인전 / 2대2(team: 말판 순위 1+4위 대 2+3위) / 왕 사냥(king: 1위가 많이 앞서면 1대3). 늘 고양이 넷이고 빈자리는 컴퓨터 고양이가 채운다. 등수와 체력은 사람끼리만.
 // 게임 하나를 더 이으려면: GAMES 에 run, mini-hud.js INFO 에 글, 게임 쪽 run…Game({ team }) 이 아래 team 을 쓰게 함.
+import { sfx, loop } from './sfx.js';
 import { STAM, TEAM_STAM, KING_STAM } from './game/island-rules.js';
 import { CATS } from './title-cats.js';
 import { INFO, closeDemo } from './mini-hud.js';
@@ -29,7 +30,7 @@ export function createMinis(ctx) {
     if (hunt) { say(`${pn(K.king)} 혼자 앞서가요`); await wait(1.6); say(''); card('왕 사냥', '셋이 힘을 모아 왕을 잡아요'); await wait(2.4); card(null); return { game: GAMES.find((m) => m.king), king: K.king }; }
     const team = !noTeam && Math.random() < 0.5, fresh = (L) => (L.length > 1 ? L.filter((m) => m.v !== last) : L), game = pick1(fresh(GAMES.filter((m) => !m.king && !!m.team === team)));
     const all = GAMES.filter((m) => !m.king && !(m.team && noTeam)), stop = all.indexOf(game) + all.length * 2;
-    for (let i = 0; i <= stop; i++) { const m = all[i % all.length]; card(m.b, FORM(m)); await wait(0.06 + 0.2 * (i / stop) ** 3); }
+    for (let i = 0; i <= stop; i++) { const m = all[i % all.length]; sfx(i === stop ? 'wheel-stop' : 'wheel-tick'); card(m.b, FORM(m)); await wait(0.06 + 0.2 * (i / stop) ** 3); }
     await wait(1.1); card(null); return { game };
   }
   /** 한 판. 반환 {title, order(사람 고양이, 1등부터), stam(없으면 등수대로), bonus(상자를 더 받는 사냥꾼), rows} */
@@ -89,8 +90,8 @@ export function createMinis(ctx) {
       else if (m.t === 'sel' && rolesOf(k)?.some((r) => r.v === m.v)) { pick[k] = m.v; ready.delete(k); how(k); how(mate(k)); }
       else if (m.t === 'act' && can(k) && !ready.has(k)) { ready.add(k); how(k); }
     } };
-    tell(game.b, 'TV를 봐 주세요'); say(game.b); await nap(1300 / speed); load.textContent = `${game.b} 준비하는 중`; tv.classList.add('wipe', 'load'); await nap(650); say('');
-    const r = await run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team }); now = null; closeDemo(host); return team.result(r);
+    tell(game.b, 'TV를 봐 주세요'); say(game.b); await nap(1300 / speed); load.textContent = `${game.b} 준비하는 중`; tv.classList.add('wipe', 'load'); sfx('swish'); loop('island', 0); await nap(650); say('');
+    const r = await run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team }); now = null; closeDemo(host); loop('island', 1); return team.result(r);
   }
   return { choose, play, get now() { return now; } };
 }

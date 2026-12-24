@@ -1,5 +1,6 @@
 // 말판을 하는 동안의 휴대폰 화면 하나: 글·단추 화면(pad-view.js)과 주사위 화면(pad-step.js)을 갈아 끼움. join.js 와 title.html?mock=1 이 함께 씀
 // view.step = {id, dice, path, rolled} 면 주사위 화면을 열고, view.jump = {s: step.id, e: 길, cost} 면 그 화면에서 한 칸 진행. 나머지는 글·단추 화면. view.lever·view.box 면 레버·상자(pad-things.js). view.mini 면 미니게임 조작 화면(pad-mini.js)
+import { touch } from './sfx.js';
 import { drawPad, PAD_CSS } from './pad-view.js';
 import { createStep, STEP_CSS } from './pad-step.js';
 import { createMini, MINI_CSS } from './pad-mini.js';
@@ -10,7 +11,7 @@ import { PAD_SKIN, paints } from './ui-look.js';
 export function createPadScreen(host, send) {
   paints();
   if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: LAND_CSS + PAD_CSS + STEP_CSS + MINI_CSS + THING_CSS + PAD_SKIN }));
-  const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'), hand = document.createElement('div'); box.hidden = play.hidden = hand.hidden = true; createLand(host).append(pad, box, play, hand);
+  const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'), hand = document.createElement('div'); box.hidden = play.hidden = hand.hidden = true; createLand(host).append(pad, box, play, hand); host.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled && !b.closest('.act, .ok, .die, .thing, .re')) touch('tap'); });      // 놀이 버튼·상자·레버·주사위는 저마다 제 소리, 준비는 사용자가 줄 소리
   let mini = null, things = null, s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
   const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;
   function text(v) { open = false; box.hidden = play.hidden = true; mini?.sleep(); s?.sleep(true); pad.hidden = false; drawPad(pad, v, send); }

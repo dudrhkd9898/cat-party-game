@@ -1,4 +1,6 @@
 // 레버와 상자만 휴대폰에서 만져 보는 페이지(TV 없음): 상자 → 레버 → 상자 … 를 되풀이. ?k=lever|box 로 하나만
+import { startSfx } from './sfx.js';
+startSfx('pad');
 import { createPadScreen } from './pad-screen.js';
 import { CATS } from './title-cats.js';
 import { BRIDGE, BRIDGE_NAME, BRIDGE_SAY, ITEMS } from './game/island-rules.js';

@@ -1,5 +1,7 @@
 // 물고기 선별 기계 미니게임 단독 시험 페이지 (휴대폰 하나: 나 + 컴퓨터 동료 vs 컴퓨터 2마리, 또는 관전)
 // 회색 기본 도형 시험판(2026-12-20): 재미·밸런스가 맞으면 비주얼을 입힘.
+import { startSfx } from './sfx.js';
+startSfx('tv');
 import { CAVE_CSS } from './cave-game.js';
 import { MAZE_CSS } from './maze-game.js';
 import { runFishGame, FISH_TEAM } from './fish-game.js';

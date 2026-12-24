@@ -1,5 +1,6 @@
 // 말판에서 이어지는 미니게임의 TV 글(2026-12-23, 구성만: 모양은 비주얼 단계에서): 머리 위 이름표, 남은 고양이, 시연 창과 옆의 설명, 시작·끝의 큰 글자, 결과(등수와 받는 체력). 게임 도중에는 글 대신 그림(mini-icons.js).
 // 미니게임마다 INFO 에 이름과 안내, 휴대폰 버튼 이름만 더하면 됨(btn = 버튼이 하는 일 → 글, pad = 시연 때 보여 줄 버튼, hot = 지금 눌러야 하는 일, up: 위로 휘두르기만 버튼으로 침). draw({phase: demo·count·go·end, t, left 남은 초(없어도 됨), count, players:[{kind, alive, hidden}], holder, ranking, at(고양이) → 화면 자리})
+import { sfx } from './sfx.js';
 import { HUD_SKIN } from './ui-look.js';
 import { mix } from './pad-view.js';
 import { icon, row } from './mini-icons.js';
@@ -114,8 +115,8 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
       players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (names && p.num != null && nums[i] !== p.num) { const q = tops[i]; q.innerHTML = `${label[i]}<em>${icon('bell')}<u>${mix(p.num)}</u></em>`; if (nums[i] != null) q.animate([{ scale: 1 }, { scale: 1.3, offset: 0.3 }, { scale: 0.95, offset: 0.65 }, { scale: 1 }], 480); nums[i] = p.num; } if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
       if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
       else if (phase === 'end') once('end', () => {
-        const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed });
-        setTimeout(() => { if (!el.isConnected) return; bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; c.innerHTML = R.rows.map((r) => `<div class="row"><span>${mix(r.label)}</span><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 1350 / team.speed);
+        const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed });
+        setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; c.innerHTML = R.rows.map((r) => `<div class="row"><span>${mix(r.label)}</span><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
       }); else if (was !== 'go' && phase === 'go') once('go', () => bigText(el, '시작', { size: 22, ms: 850 / team.speed }));
     },
   };

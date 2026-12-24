@@ -7,6 +7,7 @@
 //   s.turn({slot, name, color, stam, crowns, dice, path, rolled(이미 굴렸으면 바로 고르기)})   path = [{id(발판), e(그 발판으로 가는 길), x(말판에서 좌우 자리 m), cost(모르면 null), lo, hi, steps, crown, fog(구름 속: 어디인지 몰라 모두 같은 구름), next: [...]}]
 //   같은 발판에 길이 여럿이면 발판은 하나만 그리고, 누르면 지금 고른 길과 가장 많이 겹치는 길로 고른다.
 //   await s.jump(e, cost)  한 칸 뛰기 직전(? 는 룰렛) → 모자라면 false     s.crown(n)
+import { touch } from './sfx.js';
 import { createDice, qAxis, qMul } from './dice-gl.js';
 import { mix } from './pad-view.js';
 import { inside } from './land.js';
@@ -109,8 +110,8 @@ export function createStep(el, on = {}) {
   let flip = null, picked = false, nudge = 0; const grow = { k: 1, v: 0 };
   /** 앞면을 l 로 휙. dir: 1 = 위쪽 면이 내려옴, -1 = 아래쪽 면이 올라옴, 0 = 옆으로 한 바퀴 넘게(출발) */
   function turnTo(l, dir) { if (flip) { D.labels[4] = flip.l; } const f = dir === 0 ? 0 : dir > 0 ? 2 : 3; D.labels[f] = l; flip = { l, dir, t: 0, d: dir === 0 ? 0.42 : 0.24 }; btn.setAttribute('aria-label', l ? `주사위 ${l}. 누르면 출발 준비` : '출발'); }
-  function tapDie() { if (mode !== 'pick') return; if (!armed) { armed = true; nudge = -0.6; grow.v += 3; turnTo(0, 0); buzz(14); squash(0, 1, 0.2); return; } go(); }
-  function go() { mode = 'go'; place(); on.onGo?.(sel.depth, line().map((q) => q.e)); buzz([10, 40, 30]); const y0 = D.y; anim = { t: 0, d: 0.46, f: (t) => { const s = t * 0.46; if (s < 0.17) { const k = out3(s / 0.17); D.m = [1 + 0.26 * k, 0, 0, 1 - 0.32 * k]; D.y = y0 + D.size * 0.14 * k; } else { const k = (s - 0.17) / 0.29; D.m = [lerp(0.78, 0.9, k), 0, 0, lerp(1.45, 1.15, k)]; D.y = lerp(y0, -D.size, k * k * 0.5 + k * 0.5); D.lift = k; if (k < 0.12 && !anim.p) { anim.p = 1; dust(D.x, y0 + REST * 0.4, 9, 1); } } }, end: () => { mode = 'run'; D.size = 0; hp.use(line(), true); mark(); on.onGone?.(); } }; }
+  function tapDie() { if (mode !== 'pick') return; if (!armed) { touch('tap'); armed = true; nudge = -0.6; grow.v += 3; turnTo(0, 0); buzz(14); squash(0, 1, 0.2); return; } go(); }
+  function go() { touch('swish'); mode = 'go'; place(); on.onGo?.(sel.depth, line().map((q) => q.e)); buzz([10, 40, 30]); const y0 = D.y; anim = { t: 0, d: 0.46, f: (t) => { const s = t * 0.46; if (s < 0.17) { const k = out3(s / 0.17); D.m = [1 + 0.26 * k, 0, 0, 1 - 0.32 * k]; D.y = y0 + D.size * 0.14 * k; } else { const k = (s - 0.17) / 0.29; D.m = [lerp(0.78, 0.9, k), 0, 0, lerp(1.45, 1.15, k)]; D.y = lerp(y0, -D.size, k * k * 0.5 + k * 0.5); D.lift = k; if (k < 0.12 && !anim.p) { anim.p = 1; dust(D.x, y0 + REST * 0.4, 9, 1); } } }, end: () => { mode = 'run'; D.size = 0; hp.use(line(), true); mark(); on.onGone?.(); } }; }
   let drag = null;
   const pt = (e) => inside(el, e.clientX, e.clientY), mid = (e) => { const r = e.getBoundingClientRect(); return inside(el, r.left + r.width / 2, r.top + r.height / 2); };
   btn.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); btn.setPointerCapture?.(e.pointerId); if (mode !== 'throw') return; drag = { p: pt(e), x: 0, y: 0 }; squash(0, 1, 0.12); buzz(8); };
@@ -122,16 +123,16 @@ export function createStep(el, on = {}) {
   let snap = null;
   function pulled(dt) {   // 당기는 동안: 찹쌀떡처럼 늘어남. 많이 당기면 부르르
     let x = 0, y = 0; const r = D.size * 0.5;
-    if (drag) { const l = Math.hypot(drag.x, drag.y), s = l / r, k = s < 0.001 ? 0 : (2.9 * s / (s + 1.9)) / s; x = drag.x / r * k; y = drag.y / r * k; const pw = clamp((l - 90) / 90); if (pw > 0) { D.x = first().x + Math.sin(now * 71) * 2.6 * pw; D.y = first().y + Math.sin(now * 83) * 2.6 * pw; if (now - (drag.b || 0) > 0.09) { drag.b = now; buzz(6 + pw * 8); } } }
+    if (drag) { const l = Math.hypot(drag.x, drag.y); if (l > 34 && !drag.s) { drag.s = 1; touch('stretch'); } const s = l / r, k = s < 0.001 ? 0 : (2.9 * s / (s + 1.9)) / s; x = drag.x / r * k; y = drag.y / r * k; const pw = clamp((l - 90) / 90); if (pw > 0) { D.x = first().x + Math.sin(now * 71) * 2.6 * pw; D.y = first().y + Math.sin(now * 83) * 2.6 * pw; if (now - (drag.b || 0) > 0.09) { drag.b = now; buzz(6 + pw * 8); } } }
     else if (snap) { snap.t += dt; const k = ring(snap.t, 34, 11); x = snap.x * k; y = snap.y * k; if (snap.t > 0.5) snap = null; }
     else if (!still) { const t = (now % 2.6) / 2.6; if (t > 0.55) { const u = (t - 0.55) / 0.45, k = u < 0.55 ? Math.sin(u / 0.55 * Math.PI / 2) * 0.62 : 0.62 * ring((u - 0.55) * 1.17, 30, 9); y = k; } }   // 가만히 두면 스스로 아래로 살짝 늘어났다 돌아와 '당기는 것'임을 알림
     D.pull = [x, -y];
   }
   function fling(dx, dy, power) {
-    mode = 'fly'; place(); on.onThrow?.(power); buzz(22); const n = v.dice, r = D.size * 0.5, P = bounce(D.x, D.y, dx, dy, W, H, r), L = P[HITS].d, T = lerp(1.35, 0.85, power), s0 = D.size, big = Math.min(H * 0.74, 320), c = { x: W / 2, y: H * 0.5 }, land = Math.min(H * 0.42, 184);
+    mode = 'fly'; place(); on.onThrow?.(power); touch('swish'); buzz(22); const n = v.dice, r = D.size * 0.5, P = bounce(D.x, D.y, dx, dy, W, H, r), L = P[HITS].d, T = lerp(1.35, 0.85, power), s0 = D.size, big = Math.min(H * 0.74, 320), c = { x: W / 2, y: H * 0.5 }, land = Math.min(H * 0.42, 184);
     const o = [1, 2, 3, 4, 5, 6].filter((k) => k !== n && k !== 7 - n), a = o[0], b = o.find((k) => k !== a && k !== 7 - a); D.labels = [a, 7 - a, b, 7 - b, n, 7 - n];
     let hit = 0, ax = [dy, dx, 0.3], q0 = D.q, spin = lerp(15, 24, power), tq = 0, pull0 = [...D.pull], end = null;
-    const kick = (p) => { const k = 0.6 + power * 0.4; squash(p.nx, p.ny, 0.42 * k); shake.a = Math.max(shake.a, 5 * k); buzz(12); dust(p.x - p.nx * r, p.y - p.ny * r, 5, 0.7, p.nx, p.ny); q0 = D.q; tq = 0; ax = [Math.random() - 0.5 + p.ny, Math.random() - 0.5 + p.nx, Math.random() - 0.5]; };
+    const kick = (p) => { const k = 0.6 + power * 0.4; squash(p.nx, p.ny, 0.42 * k); shake.a = Math.max(shake.a, 5 * k); touch('dice', { v: 0.6 * k }); buzz(12); dust(p.x - p.nx * r, p.y - p.ny * r, 5, 0.7, p.nx, p.ny); q0 = D.q; tq = 0; ax = [Math.random() - 0.5 + p.ny, Math.random() - 0.5 + p.nx, Math.random() - 0.5]; };
     if (still) { anim = { t: 0, d: 0.01, f() {}, end: () => { Object.assign(D, c, { size: land, q: [0, 0, 0, 1], m: [1, 0, 0, 1], pull: [0, 0] }); settle(); } }; return; }
     anim = { t: 0, d: T, f: (t, dt) => {
       const e = 1 - (1 - t) ** 1.25, d = e * L; while (hit < HITS && d >= P[hit + 1].d - 0.01) { hit++; D.x = P[hit].x; D.y = P[hit].y; kick(P[hit]); }
@@ -144,14 +145,14 @@ export function createStep(el, on = {}) {
     } };
   }
   function settle() {   // 벽에 철썩 → 또잉또잉 → 반짝 → 아래로
-    D.lift = 0; D.mz = 1; shake.a = 15; buzz([35, 60, 18, 50, 9]); dust(D.x, D.y, 18, 1.5); rings.push({ x: D.x, y: D.y, t: 0, r: D.size * 0.6 }); const x0 = D.x, y0 = D.y, s0 = D.size;
+    D.lift = 0; D.mz = 1; shake.a = 15; touch('dice'); buzz([35, 60, 18, 50, 9]); dust(D.x, D.y, 18, 1.5); rings.push({ x: D.x, y: D.y, t: 0, r: D.size * 0.6 }); const x0 = D.x, y0 = D.y, s0 = D.size;
     anim = { t: 0, d: WOB, f: (t) => { const s = t * WOB, k = 0.34 * ring(s, 31, 6.2), j = 0.13 * ring(s + 0.03, 23, 6); D.m = [1 + k, j * 0.5, j * 0.5, 1 + k * 0.45 - j]; D.mz = clamp(1 - k * 1.3, 0.35, 1.5); }, end: () => { D.m = [1, 0, 0, 1]; D.mz = 1; glint = { t: 0, x: D.x, y: D.y, s: D.size };
       anim = { t: 0, d: GLINT * 0.86, f() {}, end: () => { const h = home(); anim = { t: 0, d: 0.32, f: (t) => { const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2; D.x = lerp(x0, h.x, k); D.y = lerp(y0, h.y, k); D.size = lerp(s0, REST, k); D.lift = 0.4 * Math.sin(t * Math.PI); const z = Math.sin(t * Math.PI) * 0.16; D.m = [1 - z, 0, 0, 1 + z]; }, end: () => { D.m = [1, 0, 0, 1]; D.lift = 0; squash(0, 1, 0.3); buzz(10); open(); } }; } }; } };
   }
   const guess = (n) => (n ? guess(n.up) + (n.cost ?? 2) : 0);   // 처음에 골라 둘 길: 가장 멀리, 그 가운데 덜 힘들어 보이는 길
   function open() {   // 발판이 하나씩 톡톡
     nodes = flat(v.path, null, 0, []); pathEl.innerHTML = ''; mode = 'pick'; picked = false; nudge = -2.4; place(); drawPath();
-    feet.forEach((f) => { const w = (f.row - 1) * 65; f.b.animate([{ transform: 'translateY(30px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.14)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 270, delay: w, fill: 'backwards', easing: 'ease-out' }); setTimeout(() => buzz(5), w); });
+    feet.forEach((f) => { const w = (f.row - 1) * 65; f.b.animate([{ transform: 'translateY(30px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.14)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 270, delay: w, fill: 'backwards', easing: 'ease-out' }); setTimeout(() => { buzz(5); touch('tap', { v: 0.35 }); }, w); });
     for (const l of lines) for (const e of [l.e, l.f]) e.animate([{ opacity: 0 }, {}], { duration: 200, delay: (l.row - 1) * 65, fill: 'backwards' });
     const m = Math.max(...nodes.map((n) => n.depth)); sel = nodes.filter((n) => n.depth === m).sort((a, b) => guess(a) - guess(b))[0]; mark(); D.labels[4] = v.dice; if (m !== v.dice) turnTo(m, -1); setTimeout(() => { if (mode === 'pick' && sel) { hp.use(line()); on.onSel?.(sel.depth, line().map((q) => q.e)); } }, still ? 0 : m * 65 + 60);
   }
