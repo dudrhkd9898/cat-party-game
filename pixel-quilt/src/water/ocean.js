@@ -31,7 +31,7 @@ export const OCEAN_DEFAULTS = {
   waveShading: 0.6, sssStrength: 0.6, skyReflection: 0.3, glintSize: 0.05, glint: 0.7, sparkle: 0.9,
   wind: [1, 0.3], detailScale: 0.08, detailSpeed: 0.03, detailStrength: 0.55,
   foamScale: 0.35, foamSpeed: 0.04, foamGlow: 0.15, crestStart: 0.2, crestEnd: 0.6,
-  contactSize: 0.35, shoreWash: 0.12, shoreFoam: 1.2, scattered: 0.12,
+  contactSize: 0.35, contactFlat: 1 /* 물에 살짝 잠긴 평평한 면(갑판 따위)에서는 접촉 거품을 이만큼으로 줄임 */, shoreWash: 0.12, shoreFoam: 1.2, scattered: 0.12,
   // 원본에서 고정값이던 길이(m)
   detailFade: [30, 120], sparkleDist: 90, sssHeight: 0.6, dark: [70, 300], scatterArea: 14, scatterFade: [80, 180],
   floorRefraction: 0.012, edgeScale: 0.3, edgeWobble: 1.0,
@@ -130,7 +130,7 @@ export function createOcean(o = {}) {
     uWind: { value: new THREE.Vector2(...P.wind) },
     uDetail: { value: tex.detail }, uDetailScale: { value: P.detailScale / scale }, uDetailSpeed: { value: P.detailSpeed }, uDetailStrength: { value: P.detailStrength },
     uFoamTex: { value: tex.foam }, uFoamScale: { value: P.foamScale / scale }, uFoamSpeed: { value: P.foamSpeed }, uFoamGlow: { value: P.foamGlow },
-    uCrestStart: { value: P.crestStart }, uCrestEnd: { value: P.crestEnd }, uContactSize: { value: P.contactSize * scale },
+    uCrestStart: { value: P.crestStart }, uCrestEnd: { value: P.crestEnd }, uContactSize: { value: P.contactSize * scale }, uContactFlat: { value: P.contactFlat },
     uShoreWash: { value: P.shoreWash * scale }, uShoreFoam: { value: P.shoreFoam * scale }, uScattered: { value: P.scattered },
     uTrail: { value: Array.from({ length: MAX_TRAIL_POINTS }, () => new THREE.Vector4()) },
     uTrailEnd: { value: new Array(MAX_TRAILS).fill(0) }, uTrailBox: { value: Array.from({ length: MAX_TRAILS }, () => new THREE.Vector4()) }, uTrailCount: { value: 0 },
@@ -322,9 +322,10 @@ export function createOcean(o = {}) {
         U.uRect.value.set(x / r.width, y / r.height, w / r.width, h / r.height);
         renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h); renderer.setScissorTest(true);
       } else { r.viewport.set(0, 0, r.width, r.height); r.scissorTest = false; U.uRect.value.set(0, 0, 1, 1); }
-      const vis = mesh.visible; mesh.visible = false;
+      // under = { color, hide }: 물을 뺀 그림에서 바닥 없는 곳의 색과, 그때만 숨길 것(하늘 그림). 물속 물체 가장자리에 하늘색이 비쳐 들지 않게
+      const vis = mesh.visible, bg = scene.background; mesh.visible = false; if (o.under) { scene.background = o.under.color; for (const h of o.under.hide ?? []) h.visible = false; }
       renderer.setRenderTarget(r); renderer.render(scene, camera);
-      mesh.visible = vis; renderer.setRenderTarget(null); renderer.render(scene, camera);
+      mesh.visible = vis; if (o.under) { scene.background = bg; for (const h of o.under.hide ?? []) h.visible = true; } renderer.setRenderTarget(null); renderer.render(scene, camera);
     },
     dispose() { geo.dispose(); material.dispose(); rt?.dispose(); },
   };

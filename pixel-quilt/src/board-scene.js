@@ -15,6 +15,7 @@ import { createTower } from './throne-tower.js';
 import { restPose } from './rest-poses.js';
 import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 import { createBrawl } from './brawl-cloud.js';
+import { createDizzy, headOf, headTop } from './dizzy.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -45,7 +46,6 @@ export async function buildScene(renderer, tv, route, cats, clock) {
 
   set.dots(); set.plant(board.userData.spots);
   plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0))), ...Array.from({ length: 10 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.6283) * 0.85, 0.2, Math.cos(i * 0.6283) * 0.85))), ...Array.from({ length: 16 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.3927) * 1.25, 0.2, 0.22 + Math.cos(i * 0.3927) * 1.25)))]);      // 마지막 두 고리 = 왕좌와 엔딩 캣타워 바닥판 자리
-  const gold = new THREE.MeshStandardMaterial({ color: '#ffcf33', emissive: '#8a5200', emissiveIntensity: 0.5, roughness: 0.45 });      // 어질어질 별
 
   // 돌·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -198,7 +198,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     c.hide = false; c.root.visible = true; c.q = c.arms = c.tilt = 0; c.mix = null; c.pos.copy(from); land(c, 0.35); sfx('appear-up', { v: 0.7 }); puff(from, 10, 0.45); await wait(0.3); const mid = from.clone().lerp(s, 0.5); mid.y = Math.max(T.high(mid.x, mid.z), throneAt.y - 0.2); if (Math.abs(mid.y - throneAt.y) < 0.6 && n !== 4) { await leap(c, from, mid, 0.25, { fast: 0.85 }); land(c, 0.25); puff(c.pos, 5, 0.25); }
     await leap(c, c.pos.clone(), s, 0.38, { up: s.y - c.pos.y > 0.6 }); c.arms = 0; c.pos.copy(s); tower.bounce(n); land(c, 0.3); sfx('land'); puff(s, 6, 0.3); relax(c, n, () => tower.dip(n)); await wait(0.75);
   }
-  const stars = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(crownGeo, gold); m.scale.setScalar(0.28); m.visible = false; scene.add(m); return m; });
+  const stars = createDizzy(scene, C.length), heads = C.map((c) => headOf(c.doll));
   const up = V(), v1 = V(), v2 = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
   /** 팔을 위로(k 만큼): 위팔 뼈가 아래팔을 향하는 방향을 위로 돌림 */
   function raise(c, k) {
@@ -266,13 +266,13 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (Math.abs(shift - shiftTo) > 1e-4) { shift = lerp(shift, shiftTo, k); cam.setViewOffset(vw, vh, -shift * vw, 0, vw, vh); }
     cam.updateMatrixWorld(); T.update(t); tower?.update(t, cam); v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
-    fight.update(now.yaw); let nS = 0; for (const c of C) { drawCat(c); if (c.dizzy > 0) for (let j = 0; j < 3 && nS < 3; j++) { const m = stars[nS++], a = t * 5 + j * 2.09; m.visible = true; m.position.copy(c.pos).add(v1.set(Math.cos(a) * 0.22, CAT_H * 0.75, Math.sin(a) * 0.22 + 0.1)); m.rotation.y = a; } } for (; nS < 3; nS++) stars[nS].visible = false;
+    fight.update(now.yaw); for (const c of C) { drawCat(c); stars.set(c.i, c.dizzy > 0 ? headTop(heads[c.i], 0.15, v1) : v1, c.dizzy, t, cam); }
     for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
     if (look) { film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
   }
   const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름을 미리 준비
   let shift = SHIFT, shiftTo = SHIFT, vw = 16, vh = 9;
   function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
   return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

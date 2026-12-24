@@ -36,3 +36,10 @@
 - 칠한 듯한 흐름 무늬 `flow.style = 'paint'`·셰이더 `OCEAN_FLOW_PAINT` 갈래(`flowPaint`·`flowRamp`): 공개 강좌 영상(lotthus_art 'Stylized Waterfall')이 보여 주는 순서(길게 늘인 얼룩 두 장 → 밀어 일그러뜨려 곱함 → 뚝 끊은 얼룩 → 물가·급류 밝게 → 색 단계)를 따라 우리 코드로 짬. 남의 파일·그림은 쓰지 않음
 - 폭포 무늬 `flow.style = 'fall'`(`OCEAN_FLOW_FALL`): bling.dev "Stylized Waterfall in Ghibli Style"(https://blingdev.gumroad.com/l/woiwgh, 라이선스 표시 없음) 폭포 재질의 계산을 수치를 조금 바꿔 물길에 씀. 2026-12-21 사용자 결정. 크레딧을 넣을 것
 - 층으로 쌓는 폭포(`layerfall.js`, 2026-12-21, 2판): 폭포 효과를 층으로 나눠 보여 주는 영상(vfx_therapy 소개, 원본 제작 jangafx)을 보고 단계마다 모습을 맞춰 새로 짬. 영상에는 층의 이름과 결과 모습만 나오고, 우리 코드의 잡음·수식·색 값은 모두 우리가 계산으로 만든 것(영상의 장면은 저장소에 두지 않음). 게임 크레딧에 `층 순서: jangafx 폭포 분해 영상` 한 줄을 넣는다.
+
+## 2026-12-24 더한 것 (원본에 없음, 우리 코드. 쓰는 곳에서만 켜지고, 안 켜면 셰이더에 들어가지 않음)
+- `marks` + `setMarks`(`OCEAN_MARKS`): 물결 위에 붙는 물거품 고리와 그늘
+- `ridges` + `setRidges`·`ridgeHeight`(`OCEAN_RIDGE`): 바다 겉면이 길게 솟아 앞으로 말리며 밀려오는 물마루
+- `finish`: 다 칠한 색을 마지막에 손보는 계산을 끼워 넣음(평행 카메라의 수평선 `clay-look.js` `horizonFinish`)
+- `under`: 물을 뺀 그림에서 바닥 없는 곳의 색과 그때만 숨길 것
+- `contactFlat`: 물에 살짝 잠긴 평평한 면에서 접촉 거품을 줄이는 몫(기본 1 = 원본 그대로)

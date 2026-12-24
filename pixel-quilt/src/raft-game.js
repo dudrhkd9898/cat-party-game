@@ -136,10 +136,10 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     m.material.color.copy(doomMat[kind].color); m.visible = true; return m;
   }
   // ---------- 상어 ----------
-  const shark = new THREE.Group(); const sharkBody = R.shark.clone(); shark.add(sharkBody); scene.add(shark);
+  const shark = R.shark.group; scene.add(shark);
   const wake = (o, w, life) => ocean.addTrail(new WaterTrail(o, { scale: ocean.scale, width: w, lifetime: life, spacing: 1.0, spread: 1.6, fullSpeed: 6 }));      // 헤엄쳐 지나간 자리에 남는 물거품 길
   wake(shark, 0.45, 1.0);
-  let shX = 2.4, shY = 0, shHead = Math.PI / 2, shTheta = 0, sharkLunge = -9;
+  let shX = 2.4, shY = 0, shHead = Math.PI / 2, shTheta = 0, shV = 1, shUp = 0, lastBite = null;
   // ---------- 떠다니는 판자 ----------
   const floatGeo = (() => {
     const g = R.logPiece(7, RAFT.FLOAT_L).geometry.clone(), b = g.boundingBox.clone(), c = b.getCenter(V(0, 0, 0)); g.translate(-c.x, -c.y, -c.z);
@@ -265,7 +265,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   let mem = Object.fromEntries(kinds.map((k) => [k, {}]));
   /** 시연이 끝나면 처음 상태로 되돌리고 진짜 판을 시작 */
   function restart() {
-    G = createRaft(kinds, { seed: seed + 1 }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; shakeT = sharkLunge = -9; swellK = 0;
+    G = createRaft(kinds, { seed: seed + 1 }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; shakeT = -9; lastBite = null; swellK = 0;
     for (const f of fx) raftG.remove(f.mesh); fx.length = 0; for (const d of drift) raftG.remove(d.o); drift.length = 0;
     for (const e of fishObjs.values()) raftG.remove(e.o, e.sh); fishObjs.clear(); rings.length = 0; for (const o of ripObjs.values()) raftG.remove(o); ripObjs.clear();
     for (const m of floatObjs) if (m) m.visible = false; if (swellArrows) { raftG.remove(swellArrows); swellArrows = null; }
@@ -301,13 +301,13 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (team && phase !== 'demo') { const z = { bigHit: [60, 40, 90], smallHit: 50, waveHit: 70, ripHit: 70, splash: 300 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'pushHit') team.buzz(e.target, 60); if (e.type === 'bump') { team.buzz(e.a, 25); team.buzz(e.b, 25); } }
       if (e.type === 'biteWarn') { pop('🦈 상어가 노린다!', '#ffb0a0'); dirty = true; }
       if (e.type === 'chew') {
-        sharkLunge = G.S.t; shakeT = G.S.t - 0.2;
+        shakeT = G.S.t - 0.2;
         const [dx, dy] = SIDE_DIR[e.side];
         // 씹힌 칸 조각: 바깥으로 튕겨 떠내려감
         const m = plankPiece(e.c, Y0 + e.r * CELL + 0.01, Y0 + (e.r + 1) * CELL - 0.01);
         detach(m, dx * 0.3 + (rng() - 0.5) * 0.1, dy * 0.3 + (rng() - 0.5) * 0.1, { spin: 1.6, life: 3.5 });
         burst(e.x, e.y, 0.02, WOOD, 5, 0.018, 0.35, 0.7);
-        splash(e.x + dx * 0.15, e.y + dy * 0.15, 0.8);
+        burst(e.x + dx * 0.12, e.y + dy * 0.12, SEA_Z, FOAM, 12, 0.024, 0.5, 1.0); foamRing(e.x + dx * 0.25, e.y + dy * 0.25, 0.1, 0.55, 0.8);
         if (e.last) pop('콰직!', '#ffb0a0');
         dirty = true;
       }
@@ -447,13 +447,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       {
         const hx = (b.x1 - b.x0) / 2 + 0.62, hy = (b.y1 - b.y0) / 2 + 0.45;
         let tx, ty, fast = 1, faceX = null, faceY = null;
-        const lungeQ = clamp01((St - sharkLunge) / 0.4);
         if (bite) {
           const [dx, dy] = SIDE_DIR[bite.side];
           const k = Math.min(bite.k, bite.cells.length - 1), [cx, cy] = G.cellXY(...bite.cells[k]);
           const q = clamp01((St - bite.t0) / (bite.at - bite.t0));
           const off = St < bite.at ? 0.85 - 0.4 * q : 0.44;   // 다가와서 칸 바깥 면에 바짝(입이 칸에 닿게)
-          tx = cx + dx * off; ty = cy + dy * off; faceX = cx; faceY = cy; fast = 2.4;
+          tx = cx + dx * off; ty = cy + dy * off; faceX = cx; faceY = cy; fast = St < bite.at ? 2.4 : 0.75; lastBite = bite;
           // 뗏목 밑으로 가로지르지 않게(등지느러미가 판자를 뚫고 나옴) 둘레를 돌아서 감
           const want = Math.atan2((ty - bcy) / hy, (tx - bcx) / hx), d = Math.atan2(Math.sin(want - shTheta), Math.cos(want - shTheta)); shTheta += Math.sign(d) * Math.min(Math.abs(d), dt * 3.4);
           if (Math.abs(d) > 0.35) { tx = bcx + Math.cos(shTheta) * hx; ty = bcy + Math.sin(shTheta) * hy; faceX = null; }
@@ -466,11 +465,14 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         let want = dd > 0.05 ? Math.atan2(ddy, ddx) : shHead;
         if (faceX !== null && dd < 0.3) want = Math.atan2(faceY - shY, faceX - shX);   // 다 오면 씹을 칸을 봄
         const da = Math.atan2(Math.sin(want - shHead), Math.cos(want - shHead)); shHead += da * Math.min(1, dt * 6);
-        const chomp = bite && St >= bite.at ? Math.abs(Math.sin((St - bite.at) / RAFT.CHEW_GAP * Math.PI)) : 0;
-        const rise = (lungeQ < 1 ? Math.sin(Math.PI * lungeQ) * 0.14 : 0) + chomp * 0.05;
-        shark.position.set(shX, ocean.getHeight(shX, -shY, 2) - 0.17 + rise + 0.01 * Math.sin(nowMs / 400), -shY);
-        shark.rotation.set(0, shHead, (lungeQ < 1 ? Math.sin(Math.PI * lungeQ) * 0.4 : 0) + chomp * 0.15 * Math.sin(nowMs / 35) + 0.04 * Math.sin(nowMs / 300));
-        sharkBody.scale.set(1, 1 + (lungeQ < 1 ? 0.08 * Math.sin(lungeQ * 30) : 0), 1);
+        // 물 때: 뗏목 위로 솟구쳐 입을 벌렸다가 콱 내리찍음(다문 순간 = 칸이 떨어져 나가는 순간). 노리는 동안에는 물 위로 떠오름
+        const chew = lastBite && St < lastBite.at + (lastBite.cells.length - 0.45) * RAFT.CHEW_GAP ? St - lastBite.at : null, biting = chew !== null && chew > -0.4, q = biting ? ((chew / RAFT.CHEW_GAP) % 1 + 1) % 1 : 0;
+        shV += (mv / Math.max(dt, 1e-3) - shV) * Math.min(1, dt * 8);
+        shUp += ((biting ? 1 : bite ? 0.35 : 0) - shUp) * Math.min(1, dt * 7);
+        const e2 = (a, c) => { const k = clamp01((q - a) / (c - a)); return k * k * (3 - 2 * k); }, rear = biting ? e2(0.2, 0.68) * (1 - e2(0.82, 1)) : 0, slam = biting ? 1 - e2(0, 0.3) : 0;
+        shark.position.set(shX + Math.cos(shHead) * (0.05 * slam - 0.04 * rear), ocean.getHeight(shX, -shY, 2) - 0.2 + 0.1 * shUp + 0.11 * rear + 0.07 * slam + 0.02 * Math.sin(nowMs / 900), -(shY + Math.sin(shHead) * (0.05 * slam - 0.04 * rear)));
+        shark.rotation.set(0, shHead, 0.08 * shUp + 0.34 * rear - 0.05 * slam + 0.03 * Math.sin(nowMs / 700));
+        R.shark.update(dt, { speed: Math.max(shV, biting ? 1.6 : 0.5), turn: da * Math.min(1, dt * 6) / Math.max(dt, 1e-3), chew });
         if (bite && St >= bite.at && Math.random() < dt * 5) foamRing(shX, shY, 0.1, 0.45, 0.7, 0.8);
         if (bite && St >= bite.at && Math.random() < dt * 20) { const [cx, cy] = G.cellXY(...bite.cells[Math.min(bite.k, bite.cells.length - 1)]); spray(cx, cy, seaR(cx, cy) + 0.05, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5, 0.6 + rng() * 0.5, 0.016, 0.45); }
       }
@@ -599,6 +601,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.4));
       for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i], q = (St - r.t0) / r.dur; if (q >= 1) rings.splice(i, 1); else if (q >= 0) marks.push([r.x, -r.y, r.r0 + (r.r1 - r.r0) * Math.sqrt(q), r.k * (1 - q)]); }
       ocean.setMarks(marks); ocean.setRidges(ridges);
+      R.unseen.length = 1; if (!ridges.some((r) => r.curl)) for (const p of G.S.players) if (!p.ghost && p.sinkT < 0 && G.onRaft(p.x, p.y)) R.unseen.push(cats[p.kind].object);
       R.render(renderer, cam); pace.tick(nowMs);
       flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
       if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: !p.out && !p.ghost && p.sinkT < 0 })), holder: null, ranking: rank, at: (p) => { const c = cats[p.kind].object.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } }); else hud.innerHTML = hudHTML();

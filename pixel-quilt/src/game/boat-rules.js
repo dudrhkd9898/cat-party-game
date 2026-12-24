@@ -34,6 +34,8 @@ export const BOAT = {
   AIM_MIN: 2.0, AIM_MAX: 20, YAW_MAX: 0.75, AIM_RATE: [2.2, 20],
   RECOIL: 0.2, ASSIST: 1.6,
   WHIRL_R: 0.6, WHIRL_HOLD: 3, WHIRL_BACK: 4,
+  TREE_NEAR: 25,                     // 1등 배가 이만큼 앞에 오면 나무가 쓰러지기 시작(m). 2026-12-24 사용자: 조금만 늦게(전 32)
+  HITS: { log: 1, trunk: 1, branch: 2, stal: 1 },                     // 부수는 데 드는 워터볼 수: 떠내려오는 통나무, 쓰러진 나무 토막, 가지 뭉치, 종유석. 2026-12-24 사용자: 좀 줄이기(전 2·2·3·2)
   GEY_R: 0.95, AIR: 1.0,
   // 4판: 물 위 울퉁불퉁(최대 높이 m, 물결 길이 둘), 계단 낙차(높이·앞뒤로 펴지는 길이), 둑 비탈(시작 안쪽 거리·기울기), 낮은 턱(높이·타고 넘는 빠르기)
   BUMP: 0.05, BUMP_ON: 0.7, HOP_G: 26, BUOY_K: 60, BUOY_C: 19, SINK_MAX: 0.12, BUMP_L: [4.6, 2.9], STEP_D: 0.32, STEP_L: 8, BANK_IN: 0.3, BANK_K: 1.0, OAR_BANK: -0.25, LEDGE_H: 0.17, LEDGE_V: 6.0, FALL_KEEP: 0.42,
@@ -215,7 +217,7 @@ function layout(C, rng) {
   // 물레방아: 개울 가운데 큰 바퀴(살 6개), 양쪽 받침 기둥
   { const s = sr(0, 'wheel', 0.5), q = C.at(0, s); L.wheel = { s, x: q.x, y: q.y, tx: q.tx, ty: q.ty, R: 1.7, hub: 1.0, n: 4, a: rng() * 6, spin: 0.7, posts: [-1.5, 1.5].map((lat) => ({ ...C.pos(0, s, lat), r: 0.32 })) }; keep.push([0, s - 3, s + 3]); }
   // 떠내려오는 통나무 4개(S자 내리막): 1등이 14m 앞까지 오면 흘러 내려가기 시작
-  for (const f of [0.12, 0.3, 0.48, 0.66, 0.84]) { const s = sr(0, 'slide', f), lat = (rng() - 0.5) * 1.2, p = C.pos(0, s, lat); L.logs.push(T({ kind: 'log', x: p.x, y: p.y, r: 0.24, hp: 2, path: 0, s, lat, ang: rng() * 3, moving: false })); }
+  for (const f of [0.12, 0.3, 0.48, 0.66, 0.84]) { const s = sr(0, 'slide', f), lat = (rng() - 0.5) * 1.2, p = C.pos(0, s, lat); L.logs.push(T({ kind: 'log', x: p.x, y: p.y, r: 0.24, hp: BOAT.HITS.log, path: 0, s, lat, ang: rng() * 3, moving: false })); }
   // 쓰러지는 나무 3그루: 둑에 서 있다가 배가 다가오면 쓰러짐(좌우 무작위)
   // 쓰러지면 줄기 세 토막 + 끝의 가지 뭉치가 개울을 62% 막음. 토막을 부수면 그 토막과 바깥쪽(가지까지)이 떠내려감
   for (const f of [0.2, 0.5, 0.8]) {
@@ -225,9 +227,9 @@ function layout(C, rng) {
     const tr = { s, side, base, state: 'stand', t: 0, fallT: 1.0, q, len, at, parts: [] };
     const stem = len - 0.9, NP = 3;
     for (let i = 0; i < NP; i++) { const d0 = 0.15 + ((stem - 0.15) * i) / NP, d1 = 0.15 + ((stem - 0.15) * (i + 1)) / NP, c = at((d0 + d1) / 2), a = at(d0), b = at(d1);
-      tr.parts.push(T({ kind: 'trunk', x: c.x, y: c.y, r: (d1 - d0) / 2 + 0.05, hp: 2, h: 0.1, tree: tr, i, ax: a.x, ay: a.y, bx: b.x, by: b.y, armed: false })); }
+      tr.parts.push(T({ kind: 'trunk', x: c.x, y: c.y, r: (d1 - d0) / 2 + 0.05, hp: BOAT.HITS.trunk, h: 0.1, tree: tr, i, ax: a.x, ay: a.y, bx: b.x, by: b.y, armed: false })); }
     const cp = at(len - 0.5);
-    tr.crown = T({ kind: 'branch', x: cp.x, y: cp.y, r: 0.42, hp: 3, h: 0.1, tree: tr, i: NP, armed: false });
+    tr.crown = T({ kind: 'branch', x: cp.x, y: cp.y, r: 0.42, hp: BOAT.HITS.branch, h: 0.1, tree: tr, i: NP, armed: false });
     L.trees.push(tr); keep.push([0, s - 2, s + 2]);
   }
   // 비버 댐: 개울을 가로막은 통나무 댐 + 문(비버가 열었다 닫았다)
@@ -240,7 +242,7 @@ function layout(C, rng) {
     // 뚫린 칸은 앞 줄에서 두 칸 안쪽(빠른 물살에서 옮겨 갈 수 있게)
     const NS = 5, GAP = 0.95, s = sp * f, q = C.at(1, s), gap = gapPrev < 0 ? Math.floor(rng() * NS) : clamp(gapPrev + Math.floor(rng() * 5) - 2, 0, NS - 1), row = { s, q, state: 'idle', t: 0, stals: [] };
     gapPrev = gap;
-    for (let k = 0; k < NS; k++) if (k !== gap) { const lat = (k - (NS - 1) / 2) * GAP, p = C.pos(1, s, lat); row.stals.push(T({ kind: 'stal', x: p.x, y: p.y, r: 0.22, hp: 2, row, lat, armed: false })); }
+    for (let k = 0; k < NS; k++) if (k !== gap) { const lat = (k - (NS - 1) / 2) * GAP, p = C.pos(1, s, lat); row.stals.push(T({ kind: 'stal', x: p.x, y: p.y, r: 0.22, hp: BOAT.HITS.stal, row, lat, armed: false })); }
     row.gap = (gap - (NS - 1) / 2) * GAP; L.rows.push(row); keep.push([1, s - 12, s + 3]);
   }
   // 긴 길: 곰(물가, 보기만), 낮게 튀는 물고기 4마리, 오리 가족
@@ -339,7 +341,7 @@ export function createBoat(teams, { seed = 1, roles = {}, dur = BOAT.DUR } = {})
     }
     // 나무: 1등이 32m 앞까지 오면 쓰러지기 시작(1초), 다 쓰러지면 가까운 배를 물살로 밀어냄
     for (const tr of S.trees) {
-      if (tr.state === 'stand' && leadProg > tr.s - 32) { tr.state = 'fall'; tr.t = 0; ev({ type: 'treefall', s: tr.s, side: tr.side }); }
+      if (tr.state === 'stand' && leadProg > tr.s - BOAT.TREE_NEAR) { tr.state = 'fall'; tr.t = 0; ev({ type: 'treefall', s: tr.s, side: tr.side }); }
       if (tr.state === 'fall') { tr.t += dt; if (tr.t >= tr.fallT) { tr.state = 'down'; tr.crown.armed = true; tr.parts.forEach((pt) => (pt.armed = true)); ev({ type: 'treedown', x: tr.base.x, y: tr.base.y });
         const m = tr.at(tr.len / 2), mx = m.x, my = m.y;
         for (const b of S.boats) { const d = Math.hypot(b.x - mx, b.y - my); if (d < 3.6 && b.done < 0 && !b.fly) { const k = (3.6 - d) / 3.6; b.vx += ((b.x - mx) / (d || 1)) * 4 * k; b.vy += ((b.y - my) / (d || 1)) * 4 * k - 1.5 * k; b.w += (rng() - 0.5) * 3 * k; ev({ type: 'wave', team: b.team }); } } } }

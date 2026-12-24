@@ -111,7 +111,7 @@ uniform float uWaveShading, uSssStrength, uSkyReflection, uGlintSize, uGlint, uS
 uniform vec2 uWind;
 uniform sampler2D uDetail; uniform float uDetailScale, uDetailSpeed, uDetailStrength;
 uniform sampler2D uFoamTex; uniform float uFoamScale, uFoamSpeed, uFoamGlow;
-uniform float uCrestStart, uCrestEnd, uContactSize, uShoreWash, uShoreFoam, uScattered;
+uniform float uCrestStart, uCrestEnd, uContactSize, uContactFlat, uShoreWash, uShoreFoam, uScattered;
 uniform vec4 uTrail[MAX_TRAIL_POINTS];
 uniform int uTrailEnd[MAX_TRAILS];
 uniform vec4 uTrailBox[MAX_TRAILS];
@@ -429,7 +429,7 @@ void main() {
   float reach = uShoreFoam * max(1.0 + rise / max(uLen1.w, 1e-3) * 0.6 * shore_foam_breath, 0.3);
   float band = (1.0 - smoothstep(0.0, max(reach, 1e-3), verticalDepth + (edgeNoise - 0.5) * reach * 0.5)) * step(0.001, uShoreFoam) * flatFloor;
   foam = max(foam, foamPattern(band, pattern));
-  float contact = uContactSize * (1.0 + max(rise / max(uLen1.w, 1e-3) * 0.6, 0.0) * contact_foam_rise);
+  float contact = uContactSize * mix(1.0, uContactFlat, flatFloor) * (1.0 + max(rise / max(uLen1.w, 1e-3) * 0.6, 0.0) * contact_foam_rise);
   float edgeFoam = 1.0 - step(contact, waterDepth + (edgeNoise - 0.5) * uLen3.w);
   foam = max(foam, edgeFoam);
   vec2 wake = trailWake(vWorld.xz, pattern);

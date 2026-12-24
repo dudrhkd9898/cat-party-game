@@ -21,6 +21,7 @@ import { SPOTS } from './pointing.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
 import { createPace } from './mini-pace.js';
 import { mix as num } from './pad-view.js';
+import { createDizzy, headOf, headTop } from './dizzy.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -254,6 +255,7 @@ export async function runBoatGame(o) {
     if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.07, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; boats[p.team].add(mark); }
     cats[k] = { ...c, mark };
   }
+  const heads = Object.fromEntries(kinds.map((k) => [k, headOf(cats[k])])), stars = createDizzy(scene, kinds.length), dizP = V(0, 0, 0);
   let CS = 1;
   { const c = cats[kinds[0]], par = c.object.parent; scene.add(c.object); c.object.position.set(0, 0, 0); c.object.rotation.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.32 / h; par.add(c.object); }
   // 워터볼: 규칙의 S.balls 를 그대로 그림(맑은 물방울 공 + 흰 테)
@@ -553,9 +555,8 @@ export async function runBoatGame(o) {
     const crew = S.players.filter((p) => p.team === ti).map((p) => `<i style="background:${COLOR[p.kind]}"></i>${NAMES[p.kind]}${p.kind === human ? '(나)' : ''} ${ROLE[p.role]}`).join(' · ');
     const tl = team ? '' : toasts.filter((o) => o.team === ti && clock() - o.at < 1.1).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${30 + i * 7 - ((clock() - o.at) / 1.1) * 6}%;color:${o.color}">${o.text}</div>`).join('');
     const bees = S.t - b.beeT < 2.5 ? `<div class="bees">${Array.from({ length: 26 }, (_, i) => `<b style="left:${(i * 37 + Math.sin(nowMs / 90 + i) * 6) % 100}%;top:${(i * 53 + Math.cos(nowMs / 70 + i * 2) * 8) % 100}%"></b>`).join('')}</div>` : '';
-    const warn = team && [...S.trees.filter((q) => q.state === 'fall' && Math.abs(b.prog - q.s) < 36), ...S.rows.filter((q) => q.state === 'warn' && b.path === 1 && q.s > b.s && q.s - b.s < 26)].length ? `<div class="warn">${icon('up')}</div>` : '';
-    const bd = team && S.t - b.stunT < BOAT.STUN ? W(b.x, b.y, b.z + 0.95).project(cam) : null, dizzy = bd && bd.z < 1 ? `<div class="dizzy" style="left:${((bd.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - bd.y * 0.5) * 100).toFixed(1)}%">${[0, 1, 2].map((i) => `<svg class="ic" style="--d:${-i * 0.37}s" viewBox="0 0 24 24"><path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1L6.4 20l1.2-6.2L3 9.500l6.300-.8Z"/></svg>`).join('')}</div>` : '';
-    const done = team ? (b.done >= 0 ? `<div class="bdone">${icon('flag')}</div>` : warn + dizzy) : b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : S.t - b.stunT < BOAT.STUN ? `<div class="bdone bstun">💫 얼얼… 노가 안 먹혀요</div>` : '';
+    const warn = team && [...S.trees.filter((q) => q.state === 'fall' && Math.abs(b.prog - q.s) < 36), ...S.rows.filter((q) => q.state === 'warn' && b.path === 1 && q.s > b.s && q.s - b.s < 26)].length ? `<div class="warn" style="animation-delay:-${(nowMs / 1000 % 60).toFixed(2)}s">${icon('up')}</div>` : '';
+    const done = team ? (b.done >= 0 ? `<div class="bdone">${icon('flag')}</div>` : warn) : b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : '';
     return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.boat.tints[ti]};border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="${team ? '' : `background:${BOAT_TEAM[ti].color}`}">${BOAT_TEAM[ti].name}<small>${team ? crewT(ti) : crew}</small></div>${tank}${cross}${tl}${bees}${done}</div>`.replace(team ? BOAT_TEAM[ti].name : '\0', '');
   };
   const hudHTML = () => {
@@ -651,6 +652,7 @@ export async function runBoatGame(o) {
       const mix = drive ? (ts < 0.3 ? [['Punch_Jab', ts * 1.8, 1]] : [['Idle_Loop', tt, 1]]) : (thr < 0.25 ? [['Punch_Jab', thr * 1.8, 1]] : [['Idle_Loop', tt, 1]]);
       c.poseMix(mix.map(([n, tq, w]) => [n, Math.floor(tq * 12) / 12, w]));
       c.swish?.(Math.max(0, S.t), 1);
+      { const age = S.t - S.boats[p.team].stunT, k = age >= 0 && age < BOAT.STUN ? Math.min(1, (BOAT.STUN - age) / 0.25) : 0; stars.set(kinds.indexOf(p.kind), k ? headTop(heads[p.kind], 0.17, dizP) : dizP, k, t, cams[p.team], 0.16, 0.034); }      // 워터볼에 맞아 얼얼한 동안 머리 둘레를 도는 별
       if (c.mark) c.mark.position.set(0, 0.5 + 0.02 * Math.sin(nowMs / 150), drive ? 0.13 : -0.15);
     }
     for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (clock() - f.t0) / f.dur; if (q >= 1 || q < 0) { scene.remove(f.mesh); fx.splice(i, 1); } else f.update(q, clock() - f.t0); }
@@ -735,7 +737,6 @@ export const BOAT_CSS = `
 .boat-hud .mtoast{position:absolute;transform:translate(-50%,-100%);font-size:20px;font-weight:700;white-space:nowrap;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}
 .boat-hud .bees{position:absolute;inset:0;background:rgba(255,210,63,.18)}
 .boat-hud .bees b{position:absolute;width:12px;height:9px;background:#2b2a1e;border:2px solid #ffd23f;border-radius:50%}
-.boat-hud .bdone.bstun{color:#9fdcf0;font-size:18px;top:62%}
 .boat-hud .bdone{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:22px;font-weight:700;color:#ffe27a;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}
 .boat-hud .btop{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:grid;justify-items:center;gap:2px}
 .boat-hud .btop .ctime{font-size:18px;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
