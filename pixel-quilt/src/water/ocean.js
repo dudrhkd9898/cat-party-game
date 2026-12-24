@@ -169,7 +169,12 @@ export function createOcean(o = {}) {
       U.uFlowRamp = { value: R.map((c) => new THREE.Color(c)) };
     }
   }
-  const material = new THREE.ShaderMaterial({ vertexShader: OCEAN_VERT, fragmentShader: OCEAN_FRAG, uniforms: U, defines, side: THREE.DoubleSide });
+  // 물 위 표시(퍼지는 고리·그늘)와 밀려오는 물마루: 쓰는 곳에서만 켬. finish = { head, body, uniforms } 는 다 칠한 색(lit)을 마지막에 손보는 계산(수평선 따위)
+  const mark = o.marks ?? 0, ridge = o.ridges ?? 0;
+  if (mark) { defines.OCEAN_MARKS = mark; U.uMark = { value: Array.from({ length: mark }, () => new THREE.Vector4()) }; }
+  if (ridge) { defines.OCEAN_RIDGE = ridge; U.uRidge = { value: Array.from({ length: ridge }, () => new THREE.Vector4()) }; U.uRidgeB = { value: Array.from({ length: ridge }, () => new THREE.Vector4(0, 1, 1, 0)) }; }
+  if (o.finish) Object.assign(U, o.finish.uniforms);
+  const material = new THREE.ShaderMaterial({ vertexShader: OCEAN_VERT, fragmentShader: OCEAN_FRAG.replace('//@HEAD', o.finish?.head ?? '').replace('//@FINISH', o.finish?.body ?? ''), uniforms: U, defines, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.set(o.center?.[0] ?? 0, o.y ?? 0, o.center?.[1] ?? 0);
   mesh.frustumCulled = false; mesh.name = 'Ocean'; mesh.userData.noLine = true;
@@ -189,6 +194,7 @@ export function createOcean(o = {}) {
     for (let i = 0; i < MAX_WAVES; i++) { const s = shape[i] || [0, 0, 1, 0], z = wsize[i] || [0, 0]; U.uWaveShape.value[i].set(...s); U.uWaveSize.value[i].set(...z); }
   }
   setWaves(o.sea ?? 'lively');
+  let strength = 1;
   const phase = (i, x, z) => { const w = shape[i]; return w[2] * (w[0] * x + w[1] * z) - w[3] * time; };
 
   // ---------- 잔잔한 구역 ----------
@@ -226,7 +232,20 @@ export function createOcean(o = {}) {
     const calm = calmAt(x, z); let px = x, pz = z;
     for (let s = 0; s < steps; s++) { const [ox, oz] = shift(px, pz); px = x - ox * calm; pz = z - oz * calm; }
     let rise = 0; for (let i = 0; i < shape.length; i++) rise += wsize[i][0] * Math.sin(phase(i, px, pz));
-    return mesh.position.y + rise * calm;
+    return mesh.position.y + rise * calm * strength;
+  }
+
+  /** 밀려오는 물마루가 그 자리의 물을 얼마나 올리는지(m) */
+  function ridgeHeight(x, z) {
+    let best = 0;
+    for (let i = 0; i < ridge; i++) {
+      const a = U.uRidge.value[i], b = U.uRidgeB.value[i]; if (a.w <= 0) continue;
+      const side = Math.abs(-a.y * x + a.x * z - b.x); if (side > b.y) continue;
+      const X = (a.x * x + a.y * z - a.z) / b.z + b.w; let q = X, h = 0;
+      for (let n = 0; n < 5; n++) { h = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(-1, q < 0 ? q / 2.5 : q))); q = X - b.w * h * h; }
+      best = Math.max(best, a.w * h * Math.min(1, (b.y - side) / (b.y * 0.38)));
+    }
+    return best && best * calmAt(x, z);
   }
 
   // ---------- 물결 자국 ----------
@@ -271,7 +290,13 @@ export function createOcean(o = {}) {
     removeCalm(c) { const i = calms.indexOf(c); if (i >= 0) calms.splice(i, 1); pushCalm(); },
     addTrail(t) { trails.push(t); return t; },
     removeTrail(t) { const i = trails.indexOf(t); if (i >= 0) trails.splice(i, 1); },
-    getHeight, calmAt,
+    /** 파도 높이를 통째로 키우고 줄임(1 = 그대로) */
+    setStrength(k) { if (k === strength) return; strength = k; for (let i = 0; i < shape.length; i++) U.uWaveSize.value[i].x = wsize[i][0] * k; },
+    /** 물 위 표시: i 번째에 [x, z, 반지름, 세기](+ 퍼지는 물거품 고리, - 그늘). 넘치는 것은 버리고 남는 자리는 비움 */
+    setMarks(list) { for (let i = 0; i < mark; i++) { const m = list[i]; if (m) U.uMark.value[i].set(...m); else U.uMark.value[i].w = 0; } },
+    /** 밀려오는 물마루: { dx, dz 나아가는 방향, s 마루가 보이는 자리, h 높이, mid·half 옆 가운데와 반길이, width 앞쪽 너비, curl 말리는 정도 } */
+    setRidges(list) { for (let i = 0; i < ridge; i++) { const r = list[i]; if (r) { U.uRidge.value[i].set(r.dx, r.dz, r.s, r.h); U.uRidgeB.value[i].set(r.mid ?? 0, r.half ?? 1, r.width ?? 0.2, r.curl ?? 0.9); } else U.uRidge.value[i].w = 0; } },
+    getHeight, calmAt, ridgeHeight,
     /** 물 표면 기울기(노멀): 둘레 네 곳의 높이로 */
     getNormal(x, z, r = 0.4 * scale, steps = 2) {
       const hx = getHeight(x + r, z, steps) - getHeight(x - r, z, steps), hz = getHeight(x, z + r, steps) - getHeight(x, z - r, steps);

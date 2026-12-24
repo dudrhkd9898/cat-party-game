@@ -12,6 +12,9 @@ import { createRaft, raftBot, RAFT } from './game/raft-rules.js';
 import { buildRaftScene, placeRaftCam } from './raft-scene.js';
 import { clayMaterial } from './clay-look.js';
 import { createMiniHud } from './mini-hud.js';
+import { WaterTrail } from './water/ocean.js';
+import { createSplasher } from './water/splash.js';
+import { createPace } from './mini-pace.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -21,45 +24,6 @@ const FOAM = '#f2fbf6', WOOD = '#d9a66b';
 const W = (x, y, h = 0) => V(x, h, -y);
 const SIDE_DIR = { R: [1, 0], L: [-1, 0], B: [0, 1], F: [0, -1] };
 const { COLS, ROWS, CELL } = RAFT;
-
-// 바다 출렁임(뗏목·떠다니는 판자가 같이 흔들림, 바다 셰이더의 밝은 띠와 같은 물결): 방향(x, y), 파장 m, 주기 초, 높이 m
-const SWELLS = [
-  { d: [0.33, -0.94], len: 2.4, T: 3.4, A: 0.016 },
-  { d: [0.89, 0.45], len: 1.5, T: 2.5, A: 0.007 },
-].map((s) => ({ ...s, k: Math.PI * 2 / s.len, w: Math.PI * 2 / s.T }));
-/** 바다 높이와 기울기(x, y 방향) */
-function seaAt(x, y, t) {
-  let h = 0, gx = 0, gy = 0;
-  for (const s of SWELLS) {
-    const ph = (s.d[0] * x + s.d[1] * y) * s.k - t * s.w, c = Math.cos(ph) * s.A * s.k;
-    h += Math.sin(ph) * s.A; gx += c * s.d[0]; gy += c * s.d[1];
-  }
-  return [h, gx, gy];
-}
-
-/** 파도 물마루 모양: 길이 방향 = 로컬 z(-0.5~0.5, 양끝은 낮게), 나아가는 쪽 = 로컬 +x, 높이 = 로컬 y(바다 높이 기준) */
-function makeWaveGeo() {
-  const prof = [[-0.6, 0, 0], [-0.42, 0.04, 0], [-0.27, 0.1, 0.25], [-0.14, 0.17, 0.5], [-0.05, 0.215, 0.8], [0.03, 0.235, 1], [0.1, 0.215, 1], [0.135, 0.17, 1], [0.12, 0.125, 0.85], [0.07, 0.09, 0.5], [0.06, 0.04, 0.3], [0.08, -0.02, 0.2]];
-  const NZ = 48, pos = [], colr = [], idx = [];
-  const alpha = [0, 0.35, 0.7, 0.9, 1, 1, 1, 1, 1, 0.95, 0.75, 0.4];   // 밑동은 바다에 녹아들게
-  const cLow = new THREE.Color('#4fbac0'), cMid = new THREE.Color('#8fe0d8'), cTop = new THREE.Color('#f6fdf9'), tmp = new THREE.Color();
-  for (let j = 0; j <= NZ; j++) {
-    const z = j / NZ - 0.5, taper = Math.min(1, (0.5 - Math.abs(z)) / 0.14), tp = taper * taper * (3 - 2 * taper);
-    const wob = 1 + 0.12 * Math.sin(j * 1.7) + 0.08 * Math.sin(j * 0.63 + 1);
-    for (let pi = 0; pi < prof.length; pi++) {
-      const [x, y, f] = prof[pi];
-      pos.push(x * (0.6 + 0.4 * tp), y * tp * wob, z);
-      tmp.copy(cLow).lerp(cMid, Math.min(1, f * 1.6)); if (f > 0.6) tmp.lerp(cTop, (f - 0.6) / 0.4);
-      colr.push(tmp.r, tmp.g, tmp.b, alpha[pi] * Math.min(1, tp * 1.5));
-    }
-  }
-  const n = prof.length;
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + n; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
-  g.setIndex(idx); g.computeVertexNormals();
-  return g;
-}
 
 /**
  * 미니게임 한 판.
@@ -82,8 +46,9 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   let U = null;
+  const pace = createPace(() => fit());      // 바다가 장면을 두 번 그리므로, 느린 기기에서는 조금 덜 촘촘하게
   const fit = () => {
-    let w = wrap.clientWidth, h = wrap.clientHeight, pr = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2);
+    let w = wrap.clientWidth, h = wrap.clientHeight, pr = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2) * pace.k;
     if (wrap.classList.contains('win')) pr *= 1.6;      // 시연 창은 작고 그림을 확대하므로 더 촘촘히
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (U) U.uRes.value.set(w * pr, h * pr);
   };
@@ -96,10 +61,13 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   const R = await buildRaftScene(scene, { touch: TOUCH }); U = R.U;
   const { raftG, info } = R, RI = info.raft, SEA_Z = info.sea_z, X0 = RI.x0, Y0 = RI.y0;
   fit();
-  // 바다 출렁임 띠
-  U.uSw1.value.set(SWELLS[0].d[0], SWELLS[0].d[1], SWELLS[0].k, SWELLS[0].w);
-  U.uSw2.value.set(SWELLS[1].d[0], SWELLS[1].d[1], SWELLS[1].k, SWELLS[1].w);
-  U.uSwAmp.value = 0.05;
+  // ---------- 바다 ----------
+  const { ocean } = R, sp = createSplasher(ocean, scene, { crownSize: 1.5, dropSize: 0.17 });
+  const sway = [0, 0, 0]; let heave = 0, gx = 0, gy = 0, swellK = 0;      // 뗏목이 오르내린 높이와 기울기(x, y 쪽)
+  /** 그 자리의 물 높이(뗏목 좌표로: 뗏목이 오르내리고 기운 만큼 되돌림) */
+  const seaR = (x, y) => ocean.getHeight(x, -y, 2) + ocean.ridgeHeight(x, -y) - heave - gx * x - gy * y;
+  const rings = [];      // 물 위에 퍼지는 물거품 고리: 바다 셰이더가 물결 위에 그림
+  const foamRing = (x, y, r0, r1, dur = 0.7, k = 1) => { rings.push({ x, y, r0, r1, dur, k, t0: G.S.t }); if (rings.length > 10) rings.shift(); };
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
   function placeCam(shake = 0) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), asp = w / h, n = performance.now();
@@ -149,15 +117,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       }
     });
     for (const rp of R.ropes) rp.mesh.visible = rp.cols.every((c) => G.has(c, logRow[rp.log]));
-    // 바다: 뗏목 네모 + 칸 지도(빠진 칸 둘레 물거품)
-    const b = G.box(); U.uRaft.value.set(b.x0, b.y0, b.x1, b.y1);
-    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) maskData[((r + 1) * (COLS + 2) + c + 1) * 4] = G.has(c, r) ? 255 : 0;
-    maskTex.needsUpdate = true;
   }
-  const maskData = new Uint8Array((COLS + 2) * (ROWS + 2) * 4);
-  const maskTex = new THREE.DataTexture(maskData, COLS + 2, ROWS + 2);
-  maskTex.magFilter = maskTex.minFilter = THREE.LinearFilter; maskTex.colorSpace = THREE.NoColorSpace;
-  U.uRaftMask.value = maskTex; U.uRaftGrid.value.set(X0, Y0, CELL, 1);
   buildRaft();
   // 떨어져 나간 조각: 바다로 떠내려가며 가라앉음
   const drift = [];
@@ -177,8 +137,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   }
   // ---------- 상어 ----------
   const shark = new THREE.Group(); const sharkBody = R.shark.clone(); shark.add(sharkBody); scene.add(shark);
-  const sharkShade = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: '#1d5a6a', transparent: true, opacity: 0.32, depthWrite: false }));
-  sharkShade.geometry.scale(1.12, 0.42, 1); sharkShade.rotation.order = 'XYZ'; sharkShade.rotation.x = -Math.PI / 2; scene.add(sharkShade);
+  const wake = (o, w, life) => ocean.addTrail(new WaterTrail(o, { scale: ocean.scale, width: w, lifetime: life, spacing: 1.0, spread: 1.6, fullSpeed: 6 }));      // 헤엄쳐 지나간 자리에 남는 물거품 길
+  wake(shark, 0.45, 1.0);
   let shX = 2.4, shY = 0, shHead = Math.PI / 2, shTheta = 0, sharkLunge = -9;
   // ---------- 떠다니는 판자 ----------
   const floatGeo = (() => {
@@ -187,7 +147,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     return g;
   })();
   const floatObjs = [];
-  const FLOAT_TOP = -0.085;   // 떠다니는 판자 윗면 높이(뗏목 윗면 = 0)
+  const FLOAT_UP = 0.065;   // 떠다니는 판자 윗면이 물 위로 나온 높이
   // ---------- 고양이 ----------
   const cats = {};
   for (const k of kinds) {
@@ -232,10 +192,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     const m = new THREE.Mesh(sphereG, sprayMat); m.scale.setScalar(size); raftG.add(m);
     fx.push({ mesh: m, t0: G.S.t, dur, update: (q, tt) => { m.position.copy(W(x + vx * tt, y + vy * tt, h + vz * tt - 2.2 * tt * tt)); m.scale.setScalar(size * (1 - q * q)); } });
   }
-  function splash(x, y, h = SEA_Z, big = 1) {
-    burst(x, y, h, FOAM, Math.round(10 * big), 0.028 * big, 0.45 * big, 1.1 * big);
-    ringFx(x, y, 0.05, 0.45 * big, FOAM, 0.6, h + 0.004);
-  }
+  function splash(x, y, big = 1) { sp.splash(x, -y, 0.85 * big); foamRing(x, y, 0.05, 0.5 * big, 0.8); }
   function ringFx(x, y, r0, r1, color, dur = 0.5, h = 0.016) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, h)); raftG.add(m);
@@ -253,13 +210,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     return e;
   }
   // 파도, 파문
-  const waveObjs = new Map(), ripObjs = new Map();
-  const waveGeo = makeWaveGeo();
-  const waveMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#1b4c4c', transparent: true, opacity: 1, depthWrite: false });
-  const arrowMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false });
-  function arrows(dx, dy, n = 3, color = null) {
+  const ripObjs = new Map(), ripMat = new THREE.MeshBasicMaterial({ color: '#e6fbff', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  // 밀려오는 쪽·미끄러지는 쪽을 가리키는 꺾쇠(바닥에 누운 모양)
+  const chevG = new THREE.ShapeGeometry(new THREE.Shape([[-0.07, 0.12], [0.005, 0.12], [0.095, 0], [0.005, -0.12], [-0.07, -0.12], [0.02, 0]].map(([x, y]) => new THREE.Vector2(x, y)))); chevG.rotateX(-Math.PI / 2);
+  function arrows(dx, dy, n = 3) {
     const g = new THREE.Group();
-    for (let i = 0; i < n; i++) { const a = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 3), color ? new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }) : arrowMat); a.rotation.set(0, 0, -Math.PI / 2); g.add(a); a.userData.i = i; }
+    for (let i = 0; i < n; i++) { const a = new THREE.Mesh(chevG, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })); g.add(a); }
     g.rotation.order = 'YXZ'; g.rotation.y = Math.atan2(dy, dx);
     raftG.add(g); return g;
   }
@@ -309,9 +265,9 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   let mem = Object.fromEntries(kinds.map((k) => [k, {}]));
   /** 시연이 끝나면 처음 상태로 되돌리고 진짜 판을 시작 */
   function restart() {
-    G = createRaft(kinds, { seed: seed + 1 }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; shakeT = sharkLunge = -9;
+    G = createRaft(kinds, { seed: seed + 1 }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; shakeT = sharkLunge = -9; swellK = 0;
     for (const f of fx) raftG.remove(f.mesh); fx.length = 0; for (const d of drift) raftG.remove(d.o); drift.length = 0;
-    for (const e of fishObjs.values()) raftG.remove(e.o, e.sh); fishObjs.clear(); for (const o of waveObjs.values()) raftG.remove(o.g); waveObjs.clear(); for (const o of ripObjs.values()) raftG.remove(o); ripObjs.clear();
+    for (const e of fishObjs.values()) raftG.remove(e.o, e.sh); fishObjs.clear(); rings.length = 0; for (const o of ripObjs.values()) raftG.remove(o); ripObjs.clear();
     for (const m of floatObjs) if (m) m.visible = false; if (swellArrows) { raftG.remove(swellArrows); swellArrows = null; }
     for (const k of kinds) unGhost(cats[k]); buildRaft(); phase = 'count'; t0 = performance.now(); mh.start();
   }
@@ -351,7 +307,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const m = plankPiece(e.c, Y0 + e.r * CELL + 0.01, Y0 + (e.r + 1) * CELL - 0.01);
         detach(m, dx * 0.3 + (rng() - 0.5) * 0.1, dy * 0.3 + (rng() - 0.5) * 0.1, { spin: 1.6, life: 3.5 });
         burst(e.x, e.y, 0.02, WOOD, 5, 0.018, 0.35, 0.7);
-        splash(e.x + dx * 0.15, e.y + dy * 0.15, SEA_Z, 0.8);
+        splash(e.x + dx * 0.15, e.y + dy * 0.15, 0.8);
         if (e.last) pop('콰직!', '#ffb0a0');
         dirty = true;
       }
@@ -369,7 +325,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       }
       if (e.type === 'big') {
         if (e.onRaft) { burst(e.x, e.y, 0.05, '#ffd6a8', 8, 0.025, 0.35); ringFx(e.x, e.y, 0.1, 0.4, '#ffffff', 0.4); shakeT = G.S.t; }
-        else splash(e.x, e.y, SEA_Z, 1);
+        else splash(e.x, e.y, 1);
         if (e.breaks) dirty = true;
       }
       if (e.type === 'fishBreak') {   // 칸이 쩍 갈라져 두 쪽이 바다로
@@ -378,21 +334,21 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
           detach(m, (rng() - 0.5) * 0.1, s * 0.08, { spin: 0.6, drop: 0.5, life: 1.6, tilt: 0.9 });
         }
         burst(e.x, e.y, 0.02, WOOD, 8, 0.02, 0.4, 0.9);
-        splash(e.x, e.y, SEA_Z, 0.9); shakeT = G.S.t;
+        splash(e.x, e.y, 0.9); shakeT = G.S.t;
         dirty = true;
       }
-      if (e.type === 'small' && !e.onRaft) splash(e.x, e.y, SEA_Z, 0.45);
+      if (e.type === 'small' && !e.onRaft) splash(e.x, e.y, 0.4);
       if (e.type === 'bigHit' && p) { burst(p.x, p.y, 0.3, '#ffe27a', 6, 0.02, 0.2); if (e.who === human) pop('퍽! 큰 물고기!', '#ffd6a8'); }
       if (e.type === 'smallHit' && p) burst(p.x, p.y, 0.3, '#dff2ff', 4, 0.015, 0.15);
       if (e.type === 'waveWarn') { const g = arrows(e.dx, e.dy); const b = G.box(); g.position.copy(W(e.dx ? (e.dx > 0 ? b.x0 - 0.3 : b.x1 + 0.3) : 0, e.dy ? (e.dy > 0 ? b.y0 - 0.3 : b.y1 + 0.3) : 0, 0.12)); fx.push({ mesh: g, t0: G.S.t, dur: RAFT.WAVE_WARN, update: (q) => { g.children.forEach((a, i) => { a.position.x = (i - 1) * 0.2 + q * 0.12; a.visible = Math.floor(q * 9) % 2 === 0 || q > 0.6; }); } }); pop('🌊 파도가 온다! 점프!', '#d8f6f2'); }
       if (e.type === 'waveHit' && p) { for (let i = 0; i < 4; i++) spray(p.x, p.y, 0.1, (rng() - 0.5) * 0.4, (rng() - 0.5) * 0.4, 0.6 + rng() * 0.4, 0.016); }
-      if (e.type === 'swellWarn') { pop('🌊 큰 너울! 반대로 버텨!', '#ffffff'); swellArrows = arrows(e.dx, e.dy, 4, '#ffffff'); swellArrows.position.copy(W(0, 0, 0.2)); }
-      if (e.type === 'floatSpawn') { const f = G.S.floats[e.i]; splash(f.x, f.y, SEA_Z, 0.7); if (!G.S.floatPop) { G.S.floatPop = true; pop('🪵 판자가 떠올랐다! (밟으면 5초 뒤 가라앉음)', '#ffe9c2'); } }
-      if (e.type === 'floatStep') { const f = G.S.floats[e.i]; ringFx(f.x, f.y, 0.1, 0.4, FOAM, 0.5, SEA_Z + 0.004); }
-      if (e.type === 'floatGone') { const f = G.S.floats[e.i]; splash(f.x, f.y, SEA_Z, 0.8); }
-      if (e.type === 'splash') { splash(e.x, e.y, SEA_Z, 1.1); if (e.who === human) pop('풍덩!', '#bfeeff'); }
+      if (e.type === 'swellWarn') { pop('🌊 큰 너울! 반대로 버텨!', '#ffffff'); swellArrows = arrows(e.dx, e.dy, 4); swellArrows.position.copy(W(0, 0, 0.035)); }
+      if (e.type === 'floatSpawn') { const f = G.S.floats[e.i]; splash(f.x, f.y, 0.7); if (!G.S.floatPop) { G.S.floatPop = true; pop('🪵 판자가 떠올랐다! (밟으면 5초 뒤 가라앉음)', '#ffe9c2'); } }
+      if (e.type === 'floatStep') { const f = G.S.floats[e.i]; foamRing(f.x, f.y, 0.15, 0.45, 0.6); }
+      if (e.type === 'floatGone') { const f = G.S.floats[e.i]; splash(f.x, f.y, 0.8); }
+      if (e.type === 'splash') { splash(e.x, e.y, 1.1); if (e.who === human) pop('풍덩!', '#bfeeff'); }
       if (e.type === 'ghost') { pop(`👻 ${NAMES[e.who]} 물귀신이 됐다`, '#dff6ff'); }
-      if (e.type === 'hop') { splash(e.x, e.y, SEA_Z, 0.8); }
+      if (e.type === 'hop') { splash(e.x, e.y, 0.7); }
       if (e.type === 'pushHit') { const q = P(e.target); burst(q.x, q.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
       if (e.type === 'bump') burst(e.x, e.y, 0.2, '#ffffff', 3, 0.015, 0.15, 0.4);
     }
@@ -426,9 +382,14 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (dirty) { dirty = false; buildRaft(); }
       const St = G.S.t, b = G.box(), tSea = nowMs / 1000;
       const bcx = (b.x0 + b.x1) / 2, bcy = (b.y0 + b.y1) / 2;
-      R.update(tSea);
-      // ---- 뗏목 출렁임: 바다 물결 + 지나가는 파도 + 큰 너울 ----
-      let [heave, gx, gy] = seaAt(bcx, bcy, tSea);
+      R.update(tSea, dt, cam); sp.update(dt);
+      const marks = [], ridges = [];      // 물 위에 그릴 고리·그늘, 밀려오는 물마루
+      // ---- 뗏목 출렁임: 네 귀퉁이의 물 높이를 조금 늦게 따라감 + 지나가는 파도 + 큰 너울 ----
+      {
+        const hx = (b.x1 - b.x0) * 0.4, hy = (b.y1 - b.y0) * 0.4, H = (x, y) => ocean.getHeight(bcx + x, -(bcy + y), 2) - SEA_Z, p = H(hx, hy), q = H(-hx, hy), r = H(hx, -hy), s = H(-hx, -hy), k = 1 - Math.exp(-3 * dt);
+        [(p + q + r + s) / 4, (p + r - q - s) / (4 * hx), (p + q - r - s) / (4 * hy)].forEach((v, i) => { sway[i] += (v - sway[i]) * k; });
+        gx = sway[1]; gy = sway[2]; heave = sway[0];
+      }
       for (const w of G.S.waves) {
         if (w.done || St < w.go || w.s === undefined) continue;
         const along = w.dx ? bcx * w.dx : bcy * w.dy, half = (w.dx ? b.x1 - b.x0 : b.y1 - b.y0) / 2;
@@ -437,14 +398,18 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       }
       const sw = G.S.swell;
       if (sw) {
-        const q = St < sw.go ? clamp01((St - sw.warn) / (sw.go - sw.warn)) * 0.25 : St < sw.end ? 1 : clamp01(1 - (St - sw.end) / 0.6);
-        heave -= 0.018 * q; gx -= sw.dx * 0.06 * q; gy -= sw.dy * 0.06 * q;
+        const q = St < sw.go ? clamp01((St - sw.warn) / (sw.go - sw.warn)) * 0.25 : St < sw.end ? 1 : 0;
+        swellK += (q - swellK) * (1 - Math.exp(-7 * dt));
+        // 뗏목이 기우는 만큼 바다도 한쪽이 길게 부풀어 오름(미끄러지는 쪽의 반대편)
+        gx -= sw.dx * 0.06 * swellK; gy -= sw.dy * 0.06 * swellK; heave += 0.05 * swellK;
+        if (swellK > 0.01) ridges.push({ dx: sw.dx, dz: -sw.dy, s: bcx * sw.dx + bcy * sw.dy - 1.3, h: 0.1 * swellK, half: 7, width: 2.6, curl: 0 });
       }
+      heave -= gx * bcx + gy * bcy;      // heave 는 뗏목 원점의 높이(조각이 줄면 가운데가 옮겨 감)
       raftG.position.y = heave;
       raftG.rotation.set(gy, 0, gx);
       if (swellArrows) {
         swellArrows.visible = sw && St < sw.end;
-        swellArrows.children.forEach((a, i) => { a.position.x = (i - 1.5) * 0.28 + ((nowMs / 600) % 1) * 0.28; a.material.opacity = 0.85; });
+        swellArrows.children.forEach((a, i) => { const u = (i + (nowMs / 600) % 1) / 4; a.position.x = (u - 0.5) * 1.2; a.material.opacity = 0.9 * Math.sin(Math.PI * u); });
       }
       // ---- 씹히거나 부서질 칸 ----
       const bite = G.S.bite;
@@ -474,7 +439,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const d = drift[i], tt = St - d.t0;
         if (tt > d.life) { raftG.remove(d.o); drift.splice(i, 1); continue; }
         const fall = d.drop ? Math.min(0.5, d.drop * tt * tt * 2.5) : 0;
-        d.o.position.set(d.base.x + d.dx * tt, d.base.y - Math.min(0.22, tt * d.sink) - fall + 0.015 * Math.sin(tt * 4), d.base.z - d.dy * tt);
+        const px = d.base.x + d.dx * tt, pz = d.base.z - d.dy * tt;
+        d.o.position.set(px, d.base.y - Math.min(0.22, tt * d.sink) - fall + (seaR(px, -pz) - SEA_Z) * Math.min(1, tt * 2), pz);
         d.o.rotation.set(d.tilt * Math.sin(tt * 2) * (d.drop ? Math.min(1, tt * 3) : 1), d.spin * tt, d.tilt * Math.sin(tt * 1.7));
       }
       // ---- 상어 ----
@@ -502,13 +468,11 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const da = Math.atan2(Math.sin(want - shHead), Math.cos(want - shHead)); shHead += da * Math.min(1, dt * 6);
         const chomp = bite && St >= bite.at ? Math.abs(Math.sin((St - bite.at) / RAFT.CHEW_GAP * Math.PI)) : 0;
         const rise = (lungeQ < 1 ? Math.sin(Math.PI * lungeQ) * 0.14 : 0) + chomp * 0.05;
-        const [sh] = seaAt(shX, shY, tSea);
-        shark.position.set(shX, SEA_Z - 0.17 + rise + sh + 0.01 * Math.sin(nowMs / 400), -shY);
-        sharkShade.position.set(shX, SEA_Z + 0.003, -shY); sharkShade.rotation.z = shHead;
+        shark.position.set(shX, ocean.getHeight(shX, -shY, 2) - 0.17 + rise + 0.01 * Math.sin(nowMs / 400), -shY);
         shark.rotation.set(0, shHead, (lungeQ < 1 ? Math.sin(Math.PI * lungeQ) * 0.4 : 0) + chomp * 0.15 * Math.sin(nowMs / 35) + 0.04 * Math.sin(nowMs / 300));
         sharkBody.scale.set(1, 1 + (lungeQ < 1 ? 0.08 * Math.sin(lungeQ * 30) : 0), 1);
-        if (Math.random() < dt * (bite && St >= bite.at ? 14 : 6)) ringFx(shX, shY, 0.05, 0.3, FOAM, 0.7, SEA_Z + 0.004);
-        if (bite && St >= bite.at && Math.random() < dt * 20) { const [cx, cy] = G.cellXY(...bite.cells[Math.min(bite.k, bite.cells.length - 1)]); spray(cx, cy, SEA_Z + 0.05, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5, 0.6 + rng() * 0.5, 0.016, 0.45); }
+        if (bite && St >= bite.at && Math.random() < dt * 5) foamRing(shX, shY, 0.1, 0.45, 0.7, 0.8);
+        if (bite && St >= bite.at && Math.random() < dt * 20) { const [cx, cy] = G.cellXY(...bite.cells[Math.min(bite.k, bite.cells.length - 1)]); spray(cx, cy, seaR(cx, cy) + 0.05, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5, 0.6 + rng() * 0.5, 0.016, 0.45); }
       }
       // ---- 물고기 ----
       for (const [f, big] of [...G.S.big.map((f) => [f, true]), ...G.S.small.map((f) => [f, false])]) {
@@ -517,13 +481,14 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const life = breaks ? dur + RAFT.BIG_FLOP + 0.6 : dur + back + 0.5;
         if (tt > life) { const e = fishObjs.get(f); if (e) { raftG.remove(e.o); raftG.remove(e.sh); fishObjs.delete(f); } continue; }
         const e = fishFor(f, big);
-        const onR = tt < dur ? G.onFloor(f.x, f.y) : (breaks || G.onFloor(f.x, f.y)), floorH = onR ? 0.03 : SEA_Z;
+        const onR = tt < dur ? G.onFloor(f.x, f.y) : (breaks || G.onFloor(f.x, f.y)), floorH = onR ? 0.03 : seaR(f.x, f.y), fromH = seaR(f.from[0], f.from[1]);
         let x, y, h, pitch, roll = 0, head = Math.atan2(f.y - f.from[1], f.x - f.from[0]);
         if (tt < dur) {
           const q = tt / dur; x = f.from[0] + (f.x - f.from[0]) * q; y = f.from[1] + (f.y - f.from[1]) * q;
-          const H = big ? 1.25 : 0.65; h = SEA_Z + (floorH - SEA_Z) * q + H * 4 * q * (1 - q);
+          const H = big ? 1.25 : 0.65; h = fromH + (floorH - fromH) * q + H * 4 * q * (1 - q);
           pitch = Math.atan2(H * 4 * (1 - 2 * q) / dur, Math.hypot(f.x - f.from[0], f.y - f.from[1]) / dur);
-          e.sh.visible = onR || q > 0.3; e.sh.position.copy(W(f.x, f.y, onR ? 0.008 : SEA_Z + 0.003)); e.sh.scale.setScalar(0.35 + 0.65 * q); e.sh.material.opacity = 0.32;
+          e.sh.visible = onR; e.sh.position.copy(W(f.x, f.y, 0.008)); e.sh.scale.setScalar(0.35 + 0.65 * q);
+          if (!onR && q > 0.3) marks.push([f.x, -f.y, (big ? RAFT.BIG_R : RAFT.SMALL_R) * (0.35 + 0.65 * q), -0.34]);
         } else if (breaks && tt < dur + RAFT.BIG_FLOP) {   // 그 칸에서 펄떡펄떡(점점 세게) → 칸이 부서짐
           const q = (tt - dur) / RAFT.BIG_FLOP, hop = Math.abs(Math.sin(q * Math.PI * 5));
           x = f.x; y = f.y; h = 0.03 + hop * (0.05 + 0.05 * q); pitch = Math.sin(q * 50) * 0.7; roll = Math.PI / 2 * 0.9 + Math.sin(q * 31) * 0.3; head += Math.sin(q * 13) * 0.6;
@@ -535,49 +500,37 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
           const q = (tt - dur) / back; x = f.x; y = f.y; h = 0.03 + Math.abs(Math.sin(q * Math.PI * 3)) * 0.06 * (1 - q); pitch = Math.sin(q * 40) * 0.6; e.sh.visible = false;
         } else {   // 다시 바다로 퐁
           const q = clamp01((tt - dur - (onR ? back : 0)) / 0.5); x = f.x + (f.from[0] - f.x) * q * 0.5; y = f.y + (f.from[1] - f.y) * q * 0.5;
-          h = floorH + 0.35 * 4 * q * (1 - q) + (SEA_Z - 0.1 - floorH) * q * q; head += Math.PI; pitch = -0.4; e.sh.visible = false;
+          h = floorH + 0.35 * 4 * q * (1 - q) + (fromH - 0.1 - floorH) * q * q; head += Math.PI; pitch = -0.4; e.sh.visible = false;
         }
         e.o.position.copy(W(x, y, h + (big ? 0.07 : 0.02)));
         e.o.rotation.order = 'YZX'; e.o.rotation.set(roll, head, pitch);
       }
-      // ---- 파도: 말려 오는 물마루 ----
+      // ---- 파도: 바다 겉면이 솟아 말려 오는 물마루. 뗏목 위를 씻고 지나감 ----
       for (const w of G.S.waves) {
         if (w.vGone) continue;
-        let o = waveObjs.get(w);
-        if (!o && w.done) { w.vGone = true; continue; }
-        if (!o) {
-          const g = new THREE.Group(), crest = new THREE.Mesh(waveGeo, waveMat.clone()); crest.castShadow = false; g.add(crest);
-          g.rotation.y = Math.atan2(w.dy, w.dx); raftG.add(g);
-          o = { g, crest, doneAt: -1 }; waveObjs.set(w, o);
-        }
-        if (w.done && o.doneAt < 0) o.doneAt = St;
-        const fade = o.doneAt >= 0 ? clamp01(1 - (St - o.doneAt) / 0.5) : 1;
-        if (o.doneAt >= 0 && fade <= 0) { raftG.remove(o.g); waveObjs.delete(w); w.vGone = true; continue; }
-        const span = (w.dx ? b.y1 - b.y0 : b.x1 - b.x0) + 0.7, mid = w.dx ? bcy : bcx;
+        if (w.done && !(w.doneAt >= 0)) w.doneAt = St;
+        const fade = w.doneAt >= 0 ? clamp01(1 - (St - w.doneAt) / 0.7) : 1; if (fade <= 0) { w.vGone = true; continue; }
         let s, grow;
-        if (St < w.go) { const q = clamp01((St - w.t0) / (w.go - w.t0)); s = w.s0 - (w.dy < 0 ? 0.25 : 1.1) * (1 - q);   // 뒤에서 오는 파도는 섬과 하늘에 겹치지 않게 바로 뒤에서 솟음
-          grow = 0.25 + 0.75 * q * q; }
-        else { s = (w.s ?? (w.s0 + w.span)) + (o.doneAt >= 0 ? (St - o.doneAt) * RAFT.WAVE_SPEED : 0); grow = 1; }
-        const crestS = s - RAFT.WAVE_BAND * 0.4;
-        const px = w.dx ? w.dx * crestS : mid, py = w.dy ? w.dy * crestS : mid;
-        o.g.position.copy(W(px, py, SEA_Z));
-        o.crest.scale.set(1, grow * fade * (1 + 0.05 * Math.sin(nowMs / 90)), span);
-        o.crest.material.opacity = Math.min(1, fade * 1.4);
+        if (St < w.go) { const q = clamp01((St - w.t0) / (w.go - w.t0)); s = w.s0 - (w.dy < 0 ? 0.25 : 1.1) * (1 - q); grow = 0.25 + 0.75 * q * q; }      // 뒤에서 오는 파도는 섬에 겹치지 않게 바로 뒤에서 솟음
+        else { s = (w.s ?? (w.s0 + w.span)) + (w.doneAt >= 0 ? (St - w.doneAt) * RAFT.WAVE_SPEED : 0); grow = 1; }
+        const top = s - 0.03, mid = w.dx ? bcy : bcx, half = (w.dx ? b.y1 - b.y0 : b.x1 - b.x0) / 2 + 0.85, high = 0.33 * grow * fade * (1 + 0.04 * Math.sin(nowMs / 90));
+        ridges.push({ dx: w.dx, dz: -w.dy, s: top, h: high, mid: w.dx ? -w.dx * mid : w.dy * mid, half, width: 0.2, curl: 0.9 });
         // 물보라: 물마루 끝에서 앞으로 흩날림
-        if (St >= w.go - 0.4 && fade > 0.3) {
-          const n = Math.random() < dt * 40 ? 2 : 0;
-          for (let i = 0; i < n; i++) {
-            const a = (rng() - 0.5) * (span - 0.3), sx2 = w.dx ? w.dx * (crestS + 0.08) : mid + a, sy2 = w.dy ? w.dy * (crestS + 0.08) : mid + a;
-            spray(sx2, sy2, SEA_Z + 0.2 * grow, w.dx * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.2, w.dy * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.2, 0.4 + rng() * 0.5, 0.014 + rng() * 0.01);
-          }
+        if (St >= w.go - 0.4 && fade > 0.3 && Math.random() < dt * 40) for (let i = 0; i < 2; i++) {
+          const a = mid + (rng() - 0.5) * half * 1.3, x = w.dx ? w.dx * top : a, y = w.dy ? w.dy * top : a;
+          spray(x, y, SEA_Z + high - heave, w.dx * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.2, w.dy * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.2, 0.4 + rng() * 0.5, 0.014 + rng() * 0.01);
         }
       }
       // ---- 파문 ----
       for (const r of G.S.ripples) {
         let o = ripObjs.get(r);
         if (r.done) { if (o) { raftG.remove(o); ripObjs.delete(r); } continue; }
-        if (!o) { o = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 64), new THREE.MeshBasicMaterial({ color: '#e6fbff', transparent: true, depthWrite: false })); o.rotation.x = -Math.PI / 2; raftG.add(o); ripObjs.set(r, o); }
-        o.scale.setScalar(Math.max(0.01, r.r)); o.position.copy(W(r.x, r.y, 0.018)); o.material.opacity = 0.85 * (1 - r.r / RAFT.RIP_MAX);
+        const k = 1 - r.r / RAFT.RIP_MAX; marks.push([r.x, -r.y, r.r - 0.06, 0.35 + 0.65 * k]);
+        if (!o) { o = new THREE.Mesh(new THREE.BufferGeometry(), ripMat); const ix = []; for (let i = 0; i < 96; i++) ix.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); o.geometry.setIndex(ix).setAttribute('position', new THREE.BufferAttribute(new Float32Array(97 * 6), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(97 * 8), 4)); o.frustumCulled = false; raftG.add(o); ripObjs.set(r, o); }
+        // 뗏목 위에 놓인 부분만 보임(물 위는 바다 셰이더의 물거품 고리)
+        const P3 = o.geometry.attributes.position, C4 = o.geometry.attributes.color;
+        for (let i = 0; i < 97; i++) { const a = i / 96 * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a), on = G.onRaft(r.x + cs * (r.r - 0.06), r.y + sn * (r.r - 0.06)) ? 0.3 + 0.6 * k : 0; for (const [j, q] of [[0, Math.max(0, r.r - 0.13)], [1, r.r]]) { P3.setXYZ(i * 2 + j, r.x + cs * q, 0.03, -(r.y + sn * q)); C4.setXYZW(i * 2 + j, 1, 1, 1, on * (j ? 1 : 0.25)); } }
+        P3.needsUpdate = C4.needsUpdate = true;
       }
       // ---- 떠다니는 판자 ----
       for (const f of G.S.floats) {
@@ -588,8 +541,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         m.visible = true;
         const born = clamp01((St - f.born) / 0.5), standQ = f.stepT >= 0 ? clamp01((St - f.stepT) / RAFT.FLOAT_STAND) : 0;
         const sinkQ = St >= f.sinkAt ? clamp01((St - f.sinkAt) / RAFT.FLOAT_SINK) : 0;
-        const [fh, fgx, fgy] = seaAt(f.x, f.y, tSea);
-        const top = FLOAT_TOP - heave + fh - (1 - born) * 0.15 - standQ * 0.02 - sinkQ * 0.14;
+        const n = ocean.getNormal(f.x, -f.y), fgx = -n.x / n.y, fgy = n.z / n.y;
+        const top = seaR(f.x, f.y) + FLOAT_UP - (1 - born) * 0.15 - standQ * 0.02 - sinkQ * 0.14;
         m.position.copy(W(f.x, f.y, top - floatGeo.userData.half));
         const tremble = standQ > 0.7 ? 0.04 * (standQ - 0.7) / 0.3 * Math.sin(nowMs / 30) : 0;
         m.rotation.set(fgy - gy + tremble, f.side === 'F' || f.side === 'B' ? Math.PI / 2 : 0, fgx - gx + sinkQ * 0.3);
@@ -603,15 +556,15 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         if (p.ghost) {
           if (!c.ghosted) toGhost(c);
           const hop = clamp01((St - p.hopT) / 0.55), hz = hop < 1 ? 0.32 * 4 * hop * (1 - hop) : 0;
-          o.position.copy(W(p.x, p.y, SEA_Z - 0.16 + 0.025 * Math.sin(nowMs / 320 + kinds.indexOf(p.kind)) + hz));
+          const wz = seaR(p.x, p.y); o.position.copy(W(p.x, p.y, wz - 0.16 + hz));
           o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
           c.poseMix([[hz > 0 ? 'Jump_Loop' : 'Swim_Idle_Loop', Math.floor(tt * 10) / 10, 1]]);
-          c.ring.visible = false; if (c.mark) c.mark.position.copy(W(p.x, p.y, SEA_Z + 0.42 + hz));
+          c.ring.visible = false; if (c.mark) c.mark.position.copy(W(p.x, p.y, wz + 0.42 + hz));
           continue;
         }
         const fl = !G.onRaft(p.x, p.y) && G.floatAt(p.x, p.y), base = fl && fl.top !== undefined ? fl.top : 0;
         const sink = p.sinkT >= 0 ? clamp01(p.sinkT / RAFT.SINK_T) : 0;
-        o.position.copy(W(p.x, p.y, p.z + base - sink * 0.42 + (sink > 0 ? SEA_Z * Math.min(1, sink * 3) : 0)));
+        o.position.copy(W(p.x, p.y, p.z + base - sink * 0.42 + (sink > 0 ? seaR(p.x, p.y) * Math.min(1, sink * 3) : 0)));
         o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
         const sp = Math.hypot(p.vx, p.vy);
         let mix;
@@ -644,7 +597,9 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (team && (phase === 'count' || phase === 'go')) for (const k of kinds) if (LOOK[k].slot != null) team.button(k, buttonsOf(k));
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (St - f.t0) / f.dur; if (q >= 1) { raftG.remove(f.mesh); if (f.mesh.geometry !== sphereG) f.mesh.traverse?.((m) => { if (m.geometry !== sphereG) m.geometry?.dispose(); }); fx.splice(i, 1); } else if (q >= 0) f.update(q, St - f.t0); }
       placeCam(Math.max(0, 1 - (St - shakeT) / 0.4));
-      renderer.render(scene, cam);
+      for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i], q = (St - r.t0) / r.dur; if (q >= 1) rings.splice(i, 1); else if (q >= 0) marks.push([r.x, -r.y, r.r0 + (r.r1 - r.r0) * Math.sqrt(q), r.k * (1 - q)]); }
+      ocean.setMarks(marks); ocean.setRidges(ridges);
+      R.render(renderer, cam); pace.tick(nowMs);
       flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
       if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: !p.out && !p.ghost && p.sinkT < 0 })), holder: null, ranking: rank, at: (p) => { const c = cats[p.kind].object.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
@@ -658,10 +613,10 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       miniLoop('raft', false);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', onResize); removeEventListener('devicemotion', onMotion);
-      renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
+      ocean.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       if (pad) pad.innerHTML = padOld;
     }
-    window.__raft = { get G() { return G; }, get phase() { return phase; }, cats, input, scene, R, cam, skip: (sec) => { skipTo = G.S.t + sec; } };
+    window.__raft = { get G() { return G; }, get phase() { return phase; }, cats, input, scene, R, cam, renderer, skip: (sec) => { skipTo = G.S.t + sec; } };
   });
 }
 

@@ -39,6 +39,24 @@ float calmFactor(vec2 p) {
   return k;
 }
 float wavePhase(int i, vec2 p) { return uWaveShape[i].z * dot(uWaveShape[i].xy, p) - uWaveClock[i]; }
+#ifdef OCEAN_RIDGE
+// 밀려오는 물마루(원본에 없음, 2026-12-24): 바다 겉면이 길게 솟아 앞으로 말리며 지나감
+uniform vec4 uRidge[OCEAN_RIDGE];   // xy = 나아가는 방향, z = 마루가 있는 자리(방향으로 잰 거리), w = 높이(0 = 없음)
+uniform vec4 uRidgeB[OCEAN_RIDGE];  // x = 옆으로 가운데, y = 옆 반길이, z = 앞쪽 너비, w = 앞으로 말리는 정도
+const float ridge_back = 2.5;       // 뒤쪽 비탈은 앞쪽보다 이만큼 길게
+// q = 마루에서 앞으로 잰 거리 ÷ 앞쪽 너비 → x 앞으로 밀림(너비 단위), y 높이 0~1
+vec2 ridgeShape(float q, float curl) {
+  float h = 0.5 + 0.5 * cos(3.14159 * clamp(q < 0.0 ? q / ridge_back : q, -1.0, 1.0));
+  return vec2(curl * h * h, h);
+}
+// 그 자리가 물마루의 어디인지: x = q, y = 양끝에서 낮아지는 정도, z = 옆 자리
+vec3 ridgeAt(int i, vec2 p) {
+  vec4 a = uRidge[i], b = uRidgeB[i];
+  float side = dot(vec2(-a.y, a.x), p) - b.x;
+  float wob = 0.10 * sin(side * 3.1 + 1.0) + 0.06 * sin(side * 7.3);
+  return vec3((dot(a.xy, p) - a.z) / b.z + b.w + wob, (1.0 - smoothstep(b.y * 0.62, b.y, abs(side))) * calmFactor(p), side);
+}
+#endif
 `;
 
 export const OCEAN_VERT = /* glsl */`
@@ -56,6 +74,13 @@ vec3 waveOffset(vec2 p, float dist) {
     o.xz += uWaveShape[i].xy * (uWaveSize[i].y / uWaveShape[i].z * f * cos(th));
     o.y += uWaveSize[i].x * f * sin(th);
   }
+#ifdef OCEAN_RIDGE
+  for (int i = 0; i < OCEAN_RIDGE; i++) {
+    if (uRidge[i].w <= 0.0) continue;
+    vec3 r = ridgeAt(i, p); vec2 m = ridgeShape(r.x, uRidgeB[i].w) * r.y;
+    o.xz += uRidge[i].xy * m.x * uRidgeB[i].z; o.y += uRidge[i].w * m.y;
+  }
+#endif
   return o;
 }
 void main() {
@@ -119,6 +144,10 @@ uniform vec3 uFlowRamp[5];   // 어두운 것부터 다섯 색(선형)
 #endif
 #endif
 
+#ifdef OCEAN_MARKS
+uniform vec4 uMark[OCEAN_MARKS];   // 물 위에 붙는 표시(원본에 없음): x, z, 반지름, 세기(+ 퍼지는 물거품 고리, - 어두운 그늘, 0 = 없음)
+#endif
+//@HEAD
 const float color_step_softness = 0.25;
 const float sss_base = 0.3;
 const float sss_power = 3.0;
@@ -148,7 +177,18 @@ vec3 waveNormal(vec2 p, float dist, out float squeeze, out float rise) {
   vec3 ax = vec3(1.0 - xx, sx, -xz);
   vec3 az = vec3(-xz, sz, 1.0 - zz);
   squeeze = (1.0 - xx) * (1.0 - zz) - xz * xz;
-  return normalize(cross(az, ax));
+  vec3 wn = normalize(cross(az, ax));
+#ifdef OCEAN_RIDGE
+  for (int i = 0; i < OCEAN_RIDGE; i++) {
+    if (uRidge[i].w <= 0.0) continue;
+    vec3 r = ridgeAt(i, p); float e = 0.03, w = uRidgeB[i].z;
+    vec2 m = (ridgeShape(r.x + e, uRidgeB[i].w) - ridgeShape(r.x - e, uRidgeB[i].w)) * r.y / (2.0 * e);
+    vec2 t = normalize(vec2(1.0 + m.x, m.y * uRidge[i].w / w));       // 앞뒤로 자른 면에서 겉면이 뻗는 쪽
+    float bend = length(t - vec2(1.0, 0.0));
+    wn = normalize(mix(wn, vec3(-uRidge[i].x * t.y, t.x, -uRidge[i].y * t.y), clamp(bend * 3.0, 0.0, 1.0)));
+  }
+#endif
+  return wn;
 }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float valueNoise(vec2 p) {
@@ -399,6 +439,26 @@ void main() {
   foam = max(foam, flow.x);
 #endif
   color = mix(color, uShore, wake.y * 0.45);
+#ifdef OCEAN_MARKS
+  for (int i = 0; i < OCEAN_MARKS; i++) {
+    vec4 m = uMark[i]; if (m.w == 0.0) continue;
+    float d = distance(vWorld.xz, m.xy) + (edgeNoise - 0.5) * min(m.z * 0.16, 0.2 / uFoamScale);
+    if (m.w > 0.0) { float w = min(0.02 / uFoamScale + m.z * 0.10, 0.22 / uFoamScale); foam = max(foam, foamPattern((1.0 - smoothstep(w * 0.35, w, abs(d - m.z))) * m.w, pattern)); }
+    else color *= 1.0 + m.w * (1.0 - smoothstep(m.z * 0.82, m.z, d));
+  }
+#endif
+#ifdef OCEAN_RIDGE
+  for (int i = 0; i < OCEAN_RIDGE; i++) {
+    if (uRidge[i].w <= 0.0) continue;
+    vec3 r = ridgeAt(i, vFlat); if (r.x < -ridge_back || r.x > 1.6 || r.y <= 0.0) continue;
+    float up = min(uRidge[i].w / (uRidgeB[i].z * 1.2), 1.0) * r.y, cur = texture(uFoamTex, vec2(r.z * uFoamScale * 0.83 + 0.25 * valueNoise(vec2(r.z * 1.7, 3.0)), r.x * 0.13 - uTime * 0.42)).r * 0.62 + texture(uFoamTex, vec2(r.z * uFoamScale * 1.31 + 0.4, r.x * 0.17 - uTime * 0.6)).r * 0.55;
+    // 마루의 흰 테 + 앞면으로 쏟아지는 줄기 + 앞 발치의 거품 + 뒤에 남는 거품
+    float lip = smoothstep(-0.55, -0.12, r.x) * (1.0 - smoothstep(0.22, 0.42, r.x)), fall = smoothstep(0.1, 0.4, r.x) * (1.0 - smoothstep(0.75, 1.0, r.x));
+    float foot = smoothstep(0.7, 0.95, r.x) * (1.0 - smoothstep(1.1, 1.55, r.x)), tail = smoothstep(-ridge_back, -0.8, r.x) * (1.0 - smoothstep(-0.7, -0.3, r.x));
+    foam = max(foam, foamPattern(max(max(lip * 1.05, fall * 0.55), max(foot * 0.8, tail * 0.5)) * up, max(cur, pattern * 0.9)));
+    color = mix(color, uShore, (lip * 0.5 + fall * 0.75) * up * 0.6);
+  }
+#endif
 
   color *= 1.0 - smoothstep(uLen2.x, uLen2.y, camDist) * uDarkStrength;
   float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 4.0);
@@ -443,6 +503,7 @@ void main() {
 #ifdef OCEAN_FLOW_FALL
   lit = mix(lit, fall.rgb, paintK * (1.0 - foam));   // 원본처럼 빛을 받지 않는 색 그대로
 #endif
+  //@FINISH
   gl_FragColor = vec4(lit, 1.0);
 #ifdef OCEAN_FLOW_PAINT
   if (uFlowPaint.w > 0.5 && paint.y > 0.0) gl_FragColor.rgb = uFlowPaint.w > 7.5 ? flowRamp(paint.x) : vec3(pow(paint.z, 2.2));

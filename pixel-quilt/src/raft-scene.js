@@ -4,11 +4,15 @@
 // 좌표: 뗏목 (x, y) → three (x, 높이, -y). 판자 윗면 = 높이 0.
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
-import { clayMaterial, makeSky, makeSea } from './clay-look.js';
+import { clayMaterial, makeSky, horizonFinish } from './clay-look.js';
+import { createOcean } from './water/ocean.js';
 import { makeUniforms, PITCH } from './camp-scene.js';
 import { loadProps } from './props.js';
 
 const col = (h) => new THREE.Color(h);
+
+/** 바다 부품(water/ocean.js)의 맑은 낮 색. 바다 뗏목과 물고기 선별 기계가 같은 바다 */
+export const SEA_LOOK = { albedo: [0.42, 0.75, 0.73], deep: [0.24, 0.57, 0.60], shore: [0.74, 0.93, 0.87], shallowTint: [0.66, 0.90, 0.85], sss: [0.45, 0.78, 0.73], sky: [0.86, 0.94, 0.95], glint: 0.25, sparkle: 0.5, scattered: 0.05 };
 
 /** 맑은 낮 하늘·바다 색 */
 export function dayColors(U) {
@@ -37,7 +41,7 @@ export async function buildRaftScene(scene, o = {}) {
   const tex = (url) => new Promise((res, rej) => new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t); }, undefined, rej));
   const info = await (await fetch(base + name + '.json')).json();
   const [gltf, aoT, shoreT, sharkG, RL] = await Promise.all([loadGLB(window.RAFT_GLB || base + name + '.glb'), tex(base + info.ao.file), tex(base + info.shore.file), loadProps('shark'), loadProps('raftlogs')]);
-  info.sea_z -= 0.05;      // 통나무 뗏목은 받침목까지 두꺼워서 물에 조금 덜 잠기게(2026-12-24)
+  info.sea_z -= 0.015;      // 통나무 아랫부분이 물에 잠겨, 물결이 통나무 사이를 드나들며 물거품이 생기는 높이
   U.uAoMap.value = aoT; U.uAoBox.value.set(...info.ao.box); U.uShore.value = shoreT; U.uShoreBox.value.set(...info.shore.box); U.uShoreMax.value = info.shore.max;
 
   const world = new THREE.Group(); world.position.y = -0.05; scene.add(world);
@@ -73,9 +77,15 @@ export async function buildRaftScene(scene, o = {}) {
   const beamPiece = (len) => lum(new THREE.Mesh(cached(`b${Math.round(len * 1000)}`, () => stretched(RL.Beam, len, 0)), mat('wood')));
   // 밧줄: 칸마다 통나무를 넘는 토막 + 틈마다 받침목을 감은 고리(양옆 통나무가 다 있을 때만)
   RI.log_y.forEach((y, j) => { for (let c = 0; c < RI.cols; c++) { const x = RI.x0 + (c + 0.5) * RI.cell, m = lum(new THREE.Mesh(c % 2 ? RL.RopeB : RL.RopeA, mat('rope'))); m.position.set(x, 0, -y); raftG.add(m); ropes.push({ cols: [c], log: j, mesh: m }); if (c < RI.cols - 1) { const q = lum(new THREE.Mesh(RL.RopeGap, mat('rope'))); q.position.set(x + RI.cell / 2, 0, -y); raftG.add(q); ropes.push({ cols: [c, c + 1], log: j, mesh: q }); } } });
-  const sea = makeSea(U, info.sea_z); scene.add(sea);
-  function update(t) { U.uT.value = t; }
-  return { info, U, sun, hemi, fill, world, raftG, logPiece, beamPiece, ropes, shark, fishSmall, fishBig, sea, update };
+  // 바다 = 바다 부품(2026-12-24 사용자: 뗏목게임에 바다부품 넣기). 고양이 0.4m 세계라 8분의 1 크기. 평행 카메라는 30m 떨어져 있어서, 멀어지면 무늬가 흐려지고 어두워지는 거리는 끔
+  const sheet = new THREE.PlaneGeometry(12, 9, 240, 180), FAR = [1e4, 2e4]; sheet.rotateX(-Math.PI / 2);
+  const ocean = createOcean({ geometry: sheet, center: [0, -0.5], y: info.sea_z, scale: 0.125, sea: [[30, 20, 0.36, 0.3], [75, 12, 0.2, 0.28], [-15, 7, 0.11, 0.24], [125, 4.5, 0.06, 0.18], [50, 3, 0.03, 0.12]], ...SEA_LOOK, waveShading: 1, contactSize: 0.24, detailFade: FAR, dark: FAR, scatterFade: FAR, sparkleDist: 1e4, marks: 16, ridges: 3, finish: horizonFinish(U, info.sea_z) });
+  ocean.setSun(sun.position, sun.color.clone().multiplyScalar(1.45)); scene.add(ocean.mesh); ocean.addCalm({ x: 0, z: -2.15, rx: 2.6, rz: 0.95, calm: 0.9, softness: 0.45 });      // 섬 둘레는 잔잔하게(물가가 출렁여 잠기지 않게). 해가 낮아 어두워지는 만큼 밝게: 물고기 기계의 바다와 같은 밝기
+  const eye = new THREE.Vector2(0, 0);
+  function update(t, dt, cam) { U.uT.value = t; ocean.update(dt, cam, eye); }
+  /** 물을 뺀 장면을 먼저 그려 두고 물까지 그림(그림자는 한 번만) */
+  function render(renderer, cam) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, cam); }
+  return { info, U, sun, hemi, fill, world, raftG, logPiece, beamPiece, ropes, shark, fishSmall, fishBig, ocean, update, render };
 }
 
 /** 게임 카메라: 뗏목이 화면 가로의 약 70%, 섬이 수평선에 앉게 수평선 높이를 맞춤 */

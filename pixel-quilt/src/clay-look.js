@@ -79,7 +79,20 @@ vec3 skyCol(vec2 uv){
   c = mix(c, c * vec3(1.06, 1.03, 1.02) + 0.03, smoothstep(0.52, 0.75, cl) * 0.5 * smoothstep(0.0, 0.25, h));
   float g = exp(-length((uv - uSunUV) * vec2(1.0, 1.9)) * 2.6);
   return c + uSunGlow * g;
+}
+vec3 toHorizon(vec3 c, vec2 suv){
+  vec3 haze = mix(uSkyHL, uSkyHR, smoothstep(0.0, 1.0, suv.x));
+  c = mix(c, haze, smoothstep(uHorizon - 0.22, uHorizon, suv.y) * 0.75);
+  return mix(c, skyCol(suv), smoothstep(uHorizon - 0.035, uHorizon + 0.004, suv.y));
 }`;
+/** 바다 부품(water/ocean.js)의 finish: 평행 카메라에서 바다가 화면 위쪽의 하늘로 넘어가게 */
+export const horizonFinish = (shared, seaY) => ({
+  uniforms: { ...Object.fromEntries(['uSkyTL', 'uSkyTR', 'uSkyHL', 'uSkyHR', 'uSunGlow', 'uSunUV', 'uHorizon', 'uT'].map((k) => [k, shared[k]])), uSeaY: { value: seaY } },
+  head: `uniform float uSeaY;\n${NOISE}\n${SKY_FN}`,
+  // 물결에 들린 만큼 되돌려, 잔잔할 때의 화면 높이로 잼: 멀리서 솟은 파도가 하늘색으로 잘리지 않음
+  body: `{ vec3 lift = vec3(vWorld.x - vFlat.x, vWorld.y - uSeaY, vWorld.z - vFlat.y); float hy = suv.y - (viewMatrix * vec4(lift, 0.0)).y / (2.0 * uProjInv[1][1]);
+    if (hy > uHorizon + 0.004) discard; lit = toHorizon(lit, vec2(suv.x, hy)); }`,
+});
 
 export function makeSky(shared) {
   const mat = new THREE.ShaderMaterial({
@@ -99,9 +112,6 @@ export function makeSea(shared, seaY) {
 varying vec3 vWp;
 uniform sampler2D uShore; uniform vec4 uShoreBox; uniform float uShoreMax; uniform vec2 uRes;
 uniform vec3 uSeaNear, uSeaMid, uSeaFar, uFoam; uniform float uOrtho; uniform vec2 uGlitter;
-uniform vec4 uRaft;   // 바다 뗏목: 위에서 본 뗏목 네모(x0, y0, x1, y1). 둘레에도 물거품
-uniform sampler2D uRaftMask; uniform vec4 uRaftGrid;   // 칸 지도(칸 하나 = 한 점, 둘레 한 칸씩 빈칸), (x0, y0, 칸 크기, 켬)
-uniform vec4 uSw1, uSw2; uniform float uSwAmp;           // 출렁임 물결 둘: (방향 x, y, 파수 k, 각속도 w)
 ${NOISE}
 ${SKY_FN}
 void main(){
@@ -116,20 +126,6 @@ void main(){
   vec2 huv = vec2((p.x - uShoreBox.x) / (uShoreBox.z - uShoreBox.x), (p.y - uShoreBox.y) / (uShoreBox.w - uShoreBox.y));
   float d = texture2D(uShore, huv).r * uShoreMax;
   if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) d = uShoreMax;
-  { vec2 rq = abs(p - (uRaft.xy + uRaft.zw) * 0.5) - (uRaft.zw - uRaft.xy) * 0.5;
-    float dr = max(length(max(rq, 0.0)) + min(max(rq.x, rq.y), 0.0), 0.0) * 2.2;   // 뗏목 둘레 물거품은 섬보다 가늘게
-    if (uRaftGrid.w > 0.5) {   // 칸이 빠진 자리(구멍·들쭉날쭉한 가장자리)에도
-      vec2 g = (p - uRaftGrid.xy) / uRaftGrid.z + 1.0;
-      vec2 ms = vec2(textureSize(uRaftMask, 0));
-      float m = texture2D(uRaftMask, (g + 0.0) / ms).r;
-      dr = max(dr, clamp((0.5 - m) * 0.5, 0.0, 0.25));
-    }
-    d = min(d, dr); }
-  // 바다 출렁임: 물마루는 밝게, 물골은 조금 어둡게(뗏목이 같은 물결에 맞춰 흔들림)
-  if (uSwAmp > 0.0) {
-    float s1 = sin(dot(p, uSw1.xy) * uSw1.z - uT * uSw1.w), s2 = sin(dot(p, uSw2.xy) * uSw2.z - uT * uSw2.w);
-    c *= 1.0 + uSwAmp * (0.75 * s1 + 0.35 * s2);
-  }
   // 얕은 물은 조금 밝고 맑게
   c = mix(c, c * vec3(1.05, 1.04, 1.0) + vec3(0.03, 0.02, 0.01), smoothstep(0.9, 0.0, d) * 0.6);
   // 끊어진 물결 선(가로로 긴 띠를 얼룩으로 끊음)
@@ -149,12 +145,7 @@ void main(){
   float tw = smoothstep(0.5, 0.62, sp) * gx * smoothstep(0.1, 0.5, far);
   c += uSunGlow * 2.0 * tw + vec3(1.0, 0.92, 0.75) * tw * 0.42;
   // 평행 카메라에서는 수평선이 없으므로 화면 위쪽에서 하늘 그림으로 넘어감
-  if (uOrtho > 0.5) {
-    float k = smoothstep(uHorizon - 0.035, uHorizon + 0.004, suv.y);
-    vec3 haze = mix(uSkyHL, uSkyHR, smoothstep(0.0, 1.0, suv.x));
-    c = mix(c, haze, smoothstep(uHorizon - 0.22, uHorizon, suv.y) * 0.75);
-    c = mix(c, skyCol(suv), k);
-  }
+  if (uOrtho > 0.5) c = toHorizon(c, suv);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`,

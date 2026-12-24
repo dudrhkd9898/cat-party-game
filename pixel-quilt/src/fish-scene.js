@@ -2,14 +2,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeUniforms } from './camp-scene.js';
-import { dayColors } from './raft-scene.js';
+import { dayColors, SEA_LOOK } from './raft-scene.js';
 import { createOcean, floatOn } from './water/ocean.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadProps, propMaterial, prop } from './props.js';
 import { rand, plainAO } from './hide-scene.js';
 import { loadBoss, BOSS_TALL } from './boss.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const SEA_LOOK = { albedo: [0.42, 0.75, 0.73], deep: [0.24, 0.57, 0.60], shore: [0.74, 0.93, 0.87], shallowTint: [0.66, 0.90, 0.85], sss: [0.45, 0.78, 0.73], sky: [0.86, 0.94, 0.95], glint: 0.25, sparkle: 0.5, scattered: 0.05 };
 export const TINT = [{ light: '#a9c4e6', mid: '#6f97c8', dark: '#4f74a8' }, { light: '#f0b3a6', mid: '#dd7a6a', dark: '#b85a52' }];
 /** 색 하나로 칠한 모양(소품과 같은 재질을 쓰게 점 색을 넣음) */
 export function tinted(g, hex, ao = 1) { const k = new THREE.Color(hex), n = g.attributes.position.count, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) c.set([k.r, k.g, k.b, ao], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g; }
