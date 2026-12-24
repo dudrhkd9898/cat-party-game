@@ -28,8 +28,8 @@ export const DOLL_KINDS = {
 // 주소 ?cat=manul 이면 마눌고양이(2026-12-14, 캐릭터 채팅에서 만든 첫 종류별 고양이)를 '사용자 고양이' 자리에 씀.
 // 페이지들이 window.CAT_USER || './figure/cat-user.glb' 를 읽으므로 이 모듈이 먼저 정해 둔다.
 // 2026-12-23: 스코티시 폴드(?cat=fold), 모래고양이(?cat=sand)
-export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb', new: './figure/animals-cat.glb', half: './figure/animals-cat.glb' };
-// 2026-12-24: ?cat=half = 새 체형 + 반반 물리(half/doll.js), ?cat=new = 같은 몸에 동작 파일만 튼 것(비교용)
+export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb', new: './figure/animals-cat.glb', half: './figure/cats/' };
+// 2026-12-24: ?cat=half = 새 고양이 일곱 마리(텍스처·표정) + 반반 물리(half/doll.js, 모델 목록 half/cats.js), ?cat=new = 얼굴 없는 새 체형에 동작 파일만 튼 것(비교용)
 const HALF_ON = new URLSearchParams(location.search).get('cat') === 'half';
 {
   const qc = new URLSearchParams(location.search).get('cat');
@@ -55,8 +55,10 @@ let dollP = null, userP = null;
 /**
  * 뼈대·동작 + 인형 몸을 불러온다.
  * user: Blender에서 다듬어 내보낸 glb 주소(있으면 치즈 고양이는 그걸로 만든다). 없으면 코드로 빚은 몸만.
+ * kinds: 이 종류들만 쓸 때(새 고양이는 종류마다 파일이 하나라서, 한 마리만 나오는 휴대폰 화면은 그 파일만 받음)
  */
-export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || null, { all = false } = {}) {
+export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || null, { all = false, kinds = null } = {}) {
+  if (HALF_ON && user) { const half = await import('./half/doll.js'); await half.loadHalf(kinds); return { clips: half.CLIPS, motion: {}, geo: {}, object: null, user: null, userAll: all, userTune: {}, half }; }      // 새 고양이는 예전 몸과 동작 파일(6MB)을 쓰지 않음
   const rig = await loadCatRig(onProgress, DOLL_K);
   dollP ??= loadGLB(window.CAT_DOLL || './figure/cat-doll.glb');
   const doll = await dollP;
@@ -64,8 +66,7 @@ export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || nul
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
   if (user) userP ??= loadGLB(user);
   const tune = (user && CAT_TUNE[String(user).split(/[?#]/)[0].split('/').pop()]) || {};
-  let half = null; if (HALF_ON && user) { half = await import('./half/doll.js'); await half.loadHalf(await userP); }
-  return { ...rig, geo, user: user ? await userP : null, userAll: all, userTune: tune, half };
+  return { ...rig, geo, user: user ? await userP : null, userAll: all, userTune: tune };
 }
 
 const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',

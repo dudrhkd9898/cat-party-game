@@ -58,7 +58,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const run = (d, fn) => new Promise((ok) => jobs.add({ t0: t, d, fn, ok })), wait = (d) => run(d, () => {});
 
   // ───────── 고양이 ─────────
-  const S0 = (() => { const o = cats[0].doll.object; cats[0].doll.poseMix([['Idle_Loop', 0, 1]]); o.position.set(0, 0, 0); o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); return CAT_H / new THREE.Box3().setFromObject(o, true).getSize(V()).y; })();
+  const S0 = (() => { const o = cats[0].doll.object; cats[0].doll.poseMix([['Idle_Loop', 0, 1]]); o.position.set(0, 0, 0); o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); return CAT_H / (cats[0].doll.tall || new THREE.Box3().setFromObject(o, true).getSize(V()).y); })();
   const puffGeo = new THREE.SphereGeometry(1, 10, 8), puffMat = new THREE.MeshLambertMaterial({ color: '#fff3dc', emissive: '#b9a68a', emissiveIntensity: 0.4 });
   const C = cats.map(({ doll, slot, color }, i) => {
     const pin = document.createElement('div'); pin.className = 'bpin'; pin.style.setProperty('--c', color); pin.innerHTML = en(`${slot + 1}P`); tv.querySelector('#bpins').append(pin);
@@ -73,6 +73,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const place = (i, id) => { const c = C[i]; c.node = id; stepOn(c, id); C.forEach((o) => { if (o.node === id) o.pos.copy(spot(o, id)); }); };
   function puff(p, n = 7, r = 0.34) { for (let k = 0; k < n; k++) { const m = new THREE.Mesh(puffGeo, puffMat), a = k / n * 6.283; scene.add(m); run(0.45, (u) => { const s = 1 - (1 - u) ** 3; m.position.set(p.x + Math.cos(a) * r * s, p.y + 0.05 + 0.1 * u, p.z + Math.sin(a) * r * 0.7 * s + 0.04); m.scale.setScalar(0.075 * (1 - u) + 0.001); }).then(() => scene.remove(m)); } }
   const land = (c, amp = 0.32) => { c.qT = t; c.amp = amp; };
+  /** 표정(새 고양이만): 이름, 초, over = 널브러지는 동안에도. 대부분은 동작에서 저절로 정해짐(half/doll.js) */
+  const feel = (c, name, sec, over) => c.doll.feel?.(name, sec, over);
   /** 다음 칸으로. how = 'trap'(낮은데 비쌈: 발판이 들어가거나 솟아 매달려 오름) · 'gift'(높거나 먼데 쌈: 밧줄·접이식 다리) */
   async function hop(i, id, { high = 0.35, how = null } = {}) {
     if (how === 'trap' && set.F[id]) return climb(i, id);
@@ -94,7 +96,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   const HAND = cats[0].doll.half ? 0.93 : 0.71;   // 팔을 들었을 때 손 높이(키의 몇 배). 새 체형은 팔이 길다
   const hangAt = (id, pulled) => set.edge(id, pulled).add(V(0, -CAT_H * HAND, 0.10));
-  const startle = (c) => run(HEAR, (u, s) => { const k = cl(s / 0.24); c.pos.y = c.y0 + 0.09 * Math.sin(Math.PI * k); c.q = -0.2 * Math.exp(-6 * s) * Math.cos(s * 18); });
+  const startle = (c) => (feel(c, 'wow', 1.1), run(HEAR, (u, s) => { const k = cl(s / 0.24); c.pos.y = c.y0 + 0.09 * Math.sin(Math.PI * k); c.q = -0.2 * Math.exp(-6 * s) * Math.cos(s * 18); }));
   /** 버둥거리며 매달림: h 는 한 번 끌어올리는 박자 */
   const dangle = (c, p, s) => { const h = (s * 1.75) % 1; c.pos.copy(p).y += 0.13 * Math.sin(Math.PI * h) ** 2 * cl(s / 0.3) - 0.05 * cl(s / 0.1); c.arms = 1; c.tilt = 0.2 * Math.exp(-2 * s) * Math.sin(s * 9) + 0.07 * Math.sin(s * 11); c.q = -0.14 * Math.sin(Math.PI * h) ** 2; c.mix = [['Swim_Idle_Loop', s * 2.6, 1]]; };
   async function mount(c, id, d = 0.45) { sfx('swish', { v: 0.7 }); const a = c.pos.clone(); await run(d, (u) => { const b = set.top(id); c.pos.set(lerp(a.x, b.x, u), lerp(a.y, b.y, u) + 0.32 * Math.sin(Math.PI * u) * (1 - u * 0.4), lerp(a.z, b.z, u) + 0.1 * Math.sin(Math.PI * u)); c.arms = 1 - u; c.tilt = 0; c.q = -0.12 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); }
@@ -107,20 +109,20 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   /** 높은데 쌈: 위에서 매듭 밧줄이 풀려 내려오고 타고 오름 */
   async function ropeUp(i, id, G) {
-    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) { sfx('rope'); await run(DROP_T + 0.25, (u) => { c.q = u > 0.6 ? -0.06 * Math.sin((u - 0.6) / 0.4 * Math.PI) : 0; }); }
+    const c = C[i]; c.busy = true; c.y0 = c.pos.y; feel(c, 'joy', 3); if (t - G.t0 < 0.1) { sfx('rope'); await run(DROP_T + 0.25, (u) => { c.q = u > 0.6 ? -0.06 * Math.sin((u - 0.6) / 0.4 * Math.PI) : 0; }); }
     c.node = id; const s0 = cl(G.tip.y - c.pos.y - 0.45, 0.45, G.len - 0.12), grip = (s) => G.at(s).add(v2.set(0, -CAT_H * (HAND + 0.03), 0.12)); await leap(c, c.pos.clone(), grip(s0), 0.12, { up: true, fast: 0.8 }); const T1 = Math.max(0.5, (s0 - 0.1) * 0.62);
     await run(T1, (u, s) => { const n = Math.max(2, Math.round((s0 - 0.1) / 0.3)), k = u * n, f = Math.floor(k), w = Math.min(1, f / n + smooth((k - f) * 1.5) / n); c.pos.copy(grip(lerp(s0, 0.1, w))); c.arms = 1; c.yaw = Math.PI; c.tilt = 0.12 * Math.sin(k * Math.PI); c.q = -0.1 * Math.sin(Math.PI * cl((k - f) * 1.5)); c.mix = [['Swim_Idle_Loop', s * 2.6, 1]]; });
     await mount(c, id, 0.4); c.yaw = 0; c.pos.copy(stand(id)); await arrive(c, id);
   }
   /** 먼데 쌈: 발판 밑에 접혀 있던 다리가 펴지고 걸어서 건넘 */
   async function walk(i, id, G) {
-    const c = C[i]; c.busy = true; c.y0 = c.pos.y; if (t - G.t0 < 0.1) { sfx('bridge'); await wait(UNFOLD_T + 0.2); } const a = G.at(0), b = G.at(1), yaw = Math.atan2(b.x - a.x, b.z - a.z), p0 = c.pos.clone(); stepOn(c, null); c.node = id; let foot = -1;
+    const c = C[i]; c.busy = true; c.y0 = c.pos.y; feel(c, 'joy', 2.2); if (t - G.t0 < 0.1) { sfx('bridge'); await wait(UNFOLD_T + 0.2); } const a = G.at(0), b = G.at(1), yaw = Math.atan2(b.x - a.x, b.z - a.z), p0 = c.pos.clone(); stepOn(c, null); c.node = id; let foot = -1;
     await run(Math.max(0.7, G.len * 0.42), (u, s) => { const f = Math.floor(s * 11 / Math.PI); if (f !== foot) { foot = f; sfx('step'); } c.pos.copy(G.at(u)); c.pos.lerp(p0, Math.max(0, 1 - s / 0.15)); c.pos.y += 0.035 * Math.abs(Math.sin(s * 11)); c.yaw = yaw * cl(s / 0.15) * cl((1 - u) / 0.12); c.mix = [['Walk_Loop', s * 1.5, 1]]; });
     c.mix = null; c.pos.copy(stand(id)); await arrive(c, id);
   }
   /** 포물선으로 한 바퀴 돌며 to 칸까지 날아감(오이·싸움구름). up = 꼭대기 높이(m), spin = 처음에 휘리릭 도는 바퀴 수. 앞의 땅에 걸리지 않게 바깥으로 휨 */
   async function fly(c, to, up, spin = 0) {
-    stepOn(c, null); c.node = to; const H = CAT_H * 0.5, a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + up, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), D = (ua + dn) * 0.44, dir = b.x < a.x ? 1 : -1; sfx('swish'); sfx('fall', { d: ua * 0.44 });
+    stepOn(c, null); c.node = to; if (spin) feel(c, 'hurt', 9, true); const H = CAT_H * 0.5, a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + up, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), D = (ua + dn) * 0.44, dir = b.x < a.x ? 1 : -1; sfx('swish'); sfx('fall', { d: ua * 0.44 });
     const at = (u, out, p) => p.set(lerp(a.x, b.x, u), u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2, lerp(a.z, b.z, u) + out * Math.sin(Math.PI * u) ** 0.8);
     let out = 0.5; for (; out < 4; out += 0.3) { let ok = true; for (let u = 0.08; u < 0.95 && ok; u += 0.05) { at(u, out, v1); if (T.high(v1.x, v1.z) > v1.y - 0.05) ok = false; } if (ok) break; }
     const S1 = Math.min(0.55, D * 0.5); let tr = 0;
@@ -133,7 +135,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   /** 오이를 밟음(2026-12-24 사용자): 굳었다가 → 푹 움츠리고 → 높은 포물선으로 튀어 오름 */
   async function launch(c, to) {
-    const y0 = c.pos.y, x0 = c.pos.x; sfx('scare');
+    const y0 = c.pos.y, x0 = c.pos.x; sfx('scare'); feel(c, 'wow', 9, true);
     await run(0.42, (u, s) => { c.q = u < 0.6 ? -0.16 * smooth(s / 0.07) : lerp(-0.16, 0.42, smooth((u - 0.6) / 0.4)); c.arms = u < 0.6 ? smooth(s / 0.07) : 1 - smooth((u - 0.6) / 0.4); c.pos.x = x0 + (u < 0.6 ? 0.012 * Math.sin(s * 90) : 0); c.mix = [['Idle_Loop', 0.4, 1]]; });
     c.pos.set(x0, y0, c.pos.z); puff(c.pos, 14, 0.7); shakeT = t; await fly(c, to, 2.6);
   }
@@ -148,20 +150,20 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
-    if (hang !== 0) sfx('fall'); if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
-    c.arms = c.tilt = 0; land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
+    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
+    c.arms = c.tilt = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
     c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false;
   }
   /** 털뭉치 던지기 */
-  async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; sfx('swish'); await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; sfx('hit-soft'); land(c, 0.4); puff(c.pos); }
+  async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; sfx('swish'); await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; sfx('hit-soft'); land(c, 0.4); puff(c.pos); feel(c, 'hurt', 1.6); feel(C[i], 'smug', 2.2); }
   /** 낙석: d 초 동안 고양이에게 떨어짐. dodged() 가 참이 되면 고양이가 옆으로 비켰다가 돌아옴. 반환 = 떨어지기 전에 피했는지 */
   async function rock(i, d, dodged) {
-    const c = C[i], a = c.pos.clone(); let at = null; stone.visible = true; c.busy = true; sfx('rock', { d: Math.max(0, d - 1.1) });
+    const c = C[i], a = c.pos.clone(); let at = null; stone.visible = true; c.busy = true; feel(c, 'wow', d + 0.15); sfx('rock', { d: Math.max(0, d - 1.1) });
     const side = (s) => { if (at == null) return; const u = cl((s - at) / 0.22); c.pos.copy(a).add(v1.set(0.42 * smooth(u), 0.22 * Math.sin(Math.PI * u), 0)); };
     await run(d, (u, s) => { if (at == null && dodged()) at = s; side(s); stone.position.copy(a).add(v2.set(0, 0.4 + 6 * (1 - u * u), 0.05)); stone.rotation.set(u * 5, u * 3, 0); });
-    if (at == null && dodged()) at = d; sfx(at == null ? 'hit-hard' : 'land'); shakeT = t; puff(a, 9, 0.5);
+    if (at == null && dodged()) at = d; sfx(at == null ? 'hit-hard' : 'land'); feel(c, at == null ? 'hurt' : 'joy', 1.8); shakeT = t; puff(a, 9, 0.5);
     await run(0.7, (u, s) => { side(d + s); stone.position.copy(a).add(v2.set(-0.7 * u, 0.4 + 1.2 * u - 7 * u * u, 0.05 + 1.6 * u)); stone.rotation.x += 0.1; if (at == null && s > 0.05) stone.visible = u < 1; }); stone.visible = false;
     if (at != null) { const b = c.pos.clone(); await run(0.25, (u) => { c.pos.lerpVectors(b, a, smooth(u)); }); } c.busy = false; settle(); return at != null;
   }
@@ -172,7 +174,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   /** 구름이 걷히며 이긴 고양이: 휘리릭 돌던 것이 풀려 앞을 보고 서고, 두 팔을 번쩍 들며 한 번 폴짝 */
   async function proud(i, id) {
-    const c = C[i], p = spot(c, id), A = 18.85, K = 3.7, D = 0.62; c.busy = true; c.node = id; c.tilt = 0; c.mix = null; if (c.foot !== id) stepOn(c, id);
+    const c = C[i], p = spot(c, id), A = 18.85, K = 3.7, D = 0.62; c.busy = true; c.node = id; c.tilt = 0; c.mix = null; feel(c, 'joy', 2.4); if (c.foot !== id) stepOn(c, id);
     await run(D, (u) => { const k = 1 - u; c.pos.copy(p); c.yaw = A * k * k + K * k; c.q = -0.14 * k; fight.smear(c, -(2 * A * k + K) / D); }); fight.smear(c, 0); sfx('get');
     await run(0.85, (u, s) => { c.yaw = -(K / D / 15) * Math.exp(-6 * s) * Math.sin(15 * s); c.arms = smooth(s / 0.12) * smooth((0.85 - s) / 0.15); const h = cl((s - 0.1) / 0.34); c.pos.copy(p).y += 0.16 * Math.sin(Math.PI * h); c.q = h > 0 && h < 1 ? -0.1 * Math.sin(Math.PI * h) : 0; if (h >= 1 && !c.up) { c.up = true; land(c, 0.25); puff(c.pos, 6, 0.3); set.load(id, false); set.load(id, true); } });
     c.up = false; c.arms = c.yaw = c.q = 0; c.pos.copy(p); c.busy = false; settle();
@@ -181,7 +183,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   // ───────── 엔딩(throne-tower.js 캣타워 · rest-poses.js 쉬는 자세) ─────────
   let tower = null; const loungeP = loadProps('lounge');
   /** n 등의 쉬는 자세로 들어감. dip = 앉은 자리가 출렁이는 정도 */
-  const relax = (c, n, dip = null) => { c.dance = false; c.busy = true; c.mix = null; c.rest = { P: restPose(c.doll, c.root, n, CAT_H), t0: t, y0: c.yaw, dip }; };
+  const relax = (c, n, dip = null) => { c.dance = false; c.busy = true; c.mix = null; feel(c, { 1: 'smug', 2: 'joy', 4: 'sad' }[n], 1e9); c.rest = { P: restPose(c.doll, c.root, n, CAT_H), t0: t, y0: c.yaw, dip }; };
   /** 폴짝 뛰어 왕좌에 앉음 */
   async function sit(i) { const c = C[i], a = c.pos.clone(), b = stand(route.top).add(V(0, 0.02, -0.03)); c.dance = false; c.busy = true; stepOn(c, null); await run(0.42, (u) => { c.pos.lerpVectors(a, b, smooth(u)); c.pos.y += 0.24 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; }); relax(c, 1); land(c, 0.3); sfx('land'); }
   /** 왕좌 밑이 열리고 캣타워로 솟음. first = 1등 */
@@ -218,7 +220,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (!c.rest || c.doll.half) c.doll.poseMix(c.mix || [[c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); if (!c.rest) c.doll.swish(t, 1);
     c.root.position.copy(c.pos); if (c.foot != null) c.root.position.y += set.lift(c.foot); c.root.rotation.set(0, c.yaw, c.tilt); c.root.scale.set(S0 * (1 + q * 0.5), S0 * (1 - q), S0 * (1 + q * 0.5)); if (c.doll.half) c.doll.arms(c.arms); else if (c.arms > 0 && !c.rest) raise(c, c.arms);
     if (c.rest) { const k = (t - c.rest.t0) / 0.55; if (c.rest.dip) c.root.position.y += c.rest.dip(); c.root.rotation.y = lerp(c.rest.y0, c.rest.P.yaw, smooth(k)); c.rest.P.update(t + c.i * 1.7, k); }
-    fight.stick(c); (c.pinAt ? v1.copy(c.pinAt) : v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1, 0))).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1 && !c.hide);
+    fight.stick(c); (c.pinAt ? v1.copy(c.pinAt) : v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1 + (c.rest ? 0 : c.doll.lift?.() || 0), 0))).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1 && !c.hide);
   }
 
   // ───────── 카메라 ─────────
@@ -276,5 +278,5 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
   function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
   return {
-    mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+    mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, feel: (i, ...a) => feel(C[i], ...a), stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

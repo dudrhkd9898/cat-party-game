@@ -88,7 +88,8 @@ export function createMinis(ctx) {
       buzz(k, z) { if (human(k)) rung[k] = [(rung[k]?.[0] || 0) + 1, z]; },
       /** 게임이 준 결과 → 사람끼리의 순서와 체력. 처음 부를 때 정해 두고 TV 결과 화면과 말판이 같이 씀 */
       result(r) {
-        return (result ||= verdict({ info, team: game.team, teams, king, look, human, who }, r));
+        if (!result) { result = verdict({ info, team: game.team, teams, king, look, human, who }, r); const win = game.team ? r.win : king ? (r.kingWin ? [king] : r.hunters) : r.slice(0, 1); kinds.forEach((k) => { if (win.includes(k) || game.team || king || r.indexOf(k) > 1) rig.half?.feel(look[k].kind, win.includes(k) ? 'joy' : 'sad', 7, true); }); }      // 이긴 고양이는 기쁨, 진 고양이는 시무룩(새 고양이만)
+        return result;
       },
     };
     now = { id, team, on(slot, m) {

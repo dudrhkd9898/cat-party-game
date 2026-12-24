@@ -7,7 +7,7 @@ export function mugshots(renderer, scene, C, H, unit, size = 192) {
   const LUT = new Uint8ClampedArray(256).map((_, i) => { const c = i / 255; return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); }), hid = scene.children.filter((o) => o.visible && !o.isLight); cv.width = cv.height = size;
   hid.forEach((o) => { o.visible = false; }); renderer.setClearColor(0, 0); const out = [];
   for (const c of C) {
-    const { position: P, rotation: R, scale: S } = c.root, keep = [P.clone(), R.clone(), S.clone()]; P.set(0, 0, 0); R.set(0, -0.32, 0); S.setScalar(unit); c.root.visible = true; c.doll.poseMix([['Idle_Loop', 0, 1]]); c.root.updateMatrixWorld(true);
+    const { position: P, rotation: R, scale: S } = c.root, keep = [P.clone(), R.clone(), S.clone()]; P.set(0, 0, 0); R.set(0, -0.32, 0); S.setScalar(unit); c.root.visible = true; c.doll.poseMix([['Idle_Loop', 0, 1]]); c.doll.portrait?.(); c.root.updateMatrixWorld(true);
     p.setFromMatrixPosition(headOf(c.doll).matrixWorld); const h = Math.max(H * 0.5, H - p.y * 0.86); p.y = (p.y * 0.9 + H) / 2; cam.position.set(p.x, p.y + H * 0.16, p.z + h / 0.33); cam.lookAt(p.x, p.y, p.z);
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
     const im = g.createImageData(size, size); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const a = (y * size + x) * 4, b = ((size - 1 - y) * size + x) * 4, k = px[a + 3]; for (let j = 0; j < 3; j++) im.data[b + j] = LUT[k ? Math.min(255, px[a + j] * 255 / k) | 0 : 0]; im.data[b + 3] = k; }

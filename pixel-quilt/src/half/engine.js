@@ -1,4 +1,4 @@
-// 캐릭터 채팅의 시험 페이지(아티팩트 141857cc…) engine.js 를 옮긴 것(2026-12-24). 게임용으로 고친 줄에는 [게임] 표시.
+// 캐릭터 채팅의 시험 페이지(아티팩트 141857cc…) engine.js 를 옮긴 것(2026-12-24). 게임용으로 고친 줄에는 [게임] 표시. 고양이 종류와 꼬리 값은 cats.js, 얼굴은 face.js
 // 반반 방식: 위치는 코드가 정확히 정하고(골반), 가슴·머리·팔·꼬리는 물리로 따라온다. 세게 맞으면 온몸이 물리로 바뀐다.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -11,7 +11,7 @@ export const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 막대로 바꾸는 값 */
-export const S = { waddle: 1.45, loose: 30, arm: 65, squash: 1.2, speed: 1, prep: .1, power: 1, ko: 1.5 };   // 사용자가 맞춘 값 (2026-12-24)
+export const S = { waddle: 1.6, loose: 60, arm: 65, squash: 1.8, speed: 1, prep: .1, power: 1, ko: 1.5 };   // 사용자가 맞춘 값 (2026-12-24, 직접 조작하며 마지막으로 맞춘 것)
 
 // 물리 덩어리: 어느 뼈에서 시작하는지. f 는 자세로 돌아오는 빠르기(1초에 출렁이는 횟수), d 는 출렁임이 잦아드는 정도. kp·z 는 쓰러졌다 일어날 때만 쓴다
 const PARTS = {
@@ -47,20 +47,22 @@ export function idle(t = 0) {
   const b = Math.sin(t * 2.1) * .015; for (const s of [1, -1]) armC(P, s, [.36 + b, -.93, .02], [.26 + b, -.9, .42]); return P;
 }
 
-let gltf = null; const RP = {}, RQ = {};
-/** [게임] 모델은 게임이 불러온 glb 를 받는다 */
-export async function load(g) {
-  if (gltf) return;
-  await RAPIER.init();
-  gltf = g;
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse((o) => { if (o.isBone) { RP[o.name] = o.getWorldPosition(V()); RQ[o.name] = o.getWorldQuaternion(Q()); } });
+/** [게임] 종류마다 모델과 뼈 자리. 몸통·팔·다리의 뼈는 모두 똑같고 머리·귀·꼬리만 다르다. RP = 몸의 뼈 자리(처음 넣은 고양이 것) */
+const RIG = {}; let RP = null;
+export const start = () => RAPIER.init();
+/** [게임] 게임이 불러온 glb 하나를 넣는다. M = 꼬리 모양과 머리 공(cats.js) */
+export function add(id, g, M) {
+  if (RIG[id]) return; const r = RIG[id] = { scene: g.scene, face: g.scene.userData.face, M, RP: {}, RQ: {} };
+  r.scene.updateMatrixWorld(true);
+  r.scene.traverse((o) => { if (o.isBone) { r.RP[o.name] = o.getWorldPosition(V()); r.RQ[o.name] = o.getWorldQuaternion(Q()); } });
+  if (RP) return; RP = r.RP;
   // 발바닥 네 귀퉁이(골반 관절 기준)
   for (const [k, s] of [['legL', 1], ['legR', -1]]) { HIP[k] = RP[PARTS[k].bone].clone().sub(RP.pelvis); SOLE[k] = []; for (const x of [-1.7, 1.7]) for (const z of [-2.2, 1.9]) SOLE[k].push(V(x * K, .04 * K - RP[PARTS[k].bone].y, z * K)); }
 }
 const HIP = {}, SOLE = {};
+export const rigOf = (id) => RIG[id];
 /** [게임] 뼈가 든 새 몸 하나 */
-export const body = () => cloneSkeleton(gltf.scene);
+export const body = (id) => cloneSkeleton(RIG[id].scene);
 
 export class World {
   constructor(scene) { this.scene = scene; this.cats = []; this.boxes = []; this.T = 0; this.stop = 0; this.w = new RAPIER.World({ x: 0, y: -9.8, z: 0 }); this.w.timestep = DT; this.w.numSolverIterations = 6; }
@@ -76,17 +78,19 @@ export class World {
 
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export class Cat {
-  constructor(world, i, { x = 0, y = 0, z = 0, yaw = 0, obj }) {
+  constructor(world, i, { x = 0, y = 0, z = 0, yaw = 0, obj, kind }) {
+    const { M, RP, RQ } = RIG[kind]; this.RP = RP; this.RQ = RQ;
     this.world = world; this.i = i; this.home = V(x, y, z); this.homeYaw = yaw; this.root = this.home.clone(); this.prev = this.root.clone(); this.vel = V(); this.yaw = yaw; this.mode = 'code'; this.str = 1; this.ko = 0; this.P = idle(i); this.sq = 1; this.sqV = 0; this.sqT = 1; this.blend = 1; this.push = V(); this.boost = {}; this.phase = i; this.tl = V(); this.tw = V(); this.pv = V(); this.prevRel = {}; this.legQ = {}; this.vyaw = yaw; this.passes = [];
     this.obj = obj; this.B = {}; this.obj.traverse((o) => { if (o.isBone) this.B[o.name] = o; });
     this.b = {}; const w = world.w, S_ = (c) => c * K, all = 0xffff, tor = 1 << i, fa = 1 << (i + 4), lm = 1 << (i + 8), own = tor | fa | lm;
     for (const k of ORDER) this.b[k] = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setLinearDamping(.05).setAngularDamping(.6).setCcdEnabled(k === 'pelvis' || k === 'head'));
     const O = (k, X, Y, Z) => V(S_(X), S_(Y), S_(Z)).sub(RP[PARTS[k].bone]), col = (k, d, off, den, g, fr = .6) => w.createCollider(d.setTranslation(off.x, off.y, off.z).setDensity(den).setFriction(fr).setRestitution(.12).setCollisionGroups(g), this.b[k]);
     const GT = grp(tor, (all & ~own) | fa), GF = grp(fa, (all & ~own) | tor); this.GF = [grp(fa, all & ~own), GF]; this.faC = []; this.GL = grp(lm, all & ~own); const GL = this.GL, C = RAPIER.ColliderDesc;
-    col('pelvis', C.ball(S_(6.5)), O('pelvis', 0, 9.2, 0), 60, GT, .3); col('chest', C.ball(S_(5.6)), O('chest', 0, 14.2, 0), 45, GT, .3); col('head', C.ball(S_(6.6)), O('head', 0, 24.4, .4), 24, GT, .4); this.legC = [];
-    const rz = Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2), rx = Q().setFromAxisAngle(V(1, 0, 0), Math.PI / 2 - .2);
+    col('pelvis', C.ball(S_(6.5)), O('pelvis', 0, 9.2, 0), 60, GT, .3); col('chest', C.ball(S_(5.6)), O('chest', 0, 14.2, 0), 45, GT, .3); col('head', C.ball(S_(M.hr)), O('head', 0, 24.4, .4), 24, GT, .4); this.legC = [];
+    const rz = Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2);
     for (const [s, u, f, l] of [[1, 'uaL', 'faL', 'legL'], [-1, 'uaR', 'faR', 'legR']]) { col(u, C.capsule(S_(0.9), S_(2.0)).setRotation(rz), O(u, s * 10.2, 17.6, 0), 40, GL); this.faC.push(col(f, C.capsule(S_(1.5), S_(1.9)).setRotation(rz), O(f, s * 16.0, 17.6, 0), 40, GF)); this.legC.push(col(l, C.roundCuboid(S_(1.7), S_(1.6), S_(2.0), S_(1.0)), O(l, s * 3.8, 2.65, 0), 110, 0, .9)); }
-    this.tailC = []; this.GTL = grp(lm, 1 << 15); for (const [k, Y, Z] of [['t1', 6.5, -9.2], ['t2', 5.1, -13.7], ['t3', 4.25, -18.5]]) this.tailC.push(col(k, C.capsule(S_(1.4), S_(1.55)).setRotation(rx), O(k, 0, Y, Z), 14, GL, .4));
+    this.tailC = []; this.GTL = grp(lm, 1 << 15); for (const n of [0, 1, 2]) {                 // 꼬리 마디: 뼈 두 점 사이를 채우는 알약 모양
+      const [y0, z0] = M.tail[n], [y1, z1] = M.tail[n + 1], L = Math.hypot(y1 - y0, z1 - z0), r = M.tr[n], k = 't' + (n + 1); this.tailC.push(col(k, C.capsule(S_(Math.max(.1, L / 2 + .45 - r)), S_(r)).setRotation(Q().setFromUnitVectors(UP, V(0, (z1 - z0) / L, -(y1 - y0) / L))), O(k, 0, (z0 + z1) / 2, -(y0 + y1) / 2), 14, GL, .4)); }
     this.reset(false);
     for (const k of ORDER) { const d = PARTS[k]; if (!d.par) continue; const a = RP[d.bone].clone().sub(RP[PARTS[d.par].bone]), j = w.createImpulseJoint(RAPIER.JointData.spherical(a, V()), this.b[d.par], this.b[k], true); j.setContactsEnabled(false); }
     this.mass = ORDER.reduce((s, k) => s + this.b[k].mass(), 0); this.In = {}; for (const k of ORDER) { const b = this.b[k], pi = b.principalInertia(), c = b.localCom(); this.In[k] = Math.max(pi.x, pi.y, pi.z) + b.mass() * (c.x * c.x + c.y * c.y + c.z * c.z); } this.kin(true);
@@ -111,7 +115,7 @@ export class Cat {
   reset(home = true) {
     if (home) { this.root.copy(this.home); this.yaw = this.homeYaw; this.P = idle(this.i); this.mode = 'code'; this.str = 1; this.ko = 0; this.kin(true); this.blend = 1; } this.prev.copy(this.root); this.push.set(0, 0, 0); this.calm();
     const [p, q, h, legs] = this.goal(), pos = { pelvis: p }, rot = { pelvis: q }; this.legQ = legs;
-    for (const k of ORDER) { const d = PARTS[k]; if (d.par) { rot[k] = h.clone().multiply(this.P[k]); pos[k] = RP[d.bone].clone().sub(RP[PARTS[d.par].bone]).applyQuaternion(rot[d.par]).add(pos[d.par]); } const b = this.b[k]; b.setTranslation(pos[k], true); b.setRotation(rot[k], true); b.setLinvel(V(), true); b.setAngvel(V(), true); }
+    for (const k of ORDER) { const d = PARTS[k]; if (d.par) { rot[k] = h.clone().multiply(this.P[k]); pos[k] = this.RP[d.bone].clone().sub(this.RP[PARTS[d.par].bone]).applyQuaternion(rot[d.par]).add(pos[d.par]); } const b = this.b[k]; b.setTranslation(pos[k], true); b.setRotation(rot[k], true); b.setLinvel(V(), true); b.setAngvel(V(), true); }
   }
   calm() { this.vyaw = this.yaw; this.tl.set(0, 0, 0); this.tw.set(0, 0, 0); this.pv.set(0, 0, 0); this.prevRel = {}; }
   kick(v) { this.sqV += v; }
@@ -204,7 +208,7 @@ export class Cat {
   }
   draw() {
     const B = this.B, o = this.obj; o.position.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrixWorld(true);
-    const set = (n, q, pos) => { const b = B[n]; if (!b) return; b.parent.updateWorldMatrix(false, false); b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(q.clone().multiply(RQ[n]))); if (pos) b.position.copy(b.parent.worldToLocal(pos.clone())); b.updateMatrixWorld(false); };
+    const set = (n, q, pos) => { const b = B[n]; if (!b) return; b.parent.updateWorldMatrix(false, false); b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(q.clone().multiply(this.RQ[n]))); if (pos) b.position.copy(b.parent.worldToLocal(pos.clone())); b.updateMatrixWorld(false); };
     // 손목: 팔꿈치가 굽은 만큼 조금 더 굽혀서, 팔이 한 군데서 꺾이지 않고 둥글게 휜다
     const wrist = (u, f) => { const rel = neg(u.clone().invert().multiply(f)), ang = 2 * Math.acos(Math.min(1, rel.w)); return ang < 1e-4 ? f : f.clone().multiply(I.clone().slerp(rel, Math.min(.6, .6 / ang))); };
     const pq = this.q(), lim = (k, a) => a.clone().multiply(clampRel(k, a.clone().invert().multiply(this.q(k)))[0]), cq = lim('chest', pq), hq = lim('head', cq), J = {}; for (const [k, p] of [['uaL', cq], ['uaR', cq], ['faL', 'uaL'], ['faR', 'uaR'], ['t1', pq], ['t2', 't1'], ['t3', 't2']]) J[k] = lim(k, typeof p === 'string' ? J[p] : p);
