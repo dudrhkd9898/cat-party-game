@@ -6,10 +6,10 @@ export const mixc = (a, k, b) => `color-mix(in oklab, ${a} ${k}%, ${b})`;
 export const jelly = (c) => `linear-gradient(180deg, ${mixc(c, 52, '#fff')} 0%, ${mixc(c, 84, '#fff')} 46%, ${c} 54%, color-mix(in oklch, ${c} 74%, #6a1fa8) 100%)`;
 const deepOf = (c) => `color-mix(in oklch, ${c} 42%, #35107a)`;
 export const G = { cream: 'linear-gradient(180deg, #fffffa 0%, #fff6d8 46%, #ffecbb 54%, #ffd68c 100%)', violet: 'linear-gradient(180deg, #c4a6ff 0%, #946bf6 46%, #8052ee 54%, #5a33c9 100%)', orange: 'linear-gradient(180deg, #ffe07a 0%, #ffae3d 46%, #ff9527 54%, #f05a26 100%)', red: 'linear-gradient(180deg, #ffb0a2 0%, #ff6f6a 46%, #f4504f 54%, #c22a55 100%)', green: 'linear-gradient(180deg, #d5f7a0 0%, #7edb7c 46%, #58c973 54%, #2a9a78 100%)', night: 'linear-gradient(180deg, #5f6bb8 0%, #3c4590 46%, #323a80 54%, #1f2459 100%)' };
-/** 글상자용 반투명 그라데이션: 위는 옅게 비치고 아래로 갈수록 진함 */
+/** TV 글상자용 반투명 그라데이션: 위는 옅게 비치고 아래로 갈수록 진함(2026-12-24 사용자: TV 는 조금 더 비치게, 휴대폰은 그대로) */
 const thin = (c, k) => `color-mix(in srgb, ${c} ${typeof k === 'number' ? `${k}%` : k}, transparent)`;
-export const glass = (c) => `linear-gradient(180deg, ${thin(mixc(c, 40, '#fff'), 62)} 0%, ${thin(mixc(c, 82, '#fff'), 56)} 46%, ${thin(c, 62)} 54%, ${thin(`color-mix(in oklch, ${c} 74%, #6a1fa8)`, 78)} 100%)`;
-const T = { cream: 'linear-gradient(180deg, #ffffffc4 0%, #fff8e2b0 46%, #ffefc4b8 54%, #ffd68cd0 100%)', violet: glass('#7446ea'), orange: glass('#ff8a1f'), red: glass('#f0383f'), night: glass('#2a3278') };
+export const glass = (c) => `linear-gradient(180deg, ${thin(mixc(c, 40, '#fff'), 46)} 0%, ${thin(mixc(c, 82, '#fff'), 41)} 46%, ${thin(c, 47)} 54%, ${thin(`color-mix(in oklch, ${c} 74%, #6a1fa8)`, 64)} 100%)`;
+const T = { cream: 'linear-gradient(180deg, #ffffffa6 0%, #fff8e290 46%, #ffefc498 54%, #ffd68cb4 100%)', violet: glass('#7446ea'), orange: glass('#ff8a1f'), red: glass('#f0383f'), night: glass('#2a3278') };
 const FR = { white: '#fffffff0', gold: '#ffd23e' }, D = { cream: '#b4571f', violet: '#35187f', orange: '#a5320f', red: '#7d1440', green: '#14634f', night: '#12143a' };
 const u = (n) => `calc(var(--u) * ${n})`;
 /** 글상자: 뒤가 비치는 안쪽 그라데이션(흐리게 하지 않음: 섬이 또렷이 비치고 가벼움) + 테두리(흰색 또는 금색) + 짙은 바깥선 + 아래 두께 + 위 광택. s = 굵기 배율 */
@@ -63,7 +63,7 @@ export const FX_SKIN = `
 #btip { ${P('cream', { frame: 'gold', s: 1.25 })} } #btip u { background: ${G.orange}; border: ${u(0.4)} solid #fff; box-sizing: border-box; box-shadow: 0 0 0 ${u(0.15)} ${D.orange}, 0 ${u(0.45)} 0 ${u(0.15)} ${D.orange}; } #btip.on u { animation: uipop .5s .12s backwards; } #btip b { color: #a5320f; }
 .bre { background: radial-gradient(circle at 40% 28%, #fff 30%, #ffe7c4 100%); box-shadow: 0 0 0 ${u(0.16)} ${D.violet}, 0 ${u(0.4)} 0 ${u(0.16)} ${D.violet}; } .bre::after { background: #ffe7c4; }`;
 export const MAP_SKIN = `
-#bmap { ${panel('linear-gradient(180deg, #fff6d0a8 0%, #ffe0d6a0 48%, #a9dbe8b8 100%)', D.violet, {})} } #bmap i { background: ${jelly('var(--c)')}; box-shadow: 0 0 0 ${u(0.09)} ${deepOf('var(--c)')}; } #bmap i.on { animation: uibreathe .8s ease-in-out infinite; } #bmap i.on::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: ${u(0.25)} solid #fff; animation: uiring 1.2s ease-out infinite; }`;
+#bmap { ${panel('linear-gradient(180deg, #fff6d080 0%, #ffe0d678 48%, #a9dbe890 100%)', D.violet, {})} } #bmap i { background: ${jelly('var(--c)')}; box-shadow: 0 0 0 ${u(0.09)} ${deepOf('var(--c)')}; } #bmap i.on { animation: uibreathe .8s ease-in-out infinite; } #bmap i.on::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: ${u(0.25)} solid #fff; animation: uiring 1.2s ease-out infinite; }`;
 /** 미니게임의 진행 표시와 시연 창(TV, 안개 미로는 휴대폰에서도) */
 export const HUD_SKIN = `:root, .scene { --u: 1cqw; }${KEYS}
 .mh .top { align-items: center; } .mh .top span { ${C({ s: 0.7 })} } ${white('.mh .top span', deepOf('var(--c)'))} .mh .top span.has { outline: none; border-color: ${FR.gold}; animation: uibreathe .5s ease-in-out infinite; } .mh .top span.out { opacity: 1; filter: grayscale(.9) brightness(.72); }

@@ -14,7 +14,7 @@ export function createMap(box, X, route, cats) {
   // 섬의 윤곽: x 마다 앞에서 본 가장 높은 곳
   const top = []; for (let x = X0; x <= X1 + 0.01; x += 0.5) { let m = -9; for (let z = -20; z < 6; z += 0.5) { const h = X.high(x, z); if (h > 0) m = Math.max(m, h - z * UP); } top.push([x - X0, Y1 - Math.max(0, m)]); }
   const el = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; }, svg = el('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-  svg.append(el('path', { d: `M0 ${H}${top.map(([x, y]) => `L${n2(x)} ${n2(y)}`).join('')}L${W} ${H}Z`, fill: '#c3aee0', stroke: '#c3aee0', 'stroke-width': 0.6, 'stroke-linejoin': 'round' }));
+  svg.append(el('path', { d: `M0 ${H}${top.map(([x, y]) => `L${n2(x)} ${n2(y)}`).join('')}L${W} ${H}Z`, fill: '#c3aee0', stroke: '#c3aee0', 'stroke-width': 0.6, 'stroke-linejoin': 'round', opacity: 0.72 }));
   const links = X.links.map(([a, b]) => { const e = el('path', { d: `M${P[a].map(n2)}L${P[b].map(n2)}`, stroke: '#fff', 'stroke-width': 0.42, 'stroke-linecap': 'round' }); svg.append(e); return [a, b, e]; });
   const shelf = N.filter((n) => n.kind === 'shelf').map((n) => { const e = el('rect', { x: n2(P[n.id][0] - 0.5), y: n2(P[n.id][1] - 0.32), width: 1, height: 0.64, rx: 0.3, fill: '#8a5a3c' }); svg.append(e); return [n.id, e]; });
   const crowns = N.filter((n) => n.kind === 'step').map((n) => { const e = el('circle', { cx: n2(P[n.id][0]), cy: n2(P[n.id][1]), r: 0.5, fill: '#f5b72e', stroke: '#fff', 'stroke-width': 0.16 }); svg.append(e); return [n.id, e]; });
