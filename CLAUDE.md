@@ -102,7 +102,8 @@ TV·휴대폰 페이지는 빌드 단계 없는 순수 HTML/CSS/JS다(`pixel-qui
 ## 연결 방식
 
 - TV 페이지가 방장(PeerJS id `catparty-v1-<방코드>`)이고, 휴대폰이 WebRTC로 직접 연결한다. 처음 찾을 때만 PeerJS 공개 서버를 쓴다.
-- 모든 기기가 **같은 와이파이**여야 안정적이다. 다른 네트워크끼리는 직접 연결이 실패한 적이 있다(중계 서버 미도입).
+- 모든 기기가 **같은 와이파이**여야 안정적이다. 다른 네트워크끼리는 직접 연결이 실패한 적이 있다.
+- **예비 서버(2026-12-24)**: `game/backup.html` = `title.html?net=2`(QR에도 넘어감). 휴대폰의 신호가 늘 Metered 중계 서버(TURN, 앱 nyangbong, 무료 월 20GB)를 거친다. 평소 주소는 그대로. 코드 `src/net/remote-pad.js` `BACKUP`·`loadBackup`, 키 = `server/metered-key.txt`(사용자가 넣은 TURN 자격의 API Key 한 줄, 웹에 보여도 되는 키. **계정 Secret Key 는 넣지 말 것, 이 파일을 지우거나 덮어쓰지 말 것**).
 - 주소 뒤에 `?peerhost=127.0.0.1&peerport=9000`을 붙이면 로컬 PeerJS 서버를 쓴다(테스트용). TV가 이 설정을 QR 주소에도 넘긴다.
 - 메시지 (JSON)
   - 휴대폰 → TV: `join {id, name}`, `in {x, y, s, tx, ty, r, m}`(초당 30회: 조이스틱, 흔들기 0~1, 기울기, 지연, 센서 유무), `btn`, `jump {p}`(세기 0~1), `ping {ts}`

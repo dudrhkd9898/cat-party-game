@@ -1,6 +1,6 @@
 // 휴대폰 참가 화면 (2026-12-22): TV 타이틀의 QR을 찍으면 바로 이어지고 내 고양이가 TV에 내려온다. 고양이를 옆으로 넘겨 고르고 '준비'. 주소 join.html?room=방코드
 import { startSfx, touch } from './sfx.js';
-import { peerOptions } from './net/remote-pad.js';
+import { peerOptions, BACKUP, loadBackup } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
 import { CATS } from './title-cats.js';
@@ -16,14 +16,15 @@ if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); t
 let peer = null, conn = null, retry = 0, pong = 0, since = performance.now(), state = '';
 const TEXT = {
   wait: ['연결하는 중', '잠깐만 기다려 주세요'], lost: ['TV를 못 찾았어요', 'TV와 같은 와이파이인지 확인해 주세요'],
+  nokey: ['예비 서버가 안 돼요', 'TV에서 평소 주소를 열고 QR을 다시 찍어 주세요'],
   busy: ['이미 시작했어요', '이번 판이 끝나면 다시 들어와 주세요'],
   full: ['자리가 다 찼어요', '한 번에 네 명까지 할 수 있어요'], noroom: ['방 코드가 없어요', 'TV 화면의 QR을 다시 찍어 주세요'],
 };
-function show(kind) { state = kind; document.body.className = kind; $('again').hidden = !['lost', 'full', 'busy'].includes(kind); [$('big').textContent, $('msg').textContent] = TEXT[kind]; }
+function show(kind) { state = kind; document.body.className = kind; $('again').hidden = !['lost', 'nokey', 'full', 'busy'].includes(kind); [$('big').textContent, $('msg').textContent] = TEXT[kind]; }
 /** TV가 알려 준 상태 그대로 그림 */
 let me = null;
 function pick(m) {
-  const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true; const w = m.stage === 'play' ? 'landscape' : 'portrait'; if (w !== way) hold(way = w);   // 고양이 고르기까지는 세로, 말판부터 끝까지 가로
+  const c = CATS[m.cat], changed = !me || me.cat !== m.cat; me = m; state = 'in'; $('again').hidden = true; $('net').hidden = !BACKUP; const w = m.stage === 'play' ? 'landscape' : 'portrait'; if (w !== way) hold(way = w);   // 고양이 고르기까지는 세로, 말판부터 끝까지 가로
  
   document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'play' ? ' play' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
@@ -57,13 +58,18 @@ $('ready').onclick = () => {
 function lost() {
   if (state === 'full' || state === 'busy') return;
   if (state === 'in') { since = performance.now(); show('wait'); }
-  if (performance.now() - since > 12000) show('lost');
+  if (performance.now() - since > 12000) show(noKey ? 'nokey' : 'lost');
   clearTimeout(retry); retry = setTimeout(connect, 1200);
 }
+let noKey = false, keyed = false, asking = false;
 function connect() {
   clearTimeout(retry);
+  if (BACKUP && !keyed) {   // 예비 서버: 서버 목록부터 받음
+    if (asking) return; asking = true;
+    loadBackup().then(() => { asking = noKey = false; keyed = true; connect(); }, () => { asking = false; noKey = true; lost(); }); return;
+  }
   if (!peer || peer.destroyed) {
-    peer = new Peer(peerOptions());
+    peer = new Peer(peerOptions({ relay: true }));   // relay 는 예비 서버일 때만 쓰임
     peer.on('open', dial); peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
     peer.on('error', () => { if (!(conn && conn.open)) lost(); });
   } else if (peer.open) dial(); else retry = setTimeout(connect, 1200);

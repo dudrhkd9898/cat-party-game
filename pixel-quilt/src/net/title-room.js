@@ -4,7 +4,7 @@
 // 고양이는 겹치지 않는다(남이 고른 고양이는 건너뜀). 준비하면 못 바꾼다. 모두 준비되고 2명 이상이면 GO_WAIT 뒤 출발.
 // 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → play(말판: 끊긴 자리를 비우지 않고, 모두 끊긴 채 1분이면 끝냄)
 // 같은 휴대폰(id)은 다시 들어와도 원래 자리. 끊긴 자리는 30초 동안 비워 두고 기다린다.
-import { peerOptions, randomCode } from './remote-pad.js';
+import { peerOptions, randomCode, BACKUP, loadBackup } from './remote-pad.js';
 import { CATS } from '../title-cats.js';
 export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
@@ -77,7 +77,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
     if (s.conn && Date.now() - s.seen > SILENT) unlink(i);
     else if (!s.conn && stage !== 'play' && Date.now() - s.lost > HOLD) { seats[i] = null; on.leave(i); sync(); }
   }), 1000);
-  open();
+  if (BACKUP) loadBackup().catch(() => {}).then(open); else open();   // 예비 서버: 목록을 못 받아도 방은 엶(휴대폰이 안내함)
   /** 다시 고르기로(다음 화면이 생기면 게임이 끝난 뒤 돌아올 때 씀) */
   const arrive = () => { if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
   const back = () => { stage = 'pick'; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };

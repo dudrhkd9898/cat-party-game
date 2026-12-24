@@ -24,6 +24,7 @@
       #qr { display: block; width: 100%; aspect-ratio: 1; }
       #scan { margin-top: .7cqw; font-size: 1.95cqw; line-height: 1; }
       #code { margin-top: .5cqw; font-size: 1.5cqw; line-height: 1; color: #8a5a3c; }
+      #spare { margin-top: .5cqw; font-size: 1.3cqw; line-height: 1; color: #8a5a3c; }
       .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-family: 'Kedu', 'Jua', sans-serif; font-size: 1.75cqw; line-height: 1; padding: .55cqw 1cqw .5cqw; border-radius: 9cqw; border: .22cqw solid #fff; opacity: 0; transition: opacity .2s; will-change: transform; }
       .tag.on { opacity: 1; }
       .tag.off { opacity: .45; }
@@ -137,6 +138,7 @@
         <svg id="qr" role="img" aria-label="참가 QR"></svg>
         <div id="scan">scan to join</div>
         <div id="code">7K2M</div>
+        <div id="spare" hidden>예비 서버</div>
       </section>
       <div id="mini"></div>
       <div id="snd" role="status"></div>

@@ -13,7 +13,7 @@ import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
-import { passQuery } from './net/remote-pad.js';
+import { passQuery, BACKUP } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
 import { createTvMenu } from './tv-menu.js';
@@ -239,7 +239,7 @@ $('loading').remove();
 let sailing = 0; const mock = { pads: {}, back: null };
 const menu = window.__menu = createTvMenu({ tv, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
 if (LIVE) window.__room = openTitleRoom({
-  room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
+  room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
   join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
   cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
   ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
