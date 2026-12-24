@@ -6,8 +6,10 @@ import { createMini, MINI_CSS } from './pad-mini.js';
 import { createThings, THING_CSS } from './pad-things.js';
 import { wait } from './hp-bar.js';
 import { createLand, LAND_CSS } from './land.js';
+import { PAD_SKIN, paints } from './ui-look.js';
 export function createPadScreen(host, send) {
-  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: LAND_CSS + PAD_CSS + STEP_CSS + MINI_CSS + THING_CSS }));
+  paints();
+  if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: LAND_CSS + PAD_CSS + STEP_CSS + MINI_CSS + THING_CSS + PAD_SKIN }));
   const pad = document.createElement('div'), box = document.createElement('div'), play = document.createElement('div'), hand = document.createElement('div'); box.hidden = play.hidden = hand.hidden = true; createLand(host).append(pad, box, play, hand);
   let mini = null, things = null, s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
   const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;

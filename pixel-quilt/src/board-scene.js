@@ -42,7 +42,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const stand = (id) => stands[id].clone(), throneAt = stand(route.top).add(V(0, -0.5, 0));
 
   set.dots(); set.plant(board.userData.spots);
-  plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0))), ...Array.from({ length: 10 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.6283) * 0.85, 0.2, Math.cos(i * 0.6283) * 0.85)))]);
+  plants.sow([...Object.values(stands).map((p) => p.clone().add(V(0, 0.15, 0))), ...data.links.flatMap(([a, b]) => (stands[a] && stands[b] ? [0.25, 0.5, 0.75].map((k) => stands[a].clone().lerp(stands[b], k).add(V(0, 0.1, 0))) : [])), ...set.signs.map((o) => o.s.group.position.clone().add(V(0, 0.5, 0))), ...Array.from({ length: 10 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.6283) * 0.85, 0.2, Math.cos(i * 0.6283) * 0.85))), ...Array.from({ length: 16 }, (_, i) => throneAt.clone().add(V(Math.sin(i * 0.3927) * 1.25, 0.2, 0.22 + Math.cos(i * 0.3927) * 1.25)))]);      // 마지막 두 고리 = 왕좌와 엔딩 캣타워 바닥판 자리
   const gold = new THREE.MeshStandardMaterial({ color: '#ffcf33', emissive: '#8a5200', emissiveIntensity: 0.5, roughness: 0.45 });      // 어질어질 별
 
   // 돌·털뭉치 (임시 모양: 비주얼 단계에서 바꿈)
@@ -58,7 +58,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const S0 = (() => { const o = cats[0].doll.object; cats[0].doll.poseMix([['Idle_Loop', 0, 1]]); o.position.set(0, 0, 0); o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); return CAT_H / new THREE.Box3().setFromObject(o, true).getSize(V()).y; })();
   const puffGeo = new THREE.SphereGeometry(1, 10, 8), puffMat = new THREE.MeshLambertMaterial({ color: '#fff3dc', emissive: '#b9a68a', emissiveIntensity: 0.4 });
   const C = cats.map(({ doll, slot, color }, i) => {
-    const pin = document.createElement('div'); pin.className = 'bpin'; pin.style.background = color; pin.innerHTML = en(`${slot + 1}P`); tv.querySelector('#bpins').append(pin);
+    const pin = document.createElement('div'); pin.className = 'bpin'; pin.style.setProperty('--c', color); pin.innerHTML = en(`${slot + 1}P`); tv.querySelector('#bpins').append(pin);
     const root = new THREE.Group(); root.add(doll.object); doll.object.position.set(0, 0, 0); doll.object.rotation.set(0, 0, 0); doll.object.scale.setScalar(1); scene.add(root);
     return { i, slot, doll, root, pin, pos: V(), node: null, yaw: 0, tilt: 0, q: 0, qT: -9, amp: 0, mix: null, arms: 0, dizzy: 0, foot: null };
   });
@@ -175,6 +175,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   async function towerUp(first) {
     const c = C[first], y0 = c.pos.y; tower = createTower({ G: await loungeP, mat: propMaterial(sky, { rim: 0.4, color: '#fff3ea' }), scene, at: throneAt, throne: plants.group.getObjectByName('Throne'), run, wait, puff, shake: (k) => { shakeT = t; shakeK = k; } });
     for (const o of C) if (o !== c) { o.busy = true; stepOn(o, null); o.node = null; o.root.visible = false; o.hide = true; }
+    for (const m of board.children) if (m.userData.ends?.some((p) => Math.hypot(p.x - throneAt.x, p.z - throneAt.z - 0.22) < 2.3 && Math.abs(p.y - throneAt.y) < 1)) m.visible = false;      // 그 자리로 올라오던 덩굴도
+    const gone = set.clearRound(throneAt.clone().add(V(0, 0, 0.22)), 2.3); for (const o of gone) puff(o.position, 6, 0.3); run(0.35, (u) => { for (const o of gone) o.scale.setScalar(Math.max(0.001, 1 - u * u)); }).then(() => { for (const o of gone) o.visible = false; });
     const ride = (y) => { c.pos.y = y0 + y; }; await tower.open(ride); await tower.rise(ride); land(c, 0.25); for (let n = 2; n <= 4; n++) { await tower.sprout(n); await wait(0.05); }
   }
   /** n 등(2~4)이 옆에서 나타나 제 자리로 폴짝폴짝 올라 쉼 */

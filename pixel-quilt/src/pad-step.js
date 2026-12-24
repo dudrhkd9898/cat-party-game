@@ -61,7 +61,7 @@ export function createStep(el, on = {}) {
   const D = { x: 0, y: 0, size: 0, q: [0, 0, 0, 1], m: [1, 0, 0, 1], mz: 1, pull: [0, 0], labels: [3, 4, 5, 2, 1, 6], shadow: 1, lift: 0 };
   const parts = [], shake = { a: 0, x: 0, y: 0 }; let anim = null, sq = { a: 0, t: 9, x: 0, y: 1 }, last = 0, now = 0;
   const home = () => ({ x: PAD + REST * 0.56, y: (laneTop() + H) / 2 - 6 }), first = () => ({ x: W / 2, y: H * 0.68 });
-  const laneTop = () => 50 + hp.cell + Math.max(hp.cell, 28) + 24 + 10;   // 하트 상자 아래
+  const laneTop = () => 60 + hp.cell + Math.max(hp.cell, 28) + 24 + 10;   // 하트 상자 아래
   const bigSize = () => Math.min(H * 0.36, 158);
   const hp = createHp($('.hp'), { room: () => W - PAD - 22, pop: (h) => pop(h), over: () => { if (mode === 'pick') buzz(12); } });
   function resize() {

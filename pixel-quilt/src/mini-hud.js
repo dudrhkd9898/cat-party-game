@@ -1,5 +1,6 @@
 // 말판에서 이어지는 미니게임의 TV 글(2026-12-23, 구성만: 모양은 비주얼 단계에서): 머리 위 이름표, 남은 고양이, 시연 창과 옆의 설명, 시작·끝의 큰 글자, 결과(등수와 받는 체력). 게임 도중에는 글 대신 그림(mini-icons.js).
 // 미니게임마다 INFO 에 이름과 안내, 휴대폰 버튼 이름만 더하면 됨(btn = 버튼이 하는 일 → 글, pad = 시연 때 보여 줄 버튼, hot = 지금 눌러야 하는 일, up: 위로 휘두르기만 버튼으로 침). draw({phase: demo·count·go·end, t, left 남은 초(없어도 됨), count, players:[{kind, alive, hidden}], holder, ranking, at(고양이) → 화면 자리})
+import { HUD_SKIN } from './ui-look.js';
 import { mix } from './pad-view.js';
 import { icon, row } from './mini-icons.js';
 import { bigText } from './big-text.js';
@@ -81,7 +82,7 @@ const CSS = `
 /** 진행 표시(HTML)에서 그림 문자와 느낌표를 뺌 */
 export const tidy = (h) => h.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/!+|…/g, '');
 /** 휴대폰에서 게임 장면을 그릴 때도 같은 모양 */
-export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS })); }
+export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS + HUD_SKIN })); }
 /** 시연 창을 걷음(진짜 판이 시작되거나 그만둘 때) */
 export function closeDemo(box) { box.classList.remove('demo'); box.querySelectorAll(':scope > .mpanel').forEach((e) => e.remove()); }
 const HEARTS = '<svg class="h" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4C5.2 16.4 1.6 12.6 1.6 8.2 1.6 4.9 4.1 2.6 7 2.6c2 0 3.900 1.100 5 3 1.100-1.900 3-3 5-3 2.900 0 5.400 2.300 5.400 5.600 0 4.400-3.600 8.200-10.400 13.200Z"/></svg>';
@@ -109,10 +110,10 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
       if (phase === 'demo') { demoView(scene); return; }
       const W = el.clientWidth, H = el.clientHeight, sec = left == null ? '' : Math.max(0, Math.ceil(left)); if (clock.dataset.s !== `${sec}`) { clock.dataset.s = `${sec}`; clock.innerHTML = sec === '' ? '' : mix(sec); clock.classList.toggle('hot', sec !== '' && sec <= 10); } if (noteEl.dataset.n !== note) { noteEl.dataset.n = note; noteEl.innerHTML = note; }
       players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
-      if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed, tint: ['#8fe0a0', '#ffd44c', '#ff8fae'][count - 1] }));
+      if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
       else if (phase === 'end') once('end', () => {
         const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed });
-        setTimeout(() => { if (!el.isConnected) return; bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, tint: R.tint, low: true }); const c = document.createElement('div'); c.className = 'card end'; c.innerHTML = R.rows.map((r) => `<div class="row"><span>${mix(r.label)}</span><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 1350 / team.speed);
+        setTimeout(() => { if (!el.isConnected) return; bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; c.innerHTML = R.rows.map((r) => `<div class="row"><span>${mix(r.label)}</span><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 1350 / team.speed);
       }); else if (was !== 'go' && phase === 'go') once('go', () => bigText(el, '시작', { size: 22, ms: 850 / team.speed }));
     },
   };

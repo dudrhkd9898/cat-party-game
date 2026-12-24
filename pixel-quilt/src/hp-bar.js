@@ -3,15 +3,16 @@
 //   const h = createHp(el, {room: () => 상자 밖으로 나가도 되는 폭(px, 상자 왼쪽 안쪽부터 잰 끝), pop(하트 요소), over()})
 //   h.size(하트 폭, 줄 높이) · h.set(체력) · h.use([{cost(모르면 null), lo, hi}], 순서대로인지) · h.reel(칸, 숫자) · await h.spend(칸, 체력) · h.tick(초)
 import { en } from './en-glyph.js';
+import { paints } from './ui-look.js';
 export const HEART = 'M12 21.4C5.2 16.4 1.6 12.6 1.6 8.2 1.6 4.9 4.1 2.6 7 2.6c2 0 3.9 1.1 5 3 1.1-1.9 3-3 5-3 2.9 0 5.4 2.3 5.4 5.6 0 4.4-3.6 8.2-10.4 13.2Z', CROWN = 'M3 19.5 1.6 7.2c-.1-.9.9-1.5 1.6-.9L8 10.2l3.1-6.4c.4-.8 1.4-.8 1.8 0L16 10.2l4.8-3.9c.7-.6 1.7 0 1.6.9L21 19.5c-.1.7-.6 1.1-1.3 1.1H4.3c-.7 0-1.2-.4-1.3-1.1Z';
 export const svg = (d, c = '') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 export const HP_CSS = `
 .hp { position: relative; height: calc(var(--c) + var(--r) + 24px); font-family: 'Kedu', 'Jua', sans-serif; }
-.hp .box { position: absolute; left: 0; top: 0; bottom: 0; background: #fff4da; border-radius: 18px; box-shadow: 0 5px 0 #0003; transform-origin: 0 50%; }
+.hp .box { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #fffffa, #fff0c8 60%, #ffdb9a); border-radius: 18px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #a5320f, 0 6px 0 5px #a5320f; transform-origin: 0 50%; }
 .hp .box svg { position: absolute; left: 8px; top: 8px; width: var(--c); height: var(--c); fill: none; stroke: #d9c39a; stroke-width: 2; opacity: 0; transform: scale(.86); } .hp.zero .box svg { opacity: 1; }
 .hp .hearts { position: absolute; left: 8px; top: 8px; height: var(--c); }
 .hp .hearts i { position: absolute; top: 0; width: var(--c); height: var(--c); transform-origin: 50% 100%; }
-.hp .hearts svg { width: 100%; height: 100%; fill: #ff8b9b; }
+.hp .hearts svg { width: 100%; height: 100%; fill: url(#uiheart); stroke: #b3204f; stroke-width: 1.3; }
 .hp .use { position: absolute; left: 8px; bottom: 8px; height: var(--r); }
 .hp .use b { position: absolute; bottom: 0; height: calc(var(--r) - 3px); border-radius: 9px; box-sizing: border-box; overflow: hidden; display: grid; place-items: center; font-weight: 400; transform-origin: 50% 100%; font-size: calc(var(--r) * .6); line-height: 1; }
 .hp .use b::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #b98a5e var(--cut), #e0281f var(--cut)); }
@@ -28,7 +29,7 @@ export const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
 /** ? 가 늘어난 정도 0~1: 쭉 늘어남 → 잠깐 버팀 → 줄어듦 → 쉼 */
 const breathe = (t) => { if (still) return 1; t = (t % 1.75) / 1.75; if (t < 0.40) { const u = t / 0.40; return u * u * (3 - 2 * u); } if (t < 0.55) return 1 + 0.05 * Math.sin((t - 0.40) / 0.15 * Math.PI); if (t < 0.80) { const u = (t - 0.55) / 0.25; return 1 - u * u * (3 - 2 * u); } return -0.05 * Math.sin((t - 0.80) / 0.20 * Math.PI); };
 export function createHp(el, { room, pop = (h) => h.remove(), over = () => {} }) {
-  el.classList.add('hp'); el.setAttribute('role', 'img'); el.innerHTML = `<div class="box">${svg(HEART)}</div><div class="hearts"></div><div class="use" aria-hidden="true"></div>`;
+  paints(); el.classList.add('hp'); el.setAttribute('role', 'img'); el.innerHTML = `<div class="box">${svg(HEART)}</div><div class="hearts"></div><div class="use" aria-hidden="true"></div>`;
   const box = el.querySelector('.box'), hearts = el.querySelector('.hearts'), use = el.querySelector('.use'), knock = { x: 0, v: 0 };
   let cell = 30, stam = 0, segs = [], hs = [], boxW = 0, boxV = 0, tip = 0, qT = 0, now = 0, out = false;
   const bump = (k) => { knock.v += 210 * k; };

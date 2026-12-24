@@ -16,6 +16,8 @@ import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
 import { PAL } from './board-land.js';
+import { addCss, TV_SKIN } from './ui-look.js';
+addCss('uicss', TV_SKIN);
 import { loadClouds, createClouds } from './cloud.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
@@ -135,7 +137,7 @@ const cats = SPOT.map(([x, z], i) => {
 /** 자리 c 의 고양이를 k 번으로. 바뀌면 한 바퀴 돌며 뿅 */
 function setCat(c, k, now = -9, dir = 1) {
   if (c.k !== k) { if (c.k >= 0) c.root.remove(dolls[c.k].object); c.k = k; c.root.add(dolls[k].object); c.poseMix = dolls[k].poseMix; c.swap = now; c.dir = dir; }
-  c.tag.style.background = CATS[k][2]; c.tag.innerHTML = `${en(`${c.i + 1}P`)} ${CATS[k][1]}`;
+  c.tag.style.setProperty('--c', CATS[k][2]); c.tag.innerHTML = `${en(`${c.i + 1}P`)} ${CATS[k][1]}`;
 }
 function setReady(c, on, now) { c.ready = on; c.tag.classList.toggle('ready', on); if (on) c.hop = now; }
 const v = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));

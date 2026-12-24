@@ -15,7 +15,6 @@ export const GAMES = [
 ];
 export const FORM = (m) => (m.team ? '2대2' : m.king ? '왕 사냥' : '개인전');
 const DEMO = 4, TALK = 90;      // 시연 시간(초). 처음 나온 게임은 장면별 시연이 끝날 때까지(mini-scenes.js), 이 판에서 이미 한 게임은 DEMO 초만. 역할을 정하는 게임은 모두 준비할 때까지, 길어도 TALK 초
-const LIGHT = ['#8cc4ff', '#ff9d86', '#9fe6ae', '#cdb0ff'];      // 이긴 팀의 큰 글자 색
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
@@ -76,7 +75,7 @@ export function createMinis(ctx) {
       /** 게임이 준 결과 → 사람끼리의 순서와 체력. 처음 부를 때 정해 두고 TV 결과 화면과 말판이 같이 씀 */
       result(r) {
         if (result) return result; const row = (k, label, s) => ({ k, label, who: who(k), stam: s });
-        if (game.team) { const win = [r.mvp, ...r.win.filter((k) => k !== r.mvp)].filter(human), lose = r.lose.filter(human), stam = {}; win.forEach((k, i) => (stam[k] = TEAM_STAM.win + (i ? 0 : TEAM_STAM.mvp))); lose.forEach((k) => (stam[k] = TEAM_STAM.lose)); return (result = { title: `${info.teams[r.winnerTeam]} 승리`, big: `${info.teams[r.winnerTeam]} 승리`, tint: LIGHT[game.v === 'fog' ? 2 + r.winnerTeam : r.winnerTeam], order: [...win, ...lose], won: win, stam, rows: [...win.map((k) => row(k, '승', stam[k])), ...lose.map((k) => row(k, '패', stam[k]))] }); }
+        if (game.team) { const win = [r.mvp, ...r.win.filter((k) => k !== r.mvp)].filter(human), lose = r.lose.filter(human), stam = {}; win.forEach((k, i) => (stam[k] = TEAM_STAM.win + (i ? 0 : TEAM_STAM.mvp))); lose.forEach((k) => (stam[k] = TEAM_STAM.lose)); return (result = { title: `${info.teams[r.winnerTeam]} 승리`, big: `${info.teams[r.winnerTeam]} 승리`, order: [...win, ...lose], won: win, stam, rows: [...win.map((k) => row(k, '승', stam[k])), ...lose.map((k) => row(k, '패', stam[k]))] }); }
         if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = r.kingWin ? [king, ...H] : [...H, king]; return (result = { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', big: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }); }
         const order = r.filter(human); return (result = { title: '결과', big: `${look[order[0]].slot + 1}P 1등`, order, rows: order.map((k, i) => row(k, `${i + 1}등`, STAM[i])) });
       },

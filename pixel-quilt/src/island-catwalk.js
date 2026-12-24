@@ -405,7 +405,7 @@ export function buildBoard(material, terrain, board, { seed = 11, glassMat = nul
       const gy = groundAt(x, y) ?? z; stands[n.id] = B(x, y, gy + 0.1);
     }
   }
-  for (const [a, b] of board.vines) if (stands[a] && stands[b]) put(vine(stands[a], stands[b], R), new THREE.Vector3(), 0, '덩굴');
+  for (const [a, b] of board.vines) if (stands[a] && stands[b]) put(vine(stands[a], stands[b], R), new THREE.Vector3(), 0, '덩굴').userData.ends = [stands[a], stands[b]];
   // 길 표시(시험용): 이어진 칸 사이 가는 줄. 왼쪽 길 주황 · 오른쪽 길 파랑
   if (paths) {
     const side = Object.fromEntries(board.nodes.map((n) => [n.id, n.side]));

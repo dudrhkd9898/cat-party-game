@@ -31,7 +31,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
 
   // ───────── TV 글 ─────────
   if (!document.getElementById('hpcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'hpcss', textContent: HP_CSS }));
-  const cards = keys.map((k, i) => { const e = document.createElement('div'); e.className = 'bcard'; e.innerHTML = '<div class="ci"></div>'; e.style.setProperty('--c', cats[i].color); $('bcards').append(e); return e; });
+  const cards = keys.map((k, i) => { const e = document.createElement('div'); e.className = 'bcard'; e.innerHTML = '<div class="ci"></div>'; e.style.setProperty('--c', cats[i].color); e.style.setProperty('--n', i); $('bcards').append(e); return e; });
+  const had = [], spring = { duration: 620, easing: 'cubic-bezier(.3, .7, .4, 1)' }; let roundWas = 0;      // 이름표에서 바뀐 것만 움직이게: 전의 체력·왕관·그림
   let turnOf = null, guide = false; const fx = createFx($('board'), X, cards, clock), told = new Set(), big = (text, o) => bigText($('board'), text, o);
   /** 안내를 켰으면, 처음 만난 것을 한 번만 알려 줌 */
   async function tip(key) { if (!guide || told.has(key)) return; told.add(key); const e = $('bsay'), was = e.classList.contains('on'); e.classList.remove('on'); fx.tip(key); await X.wait(3.4); fx.tip(null); await X.wait(0.25); if (was) e.classList.add('on'); }
@@ -39,7 +40,12 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   const nextBridge = () => BRIDGE[(BRIDGE.indexOf(g.bridge()) + 1) % BRIDGE.length];      // 레버를 안 당기면 다음 라운드에 이렇게 됨
   function hud() {
     const order = S.order.length ? S.order : keys;
-    keys.forEach((k, i) => { const p = P(k), e = cards[i]; e.style.order = order.indexOf(k); e.classList.toggle('on', k === turnOf); e.firstChild.innerHTML = `<b>${mix(pn(k))}${bag(p)}</b><span class="st0">${svg(HEART, 'h')}${mix(p.stam)}</span><span class="cr">${Array.from({ length: WIN_CROWNS }, (_, j) => svg(CROWN, j < p.crowns ? 'c on' : 'c')).join('')}</span>`; });
+    const tops = cards.map((e) => e.offsetTop);
+    keys.forEach((k, i) => { const p = P(k), e = cards[i], w = had[i]; e.style.order = order.indexOf(k); if (k === turnOf && !e.classList.contains('on')) e.animate([{ scale: '1 1' }, { scale: '1.14 .82', offset: 0.35 }, { scale: '.95 1.1', offset: 0.65 }, { scale: '1 1' }], spring); e.classList.toggle('on', k === turnOf); const html = `<b><i class="pp">${mix(`${cat(k).slot + 1}P`)}</i>${mix(cat(k).name)}${bag(p)}</b><span class="st0">${svg(HEART, 'h')}<small class="x">×</small>${mix(p.stam)}</span><span class="cr">${Array.from({ length: WIN_CROWNS }, (_, j) => svg(CROWN, j < p.crowns ? 'c on' : 'c')).join('')}</span>`; if (w?.html === html) return; e.firstChild.innerHTML = html; had[i] = { html, stam: p.stam, crowns: p.crowns }; if (!w) return;
+      if (p.stam !== w.stam) e.querySelector('.st0').animate(p.stam > w.stam ? [{ scale: 1 }, { scale: 1.5, offset: 0.3 }, { scale: 0.92, offset: 0.65 }, { scale: 1 }] : [{ translate: '0' }, { translate: '-.5cqw', offset: 0.2 }, { translate: '.5cqw', offset: 0.45 }, { translate: '-.25cqw', offset: 0.7 }, { translate: '0' }], spring);
+      e.querySelectorAll('svg.c').forEach((c, j) => { if ((j < p.crowns) !== (j < w.crowns)) c.animate(j < p.crowns ? [{ scale: 0, rotate: '-200deg' }, { scale: 2.1, rotate: '14deg', offset: 0.5 }, { scale: 0.9, rotate: '-6deg', offset: 0.75 }, { scale: 1, rotate: '0deg' }] : [{ scale: 1.6, rotate: '30deg' }, { scale: 1, rotate: '0deg' }], { ...spring, duration: 850 }); }); });
+    cards.forEach((e, i) => { const d = tops[i] - e.offsetTop; if (d && had[i]) e.animate([{ translate: `0 ${d}px` }, { translate: '0 0' }], { duration: 520, easing: 'cubic-bezier(.3, 1.4, .5, 1)' }); });      // 순위가 바뀌면 자리로 미끄러져 감
+    if (roundWas !== S.round) { if (roundWas) $('bround').animate([{ transform: 'perspective(40cqw) rotateX(0)' }, { transform: 'perspective(40cqw) rotateX(-360deg) scale(1.15)', offset: 0.7 }, { transform: 'perspective(40cqw) rotateX(-360deg)' }], { duration: 900, easing: 'ease-out' }); roundWas = S.round; }
     $('bround').innerHTML = `<b>${mix(S.round)}라운드</b><div role="img" aria-label="돌다리 ${BRIDGE_NAME[g.bridge()]}, 다음 ${BRIDGE_NAME[nextBridge()]}">${BRIDGE_PIC(g.bridge())}<i></i>${BRIDGE_PIC(nextBridge(), 'nx')}</div>`; X.setFog(S.fog); X.setSigns(S.signs); map.set(S.fog, S.crownsLeft);
   }
   function say(text) { const e = $('bsay'); e.innerHTML = text ? mix(text) : ''; e.classList.remove('on'); if (text) { void e.offsetWidth; e.classList.add('on'); } }
@@ -329,7 +335,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   }
   /** 엔딩(2026-12-24 사용자): 1등이 왕좌에 앉으면 바닥이 열리며 네 자리 캣타워로 솟고, 2등부터 차례로 앉아 쉬고, 햇빛이 1등을 비춤 → 휴대폰에서 '한 판 더'나 '고양이 다시 고르기' */
   async function ending(w, i) {
-    const WIDE = () => { const p = X.stand(route.top), a = (x, y, z) => p.clone().add({ x, y: y - 0.5, z }); return [a(0, 2.5, 0), a(-1.5, 1.1, 0.2), a(1.4, 0.9, 0.2), a(-0.3, 0.05, 1.2)]; };      // 캣타워 네 자리가 다 들어오는 점들
+    const WIDE = () => { const p = X.stand(route.top), a = (x, y, z) => p.clone().add({ x, y: y - 0.5, z }); return [a(0, 2.62, 0), a(-1.5, 1.1, 0.2), a(1.5, 0.9, 0.2), a(0, 0.0, 1.5)]; };      // 캣타워 네 자리가 다 들어오는 점들
     const order = [w, ...g.boardRank().filter((k) => k !== w)], tag = (j, n) => { X.C[j].pin.innerHTML = mix(`${n}등`); X.C[j].pin.classList.add('rank'); }; tv.classList.add('ending'); X.center(); fx.confetti(true); tag(i, 1);
     for (const c of cats) push(c.slot, { head: `${order.indexOf('p' + c.slot) + 1}등`, sub: 'TV를 봐 주세요' }); big(`${cat(w).slot + 1}P 승리`, { ms: 2600 }); await X.wait(2.6); await X.sit(i); X.frame([X.stand(route.top).add({ x: 0, y: -0.5, z: 0.6 }), X.stand(route.top).add({ x: 0, y: 1.1, z: 0 })], { min: 4.6, pad: 1.1 }); await X.wait(1.1);
     const up = X.towerUp(i); await X.wait(1.35); X.frame(WIDE(), { min: 4.6, pad: 0.98 }); await up; await X.wait(0.2);

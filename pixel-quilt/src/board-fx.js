@@ -2,6 +2,7 @@
 import { mix } from './pad-view.js';
 import { icon } from './mini-icons.js';
 import { face } from './faces.js';
+import { FX_SKIN } from './ui-look.js';
 /** 처음 만났을 때 한 번: [그림, 이름, 한 줄] */
 export const TIPS = {
   box: ['box', '상자', '휴대폰을 흔들어 열면 아이템이 나와요'], item: ['churu', '아이템', '두 개까지 들고, 주사위를 굴리기 전에 써요'], event: ['star', '라운드 사건', '두 라운드마다 하나씩 일어나요'],
@@ -23,7 +24,7 @@ const CSS = `
 .bconf { position: absolute; inset: 0; overflow: hidden; } .bconf i { position: absolute; top: -6%; left: var(--x); width: 1.3cqw; height: 2cqw; border-radius: .5cqw; background: var(--c); animation: bconf var(--t) var(--d) linear infinite; } @keyframes bconf { to { transform: translate(var(--dx), 116cqh) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) { .bre { animation: none; } .bconf { display: none; } }`;
 export function createFx(host, X, cards, clock) {
-  if (!document.getElementById('bfxcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'bfxcss', textContent: CSS }));
+  if (!document.getElementById('bfxcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'bfxcss', textContent: CSS + FX_SKIN }));
   const mk = (id) => { const e = document.createElement('div'); e.id = id; host.append(e); return e; }, step = mk('bstep'), tip = mk('btip'), last = {}; let conf = null;
   return {
     /** 연습 걸음. n 이 없으면 끔 */

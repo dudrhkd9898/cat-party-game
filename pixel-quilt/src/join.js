@@ -5,6 +5,8 @@ import { en } from './en-glyph.js';
 import { CATS } from './title-cats.js';
 import { LENGTHS, lengthText } from './title-route.js';
 import { createPadScreen } from './pad-screen.js';
+import { addCss, JOIN_SKIN } from './ui-look.js';
+addCss('uicss', JOIN_SKIN);
 const $ = (id) => document.getElementById(id), room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 let id = null; try { id = localStorage.getItem('catparty-id'); } catch { /* 저장 못 함 */ }
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('catparty-id', id); } catch { /* 저장 못 하면 이번만 */ } }
