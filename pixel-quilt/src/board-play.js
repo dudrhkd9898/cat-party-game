@@ -175,17 +175,17 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     look(a, b); say(why === 'punch' ? `${pn(a)}, ${pn(b)}에게 냥펀치` : '같은 칸에서 만났어요'); tell(`${pn(a)} 대 ${pn(b)}`, 'TV를 봐 주세요');
     for (const k of [a, b]) head(k, '곧 힘겨루기', '휴대폰을 꽉 잡아요'); await X.wait(1.2); await tip('duel');
     if (why === 'punch') await X.hop(i, at, { high: 1 });
-    X.frame([X.stand(at)], { min: 5 }); const stop = X.brawl(i, j, at), id = ++askId; fight = { id, t0: clock(), n: { [sa]: 0, [sb]: 0 } };
+    X.frame([X.stand(at).add({ x: 0, y: 0.42, z: 0 })], { min: 6.2 }); const cloud = X.brawl(i, j, at), id = ++askId; fight = { id, t0: clock(), n: { [sa]: 0, [sb]: 0 } };
     for (const k of [a, b]) push(cat(k).slot, { id, head: '힘겨루기', sub: `${pn(k === a ? b : a)}보다 많이`, shake: '마구 흔들기' });
     sfx('go'); say(''); e.style.setProperty('--a', cat(a).color); e.style.setProperty('--b', cat(b).color); e.innerHTML = `<b>${mix(pn(a))}</b><i><u></u></i><b>${mix(pn(b))}</b><em></em>`; e.classList.add('on');
-    const pace = { [sa]: 5 + Math.random() * 3, [sb]: 5 + Math.random() * 3 }, [bar, sec] = [e.querySelector('u'), e.querySelector('em')]; let left = -1;
-    await X.run(DUEL_T, (u, s) => { for (const q of [sa, sb]) if (bot(q) || !net.linked(q)) fight.n[q] = s * pace[q]; const na = fight.n[sa], nb = fight.n[sb]; bar.style.width = `${((na + 3) / (na + nb + 6) * 100).toFixed(1)}%`; const l = Math.ceil(DUEL_T - s); if (l !== left) { left = l; if (l > 0) sfx(l % 2 ? 'tick1' : 'tick2'); sec.innerHTML = mix(Math.max(0, l)); } });
-    const na = fight.n[sa], nb = fight.n[sb], win = na === nb ? (Math.random() < 0.5 ? a : b) : na > nb ? a : b, lose = win === a ? b : a; fight = null; stop();
-    const r = g.duelResult(win, lose); e.classList.remove('on'); sfx('get'); say(`${pn(win)} 이겼어요`); head(win, '이겼어요', r.stole ? '왕관 1개를 빼앗았어요' : ''); head(lose, '졌어요', r.stole ? '왕관 1개를 빼앗겼어요' : '');
+    const pace = { [sa]: 5 + Math.random() * 3, [sb]: 5 + Math.random() * 3 }, [bar, sec] = [e.querySelector('u'), e.querySelector('em')], seen = [0, 0]; let left = -1;
+    await X.run(DUEL_T, (u, s) => { [sa, sb].forEach((q, side) => { if (bot(q) || !net.linked(q)) fight.n[q] = s * pace[q]; const c = Math.floor(fight.n[q]); if (c > seen[side]) { seen[side] = c; cloud.hit(side); } });      // 흔들 때마다 그 고양이의 팔다리가 구름 밖으로
+      const na = fight.n[sa], nb = fight.n[sb], share = (na + 3) / (na + nb + 6); bar.style.width = `${(share * 100).toFixed(1)}%`; cloud.lean(share); const l = Math.ceil(DUEL_T - s); if (l !== left) { left = l; if (l > 0) sfx(l % 2 ? 'tick1' : 'tick2'); sec.innerHTML = mix(Math.max(0, l)); } });
+    const na = fight.n[sa], nb = fight.n[sb], win = na === nb ? (Math.random() < 0.5 ? a : b) : na > nb ? a : b, lose = win === a ? b : a; fight = null; e.classList.remove('on'); await cloud.end();
+    const r = g.duelResult(win, lose); say(`${pn(win)} 이겼어요`); head(win, '이겼어요', r.stole ? '왕관 1개를 빼앗았어요' : ''); head(lose, '졌어요', r.stole ? '왕관 1개를 빼앗겼어요' : '');
     const w = ix(win), l = ix(lose), low = P(lose).pos, back = [];
-    if (low !== at || lose === a) back.push(X.fall(l, at, low, { hang: null }));
-    if (win === a && why === 'punch') back.push(X.wait(0.6).then(() => X.hop(w, home, { high: 1 }))); else X.place(w, P(win).pos === route.top ? route.front : P(win).pos);
-    X.frame([X.stand(at), X.stand(low)], { min: 6.5 }); await Promise.all(back); hud();
+    back.push(X.fall(l, at, low, { hang: 0, how: 'fling' })); const away = win === a && why === 'punch', won = X.proud(w, away ? at : P(win).pos === route.top ? route.front : P(win).pos); back.push(away ? won.then(() => X.hop(w, home, { high: 1 })) : won);
+    await X.wait(0.5); X.frame([X.stand(at).add({ x: 0, y: 0.5, z: 0 }), X.stand(low)], { min: 6.5 }); await Promise.all(back); hud();      // 터지는 모습을 잠깐 보여 준 뒤 떨어지는 쪽으로
     if (r.stole) { say(`${pn(win)}, 왕관 1개를 빼앗았어요`); await X.wait(1.6); } await X.wait(0.6);
   }
 
@@ -352,7 +352,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   return {
     g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; },
     get mini() { return minis.now; },
-    draw() { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(); map.draw(turnOf == null ? -1 : ix(turnOf)); }, resize: X.resize,
+    draw(look = true) { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(look); if (look) map.draw(turnOf == null ? -1 : ix(turnOf)); }, resize: X.resize,
     close() { dead = true; loop('island', 1); fx.close(); tv.classList.remove('ending', 'sunend'); $('mini').innerHTML = ''; $('mini').className = ''; for (const e of $('board').querySelectorAll('.bigt')) e.remove(); if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bmap', 'bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on'); say(''); },
   };
 }

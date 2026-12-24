@@ -14,6 +14,7 @@ import { createCage } from './throne-cage.js';
 import { createTower } from './throne-tower.js';
 import { restPose } from './rest-poses.js';
 import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
+import { createBrawl } from './brawl-cloud.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -61,7 +62,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const C = cats.map(({ doll, slot, color }, i) => {
     const pin = document.createElement('div'); pin.className = 'bpin'; pin.style.setProperty('--c', color); pin.innerHTML = en(`${slot + 1}P`); tv.querySelector('#bpins').append(pin);
     const root = new THREE.Group(); root.add(doll.object); doll.object.position.set(0, 0, 0); doll.object.rotation.set(0, 0, 0); doll.object.scale.setScalar(1); scene.add(root);
-    return { i, slot, doll, root, pin, pos: V(), node: null, yaw: 0, tilt: 0, q: 0, qT: -9, amp: 0, mix: null, arms: 0, dizzy: 0, foot: null };
+    return { i, slot, color, doll, root, pin, pos: V(), node: null, yaw: 0, tilt: 0, q: 0, qT: -9, amp: 0, mix: null, arms: 0, dizzy: 0, foot: null };
   });
   /** 고양이가 밟고 있는 발판(없으면 null). 발판이 눌리면 고양이도 같이 내려감 */
   const stepOn = (c, id) => { if (c.foot === id) return; if (c.foot != null) set.load(c.foot, false); c.foot = id != null && set.F[id] ? id : null; if (c.foot != null) set.load(c.foot, true); };
@@ -116,22 +117,26 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(Math.max(0.7, G.len * 0.42), (u, s) => { const f = Math.floor(s * 11 / Math.PI); if (f !== foot) { foot = f; sfx('step'); } c.pos.copy(G.at(u)); c.pos.lerp(p0, Math.max(0, 1 - s / 0.15)); c.pos.y += 0.035 * Math.abs(Math.sin(s * 11)); c.yaw = yaw * cl(s / 0.15) * cl((1 - u) / 0.12); c.mix = [['Walk_Loop', s * 1.5, 1]]; });
     c.mix = null; c.pos.copy(stand(id)); await arrive(c, id);
   }
-  /** 오이를 밟음(2026-12-24 사용자): 굳었다가 → 푹 움츠리고 → 높은 포물선으로 튀어 올라 한 바퀴 돌며 떨어질 칸까지. 앞의 땅에 걸리지 않게 바깥으로 휨 */
-  const FLY_UP = 2.6;
-  async function launch(c, to) {
-    const y0 = c.pos.y, x0 = c.pos.x, H = CAT_H * 0.5; sfx('scare');
-    await run(0.42, (u, s) => { c.q = u < 0.6 ? -0.16 * smooth(s / 0.07) : lerp(-0.16, 0.42, smooth((u - 0.6) / 0.4)); c.arms = u < 0.6 ? smooth(s / 0.07) : 1 - smooth((u - 0.6) / 0.4); c.pos.x = x0 + (u < 0.6 ? 0.012 * Math.sin(s * 90) : 0); c.mix = [['Idle_Loop', 0.4, 1]]; });
-    c.pos.set(x0, y0, c.pos.z); stepOn(c, null); c.node = to; const a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + FLY_UP, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), spin = b.x < a.x ? 1 : -1; sfx('swish'); sfx('fall', { d: ua * 0.44 });
+  /** 포물선으로 한 바퀴 돌며 to 칸까지 날아감(오이·싸움구름). up = 꼭대기 높이(m), spin = 처음에 휘리릭 도는 바퀴 수. 앞의 땅에 걸리지 않게 바깥으로 휨 */
+  async function fly(c, to, up, spin = 0) {
+    stepOn(c, null); c.node = to; const H = CAT_H * 0.5, a = c.pos.clone(), b = spot(c, to), top = Math.max(a.y, b.y) + up, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), D = (ua + dn) * 0.44, dir = b.x < a.x ? 1 : -1; sfx('swish'); sfx('fall', { d: ua * 0.44 });
     const at = (u, out, p) => p.set(lerp(a.x, b.x, u), u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2, lerp(a.z, b.z, u) + out * Math.sin(Math.PI * u) ** 0.8);
     let out = 0.5; for (; out < 4; out += 0.3) { let ok = true; for (let u = 0.08; u < 0.95 && ok; u += 0.05) { at(u, out, v1); if (T.high(v1.x, v1.z) > v1.y - 0.05) ok = false; } if (ok) break; }
-    puff(a, 14, 0.7); shakeT = t; let tr = 0;
-    await run((ua + dn) * 0.44, (u, s) => {
-      at(u, out, c.pos); const w = smooth(u / 0.92) * Math.PI * 2 * spin; c.tilt = w; c.pos.x += Math.sin(w) * H; c.pos.y += H - Math.cos(w) * H;
+    const S1 = Math.min(0.55, D * 0.5); let tr = 0;
+    await run(D, (u, s) => {
+      at(u, out, c.pos); const w = smooth(u / 0.92) * Math.PI * 2 * dir; c.tilt = w; c.pos.x += Math.sin(w) * H; c.pos.y += H - Math.cos(w) * H;
       c.q = u < k ? -0.3 * (1 - u / k) : -0.12 * (u - k) / (1 - k); c.arms = 1; c.mix = u < k ? [['Swim_Idle_Loop', s * 3.4, 1]] : [['Hit_Knockback', lerp(0.05, 0.3, (u - k) / (1 - k)), 1]];
+      if (spin) { const q = Math.max(0, 1 - s / S1); c.yaw = -dir * spin * 6.2832 * q * q; fight.smear(c, dir * spin * 12.566 * q / S1); }
       if (u < k * 0.7 && s > tr) { tr = s + 0.07; puff(c.pos, 2, 0.08); }
-    }); c.pos.copy(b); c.arms = 0; c.q = 0;
+    }); c.pos.copy(b); c.arms = c.q = 0; if (spin) { c.yaw = 0; fight.smear(c, 0); }
   }
-  /** 칸까지 못 미쳐 매달렸다가 아래 칸으로 떨어짐. at = 매달리는 칸, to = 떨어지는 칸, hang = 매달리는 시간(오이에 놀라 튀어 오르면 0, 바로 떨어지면 null) */
+  /** 오이를 밟음(2026-12-24 사용자): 굳었다가 → 푹 움츠리고 → 높은 포물선으로 튀어 오름 */
+  async function launch(c, to) {
+    const y0 = c.pos.y, x0 = c.pos.x; sfx('scare');
+    await run(0.42, (u, s) => { c.q = u < 0.6 ? -0.16 * smooth(s / 0.07) : lerp(-0.16, 0.42, smooth((u - 0.6) / 0.4)); c.arms = u < 0.6 ? smooth(s / 0.07) : 1 - smooth((u - 0.6) / 0.4); c.pos.x = x0 + (u < 0.6 ? 0.012 * Math.sin(s * 90) : 0); c.mix = [['Idle_Loop', 0.4, 1]]; });
+    c.pos.set(x0, y0, c.pos.z); puff(c.pos, 14, 0.7); shakeT = t; await fly(c, to, 2.6);
+  }
+  /** 칸까지 못 미쳐 매달렸다가 아래 칸으로 떨어짐. at = 매달리는 칸, to = 떨어지는 칸, hang = 매달리는 시간(오이에 놀라 튀어 오르면 0, 바로 떨어지면 null). how 'fling' = 싸움구름에서 튕겨 나감 */
   async function fall(i, at, to, { hang = 1.1, how = null } = {}) {
     const c = C[i], o = set.F[at], trap = how === 'trap' && o, g = o ? null : stand(at).add(V(0, -CAT_H * (HAND + 0.24), 0.16)); c.busy = true;
     if (hang) {
@@ -139,7 +144,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
       await leap(c, c.pos.clone(), p, 0.25, { up: true, fast: 0.85 });
       sfx('stretch'); await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at));
     }
-    if (hang === 0) await launch(c, to);
+    if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
     if (hang !== 0) sfx('fall'); if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
@@ -159,11 +164,17 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(0.7, (u, s) => { side(d + s); stone.position.copy(a).add(v2.set(-0.7 * u, 0.4 + 1.2 * u - 7 * u * u, 0.05 + 1.6 * u)); stone.rotation.x += 0.1; if (at == null && s > 0.05) stone.visible = u < 1; }); stone.visible = false;
     if (at != null) { const b = c.pos.clone(); await run(0.25, (u) => { c.pos.lerpVectors(b, a, smooth(u)); }); } c.busy = false; settle(); return at != null;
   }
-  /** 두 고양이가 한 칸에서 치고받음(먼지 구름). 반환한 함수를 부르면 끝 */
+  /** 두 고양이가 한 칸에서 치고받음 = 싸움구름(brawl-cloud.js). i 는 왼쪽, j 는 오른쪽. 반환 {hit(0|1) 그쪽 주인이 한 번 흔듦, lean(왼쪽이 앞선 정도 0~1), end() 터지는 순간 풀리는 약속} */
   function brawl(i, j, id) {
-    const two = [C[i], C[j]], p = stand(id); let on = true; two.forEach((c) => { c.busy = true; });
-    (async () => { while (on) await run(0.16, (u) => { if (!on) return; two.forEach((c, k) => { const s = k ? 1 : -1; c.pos.copy(p).add(v1.set(s * (0.2 - 0.05 * Math.sin(u * 6.28 + k * 3)), 0, 0)); c.yaw = -s * 1.3; c.mix = [[k ? 'Punch_Cross' : 'Punch_Jab', t * 1.6, 1]]; }); }).then(() => { if (on) sfx('hit-soft', { v: 0.6 }); if (on) puff(p.clone().add(V((Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.25, 0.15)), 4, 0.42); }); })();
-    return () => { on = false; two.forEach((c) => { c.busy = false; c.mix = null; c.yaw = 0; }); };
+    for (const c of [C[i], C[j]]) { c.arms = c.tilt = 0; if (c.foot !== id) { stepOn(c, null); stepOn(c, id); } }
+    fight.start(C[i], C[j], stand(id), () => { set.load(id, false); set.load(id, true); }); return fight;
+  }
+  /** 구름이 걷히며 이긴 고양이: 휘리릭 돌던 것이 풀려 앞을 보고 서고, 두 팔을 번쩍 들며 한 번 폴짝 */
+  async function proud(i, id) {
+    const c = C[i], p = spot(c, id), A = 18.85, K = 3.7, D = 0.62; c.busy = true; c.node = id; c.tilt = 0; c.mix = null; if (c.foot !== id) stepOn(c, id);
+    await run(D, (u) => { const k = 1 - u; c.pos.copy(p); c.yaw = A * k * k + K * k; c.q = -0.14 * k; fight.smear(c, -(2 * A * k + K) / D); }); fight.smear(c, 0); sfx('get');
+    await run(0.85, (u, s) => { c.yaw = -(K / D / 15) * Math.exp(-6 * s) * Math.sin(15 * s); c.arms = smooth(s / 0.12) * smooth((0.85 - s) / 0.15); const h = cl((s - 0.1) / 0.34); c.pos.copy(p).y += 0.16 * Math.sin(Math.PI * h); c.q = h > 0 && h < 1 ? -0.1 * Math.sin(Math.PI * h) : 0; if (h >= 1 && !c.up) { c.up = true; land(c, 0.25); puff(c.pos, 6, 0.3); set.load(id, false); set.load(id, true); } });
+    c.up = false; c.arms = c.yaw = c.q = 0; c.pos.copy(p); c.busy = false; settle();
   }
   const cheer = (i, on = true) => { C[i].dance = on; };
   // ───────── 엔딩(throne-tower.js 캣타워 · rest-poses.js 쉬는 자세) ─────────
@@ -200,12 +211,13 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   let shakeT = -9, shakeK = 1;
   const cage = createCage({ G: cageGeo, mat: propMaterial(sky, { rim: 0.4, color: '#fff3ea' }), scene, cam, at: throneAt, high: T.high, crownGeo, run, wait, puff, shake: (k) => { shakeT = t; shakeK = k; } });
+  const fight = createBrawl({ scene, cam, H: CAT_H, now: () => t, shake: (k) => { shakeT = t; shakeK = k; } });
   function drawCat(c) {
     const b = t - c.qT, q = c.q + (b < 1.2 ? c.amp * Math.exp(-7 * b) * Math.cos(b * 21) : 0);
     if (!c.rest || c.doll.half) c.doll.poseMix(c.mix || [[c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); if (!c.rest) c.doll.swish(t, 1);
     c.root.position.copy(c.pos); if (c.foot != null) c.root.position.y += set.lift(c.foot); c.root.rotation.set(0, c.yaw, c.tilt); c.root.scale.set(S0 * (1 + q * 0.5), S0 * (1 - q), S0 * (1 + q * 0.5)); if (c.doll.half) c.doll.arms(c.arms); else if (c.arms > 0 && !c.rest) raise(c, c.arms);
     if (c.rest) { const k = (t - c.rest.t0) / 0.55; if (c.rest.dip) c.root.position.y += c.rest.dip(); c.root.rotation.y = lerp(c.rest.y0, c.rest.P.yaw, smooth(k)); c.rest.P.update(t + c.i * 1.7, k); }
-    v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1, 0)).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1 && !c.hide);
+    fight.stick(c); (c.pinAt ? v1.copy(c.pinAt) : v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1, 0))).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1 && !c.hide);
   }
 
   // ───────── 카메라 ─────────
@@ -242,7 +254,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const sR = V().crossVectors(V(0, 1, 0), toSun).normalize(), sU = V().crossVectors(toSun, sR).normalize(), clouds = [];
   function fitShadow(p, half) { const k = sun.shadow.camera; if (Math.abs(k.right - half) > 0.01) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 1; k.far = 150; k.updateProjectionMatrix(); } const px = 2 * half / sun.shadow.mapSize.x; sun.target.position.set(0, 0, 0).addScaledVector(sR, Math.round(p.dot(sR) / px) * px).addScaledVector(sU, Math.round(p.dot(sU) / px) * px).addScaledVector(toSun, p.dot(toSun)); sun.position.copy(sun.target.position).addScaledVector(toSun, 75); }
   let last = clock();
-  function draw() {
+  /** look = false 이면 움직임만 계산하고 그리지 않음(시험용: 시간을 빨리 넘길 때) */
+  function draw(look = true) {
     const n = clock(), dt = Math.min(0.1, n - last); last = n; t = n;
     for (const j of [...jobs]) { const s = t - j.t0, u = j.d > 0 ? cl(s / j.d) : 1; j.fn(u, s); if (u >= 1) { jobs.delete(j); j.ok(); } }
     set.update(t, cam.position, now.d > 26 ? [] : track ? [v1.copy(track.c.pos).add(v2.set(0, 0.3, 0)).clone()] : view.filter((p) => ![...set.hidden].some((id) => stands[id].distanceTo(p) < 0.3)));
@@ -253,13 +266,13 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (Math.abs(shift - shiftTo) > 1e-4) { shift = lerp(shift, shiftTo, k); cam.setViewOffset(vw, vh, -shift * vw, 0, vw, vh); }
     cam.updateMatrixWorld(); T.update(t); tower?.update(t, cam); v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
-    let nS = 0; for (const c of C) { drawCat(c); if (c.dizzy > 0) for (let j = 0; j < 3 && nS < 3; j++) { const m = stars[nS++], a = t * 5 + j * 2.09; m.visible = true; m.position.copy(c.pos).add(v1.set(Math.cos(a) * 0.22, CAT_H * 0.75, Math.sin(a) * 0.22 + 0.1)); m.rotation.y = a; } } for (; nS < 3; nS++) stars[nS].visible = false;
+    fight.update(now.yaw); let nS = 0; for (const c of C) { drawCat(c); if (c.dizzy > 0) for (let j = 0; j < 3 && nS < 3; j++) { const m = stars[nS++], a = t * 5 + j * 2.09; m.visible = true; m.position.copy(c.pos).add(v1.set(Math.cos(a) * 0.22, CAT_H * 0.75, Math.sin(a) * 0.22 + 0.1)); m.rotation.y = a; } } for (; nS < 3; nS++) stars[nS].visible = false;
     for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
-    film.render(scene, cam, now.d); tower?.over(renderer, cam);
+    if (look) { film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
   }
-  const film = createFilm(renderer, sky);
+  const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름을 미리 준비
   let shift = SHIFT, shiftTo = SHIFT, vw = 16, vh = 9;
   function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
-  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+  function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  return { scene, cam, C, stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

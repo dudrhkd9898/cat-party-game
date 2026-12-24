@@ -17,18 +17,19 @@ function whirl(s, total, turn) {
 const VERT = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 // 만화의 도는 잔상: 화살 끝 뒤로 끝이 뾰족한 붓 줄이 남는다. 경계는 또렷하게(흐린 번짐 없음)
 const FRAG = /* glsl */`
-varying vec3 vP; uniform vec3 uC, uW; uniform float uA, uDir, uM, uRows, uH, uFill, uThin;
+varying vec3 vP; uniform vec3 uC, uW; uniform float uA, uDir, uM, uRows, uH, uFill, uThin, uTall, uNose;
 float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 void main(){
   float g = fract((atan(-vP.z, vP.x) - uA) * -uDir / 6.2831853);               // 0 = 화살 끝, 뒤로 갈수록 1
-  float r = (uFill > 0.5 ? length(vP.xz) / 0.74 : vP.y / uH * 0.5 + 0.5) * uRows, i = floor(r), y = abs(fract(r) - 0.5) * 2.0;
+  float r = (uTall > 0.5 ? vP.y / uH : uFill > 0.5 ? length(vP.xz) / 0.74 : vP.y / uH * 0.5 + 0.5) * uRows, i = floor(r), y = abs(fract(r) - 0.5) * 2.0;
   float two = uFill > 0.5 ? fract(g * 2.0 + h1(i) * 0.25) : fract(g + h1(i + 3.0) * 0.8), len = mix(0.35, 0.98, h1(i + 9.0)) * uM;
-  float line = step(y, uThin * (1.0 - two / max(len, 0.01)));
+  float line = step(y, uThin * (1.0 - two / max(len, 0.01)) * (uNose > 0.5 ? sqrt(min(1.0, two / (0.16 * max(len, 0.01)))) : 1.0));
   if (uFill > 0.5) { if (uM < 0.12 || g > uM * 1.25) discard; gl_FragColor = vec4(mix(uC, uW, line * 0.85), 1.0); }
   else { if (line < 0.5 || uM < 0.05) discard; gl_FragColor = vec4(uW, 1.0); }
   #include <colorspace_fragment>
 }`;
-const smearMat = (o) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(o.c || '#fff') }, uW: { value: new THREE.Color(o.w || '#fffdf4') }, uA: { value: 0 }, uDir: { value: o.dir }, uM: { value: 0 }, uRows: { value: o.rows }, uH: { value: o.h || 1 }, uFill: { value: o.fill ? 1 : 0 }, uThin: { value: o.thin || 0.7 } } });
+/** 휘리릭 잔상 재질. c = 바탕색, w = 줄 색, dir = 도는 쪽(±1), rows = 줄 수, fill = 바탕까지 칠함(아니면 줄만), tall = 바닥이 0 이고 높이가 h 인 세운 모양(싸움구름의 도는 고양이), nose = 줄의 앞 끝도 둥글게 가늘어짐(붓 자국). uA = 지금 각도, uM = 빠르기(0~1) */
+export const smearMat = (o) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(o.c || '#fff') }, uW: { value: new THREE.Color(o.w || '#fffdf4') }, uA: { value: 0 }, uDir: { value: o.dir }, uM: { value: 0 }, uRows: { value: o.rows }, uH: { value: o.h || 1 }, uFill: { value: o.fill ? 1 : 0 }, uThin: { value: o.thin || 0.7 }, uTall: { value: o.tall ? 1 : 0 }, uNose: { value: o.nose ? 1 : 0 } } });
 // 화살표를 한 바퀴 돌렸을 때 훑는 모양(가운데 통통, 날개, 뾰족한 끝)
 const SWEEP = new THREE.LatheGeometry([[0.06, -0.15], [0.23, -0.17], [0.27, -0.27], [0.36, -0.25], [0.7, -0.03], [0.735, 0], [0.7, 0.03], [0.36, 0.25], [0.27, 0.27], [0.23, 0.17], [0.06, 0.15]].map((p) => new THREE.Vector2(...p)), 56);
 
