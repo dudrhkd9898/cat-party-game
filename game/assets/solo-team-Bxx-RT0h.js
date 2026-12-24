@@ -1,6 +1,0 @@
-import{a as e}from"./board-mini-D9XIaByI.js";import{t}from"./mini-hud-DiaaX2k8.js";import{i as n}from"./en-glyph-EkD55uN1.js";var r={cheese:`치즈`,mack:`고등어`,berry:`딸기`,tux:`턱시도`},i={cheese:`#ef9a3d`,mack:`#6f86b5`,berry:`#e8709a`,tux:`#4b4a5e`};document.head.append(Object.assign(document.createElement(`style`),{textContent:`
-@font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
-@font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: block; }
-:root { --cream: #fff4da; --ink: #5a3427; }
-#view { container-type: size; }
-body.watch { background: #2a2348; } body.watch #pad { display: none; } body.watch #view { flex: none; margin: auto; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; }`}));var a=e=>{document.body.classList.toggle(`watch`,e),dispatchEvent(new Event(`resize`))};function o(a,{kinds:o,teams:s=null,king:c=null}){let l=Object.fromEntries(o.map((e,t)=>[e,{kind:e,name:r[e],color:i[e],slot:t}])),u=e=>`${l[e].slot+1}P ${l[e].name}`,d=()=>{},f=null;return n(t[a].song||null),{game:a,look:l,teams:s,king:c,who:u,speed:1,demo:0,scenes:!1,stop:!1,ready:()=>[0,0],open:d,begin:()=>({}),read:()=>null,button:d,calibrate:d,live:()=>!1,map:d,sync:d,buzz:d,result:n=>f||=e({info:t[a],team:!!s,teams:s,king:c,look:l,human:()=>!0,who:u},n)}}export{a as n,o as t};

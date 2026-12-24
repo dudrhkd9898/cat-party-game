@@ -27,6 +27,14 @@ const T = {
   hide: {
     lift: v('swish', 0.5), bonk: (e) => sfx(e.hit ? 'hammer-hit' : 'hammer-miss', { v: e.hit ? 1 : 0.8 }), rustle: v('bush', 0.8), meow: 'mouse', tired: v('fail', 0.4), gust: v('swish', 0.8), flash: v('bush', 0.6), phase: (e) => { loop('wind', e.phase === 'sunset' ? 1 : 0); loop('night', e.phase === 'night' ? 1 : 0); },
   },
+  mugung: {
+    chop: (e) => sfx('tap', { v: 0.75, r: e.n % 2 ? 0.62 : 0.56 }), twitch: v('swish', 0.5), turn: () => { sfx('swish', { v: 0.9 }); sfx('scare', { v: 0.45, d: 0.1 }); }, look: v('drum', 0.0), back: v('swish', 0.4), punch: v('swish', 0.5), miss: v('stretch', 0.35), slap: 'hit-soft', lane: v('jump', 0.3),
+    caught: v('fail', 0.7), hit: () => { sfx('hit-hard'); sfx('flop', { d: 0.42 }); }, box: v('hole', 0.6), boxOff: () => { sfx('hit-soft', { v: 0.7 }); sfx('appear-up', { v: 0.6, d: 0.05 }); }, squeak: 'floor', laser: v('flash', 0.35), chase: v('mouse', 0.5), boat: () => { sfx('turn', { v: 0.8 }); sfx('splash', { v: 0.5, d: 0.3 }); }, goal: (e) => { sfx('get'); sfx(`crown${Math.min(3, e.n)}`, { v: 0.6, d: 0.1 }); },
+  },
+  pull: {
+    flip: v('tap', 0.8), burst: (e) => sfx(e.k > 0.55 ? 'hit-hard' : 'hit-soft', { v: 0.4 + 0.5 * e.k }), catch: (e) => { sfx('get', { v: 0.3 + e.v * 0.07, r: 0.9 + e.v * 0.05 }); }, fall: () => { sfx('fall', { v: 0.8 }); sfx('splash', { d: 0.45 }); }, back: v('appear-up', 0.6), pick: v('get', 0.6), crab: 'appear-up', crabFlip: v('tap', 0.4, { r: 0.7 }),
+    tideWarn: v('wave', 0.7), tide: 'wave', king: () => { sfx('splash'); sfx('turn', { d: 0.3, v: 0.8 }); }, kingGot: () => { sfx('splash'); sfx('crown3', { d: 0.15 }); }, shoalGo: v('splash', 0.25),
+  },
   bell: {
     pick: 'bell-pick', net: 'net', wiggle: 'net-wiggle', fall: 'hole', pop: 'appear-up', creak: 'floor', crack: v('floor', 0.8), boom: 'cannon', tilt: () => hits('rock', 2, 1.6), bump: 'hit-hard', free: 'appear-up', alert: 'ghost-alert', catch: 'ghost-caught',
     score: (e, S) => { const c = pour[e.who], n = c && S.t - c.t < 0.6 ? Math.min(8, c.n + 1) : 1; pour[e.who] = { t: S.t, n }; sfx(`bell-score${n}`); },

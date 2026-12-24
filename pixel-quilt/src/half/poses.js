@@ -29,6 +29,12 @@ function dangle(c, t) { const P = idle(0), a = Math.sin(t * 3.4), b = Math.sin(t
 function sit(c) { const T = c.world.T, P = idle(T); P.ground = false; P.off.y = .12; P.pelvis = eul(-.12, 0, 0); P.chest = eul(-.05 + Math.sin(T * 2.1) * .012, 0, 0); P.legL = eul(-1.42 + .06 * Math.sin(T * 2.3), .16, .1); P.legR = eul(-1.42 - .06 * Math.sin(T * 2.3), -.16, -.1); for (const s of [1, -1]) armC(P, s, [.42, -.9, .16], [.2, -.75, .62]); P.t1 = eul(.3, Math.sin(T * 1.3) * .3, 0); return P; }
 function push(t) { const P = idle(0), l = .22 + clamp(t - .35, -.15, .15) * 1.6; P.pelvis = eul(l * .6, 0, 0); P.chest = eul(l, 0, 0); P.head = eul(-.1, 0, 0); P.legL = eul(-.25, 0, 0); P.legR = eul(.3, 0, 0); for (const s of [1, -1]) arm(P, s, [.3, -.12, 1], [0, .05, 1]); return P; }
 
+/** 앞발로 물을 휘저어 낚아챔(밀당 낚시터). u = 0~1 이 한 마리: 휘젓다가 끝에 위로 홱 */
+function scoop(u) { const f = ease(clamp((u - .8) / .1, 0, 1)) * (1 - ease(clamp((u - .93) / .07, 0, 1))), w = Math.sin(u * 25), P = crouch(.62 - .3 * f); P.chest.multiply(eul(.12, .28 * w * (1 - f) + .3 * f, 0)); arm(P, -1, [.2 + .22 * w * (1 - f), lerp(-.75, .55, f), .75], [.1 + .3 * w * (1 - f), lerp(-.8, .9, f), .55]); arm(P, 1, [.5, -.75, .35], [.4, -.85, .3]); P.t1 = eul(.1, .3 * w, 0); return P; }
+
+/** 휘청휘청: 헛쳤거나 얻어맞아 두 팔을 저으며 버팀(생선가게 무궁화꽃) */
+function wobble(t) { const P = idle(0), a = Math.sin(t * 9), b = Math.cos(t * 9), k = clamp(1.15 - t * .5, .35, 1); P.pelvis = eul(.16 * b * k, 0, .24 * a * k); P.chest = eul(-.12 * b * k, .2 * a * k, .3 * a * k); P.head = eul(.1 * a * k, 0, -.3 * a * k); P.legL = eul(-.35 * a * k, 0, .1); P.legR = eul(.35 * a * k, 0, -.1); arm(P, 1, [.8, .35 + .6 * a * k, .3 * b], [.5, .5 + .6 * b * k, .3]); arm(P, -1, [.8, .35 - .6 * a * k, -.3 * b], [.5, .5 - .6 * b * k, .3]); P.t1 = eul(.3 * b, .5 * a, 0); return P; }
+
 /** 동작 이름 → 자세. v 는 고양이가 진짜로 움직이는 빠르기(고양이 키 1.24 기준), t 는 그 동작의 시각 */
 const MAP = {
   Walk_Loop: (c, t, m) => gait(c, m.v > .2 ? m.v : .8, false),
@@ -38,9 +44,10 @@ const MAP = {
   Jump_Land: (c, t) => crouch(.55 * (1 - clamp(t / .29, 0, 1))),
   Punch_Jab: (c, t) => punch(t), Punch_Cross: (c, t) => punch(t),
   Dance_Loop: (c) => win(c), Swim_Idle_Loop: (c, t) => dangle(c, t), Sitting_Idle_Loop: (c) => sit(c), Push_Loop: (c, t) => push(t),
+  Scoop: (c, t) => scoop(t % 1), Wobble: (c, t) => wobble(t),
 };
 export const poseOf = (name, c, t, m) => (MAP[name] ? MAP[name](c, t, m) : idle(c.world.T));
-export const HOLD = { Punch_Jab: 2, Punch_Cross: 2, Swim_Idle_Loop: 6, Push_Loop: 4, Dance_Loop: 1.6, Sitting_Idle_Loop: 1.5 };   // 그 동작을 하는 동안 팔 힘 배율
+export const HOLD = { Punch_Jab: 2, Punch_Cross: 2, Swim_Idle_Loop: 6, Push_Loop: 4, Dance_Loop: 1.6, Sitting_Idle_Loop: 1.5, Wobble: 2 };   // 그 동작을 하는 동안 팔 힘 배율
 
 const KEYS = ['pelvis', 'chest', 'head', 'uaL', 'faL', 'uaR', 'faR', 'legL', 'legR', 't1', 't2', 't3'];
 /** 자세 섞기: a 를 b 쪽으로 k 만큼 */

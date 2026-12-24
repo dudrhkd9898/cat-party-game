@@ -1,0 +1,117 @@
+// 개인전 미니게임 "생선가게 무궁화꽃" 화면(2026-12-25 첫 판). 규칙 game/mugung-rules.js, 뼈대 mini-kit.js.
+// 부두의 널·젖은 칸·칼·어선은 단순한 모양(꾸미기는 재미를 본 뒤). 가게·상자·물고기 = props/shop·fish.glb, 주인 = boss.js(칼질·돌아보기·던지기는 여기서 뼈를 움직임)
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { runMini, W } from './mini-kit.js';
+import { createMugung, mugungBot, MUG as M } from './game/mugung-rules.js';
+import { loadProps, prop } from './props.js';
+import { loadBoss, BOSS_TALL } from './boss.js';
+import { reach } from './limbs.js';
+import { headTop } from './dizzy.js';
+import { tinted } from './fish-scene.js';
+import { clamp01, lerp, smooth, turn, hyp } from './game/mini-util.js';
+
+const SIZE = 0.8, SEA = -0.5, V = (x, y, z) => new THREE.Vector3(x, y, z), LY = (l) => (l - 1.5) * M.GAP, BX = M.LEN + 1.18, TALL = 1.5, WOOD = ['#dcb68a', '#d2a77a', '#e2c096', '#cda074'];
+const one = (L) => mergeGeometries(L.map((g) => (g.index ? g.toNonIndexed() : g)));
+
+async function build(K) {
+  const { S, scene, cats } = K, O = S.owner, [F, H, boss] = await Promise.all([loadProps('fish'), loadProps('shop'), loadBoss(K.U)]);
+  K.light({ at: [-4.5, 8.5, 5], area: 7.6, sun: 2.45, sky: 1.4 }); K.lamp = scene.children.find((o) => o.isDirectionalLight && o.castShadow); K.lamp.position.set(M.LEN / 2 - 4.5, 8.5, 5); K.lamp.target.position.set(M.LEN / 2 + 1, 0, 0);
+  K.sea({ y: SEA, size: [46, 34], center: [M.LEN / 2, -3], step: 0.13, sun: [-4.5, 8.5, 5] });
+  for (const [n, x, y, r, s] of [['IsleA', -0.6, 7.0, 0.3, 0.95], ['IsleB', 4.4, 8.6, -0.4, 0.9]]) K.put(F, n, x, y, { h: SEA, r, s });
+  // ───────── 부두: 줄마다 긴 널 한 줄(널 사이의 틈이 곧 줄의 경계) ─────────
+  { const L = []; let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const board = (x0, x1, y, w) => { const g = new RoundedBoxGeometry(x1 - x0 - 0.03, 0.1, w, 2, 0.025); g.translate((x0 + x1) / 2, -0.05 + (r() - 0.5) * 0.008, -y); L.push(tinted(g, WOOD[Math.floor(r() * 4)])); };
+    for (let l = 0; l < M.LANES; l++) for (let x = -1.25; x < M.LEN + 0.3;) { const n = Math.min(M.LEN + 0.3, x + 1.1 + r() * 0.7); board(x, n < M.LEN + 0.3 && M.LEN + 0.3 - n < 0.5 ? (x = M.LEN + 0.3) : n, LY(l), M.GAP - 0.055); x = Math.max(n, x); }
+    for (let i = 0; i < 9; i++) { const w = 3.9 / 9, y = -1.95 + w * (i + 0.5); board(M.LEN + 0.33, M.LEN + 3.1, y, w - 0.03); }
+    for (const x of [-1, 1.1, 3.2, 5.3, 7.4, 9.5]) { L.push(tinted(new RoundedBoxGeometry(0.14, 0.12, 2.86, 2, 0.03).translate(x, -0.16, 0), '#a87653', 0.85)); for (const z of [-1.28, 1.28]) L.push(tinted(new THREE.CylinderGeometry(0.075, 0.085, 1.0, 12).translate(x, -0.62, z), '#a87653', 0.8)); } for (const [x, z] of [[M.LEN + 0.6, 1.8], [M.LEN + 2.9, 1.8], [M.LEN + 0.6, -1.8], [M.LEN + 2.9, -1.8]]) L.push(tinted(new THREE.CylinderGeometry(0.09, 0.1, 1.0, 12).translate(x, -0.6, z), '#a87653', 0.8));
+    const m = new THREE.Mesh(one(L), K.mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  for (const [x, y] of [[-1.12, 1.24], [-1.12, -1.24], [M.LEN + 0.45, 1.8], [M.LEN + 3, 1.8], [M.LEN + 3, -1.8]]) K.put(F, 'Mast', x, y, { r: x });
+  // 출발선: 흰 줄
+  { const g = new RoundedBoxGeometry(0.1, 0.012, 2.6, 2, 0.005); g.translate(0.36, 0.006, 0); scene.add(K.mesh(g, '#fff8e8')); }
+  // ───────── 젖은 칸·삐걱 널 ─────────
+  for (const w of S.wets) { const L = w.x1 - w.x0, m = K.decal(L, M.GAP - 0.07, (c, a, b) => { c.fillStyle = '#4fb9f2'; c.beginPath(); c.roundRect(2, 2, a - 4, b - 4, b * 0.28); c.fill(); c.lineWidth = b * 0.07; c.strokeStyle = '#d8f5ff'; c.beginPath(); c.roundRect(b * 0.07, b * 0.07, a - b * 0.14, b - b * 0.14, b * 0.24); c.stroke(); for (let i = 0; i < 3; i++) { c.save(); c.translate(a * (0.2 + i * 0.3), b * 0.5); c.scale(1, 1.7); K.drawIcon(c, 'drop', 0, 0, b * 0.44, '#ffffff'); c.restore(); } }, 200); m.position.copy(W((w.x0 + w.x1) / 2, LY(w.lane), 0.012)); }
+  const squeaks = S.squeaks.map((z) => { const g = new THREE.Group(), b = K.mesh(new RoundedBoxGeometry(0.5, 0.06, M.GAP - 0.1, 2, 0.02), '#a5684a'); b.position.y = 0.02; g.add(b); for (const s of [-1, 1]) for (const e of [-1, 1]) { const n = K.mesh(new THREE.SphereGeometry(0.028, 10, 8), '#ffd76b'); n.position.set(s * 0.19, 0.055, e * 0.2); g.add(n); } g.position.copy(W(z.x, LY(z.lane), 0)); g.rotation.z = 0.05; scene.add(g); return { z, g }; });
+  // ───────── 가게: 주인은 도마를 보고(고양이에게 등을 보이고) 섬 ─────────
+  const shop = new THREE.Group(); shop.position.set(M.LEN + 2.12, 0, 0); shop.rotation.y = -Math.PI / 2; shop.scale.setScalar(1.24); scene.add(shop); const sh = (n, x, z, h = 0, r = 0, s = 1) => { const m = prop(H, n, K.mat); m.position.set(x, h, z); m.rotation.y = r; m.scale.setScalar(s); shop.add(m); return m; };
+  sh('Frame', 0, 0); sh('Awning', 0, 0); sh('Center', 0, 0); sh('Sign', 0, -0.62, 1.36, 0, 0.92); for (const s of [-1, 1]) { sh('Case', s * 0.82, 0); sh('Lantern', s * 1.16, -0.45, 1.12); } sh('Tub', -1.5, 0.35); sh('Tray2', 1.55, 0.2, 0, 0.3); for (let i = 0; i < 10; i++) { const m = prop(F, ['Fish0', 'Fish1', 'Fish2'][i % 3], K.mat), s = i < 5 ? -1 : 1, k = i % 5; m.position.set(s * 0.82 - 0.33 + k * 0.165, 0.60, -0.16 + (k % 2) * 0.1); m.rotation.set(1.2, -1.2, 0); shop.add(m); }
+  const fishOn = prop(F, 'Fish1', K.mat); fishOn.scale.setScalar(2.1); fishOn.position.set(BX + 0.8, 0.60, -0.05); fishOn.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.2); scene.add(fishOn);
+  const man = new THREE.Group(); man.add(boss.group); man.scale.setScalar(TALL / BOSS_TALL); man.position.set(BX, 0, 0); scene.add(man); const Bn = {}; man.traverse((o) => { if (o.isBone) Bn[o.name] = o; }); boss.mixer.setTime(0.02); const rest = Object.values(Bn).map((b) => [b, b.position.clone(), b.quaternion.clone(), b.scale.clone()]), ears = ['ear_l', 'ear_r'].map((n) => ({ b: Bn[n], s: Bn[n].scale.clone() }));      // 가만히 서서 앞을 보는 자세에서 시작해 매번 뼈를 새로 놓음
+  const knife = new THREE.Group(); { const b = K.mesh(new RoundedBoxGeometry(0.34, 0.17, 0.022, 2, 0.01), '#eef4f7'); b.position.set(0.25, 0.02, 0); const h = K.mesh(new THREE.CapsuleGeometry(0.03, 0.12, 4, 10).rotateZ(Math.PI / 2), '#8a4a35'); knife.add(b, h); knife.scale.setScalar(1.12); } scene.add(knife);
+  // 주인의 두 손이 갈 자리(주인 눈으로 앞·오른쪽·위 m)
+  const hand = { r: [0.5, 0.17, 0.75], l: [0.46, -0.2, 0.66] }, A = { yaw: Math.PI / 2, head: 0, ear: 0, from: Math.PI / 2, lean: 0, thr: -9 }, tmp = V(0, 0, 0), q = new THREE.Quaternion(), ax = V(0, 1, 0);
+  const at = (f, r, h, out) => { const c = Math.cos(A.yaw), s = Math.sin(A.yaw); return out.set(man.position.x + s * f - c * r, h, man.position.z + c * f + s * r); };
+  function owner(dt) {
+    const t = S.t, u = t - O.t0, B = Math.PI / 2; let goal = B, head = 0, R = [0.5, 0.17, 0.75], Lh = [0.46, -0.2, 0.67], ear = 0.12, lean = 0.12, k = 14;
+    if (O.mode === 'chop') { const next = O.next - t, w = clamp01(1 - next / O.beat), up = t < O.t0 + 0.12 ? 0.3 : w < 0.12 ? w / 0.12 * 0.1 : w < 0.72 ? 0.34 * smooth((w - 0.12) / 0.4) : 0.34 * (1 - ((w - 0.72) / 0.28) ** 2); R = [0.52, 0.12, 0.73 + up]; k = 60; const tw = t - O.twT; if (tw < M.TWITCH) { head = -0.95 * Math.sin(clamp01(tw / M.TWITCH) * Math.PI); ear = 1; R = [0.5, 0.14, 0.95]; } }
+    if (O.mode === 'turn') { const w = clamp01(u / M.TURN); goal = B - Math.PI * (w < 0.3 ? 0.12 * smooth(w / 0.3) : 0.12 + 0.88 * smooth((w - 0.3) / 0.62)); head = -0.75 * Math.sin(clamp01(w * 1.15) * Math.PI); ear = 1; R = [0.34, 0.42, 0.95]; Lh = [0.2, -0.46, 0.7]; lean = 0; A.yaw = goal; }
+    if (O.mode === 'look') { goal = -B; ear = 1; R = [0.26, 0.5, 1.02 + 0.03 * Math.sin(K.t * 5)]; Lh = [0.1, -0.44, 0.66]; lean = 0.2; head = 0.42 * Math.sin(u * 3.1); const e = S.thrown.length ? S.players.find((p) => p.kind === S.thrown[0].who) : null; if (e) head = turn(-B, Math.atan2(-(man.position.x - e.x), 0 - (-LY(e.ly)))) * 0; A.yaw = -B; }
+    if (O.mode === 'back') { A.yaw = -B + Math.PI * smooth(u / M.BACK); R = [0.42, 0.3, 0.9]; }
+    if (O.mode === 'away') { const w = clamp01(u / 0.45), z = clamp01((u - M.AWAY + 0.4) / 0.4); A.yaw = lerp(lerp(B, Math.PI * 0.92, smooth(w)), B, smooth(z)); R = [0.4, 0.34, 0.8]; Lh = [0.35, -0.2, 1.22 + 0.06 * Math.sin(u * 9)]; ear = 0.6; lean = 0; }
+    if (O.mode === 'chop') A.yaw = B; const th = K.t - A.thr; if (th < 0.62) { const w = th / 0.62; Lh = w < 0.4 ? [-0.18, -0.4, 1.35] : [0.62, -0.05, 1.15 - 0.6 * (w - 0.4)]; k = 26; lean = w < 0.4 ? -0.15 : 0.4; }
+    const e = 1 - Math.exp(-dt * k); for (let i = 0; i < 3; i++) { hand.r[i] += (R[i] - hand.r[i]) * e; hand.l[i] += (Lh[i] - hand.l[i]) * e; } A.head += (head - A.head) * (1 - Math.exp(-dt * 22)); A.ear += (ear - A.ear) * (1 - Math.exp(-dt * 16)); A.lean += (lean - A.lean) * (1 - Math.exp(-dt * 12));
+    for (const [b, p, r, s] of rest) { b.position.copy(p); b.quaternion.copy(r); b.scale.copy(s); } man.rotation.set(0, A.yaw, 0); man.updateMatrixWorld(true); for (const n of ['spine_01', 'spine_02', 'spine_03']) { q.setFromAxisAngle(tmp.set(1, 0, 0), A.lean / 3); Bn[n].quaternion.multiply(q); } q.setFromAxisAngle(ax, A.head); Bn.Head.quaternion.premultiply(q); ears.forEach((o) => { o.b.scale.copy(o.s).multiplyScalar(1 + 0.22 * A.ear); }); man.updateMatrixWorld(true);
+    reach(Bn, 'r', at(...hand.r, tmp)); reach(Bn, 'l', at(...hand.l, tmp)); const hp = V(0, 0, 0).setFromMatrixPosition(Bn.hand_r.matrixWorld); knife.position.copy(hp); const tilt = O.mode === 'chop' ? 0.5 * clamp01((hand.r[2] - 0.75) / 0.34) : O.mode === 'look' ? 0.9 : 0.6; knife.rotation.set(0, A.yaw - Math.PI / 2, 0); knife.rotateZ(tilt);
+    fishOn.position.y = 0.60 + 0.03 * Math.max(0, 1 - (t - (A.cut ?? -9)) / 0.12);
+  }
+  // ───────── 상자·던진 것·레이저·어선 ─────────
+  const box = () => { const g = new THREE.Group(), m = prop(F, 'Crate', K.mat); m.scale.setScalar(1.42); m.rotation.x = Math.PI; m.position.y = 0.46; g.add(m); scene.add(g); return g; }, ground = [], worn = Object.fromEntries(S.players.map((p) => { const g = box(); g.visible = false; return [p.kind, g]; })), fly = [];
+  const things = [() => { const m = prop(F, 'Fish1', K.mat); m.scale.setScalar(1.9); return m; }, () => { const m = prop(H, 'Tub', K.mat); m.scale.setScalar(1.05); return m; }, () => { const m = prop(F, 'BuoyRed', K.mat); m.scale.setScalar(1.05); return m; }], shots = [];
+  const dot = K.decal(0.42, 0.42, (c, w) => { const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, '#ffffff'); g.addColorStop(0.16, '#ff5a4a'); g.addColorStop(0.42, '#ff2418'); g.addColorStop(0.5, '#ff24187a'); g.addColorStop(1, '#ff241800'); c.fillStyle = g; c.fillRect(0, 0, w, w); }, 260); dot.renderOrder = 9;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.016, 1, 6, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.34, depthWrite: false })); beam.renderOrder = 8; scene.add(beam); const LAMP = V(M.LEN + 2.4, 2.15, 0.9);
+  const ship = new THREE.Group(); { const h = prop(F, 'Dinghy', K.mat); h.scale.set(3.4, 2.6, 3.2); ship.add(h); const c = K.mesh(new RoundedBoxGeometry(0.75, 0.62, 0.85, 3, 0.1), '#f6e6c8'); c.position.set(0.55, 0.98, 0); const r = K.mesh(new RoundedBoxGeometry(0.95, 0.12, 1.05, 3, 0.05), '#ef7f6d'); r.position.set(0.55, 1.33, 0); const p = K.mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 10), '#a87653'); p.position.set(-0.35, 1.3, 0); ship.add(c, r, p); for (const [x, z, y] of [[-0.75, 0.15, 0.62], [-0.8, -0.25, 0.62], [-0.72, -0.05, 1.0]]) { const b = prop(F, 'Crate', K.mat); b.scale.setScalar(1.15); b.position.set(x, y, z); ship.add(b); } } ship.visible = false; scene.add(ship);
+  // 고양이마다 발밑 고리(누구인지)
+  const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.2, 0.25, K.LOOK[p.kind].color, 0.95)])), face = Object.fromEntries(S.players.map((p) => [p.kind, 0])), hitAt = {}, view = { l: -0.9, k: 0 };
+  /** 보이는 자리: 맨 뒤 고양이부터 가게까지 다 보이게. 앞으로 갈수록 저절로 다가감 */
+  const right = V(0, 0, 0), up = V(0, 0, 0), dir = V(0, 0, 0), pt = V(0, 0, 0);
+  function camera(dt) {
+    const wide = K.asp > 1.15, l = Math.min(...S.players.map((p) => p.x)) - (wide ? 0.95 : 0.6); view.l = view.k ? view.l + (l - view.l) * (1 - Math.exp(-dt * 0.9)) : l; view.k = 1; const pitch = wide ? 39 : 47, yaw = wide ? -17 : -66, a = pitch / 57.2958, b = yaw / 57.2958; dir.set(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a)); right.set(Math.cos(b), 0, -Math.sin(b)); up.crossVectors(dir, right).normalize();
+    let x0 = 9e9, x1 = -9e9, y0 = 9e9, y1 = -9e9; const add = (x, h, z) => { pt.set(x, h, z); const u = pt.dot(right), v = pt.dot(up); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }; for (const z of [-1.35, 1.35]) { add(view.l, 0, z); add(view.l + 0.4, 0.8, z); } for (const z of [-1.5, 1.5]) { add(M.LEN + 2.5, 0, z); add(M.LEN + 2.4, 1.8, z * 0.6); }
+    const w = x1 - x0 + 0.3, h = (y1 - y0) * 1.0 + 0.5, H1 = Math.max(h / 0.9, w / K.asp), cu = (x0 + x1) / 2, cv = (y0 + y1) / 2 + H1 * 0.035; pt.set(0, 0, 0).addScaledVector(right, cu).addScaledVector(up, cv); K.frame({ w, h: h / 0.9, cx: pt.x, z: pt.y, cy: -pt.z, pitch, yaw });
+  }
+
+  function draw(dt) {
+    const t = S.t, T = K.t; camera(dt); owner(dt);
+    // 땅에 놓인 상자
+    while (ground.length < S.boxes.length) ground.push(box()); ground.forEach((g, i) => { const b = S.boxes[i]; g.visible = !!b; if (!b) return; const u = clamp01((t - b.t) / 0.5), h = b.t > 1 ? (1 - u) * (1 - u) * 2.2 : 0; g.position.copy(W(b.x, LY(b.lane), h + 0.015 * Math.max(0, Math.sin(T * 5 + i * 2)))); g.rotation.set(0, i * 0.7 + b.x, 0); g.scale.setScalar(1); });
+    for (const s of squeaks) { const u = t - s.z.t; s.g.rotation.z = 0.05 + (u < 0.5 ? 0.22 * Math.sin(u * 28) * (1 - u / 0.5) : 0); s.g.position.y = u < 0.5 ? 0.02 * Math.sin(u * 40) : 0; }
+    // 고양이
+    for (const p of S.players) {
+      let x = p.x, y = LY(p.ly), h = 0, mix = null, f = 0, fast = 0.34; const c = cats[p.kind], u = t - p.t0, cr = (p.ly % 1 + 1) % 1; if (cr > 0.02 && cr < 0.98) h = 0.1 * Math.sin(cr * Math.PI);
+      if (p.st === 'punch' || p.st === 'miss') f = face[p.kind]; if (p.st === 'punch') mix = [['Punch_Cross', Math.min(u, 0.34), 1]]; if (p.st === 'miss' || p.st === 'stagger') { mix = [['Wobble', u, 1]]; h = 0; }
+      if (p.st === 'shock') { mix = [['Idle_Loop', 0, 1]]; h = 0.16 * Math.sin(clamp01(u / 0.22) * Math.PI); c.doll.arms?.(clamp01(u / 0.1)); } else c.doll.arms?.(p.st === 'done' ? 1 : 0);
+      if (p.st === 'down') { mix = [['Hit_Knockback', Math.min(u, 0.5), 1]]; h = 0.42 * Math.sin(clamp01(u / 0.5) * Math.PI); } if (p.st === 'rise') mix = [['LayToIdle', u, 1]];
+      if (p.st === 'chase') { h = 0.09 * Math.abs(Math.sin(u * 11)); f = 0.5 * Math.sin(u * 7); mix = [['Jog_Fwd_Loop', T * 1.4, 1]]; }
+      if (p.st === 'done') { const w = clamp01((t - hitAt[p.kind]) / 0.8), sp = [[0.36, 1.35], [0.32, -1.3], [0.86, 1.62]][p.rank - 1] || [0.3, 0]; x = lerp(p.x, M.LEN + sp[0], smooth(w)); y = lerp(LY(p.ly), sp[1], smooth(w)); f = w < 1 ? Math.atan2(sp[1] - LY(p.ly), sp[0]) : -1.9; if (w >= 1) mix = [['Dance_Loop', T, 1]]; }
+      if (p.st === 'run' && O.mode === 'look' && p.v < 0.05) mix = [['Idle_Loop', 0, 1]];
+      const F0 = c.yaw ?? 0; K.pose(p.kind, x, y, h, F0 + turn(F0, f) * Math.min(1, dt * 14), dt, mix, fast); if (p.st === 'miss' || p.st === 'stagger') K.dizzy(p.kind, 0.25); else K.dizzy(p.kind, p.st === 'rise' ? 1 - u / M.RISE : p.st === 'down' && u > 0.55 ? 0.8 : 0);
+      const r = rings[p.kind]; r.position.copy(W(x, y, 0.016)); r.visible = p.st !== 'down'; const g = worn[p.kind]; g.visible = p.box; if (p.box) { headTop(c.head, SIZE * 0.42, tmp); g.position.set(tmp.x, tmp.y - 0.33 + 0.012 * Math.abs(Math.sin(T * 9)) * (p.v > 0.05 ? 1 : 0), tmp.z); g.rotation.set(0, c.yaw + 0.12 * Math.sin(T * 9) * (p.v > 0.05 ? 1 : 0), 0); }
+      if (dt && p.st === 'run' && p.wet && p.v > 0.15 && Math.random() < dt * 14) K.bits.add(W(x - 0.1, y, 0.04), 1, { c: '#dff6ff', v: 0.35, up: 0.8, s: 0.022, d: 0.35 });
+    }
+    // 던진 것: 주인 손 → 고양이. 맞으면 튕겨 나감
+    for (const o of S.thrown) if (!o.m && t >= o.t1 - 0.3) { o.m = things[o.kind](); scene.add(o.m); shots.push({ o, m: o.m, t0: o.t1 - 0.3, a: V(0, 0, 0).setFromMatrixPosition(Bn.hand_l.matrixWorld), who: o.who }); } for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i], p = S.players.find((v) => v.kind === s.who), u = (t - s.t0) / 0.3; if (u < 1) { tmp.copy(W(s.x ?? p.x, LY(p.ly), SIZE * 0.6)); s.b = tmp.clone(); s.m.position.lerpVectors(s.a, tmp, u); s.m.position.y += 0.35 * Math.sin(u * Math.PI); s.m.rotation.set(u * 5, 0, u * 11); } else { fly.push({ m: s.m, p: s.b || s.m.position.clone(), v: V(-0.5, 2.3, (Math.random() - 0.5) * 2.4), w: 9, t: 0 }); shots.splice(i, 1); } }
+    for (let i = fly.length - 1; i >= 0; i--) { const f = fly[i]; f.t += dt; f.v.y -= 7 * dt; f.p.addScaledVector(f.v, dt); const on = f.p.x > -1.2 && Math.abs(f.p.z) < 1.35; if (on && f.p.y < 0.06 && f.v.y < 0) { f.p.y = 0.06; f.v.y *= -0.35; f.v.x *= 0.6; f.v.z *= 0.75; f.w *= 0.5; } else if (!on && f.p.y < SEA && !f.wet) { f.wet = true; K.splash(f.p.x, -f.p.z, 0.4); } f.m.position.copy(f.p); f.m.rotation.x += f.w * dt; f.m.rotation.z += f.w * 0.6 * dt; if (f.t > 1.5) f.m.scale.multiplyScalar(Math.exp(-dt * 7)); if (f.t > 2.1 || f.p.y < SEA - 0.4) { scene.remove(f.m); fly.splice(i, 1); } }
+    // 레이저 점: 닿은 고양이 앞에서 춤을 춤
+    const Z = S.laser, c = S.players.find((p) => p.st === 'chase'); dot.visible = beam.visible = !!(Z || c); if (Z) dot.position.copy(W(Z.x + 0.05 * Math.sin(T * 9), LY(Z.lane) + 0.09 * Math.sin(T * 6), 0.02)); else if (c) { const u = t - c.t0; dot.position.copy(W(c.x + 0.3 + 0.13 * Math.sin(u * 9), LY(c.ly) + 0.2 * Math.sin(u * 7), 0.02)); K.look(c.kind, dot.position); } if (dot.visible) { const s = Z && t - Z.born < 0.6 ? 1 + 0.7 * Math.abs(Math.sin(T * 14)) : 1 + 0.12 * Math.sin(T * 20); dot.scale.setScalar(s); beam.position.copy(dot.position); beam.scale.set(1, beam.position.distanceTo(LAMP), 1); beam.quaternion.setFromUnitVectors(ax, tmp.subVectors(LAMP, beam.position).normalize()); }
+    // 어선
+    ship.visible = S.boat > 0 && t - S.boat < 9; if (ship.visible) { const u = t - S.boat, w = u < 1.4 ? smooth(u / 1.4) : u < 4.6 ? 1 : 1 + smooth((u - 4.6) / 3.6), x = w <= 1 ? lerp(M.LEN + 5, M.LEN - 0.9, w) : lerp(M.LEN - 0.9, M.LEN - 9, w - 1); ship.position.set(x, SEA - 0.05 + 0.04 * Math.sin(T * 2.2), -3.1); ship.rotation.set(0.03 * Math.sin(T * 1.7), Math.PI, 0.03 * Math.sin(T * 2.3)); }
+    K.dry([...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...ground, ...Object.values(worn)]);
+  }
+  return {
+    draw, hud: () => ({ num: null }), over: (k) => (S.players.find((p) => p.kind === k).box ? 0.12 : 0),
+    on(e) {
+      const p = e.who && S.players.find((v) => v.kind === e.who), P3 = p && W(p.x, LY(p.ly), SIZE);
+      if (e.type === 'chop') { A.cut = S.t; K.bits.add(V(BX + 0.62, 0.68, 0.04), 2, { c: '#ffd9d0', v: 0.5, up: 0.9, s: 0.02, d: 0.35 }); }
+      if (e.type === 'look') { K.shake(0.35); for (const o of S.players) if (o.st === 'run') K.feel(o.kind, 'fluster', 0.7); }
+      if (e.type === 'punch') { const o = S.players.filter((v) => v !== p && v.st !== 'done' && Math.abs(v.x - p.x) < M.REACH + 0.2 && Math.abs(v.ly - p.ly) < 1.3).sort((a, b) => hyp(a.x - p.x, a.ly - p.ly) - hyp(b.x - p.x, b.ly - p.ly))[0]; face[e.who] = o ? Math.atan2(LY(o.ly) - LY(p.ly), o.x - p.x) : 0; }
+      if (e.type === 'slap') { K.bits.add(W(e.x, LY(e.lane), 0.4), 8, { c: '#fff3b0', v: 1.3, up: 1, s: 0.045, d: 0.42, star: true }); K.feel(e.to, 'wow', 0.9); K.feel(e.who, 'smug', 1.4); K.buzz(e.to, 60); }
+      if (e.type === 'caught') { A.thr = K.t; K.feel(e.who, 'wow', 0.9, true); K.pop(P3.clone().setY(1.05), K.icon('eye'), '#ffb3a8'); K.buzz(e.who, 120); }
+      if (e.type === 'hit') { K.shake(0.8); K.bits.add(W(e.x, LY(e.lane), 0.45), 9, { c: '#ffffff', v: 1.3, up: 1.2, s: 0.045, star: true }); K.buzz(e.who, 160); }
+      if (e.type === 'box') { K.bits.add(W(e.x, LY(e.lane), 0.3), 6, { c: '#e6c79a', v: 0.6, up: 0.8, s: 0.03 }); K.feel(e.who, 'smug', 1.2); K.buzz(e.who, 25); }
+      if (e.type === 'boxOff') { const g = box(); g.position.copy(P3); fly.push({ m: g, p: P3.clone(), v: V(-0.8, 3.1, 1.1), w: 8, t: 0 }); K.bits.add(P3, 7, { c: '#e6c79a', v: 0.9, up: 1.1, s: 0.035 }); K.feel(e.who, 'wow', 0.9); K.buzz(e.who, 70); }
+      if (e.type === 'chase') { K.feel(e.who, 'joy', 1.6); K.buzz(e.who, 40); } if (e.type === 'squeak') { K.pop(W(e.x, LY(e.lane), 0.35), K.icon('note'), '#ffd76b'); K.buzz(e.who, 30); }
+      if (e.type === 'goal') { hitAt[e.who] = S.t; K.pop(P3.clone().setY(1.2), `${K.num(e.n)}${K.icon('fish')}`, '#ffe27a'); K.bits.add(P3, 16, { c: '#ffd23f', v: 1.3, up: 2, s: 0.05, d: 0.8, star: true }); K.feel(e.who, 'joy', 9, true); K.buzz(e.who, 100); }
+    },
+  };
+}
+export const runMugungGame = (o) => runMini(o, { game: 'mugung', size: SIZE, rules: createMugung, bot: mugungBot, pad: 'lanes', build, buttons: (p, S) => [{ mode: 'hit', i: 'paw', left: Math.max(0, p.cd - S.t), of: M.CD }, { mode: 'run', i: 'run' }] });

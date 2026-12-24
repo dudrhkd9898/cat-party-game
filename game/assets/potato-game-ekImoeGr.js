@@ -1,1 +1,0 @@
-export{n as runPotatoGame}from"./potato-game-CMsIt6c2.js";

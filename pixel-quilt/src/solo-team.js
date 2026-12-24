@@ -3,7 +3,8 @@
 import { verdict } from './board-mini.js';
 import { INFO } from './mini-hud.js';
 import { music } from './sfx.js';
-const NAME = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' }, COLOR = { cheese: '#ef9a3d', mack: '#6f86b5', berry: '#e8709a', tux: '#4b4a5e' };
+import { CATS } from './title-cats.js';
+const NAME = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' }, COLOR = { cheese: '#ef9a3d', mack: '#6f86b5', berry: '#e8709a', tux: '#4b4a5e' }; for (const [k, n, c] of CATS) { NAME[k] ??= n; COLOR[k] ??= c; }      // ?cat=half 면 새 고양이 여덟
 const CSS = `
 @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
 @font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: block; }
