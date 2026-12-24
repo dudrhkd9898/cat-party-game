@@ -23,4 +23,5 @@ cat > $OUT/backup.html <<'H'
 <script>const q = new URLSearchParams(location.search); q.set('net', '2'); location.replace('title.html?' + q)</script>
 <a href="title.html?net=2">예비 서버로 열기</a>
 H
+tools/build-cats.sh   # 새 고양이 시험 주소 cats.html (새 고양이가 기본이 되면 이 줄을 지움)
 du -sh $OUT

@@ -51,7 +51,7 @@ export function peerOptions({ relay = false } = {}) {
 /** 테스트용 서버 설정을 휴대폰 주소에도 넘김 */
 export function passQuery() {
   const p = new URLSearchParams(location.search), keep = new URLSearchParams();
-  for (const k of ['peerhost', 'peerport', 'peerpath', 'peersecure', 'net', 'keeper']) if (p.get(k)) keep.set(k, p.get(k));
+  for (const k of ['peerhost', 'peerport', 'peerpath', 'peersecure', 'net', 'keeper', 'cat', 'first']) if (p.get(k)) keep.set(k, p.get(k));
   const s = keep.toString();
   return s ? '&' + s : '';
 }

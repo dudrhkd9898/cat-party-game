@@ -64,7 +64,7 @@ export async function runFogGame(o) {
   const scene = new THREE.Scene();
   // ---------- 미로(fog-scene.js) + 고양이 ----------
   const LK = await buildFogScene(scene, G, seed), { items, bushes } = LK; let { rig, fabrics } = o;
-  if (!rig) { const [{ createFabrics }, { loadDollRig }] = await Promise.all([import('./from-quilt/fabric.js'), import('./felt-doll.js')]); fabrics = createFabrics(); rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true }); }
+  if (!rig) { const [{ createFabrics }, { loadDollRig }] = await Promise.all([import('./from-quilt/fabric.js'), import('./felt-doll.js')]); fabrics = createFabrics(); const k = roleOf(0, 'run').kind; rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true, kinds: [LOOK?.[k].kind || k] }); }
 
   // ---------- 고양이·유령·손전등 ----------
   const catRun = roleOf(0, 'run');
@@ -357,7 +357,7 @@ export async function runFogGame(o) {
     const nowMs = performance.now();
     const c = S.cat, mo = S.mon, dm = Math.hypot(mo.x - c.x, mo.y - c.y);
     catG.position.copy(W(c.x, c.y));
-    catG.rotation.y = c.face; { const v = Math.hypot(c.vx, c.vy), T = S.t; cat3.act(v > 0.15 ? [['Jog_Fwd_Loop', T * 1.25, 1]] : [['Idle_Loop', T, 1]], T); }
+    catG.rotation.y = c.face; { const v = Math.hypot(c.vx, c.vy), T = S.t; cat3.act(v > 0.15 ? [['Jog_Fwd_Loop', T * 1.25, 1]] : [['Idle_Loop', T, 1]], T); if (dm < 2.4) cat3.doll.feel?.('fluster', 0.4); }
     monG.position.copy(W(mo.x, mo.y));
     monG.rotation.y = mo.face + (mo.stunT > 0 ? Math.sin(S.t * 9) * 0.35 : 0);   // 눈부시면 고개를 휘휘
     // 카메라(고개 값이 손전등에도 쓰이므로 먼저)

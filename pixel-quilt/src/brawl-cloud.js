@@ -18,6 +18,7 @@ const SLAMS = [1.15, 2.3, 3.3, 4.15];                             // 구름째 �
 // ───────── 고양이 몸에서 팔·다리·머리·꼬리 떼어 내기 ─────────
 const GROUP = { arm_l: /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_l$/, arm_r: /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_r$/, leg_l: /^(thigh|calf|foot|ball).*_l$/, leg_r: /^(thigh|calf|foot|ball).*_r$/, head: /^(Head|ear|eye|jaw)/, tail: /^tail/ };
 const AXIS = { arm_l: ['upperarm_l', 'hand_l'], arm_r: ['upperarm_r', 'hand_r'], leg_l: ['thigh_l', 'foot_l'], leg_r: ['thigh_r', 'foot_r'], head: ['Head'], tail: ['tail_01', 'tail_03'] };
+const under = (b) => { for (; b?.isBone; b = b.parent) if (b.name === 'Head') return true; return false; };      // 머리 뼈 아래에 있는 뼈인지
 /** 몸의 겉면을 뼈 무게로 갈라 조각으로. 조각마다 관절이 원점, 뻗는 쪽이 +y, 고양이의 앞이 +z(머리는 선 그대로). 반환 {이름: {obj, len}, tall} */
 export function cutParts(doll) {
   const skins = [], bind = {}, tall = new THREE.Box3(), out = {}, v = V(); doll.object.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
@@ -27,13 +28,14 @@ export function cutParts(doll) {
   for (const [name, re] of Object.entries(GROUP)) {
     const obj = new THREE.Group(), a = at(AXIS[name][0]), b = AXIS[name][1] && at(AXIS[name][1]), L = new THREE.Matrix4(), box = new THREE.Box3(); if (!a) { if (name !== 'tail') continue; }
     if (a) { const y = b ? b.clone().sub(a).normalize() : V(0, 1, 0), z = Math.abs(y.z) > 0.8 ? V(0, 1, 0) : V(0, 0, 1), x = V().crossVectors(y, z).normalize(); z.crossVectors(x, y); L.makeBasis(x, y, z).setPosition(a).invert(); }
+    const mug = name === 'head' && doll.frozen?.();      // 얼굴 뼈가 있는 고양이는 이를 악문 얼굴로
     for (const m of skins) {
-      const g = m.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = g.attributes.position.count, on = m.skeleton.bones.map((q) => re.test(q.name)), w = new Float32Array(n), idx = g.index, T = idx ? idx.count : n, map = new Int32Array(n).fill(-1), tri = [], from = [];
+      const g = m.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = g.attributes.position.count, on = m.skeleton.bones.map((q) => re.test(q.name) || !!(mug && under(q))), w = new Float32Array(n), idx = g.index, T = idx ? idx.count : n, map = new Int32Array(n).fill(-1), tri = [], from = [];
       for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) if (on[SI.getComponent(i, k)]) w[i] += SW.getComponent(i, k);
       for (let i = 0; i < T; i += 3) { const q = [0, 1, 2].map((k) => (idx ? idx.getX(i + k) : i + k)); if (w[q[0]] + w[q[1]] + w[q[2]] > 1.5) for (const j of q) { if (map[j] < 0) { map[j] = from.length; from.push(j); } tri.push(map[j]); } }
       if (!tri.length) continue;
       const h = new THREE.BufferGeometry(), M = L.clone().multiply(m.bindMatrix), N3 = new THREE.Matrix3().getNormalMatrix(M);
-      for (const k of ['position', 'normal', 'color', 'uv']) { const A = g.attributes[k]; if (!A) continue; const s = A.itemSize, d = new Float32Array(from.length * s); from.forEach((j, i) => { for (let c = 0; c < s; c++) d[i * s + c] = A.getComponent(j, c); }); h.setAttribute(k, new THREE.BufferAttribute(d, s)); }
+      for (const k of ['position', 'normal', 'color', 'uv']) { const A = g.attributes[k]; if (!A) continue; const s = A.itemSize, d = new Float32Array(from.length * s); from.forEach((j, i) => { for (let c = 0; c < s; c++) d[i * s + c] = A.getComponent(j, c); }); if (mug && k === 'position') from.forEach((j, i) => { for (let c = 0; c < 3; c++) d[i * 3 + c] = mug[skins.indexOf(m)][j * 3 + c]; }); h.setAttribute(k, new THREE.BufferAttribute(d, s)); }
       h.setIndex(tri); h.attributes.position.applyMatrix4(M); h.attributes.normal?.applyNormalMatrix(N3); const o = new THREE.Mesh(h, m.material); o.castShadow = o.receiveShadow = true; obj.add(o); box.expandByObject(o);
     }
     if (name === 'head') for (const c of doll.B.Head.children) {      // 뼈에 매단 부품(귀·눈·코)

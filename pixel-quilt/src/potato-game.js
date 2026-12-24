@@ -137,13 +137,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     cats[k] = { ...c, ring, mark, outT: -9, ghosted: false };
   }
   let S = 1;
-  { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; S = 0.4 / h; }
+  { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = c.tall || new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; S = 0.4 / h; }
   /** 탈락한 고양이를 반투명 유령으로 */
   function toGhost(c) {
     c.object.traverse((o) => {
       if (!o.isMesh) return;
       const ms = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => {
-        const n = m.clone(); n.transparent = true; n.opacity = 0.62; n.depthWrite = false;
+        const n = m.clone(); n.transparent = true; n.opacity = 0.62; n.depthWrite = !!c.half;      // 새 고양이는 눈꺼풀 뒤의 눈알·입속이 비쳐 보이지 않게
         if (n.color) n.color.lerp(new THREE.Color('#e4e0ff'), 0.55);
         if (n.emissive) n.emissive.set('#5a5090');
         return n;
@@ -419,6 +419,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         const c = cats[p.kind], o = c.object;
         const tt = St + kinds.indexOf(p.kind) * 0.3;
         o.visible = !p.hidden;
+        { const hot = p.alive && !!pt && pt.state === 'held' && pt.holder === p.kind; if (hot !== !!c.hot) { c.hot = hot; c.feel?.(hot ? 'fluster' : null, 99); } }      // 뜨거운 것을 들고 있는 동안 당황
         if (!p.alive) {
           const q = clamp01((St - c.outT) / 0.9);
           if (q < 1) {
@@ -426,7 +427,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
             o.position.copy(W(p.x, p.y, 4 * 0.5 * q * (1 - q))); o.rotation.set(0, q * 12, 0); o.scale.setScalar(S);
             c.poseMix([['Hit_Knockback', 0.3, 1]]);
           } else {
-            if (!c.ghosted) toGhost(c);
+            if (!c.ghosted) { toGhost(c); c.feel?.('sad', 3); }
             o.position.copy(W(p.x, p.y, 0.16 + 0.04 * Math.sin(nowMs / 300 + kinds.indexOf(p.kind))));
             o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0); o.rotateX(0.15);
             o.scale.setScalar(S * 0.95);

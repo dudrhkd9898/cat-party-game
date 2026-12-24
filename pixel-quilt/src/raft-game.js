@@ -162,12 +162,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     cats[k] = { ...c, ring, mark, ghosted: false };
   }
   let CS = 1;
-  { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.4 / h; }
+  { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = c.tall || new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.4 / h; }
   function toGhost(c) {
     c.object.traverse((o) => {
       if (!o.isMesh) return;
       const ms = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => {
-        const n = m.clone(); n.transparent = true; n.opacity = 0.6; n.depthWrite = false;
+        const n = m.clone(); n.transparent = true; n.opacity = 0.6; n.depthWrite = !!c.half;      // 새 고양이는 눈꺼풀 뒤의 눈알·입속이 비쳐 보이지 않게
         if (n.color) n.color.lerp(new THREE.Color('#dff6ff'), 0.55);
         if (n.emissive) n.emissive.set('#2f6f8a');
         return n;
@@ -557,7 +557,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         const c = cats[p.kind], o = c.object, tt = St + kinds.indexOf(p.kind) * 0.3;
         o.scale.setScalar(CS);
         if (p.ghost) {
-          if (!c.ghosted) toGhost(c);
+          if (!c.ghosted) { toGhost(c); c.feel?.('smug', 1e9); }      // 물귀신은 능청
           const hop = clamp01((St - p.hopT) / 0.55), hz = hop < 1 ? 0.32 * 4 * hop * (1 - hop) : 0;
           const wz = seaR(p.x, p.y); o.position.copy(W(p.x, p.y, wz - 0.16 + hz));
           o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
@@ -566,7 +566,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
           continue;
         }
         const fl = !G.onRaft(p.x, p.y) && G.floatAt(p.x, p.y), base = fl && fl.top !== undefined ? fl.top : 0;
-        const sink = p.sinkT >= 0 ? clamp01(p.sinkT / RAFT.SINK_T) : 0;
+        const sink = p.sinkT >= 0 ? clamp01(p.sinkT / RAFT.SINK_T) : 0; if (sink > 0 !== !!c.wet) { c.wet = sink > 0; if (c.wet) c.feel?.('wow', 1); }
         o.position.copy(W(p.x, p.y, p.z + base - sink * 0.42 + (sink > 0 ? seaR(p.x, p.y) * Math.min(1, sink * 3) : 0)));
         o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0);
         const sp = Math.hypot(p.vx, p.vy);

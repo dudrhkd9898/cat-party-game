@@ -296,7 +296,7 @@ export async function runHideGame(o) {
             if (e.type === 'bonk') bonkFx(e);
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
-            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; stop = 0.07; foundT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
+            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; stop = 0.07; foundT = G.S.t; if (LK) { cats[G.S.players[0].kind].cat.doll.feel?.('wow', 1.4); cats[e.who]?.cat.doll.feel?.('joy', 1.8); } pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
             if (e.type === 'phase') mh?.flash(e.phase === 'sunset' ? 'dusk' : 'moon');
             if (e.type === 'phase') pop(e.phase === 'sunset' ? (L.grid ? '🌇 노을: 단풍 든 덤불이 바람에 하나둘 사라져요' : '🌇 노을: 바람에 낙엽이 덤불을 덮어요') : (L.grid ? '🌙 밤: 바람은 계속, 랜턴과 반딧불이로 찾아요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요'), 2000);
             if (e.type === 'gust') { windSweep(e.clear); for (const i of e.gone || []) { const m = L.mounds[i]; goneT.set(i, G.S.t); bits(m.x, m.y, BUSH_H, 10, 0.42, 0.35, 1.2); } }
@@ -343,6 +343,7 @@ export async function runHideGame(o) {
         c.body.rotation.x = p.daze > 0 ? Math.sin(nowMs / 60) * 0.15 : p.exh > 0 ? 0.35 + Math.sin(nowMs / 90) * 0.06 : 0;   // 탈진: 앞으로 숙이고 헐떡임
         if (c.ham) {
           // 뿅망치(2026-12-24 사용자): 세워서 납작한 면으로 침. 번쩍 들며 살짝 커짐 → 규칙이 맞힌 순간(HAM_WIND)에 쾅 → 아주 잠깐 멈춤 STICK → 머리가 또잉또잉(눌렸다 늘었다) → 다시 둘러멤
+          if (c.cat && (p.exh > 0 || (G.S.t - p.hamT >= 0 && G.S.t - p.hamT < 0.5)) && !(p.daze > 0) && !(c.cat.doll.object.wish?.name === 'joy')) c.cat.doll.feel?.(p.exh > 0 ? 'fluster' : 'glare', 0.3);      // 지치면 당황, 내리칠 때 노려봄
           const ht = G.S.t - p.hamT, T1 = HIDE.HAM_WIND, SLAM = 0.05, STICK = 0.06, hb = ht - T1, b = Math.max(0, hb - STICK), REST = 0.62, UP = 2.0, BIG = 1.3, sm = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
           if (ht >= 0 && hb < 0) c.base = topAt(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH);
           const low = HAM_LOW + HAM_HALF * (BIG - 1) + (c.base || 0); let ang = REST, piv = HAM_PIV, flat = 0, lean = 0, big = 1, sq = 0, fwd = 0;

@@ -258,7 +258,7 @@ export async function runBoatGame(o) {
   }
   const heads = Object.fromEntries(kinds.map((k) => [k, headOf(cats[k])])), stars = createDizzy(scene, kinds.length), dizP = V(0, 0, 0);
   let CS = 1;
-  { const c = cats[kinds[0]], par = c.object.parent; scene.add(c.object); c.object.position.set(0, 0, 0); c.object.rotation.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.32 / h; par.add(c.object); }
+  { const c = cats[kinds[0]], par = c.object.parent; scene.add(c.object); c.object.position.set(0, 0, 0); c.object.rotation.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = c.tall || new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.32 / h; par.add(c.object); }
   // 워터볼: 규칙의 S.balls 를 그대로 그림(맑은 물방울 공 + 흰 테)
   const ballM = new THREE.MeshLambertMaterial({ color: '#bfe8f6', emissive: '#3a7a90', transparent: true, opacity: 0.92 });
   const ballPool = [];
@@ -641,7 +641,7 @@ export async function runBoatGame(o) {
       const mix = drive ? (ts < 0.3 ? [['Punch_Jab', ts * 1.8, 1]] : [['Idle_Loop', tt, 1]]) : (thr < 0.25 ? [['Punch_Jab', thr * 1.8, 1]] : [['Idle_Loop', tt, 1]]);
       c.poseMix(mix.map(([n, tq, w]) => [n, Math.floor(tq * 12) / 12, w]));
       c.swish?.(Math.max(0, S.t), 1);
-      { const age = S.t - S.boats[p.team].stunT, k = age >= 0 && age < BOAT.STUN ? Math.min(1, (BOAT.STUN - age) / 0.25) : 0; stars.set(kinds.indexOf(p.kind), k ? headTop(heads[p.kind], 0.17, dizP) : dizP, k, t, cams[p.team], 0.16, 0.034); }      // 워터볼에 맞아 얼얼한 동안 머리 둘레를 도는 별
+      { const age = S.t - S.boats[p.team].stunT, k = age >= 0 && age < BOAT.STUN ? Math.min(1, (BOAT.STUN - age) / 0.25) : 0; if (k) c.feel?.('hurt', 0.3); stars.set(kinds.indexOf(p.kind), k ? headTop(heads[p.kind], 0.17, dizP) : dizP, k, t, cams[p.team], 0.16, 0.034); }      // 워터볼에 맞아 얼얼한 동안 머리 둘레를 도는 별
       if (c.mark) c.mark.position.set(0, 0.5 + 0.02 * Math.sin(nowMs / 150), drive ? 0.13 : -0.15);
     }
     for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (clock() - f.t0) / f.dur; if (q >= 1 || q < 0) { scene.remove(f.mesh); fx.splice(i, 1); } else f.update(q, clock() - f.t0); }

@@ -1,1 +1,0 @@
-var e=[[`cheese`,`치즈`,`#ef8f35`],[`mack`,`고등어`,`#5f7fb5`],[`berry`,`딸기`,`#e5709a`],[`tux`,`턱시도`,`#4a4a5c`],[`calico`,`삼색`,`#b8603f`],[`black`,`까망`,`#6d5a8c`]];export{e as t};
