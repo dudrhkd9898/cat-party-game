@@ -3,13 +3,15 @@ import { startSfx } from './sfx.js';
 startSfx('tv');
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig } from './felt-doll.js';
+import { soloTeam, watching } from './solo-team.js';
 import { runBellGame, BELL_CSS, BELL_COLOR } from './bell-game.js';
 import { createMic } from './mic.js';
 const st = document.createElement('style'); st.textContent = BELL_CSS; document.head.appendChild(st);
 const Q = new URLSearchParams(location.search), K = ['cheese', 'mack', 'berry', 'tux'], NAME = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' }, view = document.getElementById('view'), pad = document.getElementById('pad'), mic = createMic();
 const [fabrics, rig] = [createFabrics(), await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true })]; document.getElementById('loading').remove(); window.__ready = true;
 const opt = { host: view, pad, kinds: K, rig, fabrics, mic, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
-if (Q.has('watch')) { document.body.classList.add('watch'); for (;;) await runBellGame(opt); }
+const solo = () => soloTeam('bell', { kinds: K });
+if (Q.has('watch')) { watching(true); for (;;) await runBellGame({ ...opt, team: solo() }); }
 let note = '', last = null;
 for (;;) {
   pad.innerHTML = `<div class="menu"><p>까만 배 안에서는 <b>소리를 내야 보여요.</b> 방울을 주워 내 색 바구니에 넣으세요. 귀신은 소리를 듣고 와요.</p>
@@ -20,5 +22,5 @@ for (;;) {
   const a = await new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; ok(b.dataset.a); } }; });
   if (a === 'mic') { note = mic.on ? '' : (await mic.start()) ? '' : mic.why + '. 버튼으로 할 수 있어요.'; continue; }
   try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch {}
-  document.body.classList.toggle('watch', a === 'watch'); last = await runBellGame({ ...opt, human: a === 'watch' ? null : a }); document.body.classList.remove('watch');
+  watching(a === 'watch'); last = await runBellGame({ ...opt, human: a === 'watch' ? null : a, team: solo() }); watching(false);
 }

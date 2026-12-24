@@ -141,8 +141,8 @@ export async function runHideGame(o) {
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font-size:11px';
     tag.textContent = team ? '' : (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
     // 기력 막대(이름 아래): 줄어들면 보이고, 가득 차면 숨김. 탈진하면 깜빡임
-    const sta = document.createElement('div'); sta.style.cssText = 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
-    const staIn = document.createElement('div'); staIn.style.cssText = 'height:100%;width:100%;background:#eee'; sta.appendChild(staIn); tag.appendChild(sta);
+    const sta = document.createElement('div'); sta.style.cssText = team ? 'width:4.2cqw;height:.8cqw;margin:.35cqw auto 0;border:.18cqw solid #fff;border-radius:9cqw;overflow:hidden;background:#2a3278;box-shadow:0 0 0 .1cqw #12143a,0 .22cqw 0 .1cqw #12143a' : 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
+    const staIn = document.createElement('div'); staIn.style.cssText = `height:100%;width:100%;background:${team ? 'linear-gradient(180deg, #fff0a0, #ffb52e 50%, #f5761a)' : '#eee'}`; sta.appendChild(staIn); tag.appendChild(sta);
     cats[p.kind] = { ...c, lamp, tag, sta, staIn };
   }
   // 밤 반딧불이 무리(규칙 G.S.ff): 작은 빛 점 7개 + 둘레를 밝히는 점빛
@@ -362,7 +362,7 @@ export async function runHideGame(o) {
         const sq = p.king ? 1 : p.sta / HIDE.HAM_STA;
         c.sta.style.visibility = !p.king && (sq < 0.999 || p.exh > 0) ? 'visible' : 'hidden';
         c.staIn.style.width = `${Math.round(sq * 100)}%`;
-        c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#555' : '#fff') : '#eee';
+        c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#555' : '#fff') : team ? 'linear-gradient(180deg, #fff0a0, #ffb52e 50%, #f5761a)' : '#eee';
         if (p.kind === human && padSta) { padSta.style.width = `${Math.round(sq * 100)}%`; padSta.style.background = p.exh > 0 ? '#666' : '#eee'; }
         if (show) { tmp.copy(W(p.x, p.y, lift + (p.king ? 0.3 : 0.5))).project(cam); c.tag.style.left = `${(tmp.x * 0.5 + 0.5) * rect.width}px`; c.tag.style.top = `${(-tmp.y * 0.5 + 0.5) * rect.height}px`; }
       }

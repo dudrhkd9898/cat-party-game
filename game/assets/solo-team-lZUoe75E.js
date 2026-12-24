@@ -1,0 +1,6 @@
+import{i as e}from"./board-mini-DhjVhGLq.js";import{t}from"./mini-hud-BlC0JBq7.js";var n={cheese:`치즈`,mack:`고등어`,berry:`딸기`,tux:`턱시도`},r={cheese:`#ef9a3d`,mack:`#6f86b5`,berry:`#e8709a`,tux:`#4b4a5e`};document.head.append(Object.assign(document.createElement(`style`),{textContent:`
+@font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: block; }
+:root { --cream: #fff4da; --ink: #5a3427; }
+#view { container-type: size; }
+body.watch { background: #2a2348; } body.watch #pad { display: none; } body.watch #view { flex: none; margin: auto; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; }`}));var i=e=>{document.body.classList.toggle(`watch`,e),dispatchEvent(new Event(`resize`))};function a(i,{kinds:a,teams:o=null,king:s=null}){let c=Object.fromEntries(a.map((e,t)=>[e,{kind:e,name:n[e],color:r[e],slot:t}])),l=e=>`${c[e].slot+1}P ${c[e].name}`,u=()=>{},d=null;return{game:i,look:c,teams:o,king:s,who:l,speed:1,demo:0,scenes:!1,stop:!1,ready:()=>[0,0],open:u,crew:u,begin:()=>({}),read:()=>null,button:u,calibrate:u,live:()=>!1,map:u,sync:u,buzz:u,result:n=>d||=e({info:t[i],team:!!o,teams:o,king:s,look:c,human:()=>!0,who:l},n)}}export{i as n,a as t};

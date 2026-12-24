@@ -319,7 +319,7 @@ export async function runFishGame(o) {
   };
   /** 휴대폰 화면(레버 바꾸기 때 다시 그림) */
   function buildPad(swapped = false) {
-    if (team) return;
+    if (team && !human) return;
     if (!human) { pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 레버를 움직여요</p>`; return; }
     vert = me.axis === 'y';
     input.bar = 0; input.beta0 = null; barId = null;

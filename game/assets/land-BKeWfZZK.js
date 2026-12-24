@@ -1,4 +1,0 @@
-var e=[[`cheese`,`치즈`,`#ef8f35`],[`mack`,`고등어`,`#5f7fb5`],[`berry`,`딸기`,`#e5709a`],[`tux`,`턱시도`,`#4a4a5c`],[`calico`,`삼색`,`#b8603f`],[`black`,`까망`,`#6d5a8c`]],t=`
-.lands { position: fixed; inset: 0; overflow: hidden; container-type: size; }
-.land { position: absolute; left: 0; top: 0; width: 100cqw; height: 100cqh; }
-@container (orientation: portrait) { .land { left: 100cqw; width: 100cqh; height: 100cqw; transform-origin: 0 0; transform: rotate(90deg); } }`;function n(e){let t=document.createElement(`div`),n=document.createElement(`div`);return t.className=`lands`,n.className=`land`,t.append(n),e.append(t),n}function r(e,t,n){let r=e.getBoundingClientRect(),i=e.closest(`.lands`);return i&&i.clientWidth<i.clientHeight?[n-r.top,r.right-t,r.height,r.width]:[t-r.left,n-r.top,r.width,r.height]}export{e as i,n,r,t};

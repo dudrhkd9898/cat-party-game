@@ -1,14 +1,15 @@
-// 바다 뗏목 미니게임 단독 시험 페이지 (휴대폰 하나: 나 1마리 + 컴퓨터 3마리, 또는 관전). ?watch=1 바로 관전(글 없이 화면 가득)
+// 바다 뗏목 미니게임 단독 시험 페이지 (휴대폰 하나: 나 1마리 + 컴퓨터 3마리, 또는 관전). ?watch=1 바로 관전(화면 가득)
 import { startSfx } from './sfx.js';
 startSfx('tv');
 import { createFabrics } from './from-quilt/fabric.js';
 import { loadDollRig } from './felt-doll.js';
 import { CAVE_CSS } from './cave-game.js';
 import { HOCKEY_CSS } from './hockey-game.js';
+import { soloTeam, watching } from './solo-team.js';
 import { runRaftGame, RAFT_CSS } from './raft-game.js';
 
-const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS + RAFT_CSS; st.textContent += 'body.watch #pad, body.watch .cave-hud { display: none; }'; document.head.appendChild(st);
-const WATCH = new URLSearchParams(location.search).has('watch'); document.body.classList.toggle('watch', WATCH);
+const st = document.createElement('style'); st.textContent = CAVE_CSS + HOCKEY_CSS + RAFT_CSS; document.head.appendChild(st);
+const WATCH = new URLSearchParams(location.search).has('watch'); watching(WATCH);
 const NAMES = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱시도' };
 const COLOR = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
 const KINDS = ['cheese', 'mack', 'berry', 'tux'];
@@ -26,5 +27,5 @@ for (;;) {
     <p>누구로 할까요? (나머지 3마리는 컴퓨터)</p>
     <div class="grid">${KINDS.map((k) => `<button class="cat" data-act="${k}">${tag(k)}</button>`).join('')}</div>
     <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
-  last = await runRaftGame({ host: view, pad, kinds: KINDS, human: a === 'watch' ? null : a, rig, fabrics });
+  watching(a === 'watch'); last = await runRaftGame({ host: view, pad, kinds: KINDS, human: a === 'watch' ? null : a, rig, fabrics, team: soloTeam('raft', { kinds: KINDS }) }); watching(WATCH);
 }

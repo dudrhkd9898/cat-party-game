@@ -233,7 +233,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   const kd = (e) => { if (!e.repeat) onKey(e, true); }, ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const padOld = pad?.innerHTML;
-  if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (human) {
+  if (team && !human) { /* 조작은 휴대폰(team.read)에서 */ } else if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns"><button class="cjump">점프</button><button class="cpush rpush" style="background:${COLOR[human]}">냥!<i></i></button></div>
       <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 뗏목에서 끝까지 버티기! 점프(또는 휴대폰 위로 휘두르기)로 파도를 넘고, 냥!으로 앞 고양이를 밀어요. 빨간 칸 = 상어가 씹을 칸, 주황 칸 = 물고기가 부술 칸 · 빠지면 물귀신이 되어 냥!으로 폴짝 = 파문</p></div>`;
@@ -255,7 +255,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   }
   const mo = createMotion({ onJump: () => { input.jump = true; } });
   const onMotion = (ev) => mo.read(ev);
-  if (!team) addEventListener('devicemotion', onMotion);
+  if (!team || human) addEventListener('devicemotion', onMotion);
   /** 휴대폰 버튼 둘이 지금 하는 일(점프, 밀치기). 물귀신은 하나(폴짝) */
   function buttonsOf(k) {
     const p = P(k); if (p.ghost) return [{ mode: 'ghost', left: p.ghostCd, of: RAFT.GHOST_CD }]; if (p.sinkT >= 0) return [{ mode: 'sink', left: RAFT.SINK_T - p.sinkT, of: RAFT.SINK_T }];

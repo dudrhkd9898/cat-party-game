@@ -90,13 +90,13 @@
       #bitem.on { opacity: 1; transform: translateX(-50%) rotate(var(--r)); }
       #bitem b { display: block; font-weight: 400; font-size: 3.4cqw; line-height: 1.2; }
       #bitem span { font: 1.9cqw/1.3 'Jua', sans-serif; }
-      #bduel { position: absolute; left: 50%; bottom: 5cqh; width: 72cqw; display: none; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.4cqw; transform: translateX(-50%); font-size: 2.2cqw; line-height: 1; }
+      #bduel { --g: 4cqw; position: absolute; left: 50%; bottom: 6cqh; width: 82cqw; display: none; grid-template-columns: auto 1fr auto; align-items: center; gap: 2.7cqw; transform: translateX(-50%); font-size: 2.2cqw; line-height: 1; }
       #bduel.on { display: grid; }
-      #bduel b { padding: .8cqw 1.4cqw .7cqw; border-radius: 9cqw; background: var(--a); color: #fff; font-weight: 400; }
-      #bduel i + b { background: var(--b); }
-      #bduel i { display: block; height: 3.4cqw; border: .35cqw solid var(--ink); border-radius: 9cqw; background: var(--b); overflow: hidden; }
-      #bduel u { display: block; width: 50%; height: 100%; background: var(--a); }
-      #bduel em { position: absolute; left: 50%; bottom: 5cqw; transform: translateX(-50%); font-size: 5cqw; font-style: normal; color: #fff; -webkit-text-stroke: 1cqw var(--ink); paint-order: stroke; }
+      #bduel b { padding: .8cqw 1.4cqw .7cqw; border-radius: 9cqw; background: var(--c); color: #fff; font-weight: 400; white-space: nowrap; }
+      #bduel .bar { position: relative; height: var(--g); --p: 50%; }
+      #bduel .side { position: absolute; top: 0; bottom: 0; background: var(--c); } #bduel .side.a { left: 0; right: calc(100% - var(--p)); border-radius: 9cqw 0 0 9cqw; } #bduel .side.b { left: var(--p); right: 0; border-radius: 0 9cqw 9cqw 0; }
+      #bduel .hit { position: absolute; left: var(--p); top: 50%; width: 0; height: 0; }
+      #bduel em { position: absolute; left: 50%; bottom: 7.4cqw; transform: translateX(-50%); font-size: 5cqw; font-style: normal; color: #fff; -webkit-text-stroke: 1cqw var(--ink); paint-order: stroke; }
       .cube { position: absolute; inset: 0; transform-style: preserve-3d; }
       .face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 1.8cqw; background: #ffedcc; box-shadow: inset 0 0 0 .22cqw #e6cfa6; color: #5a3427; font-size: 6cqw; line-height: 1; }
       .f1 { transform: translateZ(3.9cqw); }

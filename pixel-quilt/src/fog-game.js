@@ -123,7 +123,7 @@ export async function runFogGame(o) {
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   let stickEl = null, knob = null, stickId = null, lightBtn = null, grabBtn = null, nearBar = null, gyBtn = null, sensEl = null;
-  if (team || RM) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 미로에서 찾고 쫓아요</p>`;
+  if ((team && !human) || RM) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 미로에서 찾고 쫓아요</p>`;
   else if (me.role === 'run' || me.role === 'mon') {
     const run = me.role === 'run', tc = FOG_TEAM[me.team], mate = S.players.find((q) => q.team === me.team && q !== me);
     pad.innerHTML = `<div class="cave-pad fpad">

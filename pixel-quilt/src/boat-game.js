@@ -383,8 +383,6 @@ export async function runBoatGame(o) {
     fx.push({ mesh: m, t0: clock(), dur, update: (q) => { m.scale.setScalar(r0 + (r1 - r0) * q); m.material.opacity = 0.85 * (1 - q); } });
   }
   const clock = () => S.t - Math.max(0, S.pre);
-  const toasts = [];
-  const toast = (team, text, color = '#fff') => { toasts.push({ team, text, color, at: clock() }); if (toasts.length > 30) toasts.shift(); };
   const shakeT = [-9, -9], shakeK = [1, 1], strokeAt = {};
   const kick = (t, k = 1) => { shakeT[t] = S.t; shakeK[t] = k; };
 
@@ -405,11 +403,11 @@ export async function runBoatGame(o) {
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   let gTank = null, swL = null, swR = null;
-  if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 노를 젓고 물대포를 쏴요</p>`;
+  if (team && !human) { /* 조작은 휴대폰(team.read)에서 */ } else if (!human) pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 둘씩 짝지어 노를 젓고 물대포를 쏴요</p>`;
   else if (me.role === 'drive') {
     const tc = BOAT_TEAM[me.team];
     pad.innerHTML = `<div class="bpad drive">
-      <div class="mrole" style="border-color:${tc.color}"><b>🚣</b><span>너는 <b>운전</b> · ${tc.name}<br><small>${NAMES[mate.kind]}(컴퓨터)가 물대포 · 두 엄지로 같이 쓸면 영차!</small></span></div>
+      <div class="mrole" style="border-color:${tc.color}"><b>🚣</b><span>너는 <b>운전</b> · ${tc.name}<br><small>${NAMES[mate.kind]}(컴퓨터)가 물대포 · 두 엄지로 같이 쓸면 더 빨라요</small></span></div>
       <div class="swipe" data-s="L"><b>⬅</b>왼쪽 노<small>아래로 쓸기<br>→ 오른쪽으로 돎</small></div>
       <div class="swipe" data-s="R"><b>➡</b>오른쪽 노<small>아래로 쓸기<br>→ 왼쪽으로 돎</small></div>
       <p class="chint">키보드: A·D = 왼쪽·오른쪽 노, W = 둘 다</p></div>`;
@@ -507,37 +505,28 @@ export async function runBoatGame(o) {
     const b = e.team != null ? S.boats[e.team] : null;
     const zb = b ? b.z : 0;
     switch (e.type) {
-      case 'stroke': { strokeAt[e.who] = performance.now(); bobKick(e.team, e.sync ? { p: 1.4, y: 0.7 } : { r: e.side === 'L' ? 0.9 : -0.9, p: 0.6, y: 0.35 }); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { toast(e.team, '영차!', '#ffe27a'); ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
-      case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', trunk: '#8a7a66', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); toast(e.team, { balloon: '펑!', log: '통나무 부숨!', branch: '가지 부숨!', trunk: '줄기 부숨!', hive: '벌집 떨어짐!', stal: '종유석 부숨!' }[e.kind], '#ffe27a'); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
+      case 'stroke': { strokeAt[e.who] = performance.now(); bobKick(e.team, e.sync ? { p: 1.4, y: 0.7 } : { r: e.side === 'L' ? 0.9 : -0.9, p: 0.6, y: 0.35 }); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
+      case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', trunk: '#8a7a66', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
       case 'swept': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, e.kind === 'branch' ? '#bfc4b8' : '#8a7a66', 8, 0.05, 0.8, 1.0); break;
-      case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); toast(e.team, '철썩! 얼얼…', '#9fdcf0'); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
+      case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
       case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
       case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
-      case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; { const f = fxS[e.team]; f.lip = false; f.recover = true; kick(e.team, 1.8); fxPlay(e.team, [['zoom', 1.0, 0.2, 'backOut'], ['off', 0, 0.28, 'backOut']]); } bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); toast(e.team, '첨벙!!', '#ffffff'); kick(e.team, 1 + k * 1.5); break; }
-      case 'dry': toast(e.team, '수압 바닥!', '#ff9a8a'); break;
-      case 'treefall': for (const t of [0, 1]) if (Math.abs(S.boats[t].prog - e.s) < 36) toast(t, '나무가 쓰러져요!', '#ffe27a'); break;
+      case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; { const f = fxS[e.team]; f.lip = false; f.recover = true; kick(e.team, 1.8); fxPlay(e.team, [['zoom', 1.0, 0.2, 'backOut'], ['off', 0, 0.28, 'backOut']]); } bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); kick(e.team, 1 + k * 1.5); break; }
       case 'treedown': ring(e.x, e.y, zAt(e.x, e.y), 0.3, 2.6, '#ffffff', 0.8); for (const t of [0, 1]) if (Math.hypot(S.boats[t].x - e.x, S.boats[t].y - e.y) < 8) kick(t, 1.3); break;
-      case 'wave': bobKick(e.team, { y: 1.2, r: Math.random() < 0.5 ? 1.6 : -1.6 }); toast(e.team, '출렁!', '#ffffff'); break;
-      case 'stalwarn': for (const t of [0, 1]) if (S.boats[t].path === 1) toast(t, '위를 봐!', '#ff8a7a'); break;
+      case 'wave': bobKick(e.team, { y: 1.2, r: Math.random() < 0.5 ? 1.6 : -1.6 }); break;
       case 'stalstuck': { const row = S.rows.find((r) => r.s === e.s); for (const st of row.stals) ring(st.x, st.y, row.q.z, 0.1, 0.7, '#ffffff', 0.5); break; }
-      case 'bees': toast(e.team, '벌떼다!', '#ffd23f'); break;
       case 'fall': { b.fallT = S.t; const f = fxS[e.team], air = Math.sqrt((2 * 10) / BOAT.G), dropIn = Math.min(0.22, air * 0.25); f.recover = false;
-        fxPlay(e.team, [['zoom', 1.18, dropIn, 'quintOut'], ['off', 1.5, dropIn, 'cubicOut']]); } toast(e.team, '으아아 폭포다!', '#ffffff'); break;
-      case 'whirl': toast(e.team, '빙글빙글~', '#bfeaf4'); break;
-      case 'whirlend': toast(e.team, '휴, 빠져나왔다', '#ffffff'); break;
-      case 'lift': bobKick(e.team, { y: 1, p: 1.5 }); toast(e.team, '펑! 하늘로', '#ffffff'); kick(e.team); break;
+        fxPlay(e.team, [['zoom', 1.18, dropIn, 'quintOut'], ['off', 1.5, dropIn, 'cubicOut']]); } break;
+      case 'lift': bobKick(e.team, { y: 1, p: 1.5 }); kick(e.team); break;
       case 'land': bobKick(e.team, { y: -1.8, p: -1.5, dunk: true }); ring(e.x, e.y, zb, 0.2, 1.0, '#ffffff', 0.6); break;
       case 'geyser': { const g = S.geysers.find((x) => x.x === e.x); burst(e.x, e.y, zAt(e.x, e.y) + 0.3, '#f3f7f8', 8, 0.05, 0.4, 2.2); void g; break; }
-      case 'wheel': bobKick(e.team, { y: -1.2, r: Math.random() < 0.5 ? 2 : -2, dunk: true }); toast(e.team, '철퍼덕!', '#ffffff'); kick(e.team, 1.3); break;
-      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': bobKick(e.team, { p: -2.2, y: 0.5, r: (Math.random() - 0.5) * 2.6 }); toast(e.team, ['쿵!', '우당탕!', '쾅!'][Math.floor(Math.random() * 3)]); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
-      case 'hop': bobKick(e.team, { p: 1.8, y: 0.4 }); toast(e.team, ['통!', '훌쩍!', '붕!'][Math.floor(Math.random() * 3)]); burst(e.x, e.y, zb + 0.15, '#e8f1f3', 6, 0.04, 0.5); break;
+      case 'wheel': bobKick(e.team, { y: -1.2, r: Math.random() < 0.5 ? 2 : -2, dunk: true }); kick(e.team, 1.3); break;
+      case 'rock': case 'trunk': case 'dam': case 'stal': case 'crown': case 'log': bobKick(e.team, { p: -2.2, y: 0.5, r: (Math.random() - 0.5) * 2.6 }); kick(e.team, 1.2); burst(e.x, e.y, zb + 0.1, '#ffffff', 7, 0.04, 0.6); break;
+      case 'hop': bobKick(e.team, { p: 1.8, y: 0.4 }); burst(e.x, e.y, zb + 0.15, '#e8f1f3', 6, 0.04, 0.5); break;
       case 'thud': { const k = e.k ?? 0.5; bobKick(e.team, { y: -0.8 - k * 1.5, p: -1 - k * 2, r: (Math.random() - 0.5) * 2 * k, dunk: k > 0.4 }); if (k > 0.35) { kick(e.team, 0.3 + k * 0.5); ring(e.x, e.y, zb, 0.15, 0.9, '#ffffff', 0.5); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 4 + Math.round(k * 6), 0.035, 0.5); } break; }
       case 'bank': bobKick(e.team, { r: (b.lat > 0 ? -1 : 1) * 1.1, p: -0.5 }); kick(e.team, 0.6); burst(e.x, e.y, zb + 0.05, '#e8f1f3', 5, 0.035, 0.4); break;
-      case 'duck': toast(e.team, '꽥꽥!', '#ffffff'); break;
-      case 'fishhit': toast(e.team, '파닥!', '#f2b07a'); break;
-      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 8, 0.04, 0.5); toast(0, '쾅!'); toast(1, '쾅!'); for (const t of [0, 1]) { kick(t, 1.2); bobKick(t, { r: t ? 1.6 : -1.6, y: 0.4 }); } break;
-      case 'finish': toast(e.team, '도착!', '#ffe27a'); { const q = C.at(3, C.FIN); burst(q.x, q.y, q.z + 1.2, BOAT_TEAM[e.team].color, 20, 0.05, 1.2); } break;
-      case 'go': toast(0, '출발!', '#ffe27a'); toast(1, '출발!', '#ffe27a'); break;
+      case 'bump': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, '#ffffff', 8, 0.04, 0.5); for (const t of [0, 1]) { kick(t, 1.2); bobKick(t, { r: t ? 1.6 : -1.6, y: 0.4 }); } break;
+      case 'finish': { const q = C.at(3, C.FIN); burst(q.x, q.y, q.z + 1.2, BOAT_TEAM[e.team].color, 20, 0.05, 1.2); } break;
       default:
     }
   }
@@ -553,11 +542,10 @@ export async function runBoatGame(o) {
     const cross = v.z < 1 ? `<div class="xh${lock ? ' lock' : ''}${gunP.firing ? ' shoot' : ''}" style="left:${cx}%;top:${cy}%"></div>` : '';
     const tank = `<div class="btank${gunP.dry ? ' dry' : ''}"><i style="width:${(gunP.tank / BOAT.TANK) * 100}%"></i><span>${icon('drop')}</span></div>`;
     const crew = S.players.filter((p) => p.team === ti).map((p) => `<i style="background:${COLOR[p.kind]}"></i>${NAMES[p.kind]}${p.kind === human ? '(나)' : ''} ${ROLE[p.role]}`).join(' · ');
-    const tl = team ? '' : toasts.filter((o) => o.team === ti && clock() - o.at < 1.1).slice(-3).map((o, i) => `<div class="mtoast" style="left:50%;top:${30 + i * 7 - ((clock() - o.at) / 1.1) * 6}%;color:${o.color}">${o.text}</div>`).join('');
     const bees = S.t - b.beeT < 2.5 ? `<div class="bees">${Array.from({ length: 26 }, (_, i) => `<b style="left:${(i * 37 + Math.sin(nowMs / 90 + i) * 6) % 100}%;top:${(i * 53 + Math.cos(nowMs / 70 + i * 2) * 8) % 100}%"></b>`).join('')}</div>` : '';
     const warn = team && [...S.trees.filter((q) => q.state === 'fall' && Math.abs(b.prog - q.s) < 36), ...S.rows.filter((q) => q.state === 'warn' && b.path === 1 && q.s > b.s && q.s - b.s < 26)].length ? `<div class="warn" style="animation-delay:-${(nowMs / 1000 % 60).toFixed(2)}s">${icon('up')}</div>` : '';
     const done = team ? (b.done >= 0 ? `<div class="bdone">${icon('flag')}</div>` : warn) : b.done >= 0 ? `<div class="bdone">${S.winner === ti ? '🏁 1등 도착!' : '🏁 도착'}</div>` : '';
-    return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.boat.tints[ti]};border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="${team ? '' : `background:${BOAT_TEAM[ti].color}`}">${BOAT_TEAM[ti].name}<small>${team ? crewT(ti) : crew}</small></div>${tank}${cross}${tl}${bees}${done}</div>`.replace(team ? BOAT_TEAM[ti].name : '\0', '');
+    return `<div class="bhalf" style="left:${ti * 50}%;--c:${INFO.boat.tints[ti]};border-color:${BOAT_TEAM[ti].color}"><div class="bteam" style="${team ? '' : `background:${BOAT_TEAM[ti].color}`}">${BOAT_TEAM[ti].name}<small>${team ? crewT(ti) : crew}</small></div>${tank}${cross}${bees}${done}</div>`.replace(team ? BOAT_TEAM[ti].name : '\0', '');
   };
   const hudHTML = () => {
     const nowMs = performance.now(), Wd = wrap.clientWidth, Hd = wrap.clientHeight;
@@ -734,7 +722,6 @@ export const BOAT_CSS = `
 .boat-hud .xh.lock{width:36px;height:36px;margin:-18px 0 0 -18px;border-color:#ffd23f}
 .boat-hud .xh.lock::after{background:#ffd23f}
 .boat-hud .xh.shoot{border-style:dashed}
-.boat-hud .mtoast{position:absolute;transform:translate(-50%,-100%);font-size:20px;font-weight:700;white-space:nowrap;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}
 .boat-hud .bees{position:absolute;inset:0;background:rgba(255,210,63,.18)}
 .boat-hud .bees b{position:absolute;width:12px;height:9px;background:#2b2a1e;border:2px solid #ffd23f;border-radius:50%}
 .boat-hud .bdone{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:22px;font-weight:700;color:#ffe27a;text-shadow:2px 0 #2b2a33,-2px 0 #2b2a33,0 2px #2b2a33,0 -2px #2b2a33}

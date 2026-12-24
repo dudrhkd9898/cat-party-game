@@ -6,6 +6,7 @@ startSfx('tv');
 import { CAVE_CSS } from './cave-game.js';
 import { MAZE_CSS } from './maze-game.js';
 import { BOAT_CSS } from './boat-game.js';
+import { soloTeam, watching } from './solo-team.js';
 import { runFogGame, FOG_CSS, FOG_TEAM } from './fog-game.js';
 import { FOG_ROLE } from './game/fog-rules.js';
 
@@ -17,7 +18,7 @@ const SLOT = { run: 0, look: 1, mon: 2, mlook: 3 };
 const Q = new URLSearchParams(location.search);
 const view = document.getElementById('view'), pad = document.getElementById('pad');
 document.getElementById('loading').remove();
-window.__ready = true;
+window.__ready = true; const WATCH = Q.has('watch'); watching(WATCH);
 const tag = (k) => `<i class="dot" style="background:${COLOR[k]}"></i>${NAMES[k]}`;
 function ask(html) { pad.innerHTML = html; return new Promise((res) => pad.onclick = (e) => { const b = e.target.closest('button[data-act]'); if (b) { pad.onclick = null; res(b.dataset.act); } }); }
 /** 나를 그 역할 자리에 두고 나머지는 섞음 */
@@ -33,7 +34,7 @@ if (Q.has('t')) {
 } else {
   let last = null;
   for (;;) {
-    const a = Q.has('watch') && !last ? 'watch' : await ask(`<h3>🌫 안개 미로 · 2대2 <small>3판 격자 미로</small></h3>
+    const a = WATCH ? 'watch' : await ask(`<h3>🌫 안개 미로 · 2대2 <small>3판 격자 미로</small></h3>
       <p>밤 격자 미로(막다른 길 없는 바둑판, 벽은 키보다 높은 생울타리), 길 위에 덤불 10개. <b>탈출 팀</b> = 탈출 고양이(조이스틱) + 시점(휴대폰을 돌려 화면·초록 손전등 방향, 켜고 끄기). 노랑·파랑 물건은 손전등으로 비춰야만 보여요. 3개를 다 모으면 바깥 테두리 한 곳에 출구가 열려요. 손전등은 연달아 5초까지, 다 쓰면 2.5초 만에 다시 차요(화면 오른쪽 위 게이지).</p>
       <p>고양이가 멈추면 유령 눈에 안 보이지만(아주 가까우면 보임) 내 화면도 바깥부터 어두워져요. 덤불에 들어가면 유령 눈에 안 보여요. 유령은 손전등을 켰을 때만 내 화면에 보이고, 가까우면 휴대폰이 떨려요. 유령이 이쪽을 볼 때 손전등으로 눈을 1초 비추면 유령이 2초 동안 눈부셔 멈춰요.</p>
       <p><b>유령 팀</b> = 유령(조금 빠름) + 유령 시점·잡기. 초록 빛줄기와 빛이 닿은 곳, 가까이에서 움직이는 고양이를 쫓아요. 시점을 고양이 쪽으로 돌리면 ✋ 표시가 켜지고, 누르면 잡아요. 두 번 잡거나 90초가 지나면 유령 팀 승리.</p>
@@ -45,6 +46,6 @@ if (Q.has('t')) {
       <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
     const role = a === 'watch' ? null : a;
     const { teams, human } = lineup(role);
-    last = await runFogGame({ host: view, pad, teams, human, role });
+    watching(!human); last = await runFogGame({ host: view, pad, teams, human, role, team: soloTeam('fog', { kinds: KINDS, teams }) }); watching(WATCH);
   }
 }
