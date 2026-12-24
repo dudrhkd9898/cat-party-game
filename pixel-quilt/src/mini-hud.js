@@ -9,6 +9,7 @@ const BLUE = ['#3f7fc4', '#c9573f'], LEVER = [{ v: 'x', b: '좌우', s: '쟁반�
 export const INFO = {
   potato: { name: '뜨거운 군고구마', btn: { throw: '던지기', wait: '아직 못 던져요', stuck: '못 던져요', doom: '빗나갔어요', dash: '돌진', pallet: '판자 넘기기', ghost: '붙잡기' }, pad: ['던지기, 돌진'], hot: 'throw', how: ['고구마는 언제 터질지 몰라요', '들고 있으면 버튼을 누르거나 휴대폰을 휘둘러 던져요', '못 맞히면 나에게 돌아와 터져요', '끝까지 남으면 1등'] },
   raft: { name: '바다 뗏목', btn: { jump: '점프', push: '밀치기', ghost: '폴짝', sink: '풍덩' }, pad: ['점프', '밀치기'], up: true, how: ['뗏목에서 끝까지 버티면 1등', '빨간 칸은 상어가, 주황 칸은 물고기가 부숴요', '파도가 오면 점프하거나 휴대폰을 위로 휘둘러요', '빠지면 물귀신이 되어 물결로 밀어요'] },
+  bell: { name: '방울 훔치기', btn: { wave: '냥', rope: '대포 쏘기', shake: '흔들기' }, pad: ['냥'], mic: true, sneak: true, how: ['소리를 내야 앞이 보여요', '방울을 주워 내 색 바구니에 넣어요', '유령은 소리를 듣고 와요. 잡히면 방울을 다 쏟아요', '조이스틱을 살짝 밀면 살금살금 걸어요'] },
   fish: { name: '물고기 선별 기계', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [LEVER, LEVER], btn: { hop: '톡', hopnow: '같이 톡' }, how: ['둘이 레버를 하나씩 잡고 쟁반을 기울여요', '물고기를 흰 테 구멍에 넣으면 한 마리', '검은 구멍에 빠지면 바다로 가요', '둘이 같이 톡을 누르면 물고기가 튀어올라요'] },
   boat: { name: '종이배 개울 경주', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [CREW, CREW], drag: [0.0054, 0.005], btn: { fire: '발사', dry: '물이 없어요', center: '가운데로' }, how: ['한 명은 노를 젓고 한 명은 워터볼을 쏴요', '두 엄지를 같이 아래로 쓸면 더 빨라요', '노란 물방울이 뜬 것은 쏴서 부숴요', '결승선에 먼저 닿는 팀이 이겨요'] },
   fog: { name: '안개 미로', teams: ['탈출 팀', '유령 팀'], tints: ['#4a8f5c', '#7a5a8c'], roles: [[{ v: 'run', b: '움직이기', s: '고양이를 움직여 물건 찾기' }, { v: 'look', b: '손전등', s: '휴대폰을 돌려 비추기' }], [{ v: 'mon', b: '움직이기', s: '유령을 움직여 쫓기' }, { v: 'mlook', b: '유령 눈', s: '휴대폰을 돌려 찾고 잡기' }]], drag: [0.012, 0.006],
@@ -25,6 +26,7 @@ const CSS = `
 .mh .top span.has { outline: .35cqw solid #ffd44c; }
 .mh .pin { position: absolute; left: 0; top: 0; padding: .35cqw .75cqw .3cqw; border: .18cqw solid #fff; border-radius: 9cqw; background: var(--c); color: #fff; font-size: 1.35cqw; line-height: 1; will-change: transform; }
 .mh .top span.cat { padding: .5cqw 1.1cqw .4cqw; } .mh .top span.cat:empty { width: 1.2cqw; height: 1.6cqw; box-sizing: border-box; }
+.mh .top em { display: inline-flex; align-items: center; gap: .2cqw; margin-left: .5cqw; font-style: normal; font-size: 1.9cqw; } .mh .top em:first-child { margin-left: 0; } .mh .top em u { text-decoration: none; } .mh .top em .ic { width: 1.9cqw; height: 1.9cqw; color: #ffd23f; stroke-width: 0; }
 .mh .top b { min-width: 2cqw; text-align: center; font-size: 2.2cqw; } .mh .top b.hot { background: #e0584f; }
 .mh .note { display: flex; gap: .3cqw; align-items: center; padding: .4cqw 1.1cqw; border-radius: 9cqw; background: #fff4dae8; } .mh .note:empty { display: none; }
 .ic { width: 1.35em; height: 1.35em; vertical-align: -.32em; fill: currentColor; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; } .ic.no { opacity: .28; }
@@ -91,7 +93,7 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
   useHudCss(); const info = INFO[team.game], L = team.look, el = document.createElement('div'), box = host.parentElement; el.className = 'mh'; closeDemo(box);
   el.innerHTML = `<div class="pins">${kinds.filter(() => PIN).map((k) => `<div class="pin" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</div>`).join('')}</div><div class="top">${kinds.filter(() => names).map((k) => `<span class="cat" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</span>`).join('')}<b></b><div class="note"></div></div><div class="look" hidden></div>`; host.append(el);
   let panel = null; if (demo) { box.classList.add('demo'); host.classList.add('win'); panel = document.createElement('div'); panel.className = 'mpanel'; panel.innerHTML = `<h3>${info.name}</h3><div class="beat"></div><div class="dots"></div><div class="crew"></div><div class="rdy"></div>`; box.append(panel); }
-  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); let was = '', beat = '', crewK = '';
+  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); const label = tops.map((e) => e.innerHTML), nums = []; let was = '', beat = '', crewK = '';
   const once = (key, f) => { if (was !== key) { was = key; f(); } }, canvas = () => host.querySelector('canvas');
   function demoView(scene) {
     const at = scene?.at, [n, all] = team.ready(), T = team.crew?.(), b = scene ? scene.s : 'all', k = JSON.stringify([n, all, T]);
@@ -109,7 +111,7 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
     draw({ phase, scene, t, left, note = '', count, players, holder, ranking, at: pos }) {
       if (phase === 'demo') { demoView(scene); return; }
       const W = el.clientWidth, H = el.clientHeight, sec = left == null ? '' : Math.max(0, Math.ceil(left)); if (clock.dataset.s !== `${sec}`) { clock.dataset.s = `${sec}`; clock.innerHTML = sec === '' ? '' : mix(sec); clock.classList.toggle('hot', sec !== '' && sec <= 10); } if (noteEl.dataset.n !== note) { noteEl.dataset.n = note; noteEl.innerHTML = note; }
-      players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
+      players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (names && p.num != null && nums[i] !== p.num) { const q = tops[i]; q.innerHTML = `${label[i]}<em>${icon('bell')}<u>${mix(p.num)}</u></em>`; if (nums[i] != null) q.animate([{ scale: 1 }, { scale: 1.3, offset: 0.3 }, { scale: 0.95, offset: 0.65 }, { scale: 1 }], 480); nums[i] = p.num; } if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
       if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
       else if (phase === 'end') once('end', () => {
         const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed });

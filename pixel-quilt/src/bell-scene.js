@@ -33,20 +33,20 @@ export const mesh = (n, m) => new THREE.Mesh(typeof n === 'string' ? shape(n) : 
 const HULL = (() => { const s = new THREE.Shape(), a = BELL.W / 2 + 0.16, b = BELL.H / 2 + 0.16; s.moveTo(-a + 0.2, -b); s.lineTo(a - 0.5, -b); s.bezierCurveTo(a + 0.25, -b, a + 0.75, -0.9, a + 0.8, 0); s.bezierCurveTo(a + 0.75, 0.9, a + 0.25, b, a - 0.5, b); s.lineTo(-a + 0.2, b); s.quadraticCurveTo(-a - 0.25, b, -a - 0.28, b - 0.5); s.lineTo(-a - 0.28, -b + 0.5); s.quadraticCurveTo(-a - 0.25, -b, -a + 0.2, -b); return s; })();
 
 export async function buildShip(scene, S, colors) {
-  const echoShip = (c, o = {}) => echoMat(c, { glow: 0.014, ...o });      // 배의 뼈대는 소리가 없어도 아주 희미하게(길을 잃지 않게). 방울·함정·귀신은 소리가 닿아야만 보임
+  const echoShip = (c, o = {}) => echoMat(c, o);      // 소리가 닿지 않으면 배도 안 보임(참고 영상처럼 완전히 까맣게)
   const ship = new THREE.Group(); scene.add(ship); const wood = echoShip('#ffffff'), add = (n, x, y, ry = 0, m = echoShip('#ffffff'), h = 0) => { const o = mesh(n, m); o.position.copy(W(x, y, h)); o.rotation.y = ry; ship.add(o); return o; };
   const floor = new THREE.Mesh(new THREE.ShapeGeometry(HULL, 24).rotateX(-PI / 2), echoShip('#ffffff', { fill: 0.5 })); ship.add(floor);
   const pts = HULL.getPoints(24).map((p) => W(p.x, p.y, 0)); pts.pop(); const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.1);
   const rail = echoShip('#ffffff'); for (const [h, r] of [[0.05, 0.05], [0.24, 0.035]]) { const o = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, r, 8, true), rail); o.position.y = h; ship.add(o); }
-  const WH = 0.27; ship.add(new THREE.Mesh(join(WALLS.map(([a, b, c, d]) => at(box(c - a, WH, d - b), (a + c) / 2, WH / 2, -(b + d) / 2))), wood));
+  const WH = 0.33; ship.add(new THREE.Mesh(join(WALLS.map(([a, b, c, d]) => at(box(c - a, WH, d - b), (a + c) / 2, WH / 2, -(b + d) / 2))), wood));
   // 바깥 벽(안쪽 네모)
-  { const a = BELL.W / 2 + 0.04, b = BELL.H / 2 + 0.04; ship.add(new THREE.Mesh(join(at(box(a * 2, 0.42, 0.08), 0, 0.21, -b), at(box(a * 2, 0.1, 0.08), 0, 0.05, b), at(box(0.08, 0.2, b * 2), -a, 0.1, 0), at(box(0.08, 0.2, b * 2), a, 0.1, 0)), echoMat('#ffffff'))); }
+  { const a = BELL.W / 2 + 0.04, b = BELL.H / 2 + 0.04; ship.add(new THREE.Mesh(join(at(box(a * 2, 0.78, 0.08), 0, 0.39, -b), at(box(a * 2, 0.1, 0.08), 0, 0.05, b), at(box(0.08, 0.2, b * 2), -a, 0.1, 0), at(box(0.08, 0.2, b * 2), a, 0.1, 0)), echoMat('#ffffff'))); }
   for (const p of POSTS) { const q = add(p.kind, p.x, p.y, p.kind === 'cannon' ? (p.y > 0 ? PI : 0) : p.kind === 'chest' ? (p.x > 0 ? -PI / 2 : PI / 2) : p.x * 0.7 + p.y); if (p.kind === 'cannon') q.name = 'cannon' + CANNONS.findIndex((c) => c.y === p.y); }
-  for (const x of [-4.1, -3.4, 3.4, 4.1, -1.05, 1.05]) add('porthole', x, BELL.H / 2 - 0.01, 0, undefined, 0.24);
+  for (const x of [-4.1, -3.4, 3.4, 4.1, -1.05, 1.05]) add('porthole', x, BELL.H / 2 - 0.01, 0, undefined, 0.5);
   add('hammock', -3.75, 2.52); add('hammock', 3.75, -1.0, 0.0); add('ladder', 2.35, 2.62); add('ladder', -2.35, 2.62); add('wheel', -5.32, 0, PI / 2);
   { const o = new THREE.Mesh(join(at(cyl(0.05, 0.075, 0.9, 14), 0.45, 0.24, 0, 0, 0, -PI / 2 + 0.12)), echoMat('#ffffff')); o.position.copy(W(5.55, 0)); ship.add(o); }
-  // 바구니 넷: 고양이 색, 늘 은은하게 보임
-  const baskets = S.players.map((p) => { const b = BASKETS[p.home], o = add('basket', b.x, b.y, 0, echoMat(colors[p.kind], { glow: 0.42 })); return o; });
+  // 바구니 넷: 고양이 색. 소리가 닿아야 보임
+  const baskets = S.players.map((p) => { const b = BASKETS[p.home], o = add('basket', b.x, b.y, 0, echoMat(colors[p.kind], { fill: 2 })); return o; });
   // 유령: 사용자 그림으로 만든 모델 그대로, 빨간 선. 눈은 쫓을 때만 켜짐
   const G = await loadProps('ghost'), ghost = new THREE.Group(), red = echoMat('#ff3b46', { fill: 2.6, vc: true }), eyeM = echoMat('#ff4438', { fill: 7, glow: 0 }), bb = new THREE.Box3(); const parts = Object.entries(G); for (const [, g] of parts) bb.union(g.boundingBox); const k = 0.78 / (bb.max.y - bb.min.y), inner = new THREE.Group(); inner.scale.setScalar(k); inner.position.y = -bb.min.y * k; for (const [n, g] of parts) { inner.add(new THREE.Mesh(g.clone().rotateY(PI), red)); } const turn = new THREE.Group(); turn.add(inner); ghost.add(turn); scene.add(ghost);
   return { ship, baskets, ghost: { g: ghost, turn, red, eyeM, names: parts.map((p) => p[0]), bb } };

@@ -7,6 +7,8 @@
 import { mix } from './pad-view.js';
 import { inside } from './land.js';
 import { createMotion } from './game/motion.js';
+import { createMic } from './mic.js';
+import { icon } from './mini-icons.js';
 import { pointDir, fitPoints, guess, toScreen, recenter } from './pointing.js';
 export const MINI_CSS = `
 /* 찰흙 모양(2026-12-24 사용자: 주사위·레버처럼 통통하게, 누르면 말랑하게). 빛은 주사위와 같이 왼쪽 위에서: 위는 밝게, 아래 안쪽은 어둡게, 맨 위에 흐린 반짝임. --k 덩어리 색, --d 그 그늘 */
@@ -48,6 +50,10 @@ export const MINI_CSS = `
 .mn .scene { position: absolute; inset: 0; z-index: 0; isolation: isolate; container-type: size; --ink: #5a3427; --cream: #fff4da; } .mn.scened { background: #080b10; } .mn.scened > :not(.scene) { z-index: 1; } .mn.scened > .aim { z-index: 0; }
 .mn.scened .stick { background: #fff3 !important; box-shadow: none !important; } .mn.scened .aim { inset: 0; background: none !important; box-shadow: none !important; border-radius: 0; font-size: 0; } .mn.scened .who { text-shadow: 0 1px 4px #000, 0 0 10px #000; font-size: 20px; }
 .mn .scene .bhalf.one { width: 100%; } .mn .scene .finfo { left: 50%; bottom: auto; top: 4cqh; transform: translateX(-50%); } .mn .scene .finfo span { font-size: 2.2cqw; } .mn .scene .mtoast { font-size: 3cqw; } .mn .scene .fgauge { left: 50%; right: auto; bottom: 5cqh; margin-left: -12cqw; width: 24cqw; height: 3cqw; } .mn .scene .fgauge span { font-size: 2cqw; line-height: 3.2cqw; } .mn .scene .fgauge small { display: none; } .mn .scene .fgrabmark { width: 11cqw; height: 11cqw; font-size: 3.2cqw; }
+.mn .stick.sneak::before { content: ''; position: absolute; inset: 12%; border-radius: 50%; border: 3px dashed #fff9; pointer-events: none; }
+.mn .mic { position: absolute; right: var(--side); top: 5cqmin; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 3px; border: 0; border-radius: 99px; color: #5a3427; font: 20px/1 'Kedu', 'Jua', sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .mn .mic .ic { width: 24px; height: 24px; fill: currentColor; }
+.mn .mic s { display: block; width: 74px; height: 12px; border-radius: 9px; background: #0003; overflow: hidden; } .mn .mic s u { display: block; height: 100%; width: 100%; border-radius: 9px; background: linear-gradient(90deg, #7edb7c, #ffc93a 60%, #ff6f6a); transform-origin: 0 50%; transform: scaleX(0); }
+.mn .micwhy { position: absolute; right: var(--side); top: calc(5cqmin + 54px); font: 16px/1.3 'Jua', sans-serif; }
 .mn [hidden] { display: none; }`;
 /** 휴대폰 뒷면이 향하는 쪽 → [방위(시계 방향 +), 고개(위 +)] 라디안. 어떻게 쥐어도 맞음 */
 function backDir(a, b, g) { const r = Math.PI / 180, cA = Math.cos(a * r), sA = Math.sin(a * r), cB = Math.cos(b * r), sB = Math.sin(b * r), cG = Math.cos(g * r), sG = Math.sin(g * r); return [Math.atan2(-(cA * sG + sA * sB * cG), -(sA * sG - cA * sB * cG)), Math.asin(Math.max(-1, Math.min(1, -cB * cG)))]; }
@@ -55,7 +61,7 @@ let fit = null;      // 겨누기 맞춤 값: 이 휴대폰을 쓰는 동안 기
 export function createMini(el, send) {
   el.classList.add('mn'); el.innerHTML = `<div class="scene" hidden></div><div class="who"></div><div class="stick dent" aria-label="조이스틱"><div class="cap">움직이기</div><div class="knob clay"></div></div><div class="bar dent" aria-label="레버" hidden><b class="clay"></b></div>
     <div class="oars try" hidden><div class="dent" aria-label="왼쪽 노"></div><div class="dent" aria-label="오른쪽 노"></div></div><div class="aim dent" hidden>휴대폰을 돌리거나<br>여기를 끌어요</div><canvas hidden></canvas>
-    <button class="act two clay" hidden><i></i><span></span></button><button class="act one clay"><i></i><span></span></button><div class="talk" hidden><div class="rs"></div></div><button class="ok clay">준비</button>`;
+    <button class="mic clay" hidden></button><div class="micwhy" hidden></div><button class="act two clay" hidden><i></i><span></span></button><button class="act one clay"><i></i><span></span></button><div class="talk" hidden><div class="rs"></div></div><button class="ok clay">준비</button>`;
   const $ = (s) => el.querySelector(s), stick = $('.stick'), knob = $('.knob'), bar = $('.bar'), oars = $('.oars'), pad = $('.aim'), map = $('canvas'), talk = $('.talk'), rs = $('.rs'), B = [$('.one'), $('.two')], ok = $('.ok'), mo = createMotion({ onJump: () => { if (on && v?.up) hit(true); } });
   let v = null, pid = null, x = 0, y = 0, sent = [0, 0], sentT = 0, timer = 0, bz = 0, swing = 0, on = false, ctl = 'stick';
   // 휴대폰에도 우리 팀 화면(안개 미로): 게임 그림 코드를 그대로 불러와 받은 상태로 그림
@@ -65,6 +71,12 @@ export function createMini(el, send) {
     Promise.all([import('./fog-game.js'), import('./mini-hud.js')]).then(async ([m, h]) => { if (sceneKey !== key) return; h.useHudCss(); const g = await m.runFogGame({ host: box3, teams: sc.teams, seed: sc.seed, roles: sc.roles, look: sc.look, remote: { team: sc.team, on: (f) => { take = f; } } }); if (sceneKey !== key) g.stop(); else view3 = g; }).catch(() => { if (sceneKey === key) { box3.hidden = true; el.classList.remove('scened'); } });      // 못 그리면 전처럼 TV 만 보고
   }
   const playing = () => on && v?.s === 'play';
+  // 마이크(방울 훔치기): 소리 크기만 재서 TV 에 보냄. 녹음하거나 소리를 보내지 않음. 한 번 켜면 다음 판에도 저절로 켜짐
+  const micB = $('.mic'), why = $('.micwhy'); let mic = null, micT = 0, micOn = false, vo = 0;
+  const micShow = () => { const M = on && !!v?.mic; micB.hidden = !M; why.hidden = !M || !mic?.why || mic.on; why.textContent = mic?.why ? `${mic.why}. 버튼으로도 할 수 있어요` : ''; micB.innerHTML = mic?.on ? `${icon('mic')}<s><u></u></s>` : `${icon('mic')}마이크 켜기`; micB.setAttribute('aria-label', mic?.on ? '마이크 켜짐' : '마이크 켜기'); stick.classList.toggle('sneak', !!v?.sneak); };
+  const micTick = () => { if (!mic?.on) return; const l = Math.round(mic.level * 20) / 20, u = micB.querySelector('u'); if (u) u.style.transform = `scaleX(${l})`; if (playing() && v.mic && l !== vo) { vo = l; send({ t: 'in', id: v.id, vo: l }); } };
+  const micStart = async () => { mic ??= createMic(); if (await mic.start()) { micOn = true; if (!on || !v?.mic) { mic.stop(); return; } clearInterval(micT); micT = setInterval(micTick, 50); } micShow(); }, micStop = () => { clearInterval(micT); if (mic?.on) mic.stop(); vo = 0; };
+  micB.onclick = () => { if (!mic?.on) micStart(); };
   // 겨누기: 휴대폰 화면의 위쪽 변이 향하는 쪽
   let aimP = null, smooth = null, pts = [], calT = 0, uvT = 0, uvS = [9, 9], step = -1;
   const turnOf = () => { const l = el.closest('.lands'); return (window.screen.orientation?.angle ?? window.orientation ?? 0) + (l && l.clientWidth < l.clientHeight ? 90 : 0); };
@@ -104,7 +116,7 @@ export function createMini(el, send) {
   addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; view3?.pitch(el0); if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
   ok.onclick = () => { ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
   rs.onclick = (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'sel', id: v.id, v: b.dataset.v }); navigator.vibrate?.(12); } };
-  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'gun' || ctl === 'oars' || r.mag <= 16) return; const n = performance.now(); if (n - swing > 600) { swing = n; hit(true); } });
+  addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'gun' || ctl === 'oars' || r.mag <= (v?.shake ? 9 : 16)) return; const n = performance.now(); if (n - swing > (v?.shake ? 90 : 600)) { swing = n; hit(true); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pid != null) drop(); let0(); } });
   /** 숨은 왕의 지도: 덤불 칸(1 덤불 · 0 빈 땅 · 2 막힌 칸)과 내 자리 */
   function drawMap(m) {
@@ -127,6 +139,7 @@ export function createMini(el, send) {
       $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}${m.role || m.team ? ` · ${m.role || m.team}` : ''}`;
       const c = m.ctl || 'stick', T = m.s === 'how' && (m.roles || m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
       stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar dent ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim' && c !== 'gun'; pad.innerHTML = m.s === 'cal' ? `<b>${mix(m.i + 1)} / ${mix(5)}</b>휴대폰 화면이 위로 가게 들고<br>TV의 동그라미를 겨눈 다음<br>버튼을 눌러요` : c === 'gun' ? '휴대폰 화면이 위로 가게 들고<br>TV를 겨눠요' : '휴대폰을 돌리거나<br>여기를 끌어요'; pad.dataset.i = m.s === 'cal' ? m.i : ''; el.classList.toggle('aiming', c === 'aim' || c === 'gun'); map.hidden = !m.map; if (m.map) drawMap(m.map);
+      if (fresh) { micShow(); if (m.mic && micOn && !mic?.on) micStart(); if (!m.mic) micStop(); vo = 0; }
       if (m.s === 'how' && m.fog) import('./fog-game.js').catch(() => {}); openScene(m.s === 'play' ? m.scene : null);      // 시연을 보는 동안 미리 받아 둠
       if (fresh || m.s === 'how') drawTalk(m);
       ok.disabled = !!m.ready || m.can === false; ok.textContent = m.ready ? '기다리는 중' : m.clash ? '역할이 겹쳤어요' : m.can === false ? '역할을 골라요' : '준비';
@@ -135,6 +148,6 @@ export function createMini(el, send) {
     },
     sync(d) { take?.(d); },
     get scene() { return view3; },
-    sleep() { if (!on) return; openScene(null); let0(); on = false; pid = aid = null; x = y = 0; knob.style.transform = bar.firstChild.style.transform = ''; v = null; },
+    sleep() { if (!on) return; micStop(); openScene(null); let0(); on = false; pid = aid = null; x = y = 0; knob.style.transform = bar.firstChild.style.transform = ''; v = null; },
   };
 }

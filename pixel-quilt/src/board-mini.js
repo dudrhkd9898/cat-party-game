@@ -8,6 +8,7 @@ import { INFO, closeDemo } from './mini-hud.js';
 export const GAMES = [
   { v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) },
   { v: 'raft', b: '바다 뗏목', run: () => import('./raft-game.js').then((m) => m.runRaftGame) },
+  { v: 'bell', b: '방울 훔치기', run: () => import('./bell-game.js').then((m) => m.runBellGame) },
   { v: 'fish', b: '물고기 선별 기계', team: true, run: () => import('./fish-game.js').then((m) => m.runFishGame) },
   { v: 'boat', b: '종이배 개울 경주', team: true, run: () => import('./boat-game.js').then((m) => m.runBoatGame) },
   { v: 'fog', b: '안개 미로', team: true, run: () => import('./fog-game.js').then((m) => m.runFogGame) },
@@ -44,7 +45,7 @@ export function createMinis(ctx) {
     function how(k) {
       if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', ready: ready.has(k), can: can(k) };
       if (R) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)], roles: R.map(({ v, b, s }) => ({ v, b, s })), pick: pick[k], mate: { b: who(q), pick: human(q) ? pick[q] : pick[k] && R.find((r) => r.v !== pick[k]).v }, clash: clash(k) });
-      else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] } });
+      else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] }, mic: info.mic, sneak: info.sneak });
       show(k, m);
     }
     const team = {
@@ -82,7 +83,7 @@ export function createMinis(ctx) {
     };
     now = { id, team, on(slot, m) {
       const q = inp[slot], k = 'p' + slot, num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-      if (m.t === 'cal') team.onCal?.(k, m); else if (m.t === 'in') { if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } }
+      if (m.t === 'cal') team.onCal?.(k, m); else if (m.t === 'in') { if ('vo' in m) q.vo = Math.max(0, num(m.vo, 1)); else if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } }
       else if (m.t === 'hit') { if ('hold' in m) q.hold = !!m.hold; else if ('p' in m) q[m.n === 2 ? 'sR' : 'sL'] = num(m.p, 1); else q[m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; }
       else if (begun || sent[k]) return;
       else if (m.t === 'sel' && rolesOf(k)?.some((r) => r.v === m.v)) { pick[k] = m.v; ready.delete(k); how(k); how(mate(k)); }
@@ -93,4 +94,4 @@ export function createMinis(ctx) {
   }
   return { choose, play, get now() { return now; } };
 }
-const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0, u: null, v: null });
+const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0, u: null, v: null, vo: 0 });
