@@ -1,0 +1,49 @@
+// 게임의 동작 이름(cat-moves.glb 의 이름) → 반반 고양이의 자세 P. 자세는 캐릭터 채팅의 motions.js(사용자가 보고 고른 움직임)에서 옮김(2026-12-24).
+// 앉기·밀기·버둥거리기는 그 파일에 없어서 같은 방식으로 새로 적음.
+import { V, Q, eul, DT, S, lerp, clamp, ease, arm, armC, idle } from './engine.js';
+
+/** 걷기·달리기: 간 거리로 박자를 셈(발이 미끄러지지 않게). 너무 빠르면 다리가 부르르 떨리지 않게 박자에 위 한도 */
+export function gait(c, v, run) {
+  const m = run ? .95 : .62, P = idle(c.world.T); c.phase += Math.min(v / (.215 * m), 21) * DT; const sw = Math.sin(c.phase), cw = Math.cos(c.phase), w = S.waddle, k = clamp(v / (run ? 2 : .8), 0, 1);
+  P.legL = eul(-sw * m * k, 0, 0); P.legR = eul(sw * m * k, 0, 0); const roll = cw * (run ? .12 : .2) * w * k, ln = (run ? .38 : .08) * k;
+  P.pelvis = eul(ln, -sw * .16 * k, roll); P.chest = eul(ln * 1.15, sw * .24 * k, roll * 1.15); P.head = eul(ln * .25, 0, roll * .4); P.off.y = Math.abs(sw) * (run ? .05 : .02) * k;
+  for (const [s, a] of [[1, -sw], [-1, sw]]) { const g = (run ? -.3 + a * .3 : a * .26) * k, e = g + (run ? .85 : .5), o = (run ? .16 : .04) * k; armC(P, s, [.36 + o, -Math.cos(g), Math.sin(g) + .02], [.24 + o, -Math.cos(e), Math.sin(e)]); }
+  for (const [n, y] of [['t1', .3], ['t2', .5], ['t3', .7]]) P[n] = eul(run ? -.15 : .15, Math.sin(c.phase - y) * .35 * k, 0);
+  return P;
+}
+export function crouch(k) { const P = idle(0); P.pelvis = eul(.28 * k, 0, 0); P.chest = eul(.42 * k, 0, 0); P.head = eul(-.05 * k, 0, 0); for (const s of [1, -1]) arm(P, s, [.42, -1 + .55 * k, -.95 * k], [.35, -1 + .25 * k, -.55 * k]); return P; }
+export function flying(u, side = 1) { const P = idle(0), k = Math.sin(clamp(u, 0, 1) * Math.PI); P.ground = false; P.legL = eul(-side * .95 * k, 0, .12); P.legR = eul(side * .95 * k, 0, -.12); P.pelvis = eul(lerp(.12, -.1, u), side * .12 * k, 0); P.chest = eul(lerp(.1, -.05, u), -side * .15 * k, 0); P.head = eul(-.08, 0, 0); for (const s of [1, -1]) arm(P, s, [.85, .15 + .5 * k, .25], [.6, .5 + .5 * k, .3]); return P; }
+/** 냥펀치 한 순간: k -1 당김 ~ 1 뻗음, l 몸을 숙인 정도 */
+function jab(k, l) { const P = idle(0); P.pelvis = eul(l, -.35 * k, 0); P.chest = eul(l * 1.2, .55 * k, 0); P.head = eul(l * .15, .1 * k, 0); P.legL = eul(-.7 * Math.abs(k), 0, 0); P.legR = eul(.75 * Math.abs(k), 0, 0); arm(P, -1, k > 0 ? [.12, .1, 1] : [.75, -.1, -.8], k > 0 ? [-.1, .15, 1] : [.75, .45, .25]); arm(P, 1, k > 0 ? [.75, -.35, -.6] : [.3, -.2, .8], k > 0 ? [.8, -.55, 0] : [0, .3, .8]); return P; }
+function punch(t) { const u = (t % .6) / .6; return u < .16 ? jab(-.8 * ease(u / .1), -.12) : u < .6 ? jab(ease((u - .16) / .14), .62) : jab(1 - ease((u - .6) / .4), .5 * (1 - ease((u - .6) / .4))); }
+/** 만세: 두 팔을 k 만큼 위로 */
+export function raise(P, k) { if (k <= 0) return P; const A = {}; for (const s of [1, -1]) arm(A, s, [.3, 1, .18], [.12, 1, .3]); for (const n of ['uaL', 'uaR', 'faL', 'faR']) P[n].slerp(A[n], Math.min(1, k)); return P; }
+function win(c) {
+  const T = c.world.T + c.i * .13, n = Math.floor(T / .52), t = T - n * .52, sd = n % 2 ? 1 : -1; let P;
+  if (t < .12) { P = crouch(.35 * t / .12); c.sqT = .86; } else if (t < .46) { const u = (t - .12) / .34; P = flying(u, sd); P.off.y = 1.28 * u * (1 - u); P.pelvis.multiply(eul(0, sd * .18, 0)); c.sqT = 1.08; } else { P = crouch(.4 * (1 - (t - .46) / .06)); c.sqT = .9; }
+  P.head = eul(-.14, 0, sd * .13); return raise(P, 1);
+}
+/** 매달려 버둥거리거나(말판) 물에 빠져 허우적(뗏목) */
+function dangle(c, t) { const P = idle(0), a = Math.sin(t * 3.4), b = Math.sin(t * 3.4 + 1.9); P.ground = false; P.pelvis = eul(-.04 + .06 * a, .1 * b, .1 * a); P.chest = eul(-.08, .12 * a, .06 * a); P.head = eul(-.28, .12 * b, -.06 * a); P.legL = eul(-.35 + .55 * a, 0, .14); P.legR = eul(-.35 - .55 * a, 0, -.14); arm(P, 1, [.3, 1, .4 + .12 * a], [.1, 1, .45]); arm(P, -1, [.3, 1, .4 - .12 * a], [.1, 1, .45]); return P; }
+// 높이 .12 = 말판의 sit() 이 엉덩이를 0.14m 내리는 것에 맞춤
+function sit(c) { const T = c.world.T, P = idle(T); P.ground = false; P.off.y = .12; P.pelvis = eul(-.12, 0, 0); P.chest = eul(-.05 + Math.sin(T * 2.1) * .012, 0, 0); P.legL = eul(-1.42 + .06 * Math.sin(T * 2.3), .16, .1); P.legR = eul(-1.42 - .06 * Math.sin(T * 2.3), -.16, -.1); for (const s of [1, -1]) armC(P, s, [.42, -.9, .16], [.2, -.75, .62]); P.t1 = eul(.3, Math.sin(T * 1.3) * .3, 0); return P; }
+function push(t) { const P = idle(0), l = .22 + clamp(t - .35, -.15, .15) * 1.6; P.pelvis = eul(l * .6, 0, 0); P.chest = eul(l, 0, 0); P.head = eul(-.1, 0, 0); P.legL = eul(-.25, 0, 0); P.legR = eul(.3, 0, 0); for (const s of [1, -1]) arm(P, s, [.3, -.12, 1], [0, .05, 1]); return P; }
+
+/** 동작 이름 → 자세. v 는 고양이가 진짜로 움직이는 빠르기(고양이 키 1.24 기준), t 는 그 동작의 시각 */
+const MAP = {
+  Walk_Loop: (c, t, m) => gait(c, m.v > .2 ? m.v : .8, false),
+  Jog_Fwd_Loop: (c, t, m) => gait(c, m.v > .3 ? m.v : 2, true),
+  Jump_Start: (c, t) => crouch(ease(clamp((t - .3) / .15, 0, 1))),
+  Jump_Loop: (c, t, m) => flying(m.air, m.side),
+  Jump_Land: (c, t) => crouch(.55 * (1 - clamp(t / .29, 0, 1))),
+  Punch_Jab: (c, t) => punch(t), Punch_Cross: (c, t) => punch(t),
+  Dance_Loop: (c) => win(c), Swim_Idle_Loop: (c, t) => dangle(c, t), Sitting_Idle_Loop: (c) => sit(c), Push_Loop: (c, t) => push(t),
+};
+export const poseOf = (name, c, t, m) => (MAP[name] ? MAP[name](c, t, m) : idle(c.world.T));
+export const HOLD = { Punch_Jab: 2, Punch_Cross: 2, Swim_Idle_Loop: 6, Push_Loop: 4, Dance_Loop: 1.6, Sitting_Idle_Loop: 1.5 };   // 그 동작을 하는 동안 팔 힘 배율
+
+const KEYS = ['pelvis', 'chest', 'head', 'uaL', 'faL', 'uaR', 'faR', 'legL', 'legR', 't1', 't2', 't3'];
+/** 자세 섞기: a 를 b 쪽으로 k 만큼 */
+export function blend(a, b, k) { for (const n of KEYS) a[n].slerp(b[n], k); a.off.lerp(b.off, k); if (k > .5) a.ground = b.ground; return a; }
+/** 게임이 몸을 통째로 기울였을 때(q): 온몸의 자세에 얹고 발밑을 축으로 */
+export function lean(P, q, h) { if (Math.abs(q.w) > .99999) return P; for (const n of KEYS) P[n].premultiply(q); const o = V(0, h, 0).applyQuaternion(q); P.off.x += o.x; P.off.z += o.z; if (!P.ground) P.off.y += o.y - h; return P; }

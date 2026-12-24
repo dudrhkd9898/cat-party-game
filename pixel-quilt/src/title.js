@@ -241,6 +241,10 @@ if (LIVE) window.__room = openTitleRoom({
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
  window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
+if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는지, 한 장에 물리 계산이 몇 ms 인지
+  const e = document.createElement('div'); e.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:700 18px/1.3 sans-serif;padding:6px 10px;border-radius:8px'; document.body.append(e);
+  let n = 0, t0 = performance.now(), m0 = 0; const f = () => { n++; const t = performance.now(); if (t - t0 > 1000) { const st = rig.half?.stat, ms = st ? (st.ms - m0) / n : 0; if (st) m0 = st.ms; e.textContent = `초당 ${Math.round(n * 1000 / (t - t0))}장${st ? ` · 몸 물리 ${ms.toFixed(1)}ms` : ''}`; window.__fps = e.textContent; n = 0; t0 = t; } requestAnimationFrame(f); }; f();
+}
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {

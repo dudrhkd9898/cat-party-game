@@ -28,7 +28,9 @@ export const DOLL_KINDS = {
 // 주소 ?cat=manul 이면 마눌고양이(2026-12-14, 캐릭터 채팅에서 만든 첫 종류별 고양이)를 '사용자 고양이' 자리에 씀.
 // 페이지들이 window.CAT_USER || './figure/cat-user.glb' 를 읽으므로 이 모듈이 먼저 정해 둔다.
 // 2026-12-23: 스코티시 폴드(?cat=fold), 모래고양이(?cat=sand)
-export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb' };
+export const CAT_FILES = { manul: './figure/manul-cat.glb', fold: './figure/scottish-fold.glb', sand: './figure/sand-cat.glb', new: './figure/animals-cat.glb', half: './figure/animals-cat.glb' };
+// 2026-12-24: ?cat=half = 새 체형 + 반반 물리(half/doll.js), ?cat=new = 같은 몸에 동작 파일만 튼 것(비교용)
+const HALF_ON = new URLSearchParams(location.search).get('cat') === 'half';
 {
   const qc = new URLSearchParams(location.search).get('cat');
   if (CAT_FILES[qc] && !window.CAT_USER) window.CAT_USER = CAT_FILES[qc];
@@ -46,6 +48,8 @@ const CAT_TUNE = {
   // 스코티시 폴드·모래고양이 (캐릭터 채팅 메모 2026-12-23)
   'scottish-fold.glb': { soften: HALF, full: SIT, ear: 0.35 },
   'sand-cat.glb': { soften: HALF, full: SIT, ear: 0.35 },
+  // 새 체형 (캐릭터 채팅 메모 2026-12-24). 발목은 0 이면 '줄이지 않음'으로 읽혀서 0.01
+  'animals-cat.glb': { soften: { spine_02: 0.6, spine_03: 0.6, calf_l: 0.3, calf_r: 0.3, foot_l: 0.01, foot_r: 0.01 }, ear: 0.35 },
 };
 let dollP = null, userP = null;
 /**
@@ -60,7 +64,8 @@ export async function loadDollRig(onProgress, user = window.CAT_DOLL_USER || nul
   doll.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
   if (user) userP ??= loadGLB(user);
   const tune = (user && CAT_TUNE[String(user).split(/[?#]/)[0].split('/').pop()]) || {};
-  return { ...rig, geo, user: user ? await userP : null, userAll: all, userTune: tune };
+  let half = null; if (HALF_ON && user) { half = await import('./half/doll.js'); await half.loadHalf(await userP); }
+  return { ...rig, geo, user: user ? await userP : null, userAll: all, userTune: tune, half };
 }
 
 const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
@@ -139,6 +144,7 @@ function skinWeights(geo, J) {
 
 /** 고양이 인형 하나 (Blender 파일이 있으면 치즈는 그걸로) */
 export function makeFeltDoll(fabrics, rig, kind = 'cheese') {
+  if (rig.half) return rig.half.makeHalfDoll(rig, kind);
   if (rig.user && (kind === 'cheese' || rig.userAll)) return makeFromBlender(fabrics, rig, rig.user, kind);
   const pal = DOLL_KINDS[kind] || DOLL_KINDS.cheese;
   const object = cloneSkeleton(rig.object);
