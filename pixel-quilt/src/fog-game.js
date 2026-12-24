@@ -26,7 +26,7 @@ const NAMES0 = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱
 const COLOR0 = { cheese: '#E39446', mack: '#7f90ad', berry: '#E58FA8', tux: '#3a3942' };
 export const FOG_TEAM = [{ name: '탈출 팀', color: '#7fd08a' }, { name: '유령 팀', color: '#8a5fd0' }];
 const W = (x, y, h = 0) => V(x, h, -y);
-const NIGHT = FOG_PAL.cat.fog, MON_NIGHT = '#100c22', DARK = '12,9,28';   // DARK = 멈추면 덮는 색(거의 검은 보라)
+const NIGHT = FOG_PAL.cat.fog, DARK = '12,9,28';   // DARK = 멈추면 덮는 색(거의 검은 보라)
 const GREEN = '#86ff9e';
 const ITEM_COL = { yellow: '#ffd84a', blue: '#4aa8ff' };
 
@@ -311,7 +311,6 @@ export async function runFogGame(o) {
         const px = (x, y) => { proj.copy(W(x, y, 0)).project(cams[1]); return [(proj.x * 0.5 + 0.5) * hw2, (0.5 - proj.y * 0.5) * h]; };
         const [ax, ay] = px(mo.x + fx * Rv, mo.y + fy * Rv), [bx, by] = px(mo.x - fx * Rv, mo.y - fy * Rv), [sx, sy] = px(mo.x + rx * Rv, mo.y + ry * Rv), [tx, ty] = px(mo.x - rx * Rv, mo.y - ry * Rv);
         const cx = (ax + bx) / 2, cy = (ay + by) / 2, ex = Math.hypot(sx - tx, sy - ty) / 2, ey = Math.hypot(ax - bx, ay - by) / 2;
-        over += `<div class="fdark" style="background:radial-gradient(${ex.toFixed(0)}px ${ey.toFixed(0)}px at ${cx.toFixed(0)}px ${cy.toFixed(0)}px, transparent 86%, ${MON_NIGHT} 100%)"></div>`;
         // 시야 원의 테두리 중 (x, y) 쪽 일부를 빛나게(2026-12-22 사용자: 빛·소리 모두 테두리로)
         const [mx, my] = px(mo.x, mo.y);
         const arc = (x, y, color, core, alpha) => {
@@ -399,6 +398,10 @@ export async function runFogGame(o) {
         continue;
       }
       cam.aspect = hw2 / h; cam.updateProjectionMatrix();
+      if (monPass) {      // 둥근 시야(반지름 = 시야 거리의 2배) 밖은 도는 안개로 덮음(fog-scene.js veil)
+        const Rv = F.MON_SEE * 2, [ax, ay] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), at = (x, y) => { proj.copy(W(mo.x + x * Rv, mo.y + y * Rv, 0)).project(cam); return [proj.x, proj.y]; }, [a, b2] = at(ax, ay), [a2, b3] = at(-ax, -ay), [s1, s2] = at(rx, ry), [s3, s4] = at(-rx, -ry);
+        LK.veil.aim((a + a2) / 2, (b2 + b3) / 2, Math.hypot((s1 - s3) / 2, (s2 - s4) / 2 * h / hw2), Math.hypot((a - a2) / 2 * hw2 / h, (b2 - b3) / 2));
+      }
       renderer.render(scene, cam);
     }
     // 휴대폰: 유령 가까움 막대 + 진동(탈출 팀 둘 다, 멈춰서 어두워도 앎), 손전등·잡기 버튼, 센서 상태

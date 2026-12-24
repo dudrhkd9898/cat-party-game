@@ -171,6 +171,7 @@ export function createOcean(o = {}) {
   }
   // 물 위 표시(퍼지는 고리·그늘)와 밀려오는 물마루: 쓰는 곳에서만 켬. finish = { head, body, uniforms } 는 다 칠한 색(lit)을 마지막에 손보는 계산(수평선 따위)
   const mark = o.marks ?? 0, ridge = o.ridges ?? 0;
+  if (o.softFoam) defines.OCEAN_SOFT_FOAM = o.softFoam.toFixed(2);      // 1m 에 방울이 몇 개인지
   if (mark) { defines.OCEAN_MARKS = mark; U.uMark = { value: Array.from({ length: mark }, () => new THREE.Vector4()) }; }
   if (ridge) { defines.OCEAN_RIDGE = ridge; U.uRidge = { value: Array.from({ length: ridge }, () => new THREE.Vector4()) }; U.uRidgeB = { value: Array.from({ length: ridge }, () => new THREE.Vector4(0, 1, 1, 0)) }; }
   if (o.finish) Object.assign(U, o.finish.uniforms);

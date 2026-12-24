@@ -33,7 +33,7 @@ export const ROLE = { drive: '운전', gun: '사수' };
 const W = (x, y, h = 0) => V(x, h, -y);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dirOf = (h) => [-Math.sin(h), Math.cos(h)];
-const SKY = '#cfe6ec';
+const SKY = '#f1e2da';
 
 /** 길 따라 띠: 점마다 [가로 위치, 높이] 두 줄 → 삼각형 */
 function strip(pts, a, b, mat, extra) {
@@ -656,7 +656,7 @@ export async function runBoatGame(o) {
       cams[ti].aspect = hw2 / h; cams[ti].updateProjectionMatrix();
       { const b = S.boats[ti], pr = renderer.getPixelRatio(), dv = cams[ti].getWorldDirection(V(0, 0, 0)); LK.size(w * pr, h * pr); LK.view(b.x + dv.x * 6, b.z ?? 0, -b.y + dv.z * 6); }
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
-      renderer.render(scene, cams[ti]);
+      LK.sky(cams[ti], S.t); renderer.render(scene, cams[ti]);
     }
     hud.innerHTML = hudHTML();
     flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)) });

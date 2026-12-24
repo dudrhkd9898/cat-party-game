@@ -196,9 +196,19 @@ float valueNoise(vec2 p) {
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float noise2(vec2 p) { return valueNoise(p) * 0.65 + valueNoise(p * 2.13 + 17.0) * 0.35; }
+#ifdef OCEAN_SOFT_FOAM
+// 부드러운 물거품(바다 뗏목 2026-12-25): 칸마다 크기가 다른 둥근 방울. 가운데가 1, 가장자리로 갈수록 0. 진할수록 방울끼리 붙어 폭신한 덩어리가 됨
+float foamBubbles(vec2 p) {
+  vec2 i = floor(p), f = p - i; float s = 0.0;
+  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 o = vec2(a, b), c = o + 0.5 + 0.55 * (vec2(hash12(i + o), hash12(i + o + 31.7)) - 0.5); float r = 0.42 + 0.36 * hash12(i + o + 7.9), d = length(f - c) / r; float v = max(0.0, 1.0 - d * d); s = 1.0 - (1.0 - s) * (1.0 - v * 0.92); }
+  return s;
+}
+float foamPattern(float amount, float pattern) { return smoothstep(1.0 - amount - 0.16, 1.0 - amount + 0.34, pattern) * smoothstep(0.02, 0.35, amount); }
+#else
 float foamPattern(float amount, float pattern) {
   return smoothstep(1.0 - amount, 1.0 - amount + foam_softness, pattern) * step(0.001, amount);
 }
+#endif
 #ifdef OCEAN_FLOW
 vec4 flowRow(float t) {
   float f = clamp((t - uFlow.x) / uFlow.y, 0.0, 1.0) * (uFlow.z - 1.0);
@@ -372,6 +382,9 @@ void main() {
   vec2 foamDrift = wind * uFoamSpeed * uTime;
   float pattern = texture(uFoamTex, vFlat * uFoamScale + foamDrift).r;
   float edgeNoise = texture(uFoamTex, vFlat * uLen3.z - foamDrift).r;
+#ifdef OCEAN_SOFT_FOAM
+  { vec2 q = vWorld.xz * OCEAN_SOFT_FOAM + 0.10 * vec2(sin(uTime * 0.9 + vWorld.z * 5.0), cos(uTime * 0.8 + vWorld.x * 5.0)); pattern = max(foamBubbles(q), 0.86 * foamBubbles(q * 1.9 + 3.7)); edgeNoise = noise2(vWorld.xz * OCEAN_SOFT_FOAM * 0.45 + uTime * 0.12); }
+#endif
   vec2 sp = vFlat * uFoamScale * scattered_foam_scale - foamDrift * 0.5;
   float specks = texture(uFoamTex, sp + vec2(0.37, 0.71)).r
       * texture(uFoamTex, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * sp * 0.73 + vec2(0.11, 0.53)).r;
@@ -420,7 +433,13 @@ void main() {
 
   // 거품
   float crest = 1.0 - smoothstep(uCrestStart, uCrestEnd, squeeze);
+#ifdef OCEAN_SOFT_FOAM
+  crest *= 0.40 * smoothstep(0.42, 0.62, noise2(vWorld.xz * 1.1 + 3.0));      // 먼바다의 물마루는 군데군데 옅은 방울로만
+#endif
   float wash = 1.0 - smoothstep(uShoreWash * 0.6, uShoreWash, verticalDepth);
+#ifdef OCEAN_SOFT_FOAM
+  wash = foamPattern(wash * 0.85, pattern);
+#endif
   float foam = max(foamPattern(crest, pattern), wash);
   specks = sqrt(specks);
   float clumps = smoothstep(0.35, 0.8, noise2(vFlat / uLen2.z + 7.3));
@@ -430,7 +449,11 @@ void main() {
   float band = (1.0 - smoothstep(0.0, max(reach, 1e-3), verticalDepth + (edgeNoise - 0.5) * reach * 0.5)) * step(0.001, uShoreFoam) * flatFloor;
   foam = max(foam, foamPattern(band, pattern));
   float contact = uContactSize * mix(1.0, uContactFlat, flatFloor) * (1.0 + max(rise / max(uLen1.w, 1e-3) * 0.6, 0.0) * contact_foam_rise);
+#ifdef OCEAN_SOFT_FOAM
+  float edgeFoam = foamPattern(0.92 * (1.0 - smoothstep(contact * 0.10, contact * 1.25, waterDepth + (edgeNoise - 0.5) * contact * 0.6)), pattern);
+#else
   float edgeFoam = 1.0 - step(contact, waterDepth + (edgeNoise - 0.5) * uLen3.w);
+#endif
   foam = max(foam, edgeFoam);
   vec2 wake = trailWake(vWorld.xz, pattern);
   foam = max(foam, wake.x);
@@ -439,6 +462,9 @@ void main() {
   foam = max(foam, flow.x);
 #endif
   color = mix(color, uShore, wake.y * 0.45);
+#ifdef OCEAN_SOFT_FOAM
+  color = mix(color, uShore, (1.0 - smoothstep(0.0, contact * 2.2, waterDepth)) * 0.55);      // 거품 둘레의 물은 살짝 뽀얗게
+#endif
 #ifdef OCEAN_MARKS
   for (int i = 0; i < OCEAN_MARKS; i++) {
     vec4 m = uMark[i]; if (m.w == 0.0) continue;
@@ -484,9 +510,14 @@ void main() {
 #endif
   vec2 bend = ripple.xz * uLen3.y * near * min(path, 2.0 * uLen1.w / 0.6);
   vec3 below = textureLod(uScreen, clamp(suv + bend, uRect.xy + 0.5 / uRes, uRect.xy + uRect.zw - 0.5 / uRes), 0.0).rgb * mix(uShallowTint, color * 1.4, depthFactor);
-  vec3 albedo = mix(color, uFoamColor, foam) * cover;
+#ifdef OCEAN_SOFT_FOAM
+  foam *= 0.94; vec3 foamC = mix(mix(uShore, uFoamColor, 0.62), uFoamColor, smoothstep(0.25, 0.85, pattern));      // 방울 가운데는 희고 사이는 물빛이 돎
+#else
+#define foamC uFoamColor
+#endif
+  vec3 albedo = mix(color, foamC, foam) * cover;
   vec3 glowShallow = color * uShallowGlow * (1.0 - deepness) * (1.0 - foam) * cover * flatFloor * (1.0 - paintK);
-  vec3 emission = below * (1.0 - cover) + uFoamColor * foam * uFoamGlow + sss * cover + vec3(sparkle) + glowShallow;
+  vec3 emission = below * (1.0 - cover) + foamC * foam * uFoamGlow + sss * cover + vec3(sparkle) + glowShallow;
 
   // 빛: 둘레 빛 + 햇빛(램버트) + 툰 반짝임(원본 specular_toon 흉내)
   float ndl = max(dot(n, sun), 0.0);

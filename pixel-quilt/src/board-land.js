@@ -11,7 +11,7 @@ import { loadClouds, createClouds } from './cloud.js';
 /** 높이마다 윗면 색 [높이 m, 안쪽, 물가 안쪽, 가장자리]와 바위 색 [높이 m, 밝은 쪽, 그늘 쪽] */
 export const PAL = {
   top: [[0.25, '#f2cdae', '#f2cdae', '#fdeccf'], [0.95, '#f9d8ae', '#f6d2a6', '#fffbea'], [1.45, '#b5da7e', '#86d09c', '#fffbd0'], [9.0, '#a6d98b', '#7fcfa6', '#fbfcd6'], [15.5, '#a9d8a0', '#8ad0b0', '#fdfdea'], [17.5, '#f3aec2', '#f0b6d0', '#fffcff'], [25.0, '#f6b6c8', '#f3bcd2', '#ffffff']],
-  rock: [[0.0, '#d8b3b6', '#ad8ba8'], [3.5, '#c4a2bc', '#9c80ac'], [10.0, '#b495c1', '#886eac'], [18.0, '#ab8dc5', '#7c63a8'], [25.0, '#b090ca', '#7f66ae']],
+  rock: [[0.0, '#e2b8b4', '#b48ca8'], [3.5, '#d3a5bb', '#a07fae'], [8.0, '#b796c8', '#876db0'], [13.0, '#aa9bd0', '#7c6eb3'], [18.0, '#b493cd', '#8066b0'], [25.0, '#cc9cc8', '#9068ac']],      // 2026-12-25: 분홍 → 연보라 → 하늘빛 보라 → 다시 분홍
   line: '#6d5394', under: '#8d79b8', shade: '#7a63a8',
   sky: { uSkyTL: '#f7ecad', uSkyTR: '#fbf0b4', uSkyHL: '#ffdccb', uSkyHR: '#ffe4cd', uSunGlow: '#241a08', uSeaNear: '#86d3cf', uSeaMid: '#a6e2d8', uSeaFar: '#d9ead6', uFoam: '#fffaf2' },
 };
@@ -38,6 +38,7 @@ vec3 lTop(){ float n = lN(vLp.xz * 0.9) * 0.6 + lN(vLp.xz * 2.3) * 0.4, h = vLp.
   c = mix(c, c * vec3(0.86, 0.80, 0.93), smoothstep(0.35, 0.95, vLc.a) * 0.75);
   return mix(c, ${v3(PAL.under)}, smoothstep(0.12, -0.55, up) * 0.55); }
 vec3 lRock(){ vec3 p = vLp; float up = vLn.y; vec3 c = mix(lRd(p.y), lRk(p.y), smoothstep(-0.55, 0.5, up + (lN(vec2(p.x + p.z, p.y) * 0.7) - 0.5) * 0.5)); c = mix(c, c * 1.12 + 0.03, smoothstep(0.45, 0.9, up));
+  { float w = lN(vec2((p.y + 0.5 * sin(p.x * 0.35 + p.z * 0.3)) * 0.85, 5.0)); c *= mix(vec3(0.94, 0.995, 1.05), vec3(1.07, 0.985, 0.985), smoothstep(0.25, 0.75, w)); }      // 넓은 띠마다 분홍 쪽 / 하늘 쪽으로 조금씩
   // 지층 줄: 물결치는 높이를 0.24m 자리마다 나누고 몇 줄은 뺌. 줄은 가늘고 가운데만 진하며 군데군데 옅어짐, 줄 사이 띠는 밝기가 조금씩 다름
   float a = p.x * 0.55 + p.z * 0.42, z = (p.y + 0.30 * (lN(vec2(a, p.z * 0.35)) - 0.5) * 2.0 + 0.10 * sin(a * 2.7 + p.z) + 0.05 * (lN(vec2(p.x - p.z, p.y) * 3.1) - 0.5)) / 0.24;
   float k = floor(z), side = 1.0 - smoothstep(0.55, 0.85, abs(up)), fw = max(fwidth(z), 1e-4), ln = 0.0, band = 0.0;
@@ -48,7 +49,12 @@ function landMaterial(look, rock) {
   const m = look.plainMaterial('#ffffff', { vertexColors: true }), before = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     before(sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLp, vLn; varying vec4 vLc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = (modelMatrix * vec4(position, 1.0)).xyz; vLn = normalize(mat3(modelMatrix) * normal); vLc = color;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLp, vLn; varying vec4 vLc;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    { mat4 lM = modelMatrix;
+#ifdef USE_INSTANCING
+      lM = modelMatrix * instanceMatrix;      // 벽에 붙인 바위 턱(board-plants.js)도 같은 재질: 색과 지층 줄이 벽과 이어짐
+#endif
+      vLp = (lM * vec4(position, 1.0)).xyz; vLn = normalize(mat3(lM) * normal); vLc = color; }`);
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', GL + 'void main() {').replace('#include <color_fragment>', '')
       .replace('material.diffuseColor = islToScreen(diffuseColor.rgb);', `{ vLnFix; } material.diffuseColor = ${rock ? 'lRock()' : 'lTop()'}; { float a = clamp(vLc.r * 1.12, 0.0, 1.0); material.diffuseColor = mix(material.diffuseColor * ${v3(PAL.shade)} * 1.25, material.diffuseColor, a); }`).replace('{ vLnFix; } ', '');
   };
@@ -87,7 +93,7 @@ async function make() {
   ball.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: ball.attributes.position.count }, () => [1, 0, 0]).flat(), 3));
   const update = (t) => { U.uT.value = t; spray.forEach((q, i) => { const a = Math.sin(t * 3.1 + q.k); fc.set(i, q.x + 0.02 * Math.sin(t * 2.3 + q.k * 2), q.y + 0.03 * a, q.z, q.r * (1 + 0.16 * a), q.k); }); fc.flush(); }; update(0);
   group.updateMatrixWorld(true); for (const m of [...rock.children, ...top.children]) m.geometry.computeBoundingSphere();
-  return { look, meta, U, update, water, group, terrain, rock, top, sea, high: heightGrid([...rock.children, ...top.children]) };
+  return { look, meta, U, update, water, group, terrain, rock, top, sea, mats: { rock: mr, top: mt }, high: heightGrid([...rock.children, ...top.children]) };
 }
 /** 위에서 본 높이 지도(0.25m 칸): 카메라와 칸 사이를 땅이 가리는지 빠르게 봄 */
 function heightGrid(meshes) {

@@ -36,7 +36,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const [T, geo, signGeo, cloudGeo, plantGeo, cageGeo] = await Promise.all([loadTerrain(), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds(), loadPlants(), loadProps('cage')]), { look, meta, U: sky } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
   const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight('#fff4dc', SUN); sun.castShadow = true; sun.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target, landSky(sky), T.group, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 2.05));   // 둘레 빛은 고양이에게만 듣는다(지형·발판 재질은 제 계산을 씀)
-  look.uniforms.uIslSunMax.value = SUN; const plants = createPlants(plantGeo, sky); scene.add(plants.group);
+  look.uniforms.uIslSunMax.value = SUN; const plants = createPlants(plantGeo, sky, T.mats); scene.add(plants.group);
   const data = await (await fetch(`./board/board-${route.length}-${route.layout}-${route.luck}.json`)).json();
   const set = createSet({ scene, look, terrain: [T.terrain], rock: [T.rock], water: [T.water], high: T.high, geo, signGeo, cloudGeo, pal: new URLSearchParams(location.search).get('cloud') || 'pink', data, route });
   const board = buildBoard(look.plainMaterial('#ffffff', { vertexColors: true }), [T.terrain], data, { rock: [T.rock], step: set.step, shelf: set.shelf, altar: plants.throne }); scene.add(board);
@@ -259,7 +259,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   function draw(look = true) {
     const n = clock(), dt = Math.min(0.1, n - last); last = n; t = n;
     for (const j of [...jobs]) { const s = t - j.t0, u = j.d > 0 ? cl(s / j.d) : 1; j.fn(u, s); if (u >= 1) { jobs.delete(j); j.ok(); } }
-    set.update(t, cam.position, now.d > 26 ? [] : track ? [v1.copy(track.c.pos).add(v2.set(0, 0.3, 0)).clone()] : view.filter((p) => ![...set.hidden].some((id) => stands[id].distanceTo(p) < 0.3)));
+    set.update(t, cam.position, now.d > 26 ? [] : track ? [0, 0.3, 0.7].map((h) => track.c.pos.clone().add(v2.set(0, h, 0))) : view.filter((p) => ![...set.hidden].some((id) => stands[id].distanceTo(p) < 0.3)));
     if (track) { goal.p.copy(track.c.pos).add(v1.set(0, 0.5, 0)); goal.d = track.d; ease = 5; const dir = dirOf(goal.yaw, goal.pit); if (!seen(track.c.pos, dir, goal.d)) { for (const [y, p] of [[0, 0.36], [0.5, 0.3], [-0.5, 0.3], [0, 0.7], [0.9, 0.5], [-0.9, 0.5], [0, 1]]) if (seen(track.c.pos, dirOf(y, p), goal.d)) { goal.yaw = y; goal.pit = p; break; } } }
     const k = 1 - Math.exp(-ease * dt); now.p.lerp(goal.p, k); now.d = Math.exp(lerp(Math.log(now.d), Math.log(goal.d), k)); now.yaw = lerp(now.yaw, goal.yaw, k); now.pit = lerp(now.pit, goal.pit, k);
     cam.position.copy(now.p).addScaledVector(dirOf(now.yaw, now.pit), now.d); cam.lookAt(now.p);

@@ -94,8 +94,10 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
 
   // ───────── 갈림길 구름: 갈래마다 큰 덩어리로 넓게 덮고, 고양이가 뛰어든 칸 둘레만 걷힘 ─────────
   const puffs = [], groups = {}, hidden = new Set(); let cloud = null;
+  /** 구름 속 발판은 그리지 않다가, 걷히면 톡 나타남 */
+  const veil = (id, on) => { const o = F[id]; if (o) { o.f.group.visible = !!on; o.show0 = on ? t : null; o.f.group.scale.setScalar(on ? 0.01 : 1); } };
   function brew(fog) {
-    for (const id of fog) hidden.add(id); const open = data.nodes.filter((n) => stands[n.id] && !fog.has(n.id)).map((n) => stands[n.id].clone().add(V(0, 0.2, 0))).concat(data.links.filter(([a, b]) => !fog.has(a) && !fog.has(b) && stands[a] && stands[b]).map(([a, b]) => stands[a].clone().lerp(stands[b], 0.5)), signs.flatMap((o) => [0.4, 1.0].map((k) => o.s.group.position.clone().add(V(0, 1.75 * k * o.s.group.scale.y, 0))))), out = (p, r) => { for (let i = 0; i < 24 && high(p.x, p.z) > p.y - 0.1; i++) p.z += 0.08; p.z += 0.22 * r; return p; }, room = (p) => Math.min(...open.map((q) => (p.z > q.z ? Math.min(...[0, 0.35, 0.75].map((k) => Math.hypot(p.x - q.x, p.y - q.y - k * (p.z - q.z)))) : q.distanceTo(p))));      // 앞에 있는 구름은 카메라 높이 셋에서 보아 칸을 가리는지로
+    for (const id of fog) { hidden.add(id); veil(id, 0); } const open = data.nodes.filter((n) => stands[n.id] && !fog.has(n.id)).map((n) => stands[n.id].clone().add(V(0, 0.2, 0))).concat(data.links.filter(([a, b]) => !fog.has(a) && !fog.has(b) && stands[a] && stands[b]).map(([a, b]) => stands[a].clone().lerp(stands[b], 0.5)), signs.flatMap((o) => [0.4, 1.0].map((k) => o.s.group.position.clone().add(V(0, 1.75 * k * o.s.group.scale.y, 0))))), out = (p, r) => { for (let i = 0; i < 24 && high(p.x, p.z) > p.y - 0.1; i++) p.z += 0.08; p.z += 0.22 * r; return p; }, room = (p) => Math.min(...open.map((q) => (p.z > q.z ? Math.min(...[0, 0.35, 0.75].map((k) => Math.hypot(p.x - q.x, p.y - q.y - k * (p.z - q.z)))) : q.distanceTo(p))));      // 앞에 있는 구름은 카메라 높이 셋에서 보아 칸을 가리는지로
     for (const fk of route.forks) fk.ways.forEach((w, wi) => {
       const ids = w.cells.filter((id) => fog.has(id)); if (!ids.length) return; const key = `${fk.i}-${wi}`, line = [stands[w.cells[w.cells.indexOf(ids[0]) - 1]], ...ids.map((id) => stands[id])], end = fk.rejoin ?? route.main[w.side]?.[4]; if (stands[end]) line.push(stands[end]);
       const mid = V(); ids.forEach((id) => { mid.add(stands[id]); groups[id] = key; }); groups[key] = mid.divideScalar(ids.length);
@@ -111,7 +113,7 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
   function setFog(fog) {
     let any = false;
     for (const id of [...hidden]) if (!fog.has(id)) {
-      hidden.delete(id); any = true; const c = stands[id];
+      hidden.delete(id); veil(id, 1); any = true; const c = stands[id];
       for (const p of puffs) {
         if (p.gone) continue; const cover = p.must && hidden.has(p.id), d = p.p.distanceTo(c), need = p.r1 * 0.95 + 0.35; if (p.id !== id && d >= need) continue;
         const away = v1.copy(p.p).sub(c).setZ(0); if (away.lengthSq() < 0.02) away.set(R() - 0.5, 0.5, 0); away.normalize(); p.from = p.r1; p.t0 = t + d * 0.12;
@@ -142,7 +144,7 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
   /** 밟은 순간에야 나타나는 오이: 톡 튀어나와 구르다가 고양이가 뛰면 걷어차여 떨어짐 */
   const scare = (id) => { boo0 = t; booAt = stands[id].clone().add(V(0.05, 0.05, 0.12)); };
 
-  /** eye = 카메라 자리, focus = 지금 보여 줘야 하는 점들: 그 앞을 가로막은 구름은 잠깐 비켜 작아짐(아직 숨은 칸을 품은 구름은 그대로) */
+  /** eye = 카메라 자리, focus = 지금 보여 줘야 하는 점들: 그 앞을 가로막은 구름은 잠깐 비켜 작아짐. 구름 속 발판은 아예 안 그리므로(veil) 숨은 칸을 품은 구름도 비킴 */
   function update(now, eye = null, focus = []) {
     const dt = Math.min(0.1, Math.max(0, now - t)); t = now;
     for (const id in F) { const o = F[id]; if (t <= o.busy) poseFoot(o); else if (!o.still) { poseFoot(o); o.still = true; } if (t <= o.busy) o.still = false; }
@@ -150,10 +152,15 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     for (const o of signs) o.s.update(t);
     if (cloud) {      // 둥실거림 + 걷힐 때: 살짝 납작해졌다가 옆으로 비켜나며 작아짐
       puffs.forEach((p, i) => {
-        let clear = 1; if (eye && !p.gone && !(p.must && hidden.has(p.id))) for (const f of focus) { v1.copy(f).sub(eye); const L = v1.length(), k = v2.copy(p.p).sub(eye).dot(v1) / (L * L); if (k > 0 && k < 1.02 && v2.copy(eye).addScaledVector(v1, k).distanceTo(p.p) < p.r1 * 0.9 + 0.3) { clear = 0; break; } }
+        let clear = 1; if (eye && !p.gone) for (const f of focus) {
+          v1.copy(f).sub(eye); const L = v1.length(), k = v2.copy(p.p).sub(eye).dot(v1) / (L * L), r = p.r1; if (k <= 0 || k > 1 + 0.6 * r / L) continue;
+          clear = Math.min(clear, (v2.copy(eye).addScaledVector(v1, k).distanceTo(p.p) - 0.34) / (r * 0.95)); clear = Math.min(clear, 0.18 * k * L / r);      // 보여 줄 점을 안 가리는 크기까지만. 카메라 코앞의 것은 화면을 크게 덮지 않게
+        }
+        if (clear < 0.4) clear = 0;
         p.see = (p.see ?? 1) + (clear - (p.see ?? 1)) * (1 - Math.exp(-dt * 7)); const s = p.t0 < 0 ? 0 : cl((t - p.t0) / 0.75), u = ss(s), r = p.t0 < 0 ? p.r1 : p.from + (p.r1 - p.from) * (p.gone ? cl((s - 0.18) / 0.82) ** 1.6 : u), flat = 0.16 * Math.sin(Math.PI * cl(s * 2.2)) + 0.025 * Math.sin(t * 1.1 + p.k); cloud.set(i, p.p.x + p.to.x * u, p.p.y + p.to.y * u + 0.03 * Math.sin(t * 0.7 + p.k * 2), p.p.z + p.to.z * u, Math.max(0.0001, r * p.see), p.yaw, flat); }); cloud.flush();
     }
-    for (const id in loose) { loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
+    for (const id in F) { const o = F[id]; if (o.show0 == null) continue; const u = cl((t - o.show0) / 0.4); o.f.group.scale.setScalar(Math.max(0.01, back(u))); if (u >= 1) o.show0 = null; }
+    for (const id in loose) { loose[id].visible = !hidden.has(+id); loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
     const s = t - boo0; boo.visible = s >= 0 && s < 1.5; if (boo.visible) { const k = back(cl(s / 0.16)), u = Math.max(0, s - 0.45); boo.scale.setScalar(Math.max(0.01, k)); boo.position.copy(booAt).add(v1.set(0.9 * u, 1.6 * u - 5.5 * u * u, 0.9 * u)); boo.rotation.set(u * 9, 0.4 + Math.sin(s * 30) * 0.2 * (s < 0.45), u * 5); }
   }
   return { step, shelf, F, stands, load, sink, out, lift, edge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
