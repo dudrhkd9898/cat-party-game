@@ -2,7 +2,7 @@
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
 // 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) 
 import { performance, requestAnimationFrame, setTimeout, clearTimeout, paused } from './pause.js';
-import { sfx, loop, music, startSfx, onSfx } from './sfx.js';
+import { sfx, loop, music, startSfx, onSfx, readySfx } from './sfx.js';
 import * as THREE from 'three';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
@@ -245,7 +245,7 @@ if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`${window.JOIN_PAGE || 'join.html'}?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
   join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
   cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
-  ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
+  ready: (i, on, pressed) => { setReady(cats[i], on, clock.getElapsedTime()); if (pressed) readySfx(on ? window.__room.seats.filter((s) => s?.ready).length : 0); },
   go: () => { sailing = go(() => window.__room.arrive()); },
   len: (n) => showLen(n, window.__room.boss),
   start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, () => window.__room.back()),

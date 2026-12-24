@@ -1,6 +1,6 @@
 // 소리(2026-12-24, 사용자가 고른 소리. 묶음 tools/sfx/pack.py → public/sfx/*.flac · sfx-map.js).
 // 어디서 나는지: 화면에 보이는 일은 TV 에서(sfx), 휴대폰을 손으로 만지는 느낌은 그 휴대폰에서(touch). startSfx 를 부르지 않은 곳에서는 둘 다 아무 일도 안 함.
-// 음악(2026-12-24 사용자가 준 다섯 곡, TV 에서만): music('title' | 'board' | 'fun' | 'sneak' | 'potato' | null) 0.5초쯤 서서히 바뀜, 곡을 자르지 않고 끝까지 틀고 처음부터 다시. 말판 곡은 멈춘 데서 이어짐. duck(초) = 잠깐 작게
+// 음악(사용자가 수노로 만든 여섯 곡, TV 에서만): music('title' | 'board' | 'fun' | 'sneak' | 'potato' | 'win' | null) 0.5초쯤 서서히 바뀜, 곡을 자르지 않고 끝까지 틀고 처음부터 다시. 말판 곡은 멈춘 데서 이어짐. duck(초) = 잠깐 작게
 // 크기: 음악과 효과음 따로 0~10(8 = 원래 크기), 이 브라우저에 기억. volume('music' | 'sfx', 값)
 //   startSfx('tv' | 'pad') · sfx('jump') 는 jump1~3 을 번갈아 · sfx('jump', {v 크기, r 빠르기와 높이, d 몇 초 뒤}) · loop('island', 1) 되풀이(0 = 서서히 끔) · quiet() 되풀이 모두 끔
 // 브라우저는 화면을 한 번 누르기 전에는 소리를 막음: onSfx(알림)로 막혔는지 알려 줌(TV 안내 글). M = 소리 끄고 켜기
@@ -35,10 +35,12 @@ function play(name, o = {}) {
 export const touch = (name, o) => play(name, o);
 /** TV 에 보이는 일의 소리. 휴대폰에서 같은 코드를 돌려도(안개 미로·하트 상자) 조용함 */
 export const sfx = (name, o) => { if (mode === 'tv') play(name, o); };
+/** 준비 소리(TV): n = 방금 누른 사람까지 준비한 수(도, 미, 솔, 높은 도로 올라감), 0 = 준비 취소 */
+export const readySfx = (n) => sfx(n ? `ready${Math.min(4, n)}` : 'ready-off');
 /** 깔리는 소리의 크기. 음악이 나오는 동안 섬 소리는 절반 */
 const aim = (n) => loops[n].want * LOOP * (n === 'loop-island' && song ? 0.5 : 1);
 function run(n) { const L = loops[n]; if (!buf || L.src) return; const [s, d] = SFX[mode][n]; L.g = ctx.createGain(); L.g.gain.value = 0; L.src = ctx.createBufferSource(); Object.assign(L.src, { buffer: buf, loop: true, loopStart: s, loopEnd: s + d }); L.src.connect(L.g).connect(bus.sfx); L.src.start(0, s); L.g.gain.setTargetAtTime(aim(n), ctx.currentTime, 0.5); }
-/** 깔리는 소리: name = 'island' | 'water' | 'wind', vol 0 = 서서히 끔 */
+/** 깔리는 소리: name = 'island' | 'water' | 'wind' | 'fire' 장작 | 'night' 밤 풀벌레, vol 0 = 서서히 끔 */
 export function loop(name, vol = 1) {
   const n = `loop-${name}`; if (mode !== 'tv' || !SFX.tv[n] || (loops[n]?.want || 0) === vol) return; const L = (loops[n] ??= {}); L.want = vol; if (!ctx) return; if (vol) { clearTimeout(L.end); if (L.src) L.g.gain.setTargetAtTime(aim(n), ctx.currentTime, 0.5); else run(n); }
   else if (L.src) { L.g.gain.setTargetAtTime(0, ctx.currentTime, 0.35); clearTimeout(L.end); L.end = setTimeout(() => { if (!L.want && L.src) { L.src.stop(); L.src = null; } }, 2500); }

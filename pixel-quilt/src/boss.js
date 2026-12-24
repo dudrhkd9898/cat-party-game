@@ -19,7 +19,7 @@ export async function loadBoss(U, base = window.PROPS_BASE || './props/') {
   mixer.addEventListener('finished', (e) => { if (cur && e.action === cur.a) { cur.to = 0; idle.to = 1; cur.s = idle.s = 0.35; cur = null; } });
   return { group, act, mixer,
     /** 일이 난 쪽(팀 0 = 화면 왼쪽 기계, 1 = 오른쪽)을 봄. good = 생선을 넣음(만세), 아니면 손질대를 쾅 */
-    see(team, good) { const L = act[(good ? 'good_' : 'bad_') + (team ? 'l' : 'r')], x = L.find((q) => q !== cur && q.w < 0.02) || L.find((q) => q !== cur); for (const q of all) { q.to = 0; q.s = 0.12; } x.to = 1; x.a.reset().play(); cur = x; hit = good ? 9 : 0; if (!good) sfx('hit-hard', { v: 0.8, d: BOSS_HIT }); },      // 목소리(만세·호통)는 아직
+    see(team, good) { const L = act[(good ? 'good_' : 'bad_') + (team ? 'l' : 'r')], x = L.find((q) => q !== cur && q.w < 0.02) || L.find((q) => q !== cur); for (const q of all) { q.to = 0; q.s = 0.12; } x.to = 1; x.a.reset().play(); cur = x; hit = good ? 9 : 0; if (!good) sfx('hit-hard', { v: 0.8, d: BOSS_HIT }); },      // 목소리(만세·호통)는 넣지 않음(2026-12-25 사용자)
     /** 손질대를 때린 뒤 지난 시간(초). 도마 위 생선이 튀는 데 씀 */
     get since() { return hit - BOSS_HIT; },
     update(dt) { hit += dt; let W = 0; for (const x of all) { x.w += Math.max(-dt / x.s, Math.min(dt / x.s, x.to - x.w)); W += x.w; } for (const x of all) { x.a.setEffectiveWeight(x.w / (W || 1)); if (!x.w && !x.to && x !== idle) x.a.stop(); } mixer.update(dt); } };

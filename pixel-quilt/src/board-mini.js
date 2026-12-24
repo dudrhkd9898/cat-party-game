@@ -2,7 +2,7 @@
 // 형식 셋: 개인전 / 2대2(team: 말판 순위 1+4위 대 2+3위) / 왕 사냥(king: 1위가 많이 앞서면 1대3). 늘 고양이 넷이고 빈자리는 컴퓨터 고양이가 채운다. 등수와 체력은 사람끼리만.
 // 게임 하나를 더 이으려면: GAMES 에 run, mini-hud.js INFO 에 글, 게임 쪽 run…Game({ team }) 이 아래 team 을 쓰게 함.
 import { performance, setTimeout } from './pause.js';
-import { sfx, loop, music } from './sfx.js';
+import { sfx, loop, music, readySfx } from './sfx.js';
 import { STAM, TEAM_STAM, KING_STAM } from './game/island-rules.js';
 import { CATS } from './title-cats.js';
 import { createRolePick } from './role-pick.js';
@@ -99,8 +99,8 @@ export function createMinis(ctx) {
       else if (begun || sent[k]) return;
       else if (picker) {      // 왼쪽이나 오른쪽 → 준비(다시 누르면 취소). 먼저 준비한 쪽이 그 역할을 갖고, 같은 역할에 서 있던 짝은 반대쪽으로 밀려남
         if (m.t === 'sel' && !ready.has(k) && m.v !== taken(k) && rolesOf(k).some((r) => r.v === m.v)) pick[k] = m.v;
-        else if (m.t === 'act' && pick[k]) { if (ready.has(k)) ready.delete(k); else { ready.add(k); const q = mate(k); if (pick[q] === pick[k]) pick[q] = other(q, pick[k]); } } else return; redraw();
-      } else if (m.t === 'act' && !ready.has(k)) { ready.add(k); how(k); }
+        else if (m.t === 'act' && pick[k]) { if (ready.has(k)) { ready.delete(k); readySfx(0); } else { ready.add(k); readySfx(ready.size); const q = mate(k); if (pick[q] === pick[k]) pick[q] = other(q, pick[k]); } } else return; redraw();
+      } else if (m.t === 'act' && !ready.has(k)) { ready.add(k); readySfx(ready.size); how(k); }
     } };
     tell(game.b, 'TV를 봐 주세요'); say(game.b); await nap(1300 / speed); load.textContent = `${game.b} 준비하는 중`; tv.classList.add('wipe', 'load'); sfx('swish'); loop('island', 0); music(info.song || null); await nap(650); say('');
     const r = await run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team }); now = null; closeDemo(host); loop('island', 1); music('board'); return team.result(r);

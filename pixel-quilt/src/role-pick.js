@@ -14,7 +14,7 @@ export function createRolePick(host, sides) {
     /** at(고양이) = {pick 고른 역할, ready, bump 짝에게 밀려남} */
     draw(at) {
       sides.forEach((t, j) => {
-        for (const { k } of t.list) { const a = at(k), e = T[k], x = t.roles.findIndex((r) => r.v === a.pick), w = was[k] || {}; e.className = `tk ${x < 0 ? 'mid' : x ? 'r' : 'l'}${a.ready ? ' ok' : ''}`; if (w.x !== undefined && w.x !== x) sfx('swish', { v: 0.5 }); if (a.ready && !w.ready) sfx('land'); was[k] = { x, ready: a.ready }; }
+        for (const { k } of t.list) { const a = at(k), e = T[k], x = t.roles.findIndex((r) => r.v === a.pick), w = was[k] || {}; e.className = `tk ${x < 0 ? 'mid' : x ? 'r' : 'l'}${a.ready ? ' ok' : ''}`; if (w.x !== undefined && w.x !== x) sfx('swish', { v: 0.5 }); was[k] = { x }; }
         H[j].querySelectorAll('.rc').forEach((e) => { const L = t.list.map((q) => at(q.k)).filter((a) => a.pick === e.dataset.v); e.classList.toggle('on', !!L.length); e.classList.toggle('ok', L.some((a) => a.ready)); });
       });
     },

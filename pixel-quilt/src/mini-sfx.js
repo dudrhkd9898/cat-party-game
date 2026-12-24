@@ -25,7 +25,7 @@ const T = {
     light: (e) => sfx(e.empty ? 'fail' : 'tap', { v: 0.6 }), pick: 'get', open: () => { sfx('lever'); sfx('appear-up', { d: 0.25 }); }, catch: 'ghost-caught', miss: 'swish', flash: 'flash',
   },
   hide: {
-    lift: v('swish', 0.5), bonk: (e) => sfx(e.hit ? 'hammer-hit' : 'hammer-miss', { v: e.hit ? 1 : 0.8 }), rustle: v('bush', 0.8), meow: 'mouse', tired: v('fail', 0.4), gust: v('swish', 0.8), flash: v('bush', 0.6), phase: (e) => loop('wind', e.phase === 'sunset' ? 1 : 0),
+    lift: v('swish', 0.5), bonk: (e) => sfx(e.hit ? 'hammer-hit' : 'hammer-miss', { v: e.hit ? 1 : 0.8 }), rustle: v('bush', 0.8), meow: 'mouse', tired: v('fail', 0.4), gust: v('swish', 0.8), flash: v('bush', 0.6), phase: (e) => { loop('wind', e.phase === 'sunset' ? 1 : 0); loop('night', e.phase === 'night' ? 1 : 0); },
   },
   bell: {
     pick: 'bell-pick', net: 'net', wiggle: 'net-wiggle', fall: 'hole', pop: 'appear-up', creak: 'floor', crack: v('floor', 0.8), boom: 'cannon', tilt: () => hits('rock', 2, 1.6), bump: 'hit-hard', free: 'appear-up', alert: 'ghost-alert', catch: 'ghost-caught',
@@ -38,10 +38,11 @@ export function bellWave(w, S) {
   if (w.kind === 'hum') { sfx('ghost-hum', { v: 0.7 }); return; } if (w.by === 'ghost' || (w.kind !== 'step' && w.kind !== 'jingle')) return; const p = S.players.find((q) => q.kind === w.by); if (!p || p.hole > 0 || p.net || w.x !== p.x || w.y !== p.y) return;
   const k = p.sneak ? 0.45 : 1; sfx('step', { v: k }); if (!p.bells || (walk[w.by] = !walk[w.by])) return; sfx('bell-jingle', { v: 0.8 * k }); if (p.bells > 2) sfx('bell-jingle', { v: 0.45 * k, d: 0.07 }); if (p.bells > 5) sfx('bell-jingle', { v: 0.35 * k, d: 0.15 });
 }
-/** 게임이 도는 동안 깔리는 소리. off = 게임이 끝났거나 닫힘 */
-export const miniLoop = (game, on) => { if (game === 'boat') loop('water', on ? 1 : 0); else if (!on) loop('wind', 0); };
+/** 게임이 도는 동안 깔리는 소리: 종이배 물, 군고구마 장작. 바람(폭풍, 노을)과 밤 풀벌레는 그때의 사건이 켬. off = 게임이 끝났거나 닫힘 */
+export const miniLoop = (game, on) => { const n = { boat: 'water', potato: 'fire' }[game]; if (n) loop(n, on ? 1 : 0); else if (!on) { loop('wind', 0); loop('night', 0); } };
 /** 셋·둘·하나, 시작, 남은 10초 째깍, 끝. 화면을 그릴 때마다 불러도 바뀐 순간에만 남. solo = 단독 시험 페이지(여러 명이면 등수는 mini-hud.js 가 북소리 뒤에) */
 export function createFlow(game, solo) {
   let was = ''; const once = (k, f) => { if (was !== k) { was = k; f(); } };
-  return (phase, { count, left } = {}) => { if (phase === 'count') once(`n${count}`, () => sfx('count')); else if (phase === 'end') once('end', () => { sfx('end'); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; sfx('go'); miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
+  return (phase, { count, left } = {}) => { if (!was && game === 'potato' && phase !== 'end') miniLoop(game, true);      // 장작은 시연부터 끝까지
+    if (phase === 'count') once(`n${count}`, () => sfx('count')); else if (phase === 'end') once('end', () => { sfx('end'); if (game !== 'boat') miniLoop(game, false); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; sfx('go'); miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
 }

@@ -9,7 +9,7 @@ import { CATS } from '../title-cats.js';
 export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
-/** on.room(코드) · on.join(자리, 고양이) · on.cat(자리, 고양이, 방향) · on.ready(자리, 준비) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(시작한 뒤 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
+/** on.room(코드) · on.join(자리, 고양이) · on.cat(자리, 고양이, 방향) · on.ready(자리, 준비, 휴대폰에서 눌렀는지) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(시작한 뒤 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
 export function openTitleRoom(on, { min = 2 } = {}) {
   let code = sessionStorage.getItem(ROOM) || randomCode(), peer = null, tries = 0;
   const seats = [null, null, null, null];   // {id, cat, ready, conn, seen, lost}
@@ -61,7 +61,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
         if (m.t === 'pick' && me && !me.ready && stage === 'pick') {
           const d = m.d < 0 ? -1 : 1, N = CATS.length; let k = me.cat; do k = (k + d + N) % N; while (k !== me.cat && !free(k));
           if (k !== me.cat) { me.cat = k; on.cat(i, k, d); sync(); }
-        } else if (m.t === 'ready' && me && stage === 'pick' && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready); sync(); }
+        } else if (m.t === 'ready' && me && stage === 'pick' && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready, true); sync(); }
         else if (m.t === 'len' && me && stage === 'len' && i === boss() && (m.v === 20 || m.v === 30)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
         else if (m.t === 'start' && me && stage === 'len' && i === boss()) { stage = 'play'; views = {}; sync(); on.start(len); }
         else if (m.t === 'menu' && me && stage === 'play') on.menu?.(i, m);

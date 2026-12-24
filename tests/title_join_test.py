@@ -20,6 +20,7 @@ async def main():
             g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e)))
             await g.goto(url); await g.wait_for_function("['in','full','busy'].includes(window.__join.state)", timeout=30000); return g
         name = lambda g: g.evaluate("(document.querySelector('#p svg')?.getAttribute('aria-label') || '') + ' ' + document.getElementById('big').textContent")
+        async def rings(): return await tv.evaluate("window.__sfx.log.map((x) => x[1]).filter((n) => n.startsWith('ready')).join(' ')")      # 지금까지 난 준비 소리
         ph = []
         for i in range(4): ph.append(await phone())
         check("네 대 참가", [await name(g) for g in ph], ["1P 치즈", "2P 고등어", "3P 딸기", "4P 턱시도"]); await tv.wait_for_timeout(500); check("TV 고양이", await here(), "1111")
@@ -33,7 +34,7 @@ async def main():
         await tv.wait_for_timeout(500); await tv.screenshot(path=str(OUT / "title_ready.png")); await ph[0].screenshot(path=str(OUT / "join_ready.png"))
         await tap(ph[0], "#ready"); await tap(ph[0], "#next"); check("준비 취소 뒤 다시 고름", await name(ph[0]), "1P 고등어")
         for g in ph: await tap(g, "#ready")
-        await tv.wait_for_function("document.getElementById('tv').classList.contains('go')", timeout=15000); await ph[0].wait_for_timeout(300)
+        await tv.wait_for_function("document.getElementById('tv').classList.contains('go')", timeout=15000); await ph[0].wait_for_timeout(300); check("준비 소리: 준비한 사람 수만큼 올라감", await rings(), "ready1 ready-off ready1 ready2 ready3 ready4")
         check("모두 준비되면 출발", await ph[0].evaluate("document.body.classList.contains('go')"), True)
         # 판 길이 고르기: 1P 휴대폰에서만
         await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=20000); await tv.wait_for_timeout(3000)
@@ -55,7 +56,7 @@ async def main():
         for g in ph: await g.wait_for_function("!!window.__join.step", timeout=30000)
         check("연습: 네 대 모두 주사위 화면", len(ph), 4); await tv.evaluate("[0, 1, 2, 3].forEach((i) => { const v = window.__board.view(i); if (v.step) window.__board.act(i, { t: 'act', id: v.step.id, path: i % 2 ? ['a'] : ['a', 'b'] }); })")
         await tv.wait_for_function("document.getElementById('brule').className === 'on'", timeout=300000); await tv.screenshot(path=str(OUT / "board_intro.png"))
-        await tv.evaluate("(() => { const id = window.__board.view(0).id; [0, 1, 2, 3].forEach((i) => window.__board.act(i, { t: 'act', id, v: 'ok' })); })()"); await tv.wait_for_function("window.__board.g.S.phase !== 'rank' && window.__board.pending", timeout=120000)
+        await tv.evaluate("(() => { const id = window.__board.view(0).id; [0, 1, 2, 3].forEach((i) => window.__board.act(i, { t: 'act', id, v: 'ok' })); })()"); await tv.wait_for_function("window.__board.g.S.phase !== 'rank' && window.__board.pending", timeout=120000); check("연습 끝의 준비 소리", (await rings()).split()[-4:], ["ready1", "ready2", "ready3", "ready4"])
         check("연습 뒤 모두 출발 칸에서 시작", await tv.evaluate("window.__board.X.C.every((c) => c.node === window.__board.route.start) && window.__board.g.S.players.every((q) => q.crowns === 0)"), True)
         q = (await tv.evaluate("window.__board.pending.slot") + 1) % 4; await ph[q].wait_for_function("document.querySelector('#pad .re button')?.offsetParent", timeout=30000); await ph[q].locator('#pad .re button').nth(3).dispatch_event('pointerdown')      # 남의 차례에 리액션
         await tv.wait_for_function("document.querySelector('.bre')", timeout=20000); check('리액션 말풍선', True, True); await ph[q].screenshot(path=str(OUT / 'pad_react.png'))
@@ -149,12 +150,13 @@ async def main():
             await tv.wait_for_timeout(2500)
         check("왕관 3개로 제단", await tv.evaluate("window.__board.g.S.phase"), "over")
         # 엔딩: 넷이 순위대로 앉고, 1P 휴대폰에서 다음을 고름
+        await tv.wait_for_function("window.__sfx.song === 'win'", timeout=120000); check("우승 음악은 팡파르 뒤에", await tv.evaluate("window.__sfx.log.some((x) => x[1] === 'win')"), True)
         W = "[...document.querySelectorAll('#pad button')].some((b) => b.textContent === '한 판 더')"; await ph[0].wait_for_function(W, timeout=120000); check("엔딩: 1P만 고름", [await g.evaluate(W) for g in ph], [True, False, False, False]); await tv.wait_for_timeout(1500)
         check("엔딩: 순위 넷", await tv.evaluate("document.querySelectorAll('.bpin.rank').length"), 4); await tv.screenshot(path=str(OUT / "board_end.png")); await ph[0].screenshot(path=str(OUT / "pad_end.png")); await ph[1].screenshot(path=str(OUT / "pad_end2.png"))
         await ph[0].locator("#pad .opts button").nth(1).click()
         await tv.wait_for_function("!document.getElementById('tv').classList.contains('board')", timeout=60000); await tv.wait_for_timeout(1500)
         check("길 그림이 지워짐", await tv.evaluate("document.querySelectorAll('#route .dot').length"), 0)
-        check("돌아오면 준비 풀림", await tv.evaluate("document.querySelectorAll('.tag.ready').length"), 0)
+        check("돌아오면 준비 풀림", await tv.evaluate("document.querySelectorAll('.tag.ready').length"), 0); check("돌아오면 타이틀 곡, 취소 소리는 안 남", [await tv.evaluate("window.__sfx.song"), (await rings()).split()[-1] == "ready-off"], ["title", False])
         await tap(ph[0], "#prev"); await tap(ph[1], "#prev"); await tap(ph[1], "#prev")
         NOW = [await name(g) for g in ph]; print("지금 고양이", NOW)
         fifth = await phone(); check("다섯째", await fifth.evaluate("window.__join.state"), "full")
