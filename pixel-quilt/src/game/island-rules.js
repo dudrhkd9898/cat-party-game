@@ -49,7 +49,7 @@ export const ITEMS = {
   punch: { name: '냥펀치', cat: 'attack', desc: '지목한 고양이와 5초 힘겨루기', target: true },
   furball: { name: '털뭉치', cat: 'attack', desc: '던지기: 맞은 고양이는 다음 차례 체력 -2', target: true },
   rope: { name: '밧줄', cat: 'help', desc: '(다음 단계) 다른 고양이와 1라운드 묶임', target: true, off: true },
-  cucumber: { name: '오이', cat: 'dud', desc: '지목한 고양이 앞 칸에 오이(밟으면 추락)', target: true, now: true },
+  cucumber: { name: '오이', cat: 'dud', desc: '고른 고양이 앞 칸에 오이. 나만 빼고 누구든 밟으면 추락', target: true, now: true },
   empty: { name: '빈 상자', cat: 'dud', desc: '다음 차례를 쉬는 대신 그동안 냥펀치를 안 맞음', now: true },
   crown: { name: '왕관 조각', cat: 'rare', desc: '왕관 1개', now: true },
   swap: { name: '상자 바꿔치기', cat: 'rare', desc: '무작위 고양이와 자리 맞바꾸기' },
@@ -188,7 +188,7 @@ export function createIslandGame(route, kinds, { seed = Date.now(), surprise = B
   const enter = (e) => { fog.delete(e.to); for (const f of route.forks) if (f.at === e.from && !signs.has(f.i) && f.ways.some((w) => w.edge === e.i)) { signs.set(f.i, f.ways.find((w) => w.type === 'luck').edge); return f.i; } return null; };
   const known = new Set();   // 진짜 값이 드러난 엣지
   const boo = new Set(N.filter((n) => n.kind === 'step' && !n.special && rng() < surprise).map((n) => n.id));
-  const traps = new Map();   // 오이: 칸 → 지목당한 고양이(그 고양이가 밟을 때만). 밟기 전에는 어디에도 안 보임
+  const traps = new Map();   // 오이: 칸 → 놓은 고양이들(놓은 고양이만 안 밟힘, 2026-12-24 사용자). 밟기 전에는 어디에도 안 보임
   const crownsLeft = new Set(N.filter((n) => n.special === 'crown').map((n) => n.id));
   const S = {
     route, N, E, real, how, known, boo, traps, crownsLeft, fog, signs,
@@ -235,9 +235,10 @@ export function createIslandGame(route, kinds, { seed = Date.now(), surprise = B
   function targets(kind, item) {
     return S.players.filter((q) => q.kind !== kind && !waiting(q) && !(item === 'punch' && (q.guard || !isStep(q.pos)))).map((q) => q.kind);
   }
-  function placeCucumber(target) {
+  /** owner(놓은 고양이)가 target 앞 칸에 오이를 숨김 */
+  function placeCucumber(target, owner) {
     const q = P(target), placed = [];
-    for (const e of OUT(q.pos)) if (N[e.to].kind === 'step') { traps.set(e.to, q.kind); placed.push(e.to); }
+    for (const e of OUT(q.pos)) if (N[e.to].kind === 'step') { if (!traps.has(e.to)) traps.set(e.to, new Set()); traps.get(e.to).add(owner); placed.push(e.to); }
     return placed;
   }
 
@@ -459,8 +460,9 @@ export function createIslandGame(route, kinds, { seed = Date.now(), surprise = B
     }
     p.stam -= cost; S.moved += steps;
     p.trail.push(from); p.pos = e.to;
-    if (traps.get(e.to) === p.kind || boo.has(e.to)) {   // 오이·깜짝 칸: 놀라서 추락 → 그 뒤엔 평범한 칸
-      const why = traps.get(e.to) === p.kind ? 'cucumber' : 'boo';
+    const slip = [...(traps.get(e.to) || [])].some((o) => o !== p.kind);
+    if (slip || boo.has(e.to)) {   // 오이·깜짝 칸: 놀라서 추락 → 그 뒤엔 평범한 칸
+      const why = slip ? 'cucumber' : 'boo';
       traps.delete(e.to); boo.delete(e.to);
       const soft = fall(p, from);
       S.phase = 'turnEnd';

@@ -31,8 +31,8 @@ export const POTATO = {
   PASS_V: 2.6, PASS_R: 1.0,                                    // 건네받을 때 튕김: 1m 안이면 서로 밀려남
   GHOST_SPEED: 1.1, GHOST_R: 0.45, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
   TENT_WAIT: 1.0, TENT_R: 0.25, TENT_GO: 0.35, TENT_OUT: 0.3,
-  WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.6, FIRE_R1: 0.38, RACK_GONE: 0.45,
-  SPARK_GAP0: 2.2, SPARK_GAP1: 3.8, SPARK_FLY: 0.8, SPARK_LIFE: 9, SPARK_MAX: 5, SPARK_D0: 0.7, SPARK_D1: 2.4, SPARK_R: 0.07, BURN_T: 1.0,
+  WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.35, FIRE_R1: 0.48, FIRE_SIZE: 2.65, RACK_GONE: 0.45,
+  SPARK_GAP0: 2.2, SPARK_GAP1: 3.8, SPARK_WIND: 0.8, SPARK_FLY: 0.8, SPARK_LIFE: 9, SPARK_MAX: 5, SPARK_D0: 0.85, SPARK_D1: 2.4, SPARK_R: 0.07, BURN_T: 1.0,
   GAP: 1.6, SPAWN_T: 0.9,
   TAG_R: 0.03,                                                  // 든 채로 부딪혀 넘기기: 몸이 닿을 때(반지름 합 + 이만큼)
   PALLET_R: 0.5, PALLET_HY: 0.07, PALLET_DOWN: 8.0, PALLET_STUN: 1.2, PALLET_FALL: 0.25,
@@ -149,9 +149,10 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     if (S.collapsed && S.t >= S.nextSpark) {
       S.nextSpark = S.t + POTATO.SPARK_GAP0 + rng() * (POTATO.SPARK_GAP1 - POTATO.SPARK_GAP0);
       const sp = S.sparks.filter((s) => s.state === 'lie').length < POTATO.SPARK_MAX && sparkSpot();
-      if (sp) { S.sparks.push({ id: S.t, x: sp[0], y: sp[1], t0: S.t, state: 'fly' }); ev({ type: 'sparkUp', x: sp[0], y: sp[1] }); }
+      if (sp) { S.sparks.push({ id: S.t, x: sp[0], y: sp[1], t0: S.t + POTATO.SPARK_WIND, state: 'wind' }); ev({ type: 'sparkWind', x: sp[0], y: sp[1] }); }   // 불꽃이 또잉또잉 움츠렸다가 퐁
     }
     for (const s of S.sparks) {
+      if (s.state === 'wind' && S.t >= s.t0) { s.state = 'fly'; ev({ type: 'sparkUp', x: s.x, y: s.y }); }
       if (s.state === 'fly' && S.t - s.t0 >= POTATO.SPARK_FLY) { s.state = 'lie'; ev({ type: 'sparkLand', x: s.x, y: s.y }); }
       if (s.state === 'lie' && S.t - s.t0 >= POTATO.SPARK_FLY + POTATO.SPARK_LIFE) s.state = 'gone';
     }
@@ -438,7 +439,7 @@ export function potatoBot(G, kind, mem, B = POTATO_BOT) {
   if (M.bound) { const b = boundNear(M, p.x, p.y); if (b.d < 0.6) { fx += b.nx * (0.6 - b.d) * 3; fy += b.ny * (0.6 - b.d) * 3; } }
   // 모닥불·불똥 피하기
   { const dx = p.x - S.fire.x, dy = p.y - S.fire.y, d = Math.hypot(dx, dy) || 0.01; if (d < S.fireR + 0.4) { fx += (dx / d) * 0.8; fy += (dy / d) * 0.8; } }
-  for (const s of S.sparks) { if (s.state === 'gone') continue; const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.45) { fx += (dx / d) * (0.5 - d) * 2 * mem.skill; fy += (dy / d) * (0.5 - d) * 2 * mem.skill; } }
+  for (const s of S.sparks) { if (s.state === 'gone' || s.state === 'wind') continue; const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.45) { fx += (dx / d) * (0.5 - d) * 2 * mem.skill; fy += (dy / d) * (0.5 - d) * 2 * mem.skill; } }
   for (const q of others) { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.5) { fx += (dx / d) * 0.4; fy += (dy / d) * 0.4; } }
   if (!mem.dir || S.t >= mem.next) { mem.dir = [fx, fy]; mem.next = S.t + B.LAG0 + G.rng() * B.LAG1; }
   const l = Math.hypot(mem.dir[0], mem.dir[1]);

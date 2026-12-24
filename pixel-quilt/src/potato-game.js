@@ -190,6 +190,17 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffc75a' });
   const sparkGlowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const sparkMeshes = new Map();
+  /** 불똥이 나오기 전 불꽃의 또잉또잉(+ 납작, - 길쭉): 작게 한 번, 크게 한 번, 푹 움츠렸다가 퐁 하고 길쭉해져 떨림 */
+  function boing(t) {
+    let q = 0; const W = POTATO.SPARK_WIND;
+    for (const s of G.S.sparks) {
+      const a = t - (s.t0 - W); if (a < 0 || a > W + 0.8) continue;
+      if (a < W) { const u = a / W; q += u < 0.36 ? 0.20 * Math.sin(u / 0.36 * Math.PI * 2) : u < 0.74 ? 0.32 * Math.sin((u - 0.36) / 0.38 * Math.PI * 2) : 0.46 * Math.sin((u - 0.74) / 0.26 * Math.PI / 2); }
+      else { const b = a - W; q += b < 0.07 ? 0.46 - 0.92 * b / 0.07 : -0.46 * Math.exp(-6.5 * (b - 0.07)) * Math.cos((b - 0.07) * 24); }
+    }
+    return Math.max(-0.5, Math.min(0.5, q));
+  }
+  const fireBig = () => (G.S.fireR0 ? 1 + (POTATO.FIRE_SIZE - 1) * (G.S.fireR - G.S.fireR0) / (POTATO.FIRE_R1 - G.S.fireR0) : 1), fireTop = () => 0.42 * fireBig();      // 불꽃의 크기(2026-12-24 사용자: 1.5배 더 크게). 못 들어가는 둘레 fireR 은 그보다 조금만 큼
   let shakeT = -9, popText = null, flash = -9, windT = -9, collapseT = -9;
   const pop = (text, color = '#fff') => { if (mh) { mh.pop(text); return; } popText = { text, color, at: performance.now() }; };
   // ---------- 조작 ----------
@@ -286,6 +297,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       if (e.type === 'haunt') { ringFx(e.x, e.y, 0.05, 0.35, '#b9a8ff', 0.5); puff(e.x, e.y, 0.25, '#d8ccff', 5, 0.04); if (e.target === human) pop('👻 유령이 붙잡았다! 느려져…', '#d8ccff'); else if (e.who === human) pop('👻 붙잡았다!', '#d8ccff'); }
       if (e.type === 'wind') { windT = G.S.t; windFx(); pop('🌬 바람이 분다!', '#ffffff'); }
       if (e.type === 'collapse') { collapseT = G.S.t; shakeT = G.S.t; burst(e.x, e.y, 0.35, '#ffd04a', 16, 0.03, 0.8, 1.6); burst(e.x, e.y, 0.35, '#ff5a2b', 12, 0.025, 0.7, 1.4); pop('🔥 장작이 무너졌다! 불길이 커진다!', HOT); }
+      if (e.type === 'sparkUp') { const f = G.S.fire, h = fireTop(); burst(f.x, f.y, h, '#ffd04a', 9, 0.026, 0.55, 1.0); puff(f.x, f.y, h, '#fff0c8', 6, 0.06); }      // ♪ 퐁
       if (e.type === 'burn') { burst(e.x, e.y, 0.05, '#ffb347', 8, 0.018, 0.35, 0.9); if (e.who === human) pop('앗 뜨거! 불똥!', HOT); }
       if (e.type === 'tag') { const q = P(e.target); puff(q.x, q.y, 0.3, '#fff6ee', 5, 0.04); if (e.target === human) pop('앗! 부딪혀서 넘겨받았다!', HOT); else if (e.who === human) pop('부딪혀서 넘겼다!', '#fff'); }
       if (e.type === 'palletDown') { if (e.who === human) pop('판자 쿵! 길을 막았다', '#fff'); }
@@ -330,7 +342,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       const St = G.S.t;
       // ---- 모닥불·장작 거치대 ----
       if (camp) {
-        camp.setGrow(G.S.fireR0 ? G.S.fireR / G.S.fireR0 : 1);
+        camp.setGrow(fireBig(), boing(St));
         camp.update(St + 0.0);
         const rk = camp.rack;
         if (rk) {
@@ -354,12 +366,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       // ---- 불똥 ----
       for (const s of G.S.sparks) {
         let m = sparkMeshes.get(s.id);
+        if (s.state === 'wind') continue;
         if (s.state === 'gone') { if (m) { scene.remove(m); sparkMeshes.delete(s.id); } continue; }
         if (!m) { m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), sparkMat); const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkGlowTex, color: '#ff8a3a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(0.32); m.add(gl); scene.add(m); sparkMeshes.set(s.id, m); }
         if (s.state === 'fly') {
           const q = clamp01((St - s.t0) / POTATO.SPARK_FLY), f = G.S.fire;
-          m.position.copy(W(f.x + (s.x - f.x) * q, f.y + (s.y - f.y) * q, 0.5 + 0.9 * q * (1 - q) * 2 - q * 0.47));
-          m.scale.setScalar(1.2);
+          m.position.copy(W(f.x + (s.x - f.x) * q, f.y + (s.y - f.y) * q, fireTop() * (1 - q) + 0.03 * q + 2.6 * q * (1 - q)));
+          m.scale.setScalar(q < 0.18 ? 0.4 + 1.6 * q / 0.18 : 2.0 - 0.8 * (q - 0.18) / 0.82);
         } else { m.position.copy(W(s.x, s.y, 0.03)); m.scale.setScalar(0.8 + 0.35 * Math.abs(Math.sin(nowMs / 140 + s.x * 7))); }
       }
       // ---- 군고구마 ----

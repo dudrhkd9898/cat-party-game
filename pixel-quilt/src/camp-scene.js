@@ -80,16 +80,16 @@ export async function buildCamp(scene, o = {}) {
     const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
     for (let i = 0; i < 7; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, color: '#efe0e2', transparent: true, opacity: 0, depthWrite: false })); scene.add(s); smoke.push(s); }
   }
-  let grow = 1;   // 불꽃 크기 배율(장작이 무너지면 커짐)
+  let grow = 1, sq = 0;   // 불꽃 크기 배율(장작이 무너지면 커짐) · 또잉또잉(+ 납작, - 길쭉)
   /** 매 장면: t = 초 */
   function update(t) {
     U.uT.value = t;
     if (!info.fire) return;
     const fs = Math.max(0.3, Math.min(2, (info.fire.flame_r || 0.22) / 0.22));   // 불 크기 배율(기준 0.22m)
     const fl = 0.9 + 0.1 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 23.0);
-    fireLight.intensity = K.fire * fl * (0.6 + 0.4 * grow * grow); fireLight.distance = 3.0 * grow * Math.sqrt(fs);
+    fireLight.intensity = K.fire * fl * (0.6 + 0.4 * Math.min(4.6, grow * grow)); fireLight.distance = 3.0 * grow * Math.sqrt(fs);
     if (glow) { glow.material.opacity = 0.26 * fl * Math.min(1.6, grow); glow.scale.setScalar(1.3 * grow * fs); glow.position.y = 0.34 * grow * fs; }
-    if (flame) flame.scale.set(grow, grow * (1 + 0.15 * (grow - 1)), grow);
+    if (flame) { flame.scale.set(grow * (1 + 0.55 * sq), grow * (1 + 0.15 * Math.min(0.77, grow - 1)) * (1 - sq), grow * (1 + 0.55 * sq)); flame.userData.mesh.userData.rate = 1 + 1.1 * Math.min(1, (grow - 1) / 1.2); }
     const fz = info.fire.flame_z1 * grow;
     smoke.forEach((s, i) => {
       const q = ((t * 0.16 + i / smoke.length) % 1 + 1) % 1;
@@ -97,7 +97,7 @@ export async function buildCamp(scene, o = {}) {
       s.scale.setScalar((0.12 + q * 0.34) * fs * Math.sqrt(grow)); s.material.opacity = 0.5 * Math.sin(Math.PI * Math.min(1, q * 1.15)) ** 1.2 * (1 - q * 0.5);
     });
   }
-  return { info, U, sun, hemi, fill, fireLight, flame, rack, world, update, setGrow: (g) => { grow = g; } };
+  return { info, U, sun, hemi, fill, fireLight, flame, rack, world, update, setGrow: (g, q = 0) => { grow = g; sq = q; } };
 }
 
 /** 게임 카메라(40° 내려다봄, 원근 없음). w = 가로로 보이는 m, (cx, cy) = 보는 곳(마당 좌표) */

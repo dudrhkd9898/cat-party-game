@@ -7,6 +7,7 @@
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { reach } from './limbs.js';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createMiniHud } from './mini-hud.js';
@@ -21,7 +22,7 @@ const NAMES0 = { cheese: '치즈', mack: '고등어', berry: '딸기', tux: '턱
 const PITCH = THREE.MathUtils.degToRad(40);
 const W = (x, y, h = 0) => V(x, h, -y);
 const BUSH_H = 0.35;
-const HAM_PIV = 0.27, HAM_L = Math.hypot(HIDE.HAM_REACH, HAM_PIV - 0.05), HAM_DOWN = -Math.atan2(HAM_PIV - 0.05, HIDE.HAM_REACH);
+const HAM_PIV = 0.27, HAM_L = Math.hypot(HIDE.HAM_REACH, HAM_PIV - 0.05), HAM_HALF = 0.106 * HAM_L / 0.335, HAM_HIT = -0.14, HAM_LOW = HAM_HALF - Math.sin(HAM_HIT) * HAM_L * 0.94;      // 머리 반길이 · 땅을 칠 때의 자루 기울기와 손 높이(머리 면이 땅에 닿게)
 const gray = (v) => new THREE.MeshStandardMaterial({ color: new THREE.Color(v, v, v), roughness: 1, flatShading: true });
 const PHASE = {
   day: { name: '☀️ 낮', amb: 1.0, sun: 1.6, bg: 0.62 },
@@ -41,10 +42,10 @@ function makeCat(isKing, color) {
     // 손잡이 끝(어깨) 높이 PIV, 머리까지 HL: 내려치면 머리가 바로 앞 HAM_REACH 의 땅에 닿음
     ham = new THREE.Group(); ham.position.set(0, HAM_PIV, 0); body.add(ham);
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, HAM_L, 6), gray(0.55)); stick.rotation.z = -Math.PI / 2; stick.position.x = HAM_L / 2; ham.add(stick);
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12), gray(0.95)); head.rotation.x = Math.PI / 2; head.position.x = HAM_L; ham.add(head);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, HAM_HALF * 2, 12), gray(0.95)); head.position.x = HAM_L; ham.add(head);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { g, body, ham };
+  return { g, body, ham, hamHead: ham || g, hamS: 1 };
 }
 
 // team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌, 덤불 칸 판). 시연 → 모두 준비하면 again 으로 한 번 더 불러 진짜 판
@@ -131,7 +132,7 @@ export async function runHideGame(o) {
     if (LK) {      // 게임 고양이 + 장난감 뿅망치. 왕은 작게, 둥근 생쥐 귀(임시: 생쥐 옷은 사용자가 모델링)
       c.cat = miniCat(rig, fabrics, LOOK ? LOOK[p.kind].kind : p.kind, { size: p.king ? 0.24 : 0.4 }); c.body.children.slice().forEach((q) => { if (q !== c.ham) c.body.remove(q); }); c.body.add(c.cat.root);
       if (p.king) for (const z of [-1, 1]) for (const [r, col, dx] of [[0.052, '#b9a7b8', 0], [0.034, '#f5b3bd', 0.008]]) { const e = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshLambertMaterial({ color: col })); e.scale.x = 0.4; e.position.set(dx, 0.245, z * 0.062); e.castShadow = true; c.body.add(e); }
-      else { c.ham.clear(); const h = LK.hammer(); h.scale.setScalar(HAM_L / 0.335); c.ham.add(h); c.lan = LK.lantern(); c.lan.position.set(0.10, 0.02, 0.17); c.lan.scale.setScalar(0.8); c.lan.visible = false; c.g.add(c.lan); }
+      else { c.ham.clear(); const h = LK.hammer(); c.hamS = HAM_L / 0.335; h.rotation.x = Math.PI / 2; c.ham.add(h); c.hamHead = h; c.lan = LK.lantern(); c.lan.position.set(0.10, 0.02, 0.17); c.lan.scale.setScalar(0.8); c.lan.visible = false; c.g.add(c.lan); }
     }
     const lamp = p.king ? null : new THREE.PointLight(LK ? '#ffc98a' : '#ffffff', 0, HIDE.LANTERN_R * 1.5, 1.5);
     if (lamp) { lamp.position.y = 0.6; c.g.add(lamp); }
@@ -155,13 +156,15 @@ export async function runHideGame(o) {
     const m = new THREE.Mesh(new THREE.RingGeometry(HIDE.HAM_R * 0.82, HIDE.HAM_R, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false }));
     m.rotation.x = -Math.PI / 2; m.renderOrder = 5; m.visible = false; scene.add(m); aims[p.kind] = m;
   }
+  /** 두 손으로 자루를 쥠 */
+  const hold = [V(0, 0, 0), V(0, 0, 0)]; function grip(c) { c.g.updateMatrixWorld(true); ['l', 'r'].forEach((s, i) => { hold[i].set(i ? 0.135 : 0.095, 0, 0); c.ham.localToWorld(hold[i]); reach(c.cat.doll.B, s, hold[i]); }); }
   const ghost = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthTest: false }));
   ghost.renderOrder = 6; ghost.visible = false; scene.add(ghost);
   // ---------- 효과 ----------
   const fx = [];
-  function ringFx(x, y, r0, r1, dur = 0.5, op = 1, v = 1) {
+  function ringFx(x, y, r0, r1, dur = 0.5, op = 1, v = 1, h = 0) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), transparent: true, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, 0.01)); m.renderOrder = 5; m.material.depthTest = false; scene.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.copy(W(x, y, h + 0.01)); m.renderOrder = 5; m.material.depthTest = false; scene.add(m);
     fx.push({ mesh: m, t0: G.S.t, dur, update: (q) => { m.scale.setScalar(r0 + (r1 - r0) * q); m.material.opacity = (1 - q) * op; } });
   }
   function bits(x, y, h, n, v, spread, vx = 0) {
@@ -172,6 +175,14 @@ export async function runHideGame(o) {
       fx.push({ mesh: m, t0: G.S.t, dur: 0.9, update: (q, tt) => { m.position.copy(W(x + Math.cos(a) * s * tt + vx * tt, y + Math.sin(a) * s * tt, h + vy * tt - 1.6 * tt * tt)); m.rotation.set(tt * 9, tt * 7, 0); } });
     }
   }
+  let foundT = -9;
+  /** 망치가 닿는 높이: 덤불이면 눌린 덤불 위(앞줄 덤불에 가려지지 않게), 돌·화분 칸이면 그 위, 아니면 땅 */
+  function topAt(x, y) { if (!L.grid) return 0; const in_ = (m) => Math.abs(m.x - x) < 0.2 && Math.abs(m.y - y) < 0.2, i = L.mounds.findIndex(in_); return i >= 0 && !goneT.has(i) ? 0.17 : L.blocks.some(in_) ? 0.34 : 0; }
+  /** 뿅망치가 닿은 순간(♪ 뿅): 고리 하나와 눌린 덤불만. 손맛은 망치 자체가 냄(2026-12-24 사용자: 또잉또잉 + 휘두를 때 살짝 커짐 + 아주 잠깐 멈춤) */
+  function bonkFx(e) {
+    ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1, 1, topAt(e.x, e.y));
+    if (e.bush >= 0) { wobble.set(e.bush, G.S.t); slam.set(e.bush, G.S.t); }
+  }
   function windSweep(clear) {
     for (let i = 0; i < (clear ? 70 : 35); i++) {
       const m = LK ? LK.leaf() : new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.025), gray(0.3)); scene.add(m);
@@ -180,7 +191,7 @@ export async function runHideGame(o) {
     }
   }
   const wobble = new Map(), goneT = new Map();   // goneT: 칸 판에서 사라진 덤불이 사라지기 시작한 때
-  let shakeT = -9, popText = null;
+  let shakeT = -9, stop = 0, popText = null; const slam = new Map();   // stop: 맞힌 순간 모두 잠깐 멈춤(초) · slam: 망치에 눌린 덤불
   const pop = (text, ms = 1300) => { if (mh) { mh.pop(text); return; } popText = { text, at: performance.now(), ms }; };
   // ---------- 조작 ----------
   const input = { fire: false };
@@ -258,7 +269,7 @@ export async function runHideGame(o) {
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
       if (phase === 'go' || phase === 'demo') {
-        acc += SC ? SC.tick(dt) : dt;
+        const held = Math.min(stop, dt); stop -= held; acc += (SC ? SC.tick(dt) : dt) * (1 - held / Math.max(dt, 1e-6));
         while (acc >= 1 / 60) {
           if (SC?.hold) { acc = 0; break; }
           acc -= 1 / 60;
@@ -279,10 +290,10 @@ export async function runHideGame(o) {
             SC?.on(e);
             if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, [120, 60, 120]); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
             if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
-            if (e.type === 'bonk') { ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1); if (e.bush >= 0) wobble.set(e.bush, G.S.t); }
+            if (e.type === 'bonk') bonkFx(e);
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
-            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
+            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; stop = 0.07; foundT = G.S.t; pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
             if (e.type === 'phase') mh?.flash(e.phase === 'sunset' ? 'dusk' : 'moon');
             if (e.type === 'phase') pop(e.phase === 'sunset' ? (L.grid ? '🌇 노을: 단풍 든 덤불이 바람에 하나둘 사라져요' : '🌇 노을: 바람에 낙엽이 덤불을 덮어요') : (L.grid ? '🌙 밤: 바람은 계속, 랜턴과 반딧불이로 찾아요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요'), 2000);
             if (e.type === 'gust') { windSweep(e.clear); for (const i of e.gone || []) { const m = L.mounds[i]; goneT.set(i, G.S.t); bits(m.x, m.y, BUSH_H, 10, 0.42, 0.35, 1.2); } }
@@ -304,7 +315,7 @@ export async function runHideGame(o) {
       }
       bushes.forEach((b, i) => { const t = wobble.get(i); const q = t === undefined ? 1 : clamp01((G.S.t - t) / 0.6); b.g.rotation.z = (1 - q) * 0.12 * Math.sin(q * 30); b.g.rotation.x = (1 - q) * 0.08 * Math.cos(q * 26); b.lf = (b.lf || 0) + (L.mounds[i].leaf - (b.lf || 0)) * Math.min(1, dt * 3); const lf = b.lf; b.leaf.visible = lf > 0.05; b.leaf.scale.x = b.leaf.scale.z = 0.2 + 0.8 * lf; });
       // 사냥꾼이 선 덤불은 눌려서 몸이 보임(숨은 왕은 눌리지 않음)
-      if (LK) bushes.forEach((b, i) => { if (goneT.has(i)) return; const m = L.mounds[i], on = G.S.players.some((p) => !p.king && Math.abs(p.x - m.x) < 0.27 && Math.abs(p.y - m.y) < 0.27); b.sq = (b.sq ?? 1) + ((on ? 0.45 : 1) - (b.sq ?? 1)) * Math.min(1, dt * 14); b.g.scale.set(1 + (1 - b.sq) * 0.12, b.sq, 1 + (1 - b.sq) * 0.12); });
+      if (LK) bushes.forEach((b, i) => { if (goneT.has(i)) return; const m = L.mounds[i], on = G.S.players.some((p) => !p.king && Math.abs(p.x - m.x) < 0.27 && Math.abs(p.y - m.y) < 0.27); b.sq = (b.sq ?? 1) + ((on ? 0.45 : 1) - (b.sq ?? 1)) * Math.min(1, dt * 14); const s = G.S.t - (slam.get(i) ?? -9), y = Math.max(0.16, b.sq * (s < 0.7 ? 1 - 0.55 * Math.exp(-7 * s) * Math.cos(s * 24) : 1)); b.g.scale.set(1 + (1 - y) * 0.16, y, 1 + (1 - y) * 0.16); });
       // 반딧불이
       ffs.forEach((o, i) => {
         const f = G.S.ff[i]; o.g.visible = !!f;
@@ -325,20 +336,25 @@ export async function runHideGame(o) {
         c.g.position.copy(W(p.x, p.y, lift)); c.g.rotation.y = p.face;
         const show = p.king ? G.kingShown() || (amKing && !p.hidden) : true;
         c.g.visible = show;
+        if (p.king) { const h = G.S.t - foundT, y = h < 0 || h > 0.8 ? 1 : h < 0.001 || stop > 0 ? 0.28 : 1 - 0.72 * Math.exp(-9 * h) * Math.cos(h * 26); c.body.scale.set(1 + (1 - y) * 0.7, y, 1 + (1 - y) * 0.7); c.body.position.y = h >= 0 && h < 0.12 ? topAt(p.x, p.y) * (1 - h / 0.12) : 0; }
         c.body.rotation.x = p.daze > 0 ? Math.sin(nowMs / 60) * 0.15 : p.exh > 0 ? 0.35 + Math.sin(nowMs / 90) * 0.06 : 0;   // 탈진: 앞으로 숙이고 헐떡임
         if (c.ham) {
-          const ht = G.S.t - p.hamT;
-          // 들어 올림(0→감기) → 내려침 → 천천히 돌아옴
-          const REST = -0.35, UP = 1.5, SLAM = 0.05;
-          const ang = ht < HIDE.HAM_WIND ? REST + (UP - REST) * (ht / HIDE.HAM_WIND)
-            : ht < HIDE.HAM_WIND + SLAM ? UP + (HAM_DOWN - UP) * ((ht - HIDE.HAM_WIND) / SLAM)
-            : ht < HIDE.HAM_WIND + SLAM + 0.15 ? HAM_DOWN
-            : ht < HIDE.HAM_STOP ? HAM_DOWN + (REST - HAM_DOWN) * ((ht - HIDE.HAM_WIND - SLAM - 0.15) / (HIDE.HAM_STOP - HIDE.HAM_WIND - SLAM - 0.15)) : REST;
-          c.ham.rotation.z = ang;
+          // 뿅망치(2026-12-24 사용자): 세워서 납작한 면으로 침. 번쩍 들며 살짝 커짐 → 규칙이 맞힌 순간(HAM_WIND)에 쾅 → 아주 잠깐 멈춤 STICK → 머리가 또잉또잉(눌렸다 늘었다) → 다시 둘러멤
+          const ht = G.S.t - p.hamT, T1 = HIDE.HAM_WIND, SLAM = 0.05, STICK = 0.06, hb = ht - T1, b = Math.max(0, hb - STICK), REST = 0.62, UP = 2.0, BIG = 1.3, sm = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
+          if (ht >= 0 && hb < 0) c.base = topAt(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH);
+          const low = HAM_LOW + HAM_HALF * (BIG - 1) + (c.base || 0); let ang = REST, piv = HAM_PIV, flat = 0, lean = 0, big = 1, sq = 0, fwd = 0;
+          if (ht >= 0 && ht < T1 - SLAM) { const u = 1 - (1 - ht / (T1 - SLAM)) ** 2; ang = REST + (UP - REST) * u; piv = HAM_PIV + 0.07 * u; lean = 0.16 * u; big = 1 + (BIG - 1) * u; flat = -0.18 * Math.sin(Math.PI * u); }
+          else if (ht >= 0 && hb < 0) { const u = 1 + hb / SLAM; ang = UP + (HAM_HIT - UP) * u * u; piv = HAM_PIV + 0.07 - (HAM_PIV + 0.07 - low) * u; lean = 0.16 - 0.5 * u; fwd = u; big = BIG; flat = -0.22 * u; }      // 내려오는 동안 길쭉
+          else if (hb >= 0 && b < 0.62) {
+            const u = sm((b - 0.24) / 0.3), w = b * 34; flat = 0.58 * Math.exp(-4.6 * b) * Math.cos(w); big = BIG + (1 - BIG) * u; sq = Math.exp(-9 * b);
+            ang = HAM_HIT + 0.16 * Math.exp(-5 * b) * Math.sin(w) + (REST - HAM_HIT) * u; piv = low - HAM_HALF * BIG * flat * (1 - u) + (HAM_PIV - low) * u; lean = -0.34 * (1 - u); fwd = 1 - u;
+          }
+          // ang·piv 는 화면 세계의 기울기와 손 높이: 몸이 기울어도 머리가 딱 칠 자리(HAM_REACH)에 닿게 되돌려 놓음
+          const hx = fwd * (HIDE.HAM_REACH - HAM_L * (1 + (BIG - 1) * 0.45) * Math.cos(HAM_HIT)), cl = Math.cos(lean), sl = Math.sin(lean); c.ham.rotation.z = ang - lean; c.ham.position.set(hx * cl + piv * sl, piv * cl - hx * sl, 0); const wide = 1 + (big - 1) * 0.45; c.hamHead.scale.set(wide, big * (1 + 0.45 * flat), big * (1 - flat)).multiplyScalar(c.hamS); c.body.rotation.z = lean; if (c.cat) c.cat.root.scale.y = 1 - 0.12 * sq;
           const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
-          if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, 0.012));
+          if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, (c.base || 0) + 0.012));
         }
-        if (c.cat) { const T = nowMs / 1000 + kinds.indexOf(p.kind) * 0.3, sp = c.px == null ? 0 : Math.hypot(p.x - c.px, p.y - c.py) / Math.max(dt, 1e-3); c.sp = (c.sp || 0) * 0.7 + sp * 0.3; c.px = p.x; c.py = p.y; c.cat.act(p.daze > 0 ? [['Hit_Knockback', 0.3, 1]] : c.sp > 0.15 ? [['Jog_Fwd_Loop', T * 1.25, 1]] : [['Idle_Loop', T, 1]], T); if (c.lan) c.lan.visible = night; }
+        if (c.cat) { const T = nowMs / 1000 + kinds.indexOf(p.kind) * 0.3, sp = c.px == null ? 0 : Math.hypot(p.x - c.px, p.y - c.py) / Math.max(dt, 1e-3); c.sp = (c.sp || 0) * 0.7 + sp * 0.3; c.px = p.x; c.py = p.y; if (!(c.ham && G.S.t - p.hamT - HIDE.HAM_WIND < 0.06 && G.S.t - p.hamT >= HIDE.HAM_WIND)) c.cat.act(p.daze > 0 ? [['Hit_Knockback', 0.3, 1]] : c.sp > 0.15 ? [['Jog_Fwd_Loop', T * 1.25, 1]] : [['Idle_Loop', T, 1]], T); if (c.lan) c.lan.visible = night; if (c.ham && !c.cat.doll.half) grip(c); }
         if (c.lamp) c.lamp.intensity += ((night ? 1.8 : 0) - c.lamp.intensity) * f;
         c.tag.style.display = show ? '' : 'none';
         const sq = p.king ? 1 : p.sta / HIDE.HAM_STA;

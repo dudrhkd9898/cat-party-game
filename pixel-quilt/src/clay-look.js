@@ -170,24 +170,24 @@ export function makeFlame(geometry, info, shared) {
   // 불꽃이 작아지면 흔들림 크기·무늬도 같이 작게(기준 = 불꽃 반지름 0.22m)
   const fs = Math.max(0.3, Math.min(2, (info.flame_r || 0.22) / 0.22));
   const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({ uZ0: { value: info.flame_z0 }, uZ1: { value: info.flame_z1 }, uAmp: { value: 0.15 * fs }, uFreq: { value: 1.35 / fs }, uSpeed: { value: 1.25 * fs }, uGrow: { value: 1.0 },
+    uniforms: Object.assign({ uZ0: { value: info.flame_z0 }, uZ1: { value: info.flame_z1 }, uAmp: { value: 0.15 * fs }, uFreq: { value: 1.35 / fs }, uSpeed: { value: 1.25 * fs }, uGrow: { value: 1.0 }, uFlow: { value: 0 },
       uFBase: { value: new THREE.Color('#f6dc9a') }, uFMid: { value: new THREE.Color('#f28e4e') }, uFTop: { value: new THREE.Color('#e65a43') }, uFRim: { value: new THREE.Color('#fbb08e') }, uFFoot: { value: new THREE.Color('#8a3a66') } }, shared),
     vertexShader: /* glsl */`
-uniform float uT, uZ0, uZ1, uAmp, uFreq, uSpeed, uGrow;
+uniform float uT, uZ0, uZ1, uAmp, uFreq, uSpeed, uGrow, uFlow;
 varying float vH; varying vec3 vN; varying vec3 vV;
 ${NOISE}
 void main(){
   vec3 p = position; vec3 n = normalize(normal);
   float h = clamp((p.y - uZ0) / (uZ1 - uZ0), 0.0, 1.0);
   vec4 w0 = modelMatrix * vec4(p, 1.0);
-  vec3 q = vec3(w0.x, w0.y - uT * uSpeed, w0.z) * uFreq;
+  vec3 q = vec3(w0.x, w0.y - uFlow * uSpeed, w0.z) * uFreq;
   float nz = cFbm3(q) - 0.5;
   float nz2 = cFbm3(q * 2.3 + 5.0) - 0.5;
   float k = smoothstep(0.0, 0.22, h) * (1.0 - 0.8 * smoothstep(0.72, 1.0, h));     // 밑동과 뾰족한 끝은 덜 밀어 모양을 지킴
   p += n * (nz * uAmp * 2.0 + nz2 * uAmp * 0.5) * k * (0.6 + 0.5 * h);
   p.y += nz * uAmp * 1.1 * smoothstep(0.5, 1.0, h);                                  // 끝은 위아래로 늘었다 줄었다
-  p.x += (cNoise(vec2(uT * 0.9, 1.3)) - 0.5) * 0.4 * uAmp * h * h;        // 끝이 좌우로 살짝 흔들림
-  p.z += (cNoise(vec2(uT * 0.8, 7.9)) - 0.5) * 0.05 * h * h;
+  p.x += (cNoise(vec2(uFlow * 0.9, 1.3)) - 0.5) * 0.4 * uAmp * h * h;        // 끝이 좌우로 살짝 흔들림
+  p.z += (cNoise(vec2(uFlow * 0.8, 7.9)) - 0.5) * 0.05 * h * h;
   vec4 w = modelMatrix * vec4(p, 1.0);
   vH = h; vN = normalize(mat3(modelMatrix) * n); vV = normalize(cameraPosition - w.xyz);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -207,6 +207,8 @@ void main(){
 }`,
   });
   const m = new THREE.Mesh(geometry, mat); m.castShadow = false; m.receiveShadow = false;
+  // 타오르는 빠르기 userData.rate(1 = 그대로): 흐른 만큼을 쌓아서, 빠르기가 바뀌어도 무늬가 튀지 않음
+  let last = null; m.userData.rate = 1; m.onBeforeRender = () => { const t = shared.uT.value, d = last == null || t < last ? 0 : Math.min(0.2, t - last); if (last == null) mat.uniforms.uFlow.value = t; last = t; mat.uniforms.uFlow.value += d * m.userData.rate; };
   return m;
 }
 

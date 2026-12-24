@@ -195,7 +195,7 @@ async function openBox(kind, why) {
     const ts = g.targets(kind, 'cucumber');
     if (!ts.length) { await ask('오이', '놓을 대상이 없어요', [{ label: '확인', value: 1, cls: 'big' }]); return; }
     const t = await ask('오이를 누구 앞에?', msg, ts.map((k) => ({ label: cat(k), value: k })));
-    const placed = g.placeCucumber(t);
+    const placed = g.placeCucumber(t, kind);
     say(`🥒 ${t} 앞 칸 ${placed.length}곳에 오이`);
     draw();
     return;

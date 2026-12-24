@@ -129,7 +129,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     head(k, it.name, r.full ? '가방이 꽉 차서 버렸어요' : it.desc, true); await X.wait(2);
     if (r.full) { say('가방이 꽉 차서 버렸어요'); await X.wait(1.4); }
     if (r.needTarget) {
-      const T = g.targets(k, 'cucumber'); if (T.length) { card(null); const v = await who(k, '오이를 누구 앞에 숨길까요?', '그 고양이가 밟으면 놀라서 떨어져요', '여기 숨기기', T, false, true); const at = g.placeCucumber(v); say(at.length ? `${pn(k)}${josa(cat(k).name, '이', '가')} 어딘가에 오이를 숨겼어요` : '숨길 칸이 없어요'); await X.wait(2); }
+      const T = g.targets(k, 'cucumber'); if (T.length) { card(null); const v = await who(k, '오이를 누구 앞에 숨길까요?', '나만 빼고 누구든 밟으면 놀라서 떨어져요', '여기 숨기기', T, false, true); const at = g.placeCucumber(v, k); say(at.length ? `${pn(k)}${josa(cat(k).name, '이', '가')} 어딘가에 오이를 숨겼어요` : '숨길 칸이 없어요'); await X.wait(2); }
       else { say('오이를 숨길 고양이가 없어요'); await X.wait(1.4); }
     }
     card(null); hud(); if (!it.now) await tip('item');
@@ -272,7 +272,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       die.classList.remove('on');
       if (r.type === 'fall') { hp.bump(1); hp.spend(null, 99); await X.fall(i, r.edge.to, r.to, { how: r.how }); hpShow(null); X.showMarks([]); head(k, '떨어졌어요', `체력 ${r.cost}이 필요했어요`); hud(); return; }
       if (c) hp.spend(c, r.cost);
-      if (r.type === 'boo') { await X.hop(i, r.at, { how: r.how }); X.scare(r.at); hpShow(null); X.showMarks([]); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); await tip('boo'); return; }
+      if (r.type === 'boo') { await X.hop(i, r.at, { how: r.how }); X.scare(r.at); hpShow(null); X.showMarks([]); say(r.why === 'cucumber' ? '오이다' : '깜짝이야'); head(k, r.why === 'cucumber' ? '오이다' : '깜짝이야', '놀라서 떨어졌어요'); X.follow(i, 8); await X.fall(i, r.at, r.to, { hang: 0 }); hud(); await tip('boo'); return; }
       await X.hop(i, r.to, { high: r.vine ? 0.9 : 0.35, how: r.how }); if (c) X.mark(r.to)?.remove(); hud(); if (r.how) await tip(r.how); if (N[r.to].kind === 'shelf') await tip('shelf');
       if (r.front) { if (!r.win) { await tip('front'); hpShow(null); X.showMarks([]); await lockShow(i, p.crowns, { slot: cat(k).slot }); } break; }
       await X.wait(0.12);
@@ -327,12 +327,14 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     while (S.phase !== 'over') { if (S.phase === 'rank') await ranks(); else { await turn(); if (S.phase === 'over') break; await X.wait(0.5); g.nextTurn(); } }
     const w = S.winner, i = ix(w); turnOf = w; hud(); say(''); await lockShow(i, WIN_CROWNS, { slot: cat(w).slot }); X.frame([X.stand(route.front), X.stand(route.top).add({ x: 0, y: 0.5, z: 0 })], { min: 6 }); await X.wait(0.3); await X.hop(i, route.top); X.cheer(i); X.puff(X.C[i].pos, 12, 0.6); return ending(w, i);
   }
-  /** 엔딩(2026-12-24 사용자): 1등이 왕좌에 앉고, 옆에서 캣타워가 솟아 나머지가 순위대로 앉음 → 휴대폰에서 '한 판 더'나 '고양이 다시 고르기' */
+  /** 엔딩(2026-12-24 사용자): 1등이 왕좌에 앉으면 바닥이 열리며 네 자리 캣타워로 솟고, 2등부터 차례로 앉아 쉬고, 햇빛이 1등을 비춤 → 휴대폰에서 '한 판 더'나 '고양이 다시 고르기' */
   async function ending(w, i) {
-    const order = [w, ...g.boardRank().filter((k) => k !== w)], tag = (j, n) => { X.C[j].pin.innerHTML = mix(`${n}등`); X.C[j].pin.classList.add('rank'); }; tv.classList.add('ending'); fx.confetti(true); tag(i, 1);
-    for (const c of cats) push(c.slot, { head: `${order.indexOf('p' + c.slot) + 1}등`, sub: 'TV를 봐 주세요' }); big(`${cat(w).slot + 1}P 승리`, { ms: 2600 }); await X.wait(2.6); X.sit(i); await X.wait(0.5);
-    const P = [X.C[i].pos.clone()], x0 = X.stand(route.top); X.frame([x0, ...order.slice(1).map((_, k) => x0.clone().add({ x: [-1.15, 1.15, 1.8][k], y: 0, z: 0.25 }))], { min: 5.4, pad: 1.15 }); await X.wait(0.7);
-    P.push(...await X.towers(order.slice(1).map(ix), tag)); X.frame(P, { min: 5.4, pad: 1.15 }); await X.wait(0.8);
+    const WIDE = () => { const p = X.stand(route.top), a = (x, y, z) => p.clone().add({ x, y: y - 0.5, z }); return [a(0, 2.5, 0), a(-1.5, 1.1, 0.2), a(1.4, 0.9, 0.2), a(-0.3, 0.05, 1.2)]; };      // 캣타워 네 자리가 다 들어오는 점들
+    const order = [w, ...g.boardRank().filter((k) => k !== w)], tag = (j, n) => { X.C[j].pin.innerHTML = mix(`${n}등`); X.C[j].pin.classList.add('rank'); }; tv.classList.add('ending'); X.center(); fx.confetti(true); tag(i, 1);
+    for (const c of cats) push(c.slot, { head: `${order.indexOf('p' + c.slot) + 1}등`, sub: 'TV를 봐 주세요' }); big(`${cat(w).slot + 1}P 승리`, { ms: 2600 }); await X.wait(2.6); await X.sit(i); X.frame([X.stand(route.top).add({ x: 0, y: -0.5, z: 0.6 }), X.stand(route.top).add({ x: 0, y: 1.1, z: 0 })], { min: 4.6, pad: 1.1 }); await X.wait(1.1);
+    const up = X.towerUp(i); await X.wait(1.35); X.frame(WIDE(), { min: 4.6, pad: 0.98 }); await up; await X.wait(0.2);
+    for (const [q, w2] of order.slice(1).entries()) { const j = ix(w2); tag(j, q + 2); await X.towerSeat(j, q + 2); }
+    fx.confetti(false); await X.wait(0.5); tv.classList.add('sunend'); const lit = X.tower.sun(2.6); X.push(0.9, 0.45); await lit; await X.wait(1.6);      // 모두 앉으면 햇빛이 1등 자리로
     const k = keys.find((q) => net.linked(cat(q).slot)); if (!k) { await X.wait(6); return { slot: cat(w).slot, again: false }; }
     for (const c of cats) if ('p' + c.slot !== k) push(c.slot, { head: `${order.indexOf('p' + c.slot) + 1}등`, sub: `${pn(k)}${josa(cat(k).name, '이', '가')} 고르는 중` });
     const wish = ask(k, { head: `${order.indexOf(k) + 1}등`, opts: [{ v: 'again', b: '한 판 더', main: true }, { v: 'pick', b: '고양이 다시 고르기' }] }, () => 'pick'), id = askId; X.wait(120).then(() => { if (pending?.id === id) pending.ok('pick'); });
@@ -343,6 +345,6 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; },
     get mini() { return minis.now; },
     draw() { if (dead || $('mini').firstChild) return; watch(); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(); map.draw(turnOf == null ? -1 : ix(turnOf)); }, resize: X.resize,
-    close() { dead = true; fx.close(); tv.classList.remove('ending'); $('mini').innerHTML = ''; $('mini').className = ''; for (const e of $('board').querySelectorAll('.bigt')) e.remove(); if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bmap', 'bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on'); say(''); },
+    close() { dead = true; fx.close(); tv.classList.remove('ending', 'sunend'); $('mini').innerHTML = ''; $('mini').className = ''; for (const e of $('board').querySelectorAll('.bigt')) e.remove(); if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bmap', 'bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on'); say(''); },
   };
 }

@@ -20,7 +20,7 @@ export const HIDE = {
   LEAF_SHARE: 0.3, LEAF_GUST: 5, LEAF_MOVE: 0.5, LEAF_SHAKE: 0.2, RUSTLE_GAP: 0.5, MOVE_RUSTLE: 0.15,
   LANTERN_R: 0.425,   // 2026-12-20 사용자: 절반으로
   GRID_CELL: 0.4, GRID_NX: 12, GRID_NY: 8, GRID_ROCKS: 3, GRID_POTS: 3, GRID_GONE: 12, GRID_RUSTLE: 1,   // 덤불 칸 판(grid): 칸 0.4m 12×8칸(마당 4.8×3.2m) 중 돌 3·화분 3칸, 바람마다 덤불 12칸이 사라짐(2026-12-20: 144칸에 18칸이던 비율 그대로)
-  FF_N: 6, FF_MOVE: 7, FF_FLY: 0.8, FF_LIGHT: 0.75, FF_GAP: 0.6,   // 밤 반딧불이 무리: 6곳(2026-12-20 2배, 밝히는 범위 1.5배), 7초마다 다른 덤불로(날아가는 속도 m/s), 둘레 빛, 반짝 간격
+  FF_N: 6, FF_MOVE: 7, FF_FLY: 0.8, FF_LIGHT: 0.6, FF_GAP: 0.6,   // 밤 반딧불이 무리: 6곳(2026-12-20 2배, 밝히는 범위 1.5배 → 2026-12-24 사용자: 조금 줄여 0.75 → 0.6m), 7초마다 다른 덤불로(날아가는 속도 m/s), 둘레 빛, 반짝 간격
 };
 
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

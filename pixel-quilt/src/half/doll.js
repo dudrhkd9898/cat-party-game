@@ -33,7 +33,7 @@ class HalfDoll extends THREE.Group {
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
     const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; this.advance(clamp(dt, 0, .12)); }
-    this.show(); this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true);
+    this.show(); this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
   }
   advance(dt) {
     const c = this.c, w = this.w, m = this.m, t0 = performance.now(), d = this.wp.clone().sub(this.pp).divideScalar(this.s); this.pp.copy(this.wp); if (dt <= 0) return;

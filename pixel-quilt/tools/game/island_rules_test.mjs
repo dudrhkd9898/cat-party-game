@@ -34,7 +34,7 @@ function play(route, seed, noDuel = false) {
   const box = (k) => {
     const before = g.P(k).crowns, r = g.giveBox(k);
     if (g.P(k).crowns > before) stat.crown.상자++;
-    if (r.needTarget) { const t = g.targets(k, 'cucumber'); if (t.length) g.placeCucumber(t[Math.floor(rng() * t.length)]); }
+    if (r.needTarget) { const t = g.targets(k, 'cucumber'); if (t.length) g.placeCucumber(t[Math.floor(rng() * t.length)], k); }
   };
   while (S.phase !== 'over' && S.round <= 200) {
     // 미니게임: 무작위 등수
