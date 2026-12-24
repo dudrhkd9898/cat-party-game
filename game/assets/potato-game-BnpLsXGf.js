@@ -1,1 +1,0 @@
-export{n as runPotatoGame}from"./potato-game-CV_4-d-p.js";

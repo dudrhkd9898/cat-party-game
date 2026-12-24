@@ -1,0 +1,5 @@
+// 주인 고양이 glb 줄이기: 안 쓰는 것 빼고, 같은 키 줄이고, 숫자를 짧게(KHR_mesh_quantization). node pack.mjs 입력.glb 출력.glb (export.py 가 부름)
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { dedup, prune, resample, quantize, weld } from '@gltf-transform/functions';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), [, , a, b] = process.argv, d = await io.read(a);
+await d.transform(dedup(), weld(), resample({ tolerance: 2e-4 }), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8, quantizeWeight: 8 }));
+await io.write(b, d); const r = d.getRoot(); for (const m of r.listMeshes()) for (const p of m.listPrimitives()) console.log(m.getName(), p.listSemantics().join(' '), '점', p.getAttribute('POSITION').getCount(), '삼각형', p.getIndices().getCount() / 3); for (const x of r.listAnimations()) console.log(x.getName(), x.listChannels().length, '줄기'); console.log('뼈', r.listSkins()[0].listJoints().length);
