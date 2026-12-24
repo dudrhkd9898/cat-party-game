@@ -17,4 +17,10 @@ cat > $OUT/index.html <<'H'
 <script>location.replace('tv-game.html' + location.search)</script>
 <a href="tv-game.html">TV 화면 열기</a>
 H
+# 예비 주소: game/backup.html → 예비 서버(중계)를 쓰는 타이틀
+cat > $OUT/backup.html <<'H'
+<!doctype html><meta charset="utf-8"><title>냥봉섬 (예비 서버)</title>
+<script>const q = new URLSearchParams(location.search); q.set('net', '2'); location.replace('title.html?' + q)</script>
+<a href="title.html?net=2">예비 서버로 열기</a>
+H
 du -sh $OUT

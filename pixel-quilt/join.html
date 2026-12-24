@@ -32,6 +32,8 @@
       body.ready #prev, body.ready #next { visibility: hidden; }
       body.ready #ready { background: #ead9b4; color: #5a3427; font-size: 22px; }
       body.go #ready { display: none; }
+      #net { min-height: 0; font-size: 16px; opacity: .75; }
+      body.play #net { display: none; }
       #pad { display: none; }
       body.play #pad { display: block; }
       body.play #p, body.play #row, body.play #msg { display: none; }
@@ -53,7 +55,7 @@
     <main aria-live="polite">
       <div id="p"></div>
       <div id="row"><button id="prev" aria-label="이전 고양이"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><h1 id="big"></h1><button id="next" aria-label="다음 고양이"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
-      <p id="msg"></p><button id="ready">준비</button>
+      <p id="msg"></p><button id="ready">준비</button><p id="net" hidden>예비 서버로 연결됨</p>
       <div id="lens"><button id="l20"></button><button id="l30"></button><button id="start">이 길로 가기</button></div>
       <div id="pad"></div>
       <button id="again" hidden>다시 연결</button>

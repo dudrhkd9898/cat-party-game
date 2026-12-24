@@ -12,7 +12,7 @@ import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
-import { passQuery } from './net/remote-pad.js';
+import { passQuery, BACKUP } from './net/remote-pad.js';
 import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
 import { LENGTHS, routeSvg, lengthText } from './title-route.js';
@@ -234,7 +234,7 @@ $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = f
 $('loading').remove();
 let sailing = 0;
 if (LIVE) window.__room = openTitleRoom({
-  room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('join').hidden = false; },
+  room: (code) => { drawJoin(code, new URL(`join.html?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
   join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
   cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
   ready: (i, on) => setReady(cats[i], on, clock.getElapsedTime()),
