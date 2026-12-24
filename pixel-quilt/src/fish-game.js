@@ -426,8 +426,8 @@ export async function runFishGame(o) {
             if (e.type === 'press') pressFx[e.who] = nowMs;
             if (e.type === 'hop') { const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
             if (e.type === 'land') burst(tray, W(e.x, e.y, 0.02), '#dddddd', 4, 0.012, 0.15);
-            if (e.type === 'fall') { LK.dogSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
-            if (e.type === 'catch') { LK.dogSee(e.team, true);
+            if (e.type === 'fall') { LK.bossSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
+            if (e.type === 'catch') { LK.bossSee(e.team, true);
               burst(tray, W(e.x, e.y, 0.05), '#ffffff', 14, 0.02, 0.4); toast(e.team, `바구니로! 🐟 ${e.n}`, '#ffe27a'); shakeT = M.S.t;
               // 구멍으로 쏙 → 쟁반 밑 관을 따라 굴러 바구니로
               const rf = makeFishMesh(e.kind, M.S.trays[e.team].L.nK > 1); rf.visible = false; scene.add(rf);
@@ -435,7 +435,7 @@ export async function runFishGame(o) {
             }
             if (e.type === 'shuffle') { toast(e.team, `덜컹, 철컥! ${e.stage}단계${STAGE_MSG[e.stage] || ''}`, '#ffffff'); shuffleAt[e.team] = nowMs; }
             if (e.type === 'wrong') {   // 다른 색 구멍: 감점, 바구니에서 한 마리 빠짐
-              LK.dogSee(e.team, false);
+              LK.bossSee(e.team, false);
               burst(tray, W(e.x, e.y, 0.03), KIND_COL[e.hole], 10, 0.018, 0.25); toast(e.team, e.lost ? '색이 달라! 🐟 -1' : '색이 달라!', '#ff9a8a');
               if (me && e.team === me.team) shakeT = M.S.t;
               const bf = e.lost && basketFish[e.team].pop(); if (bf) { machines[e.team].basket.remove(bf); burst(machines[e.team].basket, V(0, 0.2, 0), '#ff9a8a', 6, 0.015, 0.2); }

@@ -1,1 +1,0 @@
-export{t as createFabrics,n as rng}from"./fabric-JfeKsrOE.js";
