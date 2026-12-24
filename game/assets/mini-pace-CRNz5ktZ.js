@@ -1,0 +1,1 @@
+function e(e){let t=0,n=0,r=0,i={k:1,tick(a){let o=a-r;if(r=a,o<=0||o>400||(n+=o,++t<45))return;let s=n/t;t=n=0,s>24&&i.k>.5&&(i.k=Math.max(.5,i.k*.8),e())}};return i}export{e as t};

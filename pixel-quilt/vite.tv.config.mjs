@@ -12,6 +12,6 @@ export default {
     target: 'es2022',
     outDir: `${here}../game`,
     emptyOutDir: true,
-    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, fog: `${here}fog-game.html`, join: `${here}join.html`, step: `${here}step-demo.html`, things: `${here}things-demo.html`, sign: `${here}sign-demo.html`, foothold: `${here}foothold-demo.html`, fish: `${here}fish-game.html`, hide: `${here}hide-game.html`, boat: `${here}boat-game.html` } },
+    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, fog: `${here}fog-game.html`, join: `${here}join.html`, step: `${here}step-demo.html`, things: `${here}things-demo.html`, sign: `${here}sign-demo.html`, foothold: `${here}foothold-demo.html`, fish: `${here}fish-game.html`, hide: `${here}hide-game.html`, boat: `${here}boat-game.html`, bell: `${here}bell-game.html` } },
   },
 };
