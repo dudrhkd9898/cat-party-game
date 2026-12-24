@@ -27,6 +27,8 @@ import { createMotion } from './game/motion.js';
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), rad = THREE.MathUtils.degToRad;
 const CSS = `
+.mk .kgauge { white-space: nowrap; position: absolute; left: 50%; bottom: 2.6cqh; transform: translateX(-50%); display: flex; align-items: center; gap: .6cqw; font: max(17px, 2.3cqw)/1 'Kedu', 'Jua', sans-serif; color: #fff6df; } .mk .kgauge .ic { width: max(20px, 2.6cqw); height: max(20px, 2.6cqw); stroke-width: 0; filter: drop-shadow(0 .1em .1em #0006); }
+.mk .kgauge b { display: block; position: relative; width: max(150px, 26cqw); height: max(14px, 1.8cqw); border-radius: 9cqw; background: #3a2448b0; box-shadow: 0 0 0 max(2px, .25cqw) #fff6df; overflow: hidden; } .mk .kgauge i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9cqw; background: linear-gradient(#fff8, #fff0 55%), var(--g); } .mk .kgauge.hot { animation: kg .12s infinite alternate; } @keyframes kg { to { margin-left: .3cqw; } } .mk .kgauge span { filter: drop-shadow(.05em 0 0 #4a2a20) drop-shadow(-.05em 0 0 #4a2a20) drop-shadow(0 .05em 0 #4a2a20) drop-shadow(0 -.05em 0 #4a2a20); } .mk .kgauge span:empty { display: none; }
 .mk { position: absolute; inset: 0; overflow: hidden; }
 .mk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mk .kpop { position: absolute; display: flex; align-items: center; gap: .1em; transform: translate(-50%, -100%); font: max(17px, 3cqw)/1 'Kedu', 'Jua', sans-serif; color: var(--c, #fff); filter: drop-shadow(.06em 0 0 #4a2a20) drop-shadow(-.06em 0 0 #4a2a20) drop-shadow(0 .06em 0 #4a2a20) drop-shadow(0 -.06em 0 #4a2a20); pointer-events: none; animation: kpop .95s cubic-bezier(.3, 1.6, .5, 1) both; }
@@ -48,7 +50,7 @@ const CSS = `
 function createInput(pad, kind, color) {
   const lanes = kind === 'lanes', st = { act: false, act2: false, up: false, down: false, hold: false, hold2: false, shakes: 0, tap: 0 }, keys = new Set(), off = []; let last2 = null, sx = 0, sy = 0, id = null, peak = 0, peakT = -9, last = 0, was = 0;
   const on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, key = (e) => ({ arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r', arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', ' ': 'act', k: 'act', enter: 'act', l: 'act2', shift: 'act2' })[e.key?.toLowerCase()];
-  on(window, 'keydown', (e) => { const k = key(e); if (!k) return; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(k); if (k === 'act') { st.act = st.hold = true; st.shakes++; } if (k === 'act2') st.act2 = st.hold2 = true; if (k === 'u') st.up = true; if (k === 'd') st.down = true; });
+  on(window, 'keydown', (e) => { const k = key(e); if (!k) return; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(k); if (k === 'act') { st.act = st.hold = true; st.shakes++; } if (k === 'act2') { st.act2 = st.hold2 = true; st.shakes++; } if (k === 'u') st.up = true; if (k === 'd') st.down = true; });
   on(window, 'keyup', (e) => { const k = key(e); keys.delete(k); if (k === 'act') st.hold = false; if (k === 'act2') st.hold2 = false; });
   // 흔들기: 세기는 0.22초 동안의 가장 큰 값, 번 수는 세게 꺾일 때마다
   const M = createMotion(); on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const v = clamp01((r.mag - 2) / 18), n = performance.now() / 1000; if (v >= peak || n - peakT > 0.22) { peak = v; peakT = n; } if (r.mag > 9 && was <= 9 && n - last > 0.09) { last = n; st.shakes++; } was = r.mag; });
@@ -58,7 +60,7 @@ function createInput(pad, kind, color) {
     const s = el.querySelector('.stick'), knob = el.querySelector('.knob'); if (s) {
       const mv = (e) => { const r = s.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R / 0.72, y = (e.clientY - r.top - R) / R / 0.72; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } sx = x; sy = -y; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; }, up = (e) => { if (e.pointerId === id) { id = null; sx = sy = 0; knob.style.transform = ''; } };
       on(s, 'pointerdown', (e) => { id = e.pointerId; try { s.setPointerCapture(id); } catch { /* 시험 */ } mv(e); e.preventDefault(); }); on(s, 'pointermove', (e) => { if (e.pointerId === id) mv(e); }); on(s, 'pointerup', up); on(s, 'pointercancel', up); }
-    for (const b of el.querySelectorAll('button')) { const n = b.dataset.b, h = { act: 'hold', act2: 'hold2' }[n], up = () => { if (h) st[h] = false; }; on(b, 'pointerdown', (e) => { st[n] = true; if (h) st[h] = true; if (n === 'act') st.shakes++; if (lanes && n === 'act2') st.tap = Math.min(1, st.tap + 0.42); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } e.preventDefault(); }); for (const q of ['pointerup', 'pointercancel']) on(b, q, up); }
+    for (const b of el.querySelectorAll('button')) { const n = b.dataset.b, h = { act: 'hold', act2: 'hold2' }[n], up = () => { if (h) st[h] = false; }; on(b, 'pointerdown', (e) => { st[n] = true; if (h) st[h] = true; if (n === 'act' || n === 'act2') st.shakes++; if (lanes && n === 'act2') st.tap = Math.min(1, st.tap + 0.42); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } e.preventDefault(); }); for (const q of ['pointerup', 'pointercancel']) on(b, q, up); }
   }
   let t0 = performance.now();
   return {
@@ -93,7 +95,7 @@ export async function runMini(o, D) {
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
-    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, cam: ortho, get t() { return clock; }, get ocean() { return ocean; },
+    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && innerWidth > innerHeight && innerHeight <= 520; }, cam: ortho, get t() { return clock; }, get ocean() { return ocean; },
     /** 색 하나로 칠한 모양(소품과 같은 재질) */
     mesh(g, hex, ao = 1) { const m = new THREE.Mesh(tinted(g, hex, ao), mat); m.castShadow = m.receiveShadow = true; return m; },
     prop: (set, name) => prop(set, name, mat),
@@ -130,6 +132,8 @@ export async function runMini(o, D) {
     ring(r0, r1, hex, op = 0.85) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; scene.add(m); return m; },
     /** 캔버스에 그린 그림을 땅에 눕힘. draw(c, 크기) */
     decal(w, h, draw, px = 128) { const cv = document.createElement('canvas'); cv.width = Math.round(w * px); cv.height = Math.round(h * px); draw(cv.getContext('2d'), cv.width, cv.height); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; scene.add(m); return m; },
+    /** 아래 가운데의 막대(소음, 같이 모은 수). set(0~1, 색, {hot 떨림, dim 흐림, text 숫자}) */
+    gauge(name) { const e = document.createElement('div'); e.className = 'kgauge'; e.innerHTML = `${icon(name)}<b><i></i></b><span></span>`; e.hidden = attract; if (attract) e.style.display = 'none'; wrap.append(e); const f = e.querySelector('i'), s = e.querySelector('span'); let was = ''; return { el: e, set(v, color, { hot = false, dim = false, text = '' } = {}) { f.style.width = `${(clamp01(v) * 100).toFixed(1)}%`; e.style.setProperty('--g', color); e.classList.toggle('hot', hot); e.style.opacity = dim ? 0.55 : 1; if (text !== was) { was = text; s.innerHTML = num(text); } } }; },
     /** 땅에 눕힌 그림을 보는 쪽으로 바로 세움(카메라가 돌아간 화면에서) */
     upright(L) { for (const m of L) m.rotation.z = rad(K.yaw); },
     /** 캔버스에 그림 문자(mini-icons) 하나: 가운데 (x, y), 크기 s */
@@ -155,12 +159,12 @@ export async function runMini(o, D) {
     if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })), Math.abs(K.yaw) > 45);
   };
   return new Promise((ok) => {
-    let raf = 0; const close = () => { if (!attract) miniLoop(D.game, false); cancelAnimationFrame(raf); removeEventListener('resize', fit); input?.close(); view.close?.(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };
-    addEventListener('resize', fit);
+    let raf = 0; const close = () => { if (!attract) miniLoop(D.game, false); cancelAnimationFrame(raf); removeEventListener('resize', fit); size.disconnect(); input?.close(); view.close?.(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };
+    addEventListener('resize', fit); const size = new ResizeObserver(() => fit()); size.observe(wrap);
     function frame() {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }
       if (phase === 'count' && (attract || (now - t0) * team.speed > 2400)) { phase = 'go'; input?.take(); }
-      if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.won || []; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
+      if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
       draw(dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
     }
     // 한 장씩 찍기(시험용): skip(초) = 그만큼 돌리고 마지막 4초는 그리며 감

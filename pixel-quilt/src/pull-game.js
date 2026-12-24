@@ -67,7 +67,7 @@ async function build(K) {
   const dry = [one, ...twos, ...arrows, water, lap, kRing, kFill, kTag, crab, crabRing, ...shoals.flatMap((s) => [s.patch, s.tag]), ...Object.values(own).flatMap((o) => [o.hat, o.ring, o.gauge])];
 
   function draw(dt) {
-    const t = S.t, T = K.t; if (K.asp > 1.15) K.frame({ w: 8.0, h: 4.4, cy: 0.12 }); else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
+    const t = S.t, T = K.t; if (K.asp > 1.15) K.frame({ w: 8.0, h: 4.4, cx: K.cover ? -0.75 : 0, cy: 0.12 }); else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
     if (S.tide !== tideWas) { tideWas = S.tide; shape(); water.scale.setScalar(S.IN - 0.01); const r2 = (S.IN + S.MID) / 2 + 0.02; twos.forEach((m, i) => { const a = Math.PI * (0.5 + (i - 1) * 0.68) + Math.PI; m.position.copy(W(Math.cos(a) * r2, Math.sin(a) * r2, 0.014)); }); one.position.set(0, 0.004, 0); shoals.forEach((s) => { s.key = ''; }); }
     const warn = S.tideWarn && S.tide < 1; lap.visible = warn; if (warn) lap.material.opacity = (0.28 + 0.22 * Math.sin(t * 5)) * (1 - S.tide);
     // 물고기 떼
