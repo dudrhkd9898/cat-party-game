@@ -1,5 +1,6 @@
 // 안개 미로 미니게임 단독 시험 페이지 (휴대폰 하나: 나 + 컴퓨터 3마리, 또는 관전)
 // 첫 판(2026-12-21, 그림은 2026-12-24). ?watch=1 = 바로 관전. 맡을 일(탈출 고양이·시점·유령·유령 시점)을 고름.
+// 출구 열리는 모습 바로 보기: ?watch=1&door=1 (탈출 고양이가 다 모으고 문 앞에 선 때부터)
 // 사진용 주소: ?role=run|look|mon|mlook&t=초&seed=  (그 초까지 컴퓨터로 돌리고 멈춤)
 import { startSfx } from './sfx.js';
 startSfx('tv');
@@ -27,6 +28,13 @@ function lineup(role) {
   const human = role ? order[SLOT[role]] : null;
   return { teams: [[order[0], order[1]], [order[2], order[3]]], human };
 }
+const DOOR = Q.has('door');
+/** 문 앞에서 시작: 셋을 세는 동안 문을 보고 서 있다가, 시작하면 바로 문이 열림 */
+function atDoor() {
+  let G = null; const id = setInterval(() => { const X = window.__fog; if (!X || X.G === G) return; const { S, F, exitPt } = X.G, c = S.cat;
+    if (X.phase !== 'go') { [c.x, c.y] = exitPt(F.R - 3.6); S.yaw[0] = c.face = Math.atan2(-Math.cos(S.exitA), Math.sin(S.exitA)); [S.mon.x, S.mon.y] = [-c.x, -c.y]; c.have = F.NEED; S.items.slice(0, F.NEED).forEach((q) => { q.taken = true; }); return; }
+    S.open = true; G = X.G; clearInterval(id); }, 30);
+}
 if (Q.has('t')) {
   const role = Q.get('role') || null, order = KINDS.slice(), human = role ? order[SLOT[role]] : null;
   await runFogGame({ host: view, pad, teams: [[order[0], order[1]], [order[2], order[3]]], human, role, seed: +(Q.get('seed') || 7), still: +Q.get('t'), top: Q.has('top') });
@@ -46,6 +54,6 @@ if (Q.has('t')) {
       <div class="grid"><button class="sub" data-act="watch">관전 (모두 컴퓨터)</button></div>`);
     const role = a === 'watch' ? null : a;
     const { teams, human } = lineup(role);
-    watching(!human); last = await runFogGame({ host: view, pad, teams, human, role, team: soloTeam('fog', { kinds: KINDS, teams }) }); watching(WATCH);
+    watching(!human); if (DOOR) atDoor(); last = await runFogGame({ host: view, pad, teams, human, role, ...(DOOR ? { seed: 31 } : {}), team: soloTeam('fog', { kinds: KINDS, teams }) }); watching(WATCH);
   }
 }

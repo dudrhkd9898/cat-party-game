@@ -33,6 +33,30 @@ void main(){ vec3 d = normalize(vD); float h = d.y, a = atan(d.x, d.z); vec3 c =
   const o = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); o.frustumCulled = false; o.renderOrder = -1000; return o;
 }
 
+/** 열린 문을 채우는 별빛 액체(2026-12-24 사용자 영상의 느낌): 문 모양 덩어리와 둘레를 도는 방울 N 개가 말랑하게 붙었다 떨어짐. 방울 자리는 한 번만 셈해서 넘김(휴대폰에서도 가볍게) */
+function makeExitLiquid() {
+  const N = 20, h = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); }, drops = [...Array(N)].map((_, i) => ({ a: h(i + 3) * 6.283, w: (0.28 + 0.34 * h(i + 9)) * (h(i + 5) > 0.35 ? 1 : -1), R: 0.60 + 0.52 * h(i + 1), r: 0.024 + 0.141 * h(i + 7) ** 1.8 })), uD = { value: drops.map(() => V(0, 0, 0)) }, uK = { value: 0 }, uT = { value: 0 };
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT, uK, uD },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vP; uniform float uT, uK; uniform vec3 uD[${N}];
+float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); } float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sm(float a, float b, float k){ float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float door(vec2 p){ p.y -= 0.86; vec2 q = abs(p) - vec2(0.56, 0.88) + 0.46; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.46; }
+float field(vec2 p){ float d = door(p) + 0.030 * sin(p.y * 7.0 + uT * 2.1) + 0.024 * sin(p.x * 9.0 - uT * 1.7) + (1.0 - uK) * 1.1; for (int i = 0; i < ${N}; i++) d = sm(d, length(p - uD[i].xy) - uD[i].z, 0.20); return d; }
+// 테두리 빛: 분홍 → 노랑 → 초록, 왼쪽은 파랑
+vec3 rim(vec2 p){ float a = dot(p - vec2(0.0, 0.7), normalize(vec2(0.45, 0.9))) + 0.10 * sin(uT * 0.5); vec3 ye = vec3(1.0, 0.93, 0.42), c = mix(vec3(1.0, 0.62, 0.86), ye, smoothstep(0.05, 0.50, a)); c = mix(c, vec3(0.25, 1.0, 0.35), smoothstep(0.45, 0.85, a)); c = mix(c, vec3(0.16, 0.42, 1.0), smoothstep(0.35, 1.05, -p.x + 0.25 * sin(uT * 0.4))); return mix(c, ye, smoothstep(0.55, 1.0, -a) * 0.7); }
+void main(){ vec2 p = vP; float d = field(p), aa = fwidth(d), inn = smoothstep(aa, -aa, d), line = smoothstep(0.022, 0.006, abs(d + 0.010)), glow = exp(-abs(d) * (d > 0.0 ? 17.0 : 13.0)) * 0.55;
+  vec3 body = mix(vec3(0.07, 0.05, 0.52), vec3(0.018, 0.012, 0.20), smoothstep(0.0, -0.32, d)) + vec3(0.016, 0.144, 0.60) * smoothstep(0.35, 1.0, p.x);
+  float st = 0.0, sp = 0.0;
+  if (d < 0.05) {
+    for (int k = 0; k < 2; k++) { vec2 q = p * (k == 0 ? 11.0 : 19.0) + vec2(uT * 0.10, uT * 0.05) * float(k + 1), g = floor(q), f = fract(q) - 0.5; float r = h2(g + float(k) * 7.0); vec2 o = (vec2(h2(g + 1.3), h2(g + 2.7)) - 0.5) * 0.6; st += step(0.62, r) * smoothstep(0.085, 0.0, length(f - o)) * (0.5 + 0.5 * sin(uT * 3.0 + r * 40.0)); }
+    for (int k = 0; k < 4; k++) { float f = float(k), T = uT * 0.45 + f * 0.27, c = floor(T), w = sin(3.1416 * fract(T)), z = 0.12 * w + 0.001; vec2 q = abs(p - vec2(h1(c + f * 5.1) - 0.5, h1(c * 1.7 + f * 3.3)) * vec2(0.9, 1.5) - vec2(0.0, 0.15)); sp += w * (smoothstep(1.0, 0.0, q.x / z) * smoothstep(0.012, 0.0, q.y) + smoothstep(1.0, 0.0, q.y / z) * smoothstep(0.012, 0.0, q.x) + 0.7 * smoothstep(0.022, 0.0, length(q))); }
+  }
+  gl_FragColor = vec4((body + st * vec3(0.75, 0.86, 1.0)) * inn + rim(p) * (line * 0.95 + glow * 0.8) + sp * inn * 1.3, clamp(inn * 0.97 + (line + glow * 0.6) * 0.9, 0.0, 1.0)); }` });
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.9).translate(0, 1.05, 0), m); o.position.z = 0.33; o.visible = false; let t = 0;
+  return { o, step(dt, open) { uK.value = Math.min(1, Math.max(0, uK.value + (open ? dt : -dt) / 0.7)); if (uK.value <= 0) { t = 0; return; } uT.value = t += dt; drops.forEach((q, i) => { const a = q.a + t * q.w; uD.value[i].set(Math.cos(a) * q.R, 0.95 + Math.sin(a) * q.R + 0.05 * Math.sin(t * 1.3 + i), q.r * uK.value); }); }, show(on) { o.visible = on && uK.value > 0; } };
+}
+
 export async function buildFogScene(scene, G, seed = 1) {
   const S = G.S, F = G.F, U = makeUniforms(), R = rand(seed * 613 + 11); plainAO(U); const uMon = { value: 0 }, off = { value: 0 }, uMist = { value: C(FOG_PAL.mist) };
   /** 찰흙 재질 + 유령 화면의 한 색 + 바닥에 깔리는 안개 + 스스로 내는 빛(self) */
@@ -66,7 +90,7 @@ export async function buildFogScene(scene, G, seed = 1) {
   }
   // ── 출구: 고양이 귀 돌문 + 문짝 둘 ──
   const gate = new THREE.Group(); gate.position.copy(W(...G.exitPt(F.R + 0.10))); gate.rotation.y = Math.atan2(-en[0], en[1]); scene.add(gate); gate.add(new THREE.Mesh(P.Arch, mats.gate));
-  const doors = [-1, 1].map((s) => { const d = new THREE.Mesh(P.Door, mats.gate); d.position.x = s * 0.585; d.rotation.y = s > 0 ? Math.PI : 0; gate.add(d); return { d, s }; });
+  const doors = [-1, 1].map((s) => { const d = new THREE.Mesh(P.Door, mats.gate); d.position.x = s * 0.585; d.rotation.y = s > 0 ? Math.PI : 0; gate.add(d); return { d, s }; }); const liquid = makeExitLiquid(); gate.add(liquid.o);
   const dotT = softDot(), starT = starDot(), sprite = (map, color, blend = THREE.AdditiveBlending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity: 0, depthWrite: false, fog: false, blending: blend }));
   const exitGlow = sprite(dotT, '#ffb347'); exitGlow.position.copy(W(...G.exitPt(F.R + 0.45), 1.0)); exitGlow.scale.set(2.6, 3.2, 1); scene.add(exitGlow); const exitLamp = new THREE.PointLight('#ffca80', 0, 4.5, 1.4); exitLamp.position.copy(W(...G.exitPt(F.R - 0.1), 0.9)); scene.add(exitLamp);
 
@@ -95,10 +119,10 @@ export async function buildFogScene(scene, G, seed = 1) {
   const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1), moon = new THREE.DirectionalLight('#ffffff', 1); moon.position.set(-4, 9, 5); scene.add(hemi, moon);
   const looks = ['cat', 'mon'].map((k) => { const p = FOG_PAL[k]; return { fog: new THREE.FogExp2(p.fog, p.dense), bg: C(p.fog), sky: C(p.sky), low: C(p.low), moon: C(p.moon), amb: p.amb, moonK: p.moonK }; }); let openK = 0;
   return { U, P, items, bushes, ghost, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
-    update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
+    update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); liquid.step(dt, open); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
     /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기 */
     pass(ti, cam, plain) { const L = looks[ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat; if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (cat) sky.position.copy(cam.position);
-      for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.10; } };
+      for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; liquid.show(cat); exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.10; } };
 }
 
 /** 초록 빛줄기: 손전등에서 멀어질수록, 가장자리로 갈수록 옅어짐. 꼭짓점이 원점, +Z 로 1 */

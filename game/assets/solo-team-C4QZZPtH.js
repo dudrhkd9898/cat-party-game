@@ -1,4 +1,4 @@
-import{a as e}from"./board-mini-c6XnXftD.js";import{t}from"./mini-hud-BbVmpygG.js";import{i as n}from"./en-glyph-CVJZV-Fn.js";var r={cheese:`치즈`,mack:`고등어`,berry:`딸기`,tux:`턱시도`},i={cheese:`#ef9a3d`,mack:`#6f86b5`,berry:`#e8709a`,tux:`#4b4a5e`};document.head.append(Object.assign(document.createElement(`style`),{textContent:`
+import{a as e}from"./board-mini-pQWZy4D0.js";import{t}from"./mini-hud-BbVmpygG.js";import{i as n}from"./en-glyph-CVJZV-Fn.js";var r={cheese:`치즈`,mack:`고등어`,berry:`딸기`,tux:`턱시도`},i={cheese:`#ef9a3d`,mack:`#6f86b5`,berry:`#e8709a`,tux:`#4b4a5e`};document.head.append(Object.assign(document.createElement(`style`),{textContent:`
 @font-face { font-family: 'Jua'; src: url('./fonts/Jua.woff2') format('woff2'); font-display: block; }
 @font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2') format('woff2'); font-display: block; }
 :root { --cream: #fff4da; --ink: #5a3427; }
