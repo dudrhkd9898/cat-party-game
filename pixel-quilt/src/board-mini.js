@@ -36,7 +36,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
 export function createMinis(ctx) {
   const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId } = ctx;
-  let now = null, last = null, hunted = null; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
+  let now = null, last = null, hunted = null, opened = false; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
   /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
   async function choose(only) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
@@ -52,7 +52,7 @@ export function createMinis(ctx) {
   }
   /** 한 판. 반환 {title, order(사람 고양이, 1등부터), stam(없으면 등수대로), bonus(상자를 더 받는 사냥꾼), rows} */
   async function play({ game, king }) {
-    last = game.v; const scenes = !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null, picker = null, fullAt = 0;
+    opened = false; last = game.v; const scenes = !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null, picker = null, fullAt = 0;
     for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot, mug: c.mug }; inp[c.slot] = zero(); }
     CATS.filter(([kind]) => !cats.some((c) => plain(c.kind) === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
     const kinds = Object.keys(look), slotOf = (k) => look[k].slot, human = (k) => slotOf(k) != null, live = (k) => human(k) && net.linked(slotOf(k)) && !bot(slotOf(k));
@@ -79,7 +79,7 @@ export function createMinis(ctx) {
         const [n, all] = team.dots(); if (!info.roles || begun) return [n, all]; if (!picker) { if (n >= all || !scenes || team.seen) openPick(); return [0, 1]; }
         if (n < all) fullAt = 0; else fullAt ||= performance.now(); return fullAt && performance.now() - fullAt > 800 / speed ? [n, all] : [0, 1];
       },
-      open() { tv.classList.remove('wipe', 'load'); if (begun) { picker?.close(); picker = null; } else for (const k of keys) how(k); },
+      open() { opened = true; tv.classList.remove('wipe', 'load'); if (begun) { picker?.close(); picker = null; } else for (const k of keys) how(k); },
       /** 시연이 끝날 때 한 번: 정한 역할. 못 정한 자리는 남은 역할로 */
       begin() {
         begun = true; if (!info.roles) return {}; const out = {};
@@ -124,8 +124,8 @@ export function createMinis(ctx) {
     const crash = watchCrash(), r = await Promise.race([crash.dead, run({ host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff, team })]).finally(crash.off); now = null; closeDemo(host); loop('island', 1); music('board'); return team.result(r);
   }
   /** 게임을 못 불러왔거나 하다가 멎었을 때: 치우고 말판으로(등수는 board-play.js 가 제비뽑기로) */
-  function drop() { if (now) now.team.stop = true; now = null; closeDemo(host); for (const c of host.querySelectorAll('canvas')) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); host.innerHTML = ''; host.className = ''; tv.classList.remove('wipe', 'load'); loop('island', 1); music('board'); }
-  return { choose, play, drop, get now() { return now; } };
+  function drop() { if (!opened) seen.delete(last); if (now) now.team.stop = true; now = null; closeDemo(host); for (const c of host.querySelectorAll('canvas')) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); host.innerHTML = ''; host.className = ''; tv.classList.remove('wipe', 'load'); loop('island', 1); music('board'); }
+  return { choose, play, drop, get begun() { return !!opened; }, get now() { return now; } };
 }
 /** 게임이 준 결과 → 결과 화면의 줄과 사람끼리의 순서·체력. 단독 페이지(solo-team.js)도 같이 씀 */
 export function verdict({ info, team, teams, king, look, human, who }, r) {

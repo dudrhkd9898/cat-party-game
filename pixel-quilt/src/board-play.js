@@ -201,9 +201,10 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       say(`종을 친 ${pn(chooser)}${josa(cat(chooser).name, '이', '가')} 미니게임을 골라요`);
       const T = GAMES.filter((m) => !m.king && !(m.team && noTeam)); S.game = await ask(chooser, { head: '이번 미니게임을 골라요', sub: noTeam ? '왕좌 앞에 고양이가 있어서 2대2는 없어요' : '', opts: T.map((m) => ({ v: m.v, b: m.b, s: FORM(m), img: shot(m.v) })), pick: true, go: '이걸로' }, () => T[Math.floor(Math.random() * T.length)].v); say('');
     }
-    let R;
-    if (mini) { const what = S.game ? { game: GAMES.find((m) => m.v === S.game) } : await minis.choose(mini === true ? null : mini); if (what.king) g.kingUsed(); try { R = await minis.play(what); } catch (e) { console.error('미니게임이 멎음', what.game.v, e); if (!dead) minis.drop(); } }
-    const lot = !R; if (lot) { const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } R = { order }; }   // mini=0(시험용)이거나 미니게임이 멎었을 때: 제비뽑기
+    let R, why = '';
+    if (mini) { const what = S.game ? { game: GAMES.find((m) => m.v === S.game) } : await minis.choose(mini === true ? null : mini); if (what.king) g.kingUsed(); for (let n = 0; !R && !dead && n < 3; n++) try { R = await minis.play(what); } catch (e) {      // 인터넷이 잠깐 끊겨 못 불러왔으면 다시, 하다가 멎었으면 제비뽑기
+        console.error('미니게임이 멎음', what.game.v, e); why = String(e?.message || e).replace(/[<>&]/g, '').slice(0, 90); if (dead) return; const late = minis.begun; minis.drop(); if (late) break; if (n < 2) { say('게임을 다시 불러오는 중'); await X.wait(2 + n * 3); say(''); } } }
+    const lot = !R; if (lot && why) { say(`미니게임을 못 열었어요. TV를 새로고침하면 될 수 있어요 (${why})`); await X.wait(5); say(''); } if (lot) { const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } R = { order }; }   // mini=0(시험용)이거나 미니게임이 멎었을 때: 제비뽑기
     const what = lot ? '제비뽑기 ' : '', r = g.setRanks(R.order, { stam: R.stam }); hud(); say(R.won ? R.title : `${what}1등 ${pn(R.order[0])}`);
     for (const c of cats) { const k = 'p' + c.slot; push(c.slot, { head: R.won ? (R.won.includes(k) ? '이겼어요' : '졌어요') : `${what}${P(k).rank}등`, sub: `이번 라운드 체력은 ${P(k).stam}이에요` }); }
     await X.wait(2.2);

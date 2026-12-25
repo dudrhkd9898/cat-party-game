@@ -1,0 +1,1 @@
+export{t as runCatnipGame}from"./catnip-game-C1WumaWd.js";
