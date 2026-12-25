@@ -144,7 +144,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   const HANG = { swing: 0.8, kick: 0.7, slip: 0.4 }, GRIP = 0.055, bump = (s, a, b, r = 0.12) => smooth((s - a) / r) * (1 - smooth((s - b + r) / r));
   /** 붙잡을 곳: {p 두 손 가운데, u 두 손이 벌어지는 쪽, n 발판 앞쪽, d 발판이 있는 쪽(1 오른쪽 · -1 왼쪽), yaw 몸이 보는 쪽, front 앞 끝을 잡음}. 뛰어온 쪽 옆 끝 → 반대쪽 → (땅에 닿거나 발판이 들어가 버리면) 앞 끝 */
   function gripOf(c, at, trap) {
-    const o = set.F[at]; if (o && !(trap && o.wall)) { const a = c.pos.x < stand(at).x ? -1 : 1; for (const s of [a, -a]) { const g = set.side(at, s); if (g) { const y = Math.atan2(g.n.x, g.n.z); return { ...g, u: g.n, d: -s, yaw: now.yaw + (y - now.yaw) * 0.2 - s * 0.16, open: now.yaw + (y - now.yaw) * 0.2 - s * 0.04, front: false }; } } if (!o.wall) return null; }      // 낮은 땅 발판: 매달릴 높이가 없음
+    const o = set.F[at]; if (o && !(trap && o.wall)) { const a = c.pos.x < stand(at).x ? -1 : 1; for (const s of [a, -a]) { const g = set.side(at, s); if (g) { const y = Math.atan2(g.n.x, g.n.z); return { ...g, u: g.n, d: -s, yaw: now.yaw + (y - now.yaw) * 0.2 - s * 0.16, open: now.yaw + (y - now.yaw) * 0.2 - s * 0.04, front: false }; } } if (!o.wall && !trap) return null; }      // 낮은 땅 발판: 매달릴 높이가 없음 → slip()
     if (!o && (N[at].kind !== 'shelf' || T.high(stand(at).x, stand(at).z + 0.4) > stand(at).y - 0.6)) return null;      // 땅에 놓인 쉼터
     const e = o ? null : set.deckEdge(stand(at)), p = o ? set.edge(at, trap).add(V(0, 0.03, 0)) : e.p, n = o ? V(0, 0, 1).transformDirection(o.f.group.matrixWorld) : e.n, y = Math.atan2(n.x, n.z), d = c.pos.x < p.x ? 1 : -1; return { p, n, u: V(n.z, 0, -n.x).multiplyScalar(d), d, yaw: y, open: y, front: true };
   }
@@ -177,13 +177,28 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(1.05, (_, r) => { const slide = smooth(r / 0.32), climb = smooth((r - 0.4) / 0.6); c.pos.copy(at(0.04 + 0.035 * slide - 0.10 * climb, 0.075 - 0.045 * slide + 0.06 * climb)); c.pos.y += 0.012 * Math.sin((r - 0.4) * 14) * climb; kick(smooth((r - 0.22) / 0.15) * (1 - 0.4 * climb), r); h.nod = -0.3 * climb; h.look = -s * 0.3 * climb; c.dizzy = 0; });
     stepOn(c, null); await mount(c, to, 0.34); c.arms = 0; c.pos.copy(stand(to)); c.yaw = yaw * 0.5; await arrive(c, to); c.doll.hang(null, null); return true;
   }
+  /** 매달릴 높이가 없는 낮은 발판·쉼터·왕좌 앞(2026-12-25 사용자): 앞 끝에 배로 턱 걸쳐 버둥거리다 주르륵 미끄러져 내려옴 */
+  async function slip(c, at) {
+    const o = set.F[at], k = N[at].kind === 'shelf' ? set.deckEdge(stand(at)) : null, n = k ? k.n : o ? V(0, 0, 1).transformDirection(o.f.group.matrixWorld) : V(0, 0, 1), p = k ? k.p : o ? set.edge(at).add(V(0, 0.03, 0)) : stand(at).addScaledVector(n, 0.25), from = c.pos.clone(), d = from.x < p.x ? 1 : -1; if (k) p.x = stand(at).x; const PEL = CAT_H * 0.295;
+    const h = { lay: 0, legs: [0, 0], back: 0, nod: 0, look: 0, free: 0, pull: 0 }, floor = (q) => T.high(q.x, q.z), pos = (out, y) => { const q = p.clone().addScaledVector(n, out); q.y = Math.max(p.y + y, floor(q) + 0.07) - PEL; h.back = Math.acos(cl((q.y + PEL - floor(q)) / 0.17)); return q; };
+    const a = pos(0.03, 0.07), yaw = Math.atan2(n.x, n.z) + d * 1.85, grip = { l: V(), r: V(), k: 0, to: V(0, -1, 0).addScaledVector(n, -0.4).normalize() };
+    await leap(c, from, a, 0.25, { up: true, fast: 0.85 }); const y0 = c.yaw; c.arms = 0; c.mix = [['Drape_Loop', 0, 1]]; c.doll.hang(h, null, true); sfx('flop', { v: 0.8 }); land(c, 0.4); puff(p, 7, 0.3); if (o) { set.load(at, true); set.load(at, false); }
+    const w = V(Math.sin(yaw), 0, Math.cos(yaw)), u = V(Math.cos(yaw), 0, -Math.sin(yaw)); let said = false;
+    await run(1.05, (_, s) => {
+      const q = smooth((s - 0.5) / 0.5), b = Math.sin(s * 14) * (1 - 0.5 * q); h.lay = smooth(s / 0.12); c.yaw = lerp(y0, yaw, smooth(s / 0.14)); c.pos.copy(pos(0.03 + 0.20 * q * q, 0.07 - 0.02 * smooth(s / 0.3) - 0.4 * q * q)); h.legs = [0.55 * b, -0.55 * b]; h.nod = -0.25 * (1 - q); h.look = -d * 0.6;
+      grip.k = smooth((s - 0.3) / 0.15) * (1 - smooth((s - 0.93) / 0.1)); for (const [m, x] of [['l', 1], ['r', -1]]) grip[m].copy(p).addScaledVector(w, 0.12).addScaledVector(u, 0.06 * x).addScaledVector(n, -0.03 + 0.05 * q).y += 0.03; c.doll.hang(h, grip, true);
+      if (!said && s > 0.5) { said = true; sfx('stretch'); feel(c, 'wow', 9, true); }
+    });
+    c.doll.hang(null, null, true);
+  }
   /** 칸까지 못 미쳐 매달렸다가 아래 칸으로 떨어짐. at = 매달리는 칸, to = 떨어지는 칸, hang = 매달리는 시간(오이에 놀라 튀어 오르면 0, 바로 떨어지면 null). how 'fling' = 싸움구름에서 튕겨 나감 */
   async function fall(i, at, to, { hang = 1.1, how = null } = {}) {
-    const c = C[i], o = set.F[at], trap = how === 'trap' && o, g = o ? null : stand(at).add(V(0, -CAT_H * (HAND + 0.24), 0.16)); c.busy = true;
+    let low = false; const c = C[i], o = set.F[at], trap = how === 'trap' && o, g = o ? null : stand(at).add(V(0, -CAT_H * (HAND + 0.24), 0.16)); c.busy = true;
     if (hang) {
       if (trap) { c.y0 = c.pos.y; set.sink(at); sfx(o.wall ? 'appear-down' : 'appear-up'); await startle(c); await wait(0.12); } const G = c.doll.half && gripOf(c, at, trap);
       if (G) { await hangOn(c, G); if (trap) wait(0.35).then(() => set.out(at)); if (set.F[to]?.wall) { stepOn(c, null); if (await drape(c, to)) return; } }
-      else {      // 매달릴 높이가 없는 땅 발판과 쉼터, 예전 고양이: 전과 같음
+      else if (c.doll.half) { low = true; await slip(c, at); if (trap) wait(0.35).then(() => set.out(at)); if (set.F[to]?.wall) { stepOn(c, null); if (await drape(c, to)) return; } }
+      else {      // 예전 고양이는 전과 같음
       const p = g || hangAt(at, !!trap);
       await leap(c, c.pos.clone(), p, 0.25, { up: true, fast: 0.85 });
       sfx('stretch'); await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at)); }
@@ -191,7 +206,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
-    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
+    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); if (low) c.pos.y = Math.max(c.pos.y, Math.min(T.high(c.pos.x, c.pos.z), Math.max(s0.y, b.y) + 0.3)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
     c.arms = c.tilt = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
