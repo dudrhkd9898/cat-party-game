@@ -242,7 +242,8 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     }
     goal.p.copy(mid); goal.d = best.d; goal.yaw = best.yaw; goal.pit = best.pit; goal.side = side; ease = 3.2; if (cut) jump(); return best;
   }
-  function overview(cut) { goal.p.set(-0.5, 10.4, -9); goal.d = 50; goal.yaw = 0; goal.pit = 0.2; ease = 2.2; if (cut) jump(); }
+  // 섬 전체: 두 귀와 그 위의 돌문·큰 나무까지 다 보이는 거리(2026-12-25 사용자)
+  function overview(cut) { goal.p.set(-0.5, 13, -9); goal.d = 60; goal.yaw = 0; goal.pit = 0.2; ease = 2.2; if (cut) jump(); }
   const jump = () => { now.p.copy(goal.p); now.d = goal.d; now.yaw = goal.yaw; now.pit = goal.pit; };
 
   function follow(i, d = 4.9) { track = i == null ? null : { c: C[i], d }; }
