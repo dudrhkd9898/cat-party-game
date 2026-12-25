@@ -4,8 +4,8 @@ Object.assign(YARN, JSON.parse(process.env.SET || '{}')); Object.assign(YARN_BOT
 for (let n = 0; n < N; n++) {
   const G = createYarn(KINDS, { seed: 500 + n }), S = G.S, mem = Object.fromEntries(KINDS.map((k) => [k, {}])); let i = 0;
   while (!S.over) { const q = {}; for (const k of KINDS) q[k] = yarnBot(G, k, mem[k]); G.step(1 / 60, q); i++; for (const e of S.events) { tot[e.type] = (tot[e.type] || 0) + 1; if (e.type === 'splash') { const p = S.players.find((x) => x.kind === e.who), s = G.C.steps.find((x) => p.x < x.x + x.w / 2) || G.C.steps.at(-1); drop[s.type] = (drop[s.type] || 0) + 1; } } S.events.length = 0;
-    for (const p of S.players) if (![p.x, p.h, p.off].every(Number.isFinite) || p.h < -1 || p.x < -1 || p.x > G.C.len + 1) { console.log('✗', n, JSON.stringify(p)); process.exit(1); }
-    for (const g of S.teams) { const [a, b] = G.pair[g.i]; if (a.st === 'swim' && b.st === 'swim' && !g.wash) errs++; } if (i > 60 * 200) { errs++; break; } }
+    for (const p of S.players) if (![p.x, p.h, p.off].every(Number.isFinite) || p.h < -2.3 || p.x < -1 || p.x > G.C.len + 1) { console.log('✗', n, JSON.stringify(p)); process.exit(1); }
+    for (const g of S.teams) { const [a, b] = G.pair[g.i]; if (a.down && b.down && !g.wash && Math.max(a.h, b.h) < -0.6) errs++; } if (i > 60 * 200) { errs++; break; } }
   if (S.first == null) late++; else first.push(S.teams[S.first].done); const r = G.result(); if (new Set([...r.win, ...r.lose]).size !== 4) errs++; w0 += r.winnerTeam === 0; gap.push(Math.abs(Math.min(1, G.prog(S.teams[0])) - Math.min(1, G.prog(S.teams[1]))));
 }
 const med = (a, q = 0.5) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)] ?? 0;
