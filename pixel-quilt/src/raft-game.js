@@ -17,7 +17,7 @@ import { clayMaterial } from './clay-look.js';
 import { createMiniHud } from './mini-hud.js';
 import { WaterTrail } from './water/ocean.js';
 import { createSplasher } from './water/splash.js';
-import { createPace } from './mini-pace.js';
+import { createPace, dots } from './mini-pace.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -51,7 +51,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   let U = null;
   const pace = createPace(() => fit());      // 바다가 장면을 두 번 그리므로, 느린 기기에서는 조금 덜 촘촘하게
   const fit = () => {
-    let w = wrap.clientWidth, h = wrap.clientHeight, pr = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2) * pace.k;
+    let w = wrap.clientWidth, h = wrap.clientHeight, pr = dots(h, TOUCH ? 1.5 : 2) * pace.k;
     if (wrap.classList.contains('win')) pr *= 1.6;      // 시연 창은 작고 그림을 확대하므로 더 촘촘히
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (U) U.uRes.value.set(w * pr, h * pr);
   };

@@ -1,0 +1,1 @@
+var e=1,t=.5,n=.8,r=(e,t=2)=>Math.min(window.devicePixelRatio||1,t,1080/Math.max(1,e));function i(r){let i=[],a=0,o={k:Math.min(1,e/n),tick(s){let c=s-a;if(a=s,c<=0||c>400||(i.push(c),i.length<45))return;let l=i.sort((e,t)=>e-t).slice(0,40),u=l.reduce((e,t)=>e+t)/l.length;i=[],u>24&&o.k>t&&(o.k=Math.max(t,o.k*(u>38?n*n:n)),r()),e=o.k}};return o}export{r as n,i as t};

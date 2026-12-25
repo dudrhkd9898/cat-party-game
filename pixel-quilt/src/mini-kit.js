@@ -18,7 +18,7 @@ import { createOcean } from './water/ocean.js';
 import { createSplasher } from './water/splash.js';
 import { miniCat } from './mini-cat.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
-import { createPace } from './mini-pace.js';
+import { createPace, dots } from './mini-pace.js';
 import { createMiniHud, INFO } from './mini-hud.js';
 import { createFlow, miniSfx, miniLoop } from './mini-sfx.js';
 import { icon, iconPath } from './mini-icons.js';
@@ -63,7 +63,7 @@ export async function runMini(o, D) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; wrap.append(renderer.domElement);
   const scene = new THREE.Scene(), U = makeUniforms(), mat = propMaterial(U), pace = createPace(() => fit()), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), lens = new THREE.PerspectiveCamera(46, 1, 0.1, 400), bits = createBits(scene), dizzy = createDizzy(scene, S.players.length), tmp = new THREE.Vector3(); plainAO(U); dayColors(U); U.uHorizon.value = 3;
   let cam = ortho, asp = 1, view = null, hint = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [], stop = createStop();
-  const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
+  const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : dots(h) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
     o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, get touch() { return matchMedia('(pointer: coarse)').matches; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, get cam() { return cam; }, get t() { return clock; }, get ocean() { return ocean; },
@@ -72,7 +72,7 @@ export async function runMini(o, D) {
     prop: (set, name) => prop(set, name, mat),
     put(set, name, x, y, { h = 0, r = 0, s = 1, to = scene } = {}) { const m = prop(set, name, mat); m.position.copy(W(x, y, h)); m.rotation.y = r; m.scale.setScalar(s); to.add(m); return m; },
     /** 해·하늘빛·보조빛. area = 그림자가 덮는 반쪽 m */
-    light({ at = [-3.6, 8, 3.4], sun = 2.5, sky = 1.35, fill = 0.4, area = 5, warm = '#fff3d2' } = {}) { const L = new THREE.DirectionalLight(warm, sun), H = new THREE.HemisphereLight('#e9f1ff', '#f0d6b8', sky), F = new THREE.DirectionalLight('#cfe0f4', fill); L.position.set(...at); F.position.set(4, 5, 5); L.castShadow = true; L.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); L.shadow.radius = 4; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.014; Object.assign(L.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 0.5, far: 30 }); scene.add(L, L.target, H, F); return { sun: L, hemi: H, fill: F }; },
+    light({ at = [-3.6, 8, 3.4], sun = 2.5, sky = 1.35, fill = 0.4, area = 5, warm = '#fff3d2' } = {}) { const L = new THREE.DirectionalLight(warm, sun), H = new THREE.HemisphereLight('#e9f1ff', '#f0d6b8', sky), F = new THREE.DirectionalLight('#cfe0f4', fill); L.position.set(...at); F.position.set(4, 5, 5); L.castShadow = true; L.shadow.mapSize.setScalar(2048); L.shadow.radius = 4; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.014; Object.assign(L.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 0.5, far: 30 }); scene.add(L, L.target, H, F); return { sun: L, hemi: H, fill: F }; },
     /** 바다(바다 부품). y 물 높이, size [가로, 세로], center [x, z], far = 먼 바다가 녹아드는 색(원근 카메라에서 수평선까지 보일 때) */
     sea({ y = -0.2, size = [24, 20], center = [0, 0], step = 0.08, sun = [-3.6, 8, 3.4], waves, look = {}, far = null, cut = false } = {}) {
       const FAR = [1e4, 2e4], sheet = new THREE.PlaneGeometry(size[0], size[1], Math.round(size[0] / step), Math.round(size[1] / step)); sheet.rotateX(-Math.PI / 2); if (far) { const q = sheet.attributes.position, wide = (v, h) => { const u = Math.max(0, Math.abs(v) - h * 0.72); return Math.sign(v) * (Math.abs(v) + u * u * 2.4); }; for (let i = 0; i < q.count; i++) q.setXYZ(i, wide(q.getX(i), size[0] / 2), 0, cut && q.getZ(i) > 0 ? q.getZ(i) : wide(q.getZ(i), size[1] / 2)); }      // 가장자리를 멀리 늘려 수평선까지(cut = 앞쪽 끝은 잘린 그대로: 물의 옆면을 보일 때)

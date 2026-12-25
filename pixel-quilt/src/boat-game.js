@@ -21,7 +21,7 @@ import { createBoat, boatBot, BOAT } from './game/boat-rules.js';
 import { createLayerStream } from './water/layerfall.js';
 import { SPOTS } from './pointing.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
-import { createPace } from './mini-pace.js';
+import { createPace, dots } from './mini-pace.js';
 import { mix as num } from './pad-view.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
 
@@ -85,7 +85,7 @@ export async function runBoatGame(o) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const pace = createPace(() => fit());
-  const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(1.5, devicePixelRatio) * pace.k); renderer.setSize(w, h); };
+  const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(dots(h, 1.5) * pace.k); renderer.setSize(w, h); };
   fit();
   renderer.setScissorTest(true);
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';

@@ -45,7 +45,7 @@ async def main():
         await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=20000); await tv.wait_for_timeout(3000)
         lens = lambda g: g.evaluate("getComputedStyle(document.getElementById('lens')).display"); msg = lambda g: g.evaluate("document.getElementById('msg').textContent")
         dots = lambda: tv.evaluate("document.querySelectorAll('#route .dot').length - 1"); on = lambda: tv.evaluate("document.querySelector('.len.on').id")
-        check("1P만 고름", [await lens(g) for g in ph], ["grid", "none", "none", "none"]); check("다른 휴대폰 안내", await msg(ph[1]), "1P가 판 길이를 고르는 중")
+        check("1P만 고름", [await lens(g) for g in ph], ["grid", "none", "none", "none"]); check("다른 휴대폰 안내", await msg(ph[1]), "1P가 고르는 중")
         check("처음은 짧은 판", [await on(), await dots()], ["len20", 20])
         await tap(ph[0], "#l30"); check("긴 판", [await on(), await dots()], ["len30", 30])
         await tv.screenshot(path=str(OUT / "title_len.png")); await ph[0].screenshot(path=str(OUT / "join_len.png")); await ph[1].screenshot(path=str(OUT / "join_len_wait.png"))

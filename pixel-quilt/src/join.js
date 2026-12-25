@@ -4,7 +4,7 @@ import { peerOptions, BACKUP, loadBackup } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
 import { CATS, NEW_CATS } from './title-cats.js';
-import { LENGTHS, lengthText } from './title-route.js';
+import { LENGTHS, CHOICES, ONLY, lengthText } from './title-route.js';
 import { createPadScreen } from './pad-screen.js';
 import { addCss, JOIN_SKIN } from './ui-look.js';
 addCss('uicss', JOIN_SKIN);
@@ -30,11 +30,11 @@ function pick(m) {
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
   $('face').hidden = !NEW_CATS; for (const [q, on] of [['f3', !m.pic], ['f2', m.pic]]) { $(q).classList.toggle('on', on); $(q).setAttribute('aria-pressed', on); }
-  for (const k of [20, 30]) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
-  $('start').textContent = '이 길로 가기';
-  $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '판 길이를 골라 주세요' : `${m.boss + 1}P가 판 길이를 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
+  for (const k of CHOICES) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
+  $('start').textContent = m.len === ONLY ? '시작하기' : '이 길로 가기';
+  $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '무엇을 할지 골라 주세요' : `${m.boss + 1}P가 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
 }
-for (const k of [20, 30]) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
+for (const k of CHOICES) { $('l' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`; $('l' + k).onclick = () => send({ t: 'len', v: k }); }
 /** 말판을 하는 동안: TV가 보낸 화면 그대로 */
 let padId = 0, screen = null;
 function pad(v) { if (v.bz) navigator.vibrate?.(v.bz); const id = v.step?.id || v.id; if ((v.opts || v.shake || v.step) && id !== padId) { padId = id; navigator.vibrate?.(60); } (screen ??= createPadScreen($('pad'), send)).show(v); }

@@ -16,7 +16,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createMiniHud } from './mini-hud.js';
 import { miniCat } from './mini-cat.js';
 import { buildHideScene } from './hide-scene.js';
-import { createPace } from './mini-pace.js';
+import { createPace, dots } from './mini-pace.js';
 import { mix as num } from './pad-view.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -67,7 +67,7 @@ export async function runHideGame(o) {
   host.appendChild(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const pace = createPace(() => fit());
-  const fit = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio) * pace.k * (wrap.classList.contains('win') ? 1.6 : 1)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
+  const fit = () => { renderer.setPixelRatio(dots(wrap.clientHeight) * pace.k * (wrap.classList.contains('win') ? 1.6 : 1)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
   fit();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';

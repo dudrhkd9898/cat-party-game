@@ -32,7 +32,7 @@ export async function buildRaftScene(scene, o = {}) {
   const U = makeUniforms(); dayColors(U); U.uHorizon.value = 0.8;
   const sun = new THREE.DirectionalLight('#fff3d2', 2.55);
   sun.position.set(0.75, 0.62, 0.42).normalize().multiplyScalar(12);
-  sun.castShadow = true; sun.shadow.mapSize.setScalar(o.touch ? 2048 : 4096); sun.shadow.radius = o.touch ? 3 : 4; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.012;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.012;
   Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 1, far: 30 });
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#e6f1ff', '#f2d9bd', 1.35); scene.add(hemi);

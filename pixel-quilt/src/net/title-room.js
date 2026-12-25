@@ -1,11 +1,12 @@
 // 타이틀 화면의 방(TV 쪽): 휴대폰이 QR로 들어오면 빈자리 1P~4P를 하나씩 준다. (2026-12-22)
-// 휴대폰 → TV: join {id, pic}, pick {d: ±1}(고양이 넘기기), face {pic}(3D 얼굴 | 그림 얼굴), ready {on}, len {v: 20|30}(판 길이), start, act·sel {id, v}·shk {id, n}(말판에서 고르기·흔들기: pad-view.js), in {id, x, y}·hit {id, sw}·cal {id, i}(미니게임 조이스틱·버튼·겨누기 맞추기: pad-mini.js), menu {v, d}(멈춤 화면: tv-menu.js), ping {ts}
+// 휴대폰 → TV: join {id, pic}, pick {d: ±1}(고양이 넘기기), face {pic}(3D 얼굴 | 그림 얼굴), ready {on}, len {v: 20|30|5}(판 길이, 5 = 미니게임만), start, act·sel {id, v}·shk {id, n}(말판에서 고르기·흔들기: pad-view.js), in {id, x, y}·hit {id, sw}·cal {id, i}(미니게임 조이스틱·버튼·겨누기 맞추기: pad-mini.js), menu {v, d}(멈춤 화면: tv-menu.js), ping {ts}
 // TV → 휴대폰: menu {m}, state {slot, cat, pic, ready, n, readyN, stage, len, boss}(바뀔 때마다 모두에게), view {v}(말판 하는 동안의 휴대폰 화면), sync {d}(휴대폰에 그리는 게임 장면의 상태, 1초에 30번: 안개 미로), full, busy(이미 시작함), pong {ts}
 // 고양이는 겹치지 않는다(남이 고른 고양이는 건너뜀). 준비하면 못 바꾼다. 모두 준비되고 2명 이상이면 GO_WAIT 뒤 출발.
 // 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → play(말판: 끊긴 자리를 비우지 않고, 모두 끊긴 채 1분이면 끝냄)
 // 같은 휴대폰(id)은 다시 들어와도 원래 자리. 끊긴 자리는 30초 동안 비워 두고 기다린다.
 import { peerOptions, randomCode, BACKUP, loadBackup } from './remote-pad.js';
 import { CATS } from '../title-cats.js';
+import { CHOICES } from '../title-route.js';
 export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
@@ -63,7 +64,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
           if (k !== me.cat) { me.cat = k; on.cat(i, k, d); sync(); }
         } else if (m.t === 'face' && me && !me.ready && stage === 'pick') { if (me.pic !== !!m.pic) { me.pic = !!m.pic; on.face?.(i, me.pic); sync(); } }
         else if (m.t === 'ready' && me && stage === 'pick' && me.ready !== !!m.on) { me.ready = !!m.on; on.ready(i, me.ready, true); sync(); }
-        else if (m.t === 'len' && me && stage === 'len' && i === boss() && (m.v === 20 || m.v === 30)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
+        else if (m.t === 'len' && me && stage === 'len' && i === boss() && CHOICES.includes(m.v)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
         else if (m.t === 'start' && me && stage === 'len' && i === boss()) { stage = 'play'; views = {}; sync(); on.start(len); }
         else if (m.t === 'menu' && me && stage === 'play') on.menu?.(i, m);
         else if (['act', 'sel', 'shk', 'in', 'hit', 'own', 'cal', 're'].includes(m.t) && me && stage === 'play') on.act(i, m);

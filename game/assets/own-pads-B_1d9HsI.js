@@ -1,1 +1,0 @@
-export{t as OWN,n as PADS,r as clothSvg}from"./own-pads-DVZfxKbX.js";

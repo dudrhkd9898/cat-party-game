@@ -15,10 +15,11 @@ import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
 import { openTitleRoom } from './net/title-room.js';
 import { passQuery, BACKUP } from './net/remote-pad.js';
+import { createPace, dots } from './mini-pace.js';
 import { CATS } from './title-cats.js';
 import { createPadScreen } from './pad-screen.js';
 import { createTvMenu } from './tv-menu.js';
-import { LENGTHS, routeSvg, lengthText } from './title-route.js';
+import { LENGTHS, CHOICES, ONLY, routeSvg, lengthText } from './title-route.js';
 import { PAL } from './board-land.js';
 import { addCss, TV_SKIN } from './ui-look.js';
 addCss('uicss', TV_SKIN);
@@ -52,7 +53,7 @@ function drawJoin(code, url) {
   $('code').innerHTML = en(code);
 }
 $('scan').innerHTML = en('scan to join');
-for (const k of [20, 30]) $('len' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`;
+for (const k of CHOICES) $('len' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>${lengthText(k)}</span>`;
 if (LIVE) $('join').hidden = true; else drawJoin('7K2M', '냥봉섬 타이틀 초안');   // 방이 열리면 보여 줌
 
 // ───────── 장면 ─────────
@@ -64,9 +65,8 @@ const setC = (k, h) => U[k].value.set(h);
 for (const k in PAL.sky) setC(k, PAL.sky[k]);      // 하늘·바다는 섬 말판과 같은 색(2026-12-24 사용자)
 U.uOrtho.value = 0; U.uSunUV.value.set(0.86, 0.86); U.uGlitter.value.set(0.8, 0.12);
 const CAM = new THREE.Vector3(0, 1.12, 10.1), LOOK = new THREE.Vector3(0, 0.98, 0);
-const touch = navigator.maxTouchPoints > 0;
 const sun = new THREE.DirectionalLight('#fff4dc', 2.45); sun.position.set(-7, 8.5, 9.5); sun.target.position.set(0, 0.5, 1); sun.castShadow = true;
-sun.shadow.mapSize.setScalar(touch ? 2048 : 4096); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+sun.shadow.mapSize.setScalar(2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6.5, bottom: -5.5, near: 1, far: 30 });
 scene.add(sun, sun.target, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 1.75), makeSky(U));
 
@@ -185,9 +185,9 @@ function updateCat(c, now) {
   v.set(c.x, c.y + h + H * sy + 0.05 + (c.on.lift?.() || 0), c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
 // ───────── 화면 ─────────
-let board = null, sharp = +(Q.get('q') || 2), slow = 0, seenT = 0;
+let board = null, pace = createPace(() => fit());
 function fit() {
-  const w = tv.clientWidth, h = tv.clientHeight, pr = Math.min(devicePixelRatio || 1, board ? sharp : 2); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix(); board?.resize(w, h, pr);
+  const w = tv.clientWidth, h = tv.clientHeight, pr = board && Q.get('q') ? Math.min(devicePixelRatio || 1, +Q.get('q')) : dots(h) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); U.uRes.value.set(w * pr, h * pr); cam.aspect = w / h; cam.updateProjectionMatrix(); board?.resize(w, h, pr);
 }
 const clock = { t0: performance.now(), getElapsedTime() { return (performance.now() - this.t0) / 1000; } };
 // ───────── 출발 ─────────
@@ -201,7 +201,7 @@ let shown = 0;
 function showLen(n, slot) {
   tv.classList.add('len'); if (!shown) setTimeout(() => import('./board-scene.js').then((m) => m.loadTerrain(renderer)).catch(() => {}), 1200);   // 고르는 동안 말판 지형을 미리 불러 둠
   if (shown !== n) { shown = n; $('route').innerHTML = routeSvg(n); }
-  for (const k of [20, 30]) $('len' + k).classList.toggle('on', k === n);
+  for (const k of CHOICES) $('len' + k).classList.toggle('on', k === n);
   const name = cats[slot] && CATS[cats[slot].k][1]; if (name) $('who').innerHTML = `${en(`${slot + 1}P`)} ${name}${(name.charCodeAt(name.length - 1) - 44032) % 28 ? '이' : '가'} 고르는 중`;
 }
 // ───────── 말판 ─────────
@@ -212,18 +212,13 @@ async function start(length, net, back) {
   tv.classList.add('picked'); if (!again) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: picOf(CATS[c.k][0], c.on !== dolls[c.k]), doll: c.on } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
-  music('board'); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
+  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
+  music('board'); pace = createPace(() => fit()); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   if ((await B.done)?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
 }
 /** 휴대폰에서 온 것. 멈춘 동안에는 조이스틱을 놓은 것 같은 '지금 상태'만 받음 */
 const hear = (i, m) => { if (!paused() || m.t === 'in' || m.t === 'own' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
-/** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
-function pace() {
-  const n = performance.now(), d = n - seenT; seenT = n; if (Q.get('q') || d > 1500) return;
-  slow = Math.max(0, slow + (d > 34 ? d : -d * 2)); if (slow > 2000 && sharp > 0.7) { sharp = Math.max(0.7, Math.min(sharp, devicePixelRatio || 1) * 0.8); slow = 0; fit(); }
-}
 async function end(back) {
   if (!board) return; tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
   for (const c of cats) if (c.on) { const o = c.on.object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
@@ -270,11 +265,11 @@ if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는�
   const e = document.createElement('div'); e.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:700 18px/1.3 sans-serif;padding:6px 10px;border-radius:8px'; document.body.append(e);
   let n = 0, t0 = performance.now(), m0 = 0; const f = () => { n++; const t = performance.now(); if (t - t0 > 1000) { const st = rig.half?.stat, ms = st ? (st.ms + st.face - m0) / n : 0; if (st) m0 = st.ms + st.face; e.textContent = `초당 ${Math.round(n * 1000 / (t - t0))}장${st ? ` · 고양이 계산 ${ms.toFixed(1)}ms` : ''}`; window.__fps = e.textContent; n = 0; t0 = t; } requestAnimationFrame(f); }; f();
 }
-if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
+if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (!$('mini').firstChild) pace.tick(performance.now()); if (board) board.draw(); else draw(clock.getElapsedTime()); window.__ready = true; });
 // 말판과 미니게임 코드를 미리 다 받아 둠: 켜 둔 동안 새 판이 올라가면 옛 파일이 사라져 못 불러옴(2026-12-25 실제로 겪음)
 if (!STILL) setTimeout(async () => { await import('./board-play.js').catch(() => {}); const m = await import('./board-mini.js').catch(() => null); for (const x of m?.GAMES || []) await x.run().catch(() => {}); }, 2500);
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
   const pads = mock.pads, bots = Q.get('bots') === '1'; mock.back = () => location.reload(); $('test').remove(); $('note').remove();
-  setTimeout(() => start(Q.get('len') === '30' ? 30 : 20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => (m.t === 'menu' ? menu.act(i, m) : hear(i, m))) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
+  setTimeout(() => start(CHOICES.includes(+Q.get('len')) ? +Q.get('len') : 20, { linked: () => true, bot: () => bots, sync: (i, d) => pads[i]?.s.sync(d), send: (i, v) => { if (bots) return; if (!pads[i]) { const e = document.createElement('div'); $('pads').append(e); pads[i] = { e, s: createPadScreen(e, (m) => (m.t === 'menu' ? menu.act(i, m) : hear(i, m))) }; } pads[i].e.style.order = v.opts || v.shake || v.step || v.jump ? 0 : 1; pads[i].s.show(v); } }, () => location.reload()), 1500);
 }

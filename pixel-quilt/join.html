@@ -47,12 +47,12 @@
       body.boss #lens { display: grid; gap: 12px; margin-top: 18px; }
       body.boss #p, body.boss #row { display: none; }
       body.boss #msg { margin: 0; font-size: 24px; color: var(--me); }
-      #l20, #l30 { min-height: 84px; padding: 12px 16px 10px; border-radius: 26px; background: #ead9b4; color: #5a3427; }
-      #l20 b, #l30 b { display: block; font-weight: 400; font-size: 28px; line-height: 1.2; }
-      #l20 span, #l30 span { font: 18px/1.4 'Jua', sans-serif; }
-      #l20.on, #l30.on { background: #ef8f35; color: #fff; box-shadow: 0 5px 0 #b9611b; }
+      #l20, #l30, #l5 { min-height: 84px; padding: 12px 16px 10px; border-radius: 26px; background: #ead9b4; color: #5a3427; }
+      #l20 b, #l30 b, #l5 b { display: block; font-weight: 400; font-size: 28px; line-height: 1.2; }
+      #l20 span, #l30 span, #l5 span { font: 18px/1.4 'Jua', sans-serif; }
+      #l20.on, #l30.on, #l5.on { background: #ef8f35; color: #fff; box-shadow: 0 5px 0 #b9611b; }
       #start { min-height: 64px; margin-top: 8px; border-radius: 32px; background: var(--me); color: #fff; box-shadow: 0 5px 0 #0003; font-size: 26px; }
-      @media (max-height: 460px) { main { padding: 18px 22px 20px; } body.boss main { width: min(90vw, 560px); } body.boss #lens { grid-template-columns: 1fr 1fr; } #start { grid-column: 1 / -1; } }
+      @media (max-height: 460px) { main { padding: 18px 22px 20px; } body.boss main { width: min(90vw, 560px); } body.boss #lens { grid-template-columns: 1fr 1fr 1fr; } #start { grid-column: 1 / -1; } }
       @media (prefers-reduced-motion: reduce) { body.in h1 { animation: none; } }
     </style>
   </head>
@@ -62,7 +62,7 @@
       <div id="row"><button id="prev" aria-label="이전 고양이"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><h1 id="big"></h1><button id="next" aria-label="다음 고양이"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
       <div id="face" role="group" aria-label="얼굴 고르기" hidden><button id="f3">3D</button><button id="f2">그림</button></div>
       <p id="msg"></p><button id="ready">준비</button><p id="net" hidden>예비 서버로 연결됨</p>
-      <div id="lens"><button id="l20"></button><button id="l30"></button><button id="start">이 길로 가기</button></div>
+      <div id="lens"><button id="l20"></button><button id="l30"></button><button id="l5"></button><button id="start">이 길로 가기</button></div>
       <div id="pad"></div>
       <button id="again" hidden>다시 연결</button>
     </main>

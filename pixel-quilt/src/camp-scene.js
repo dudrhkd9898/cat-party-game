@@ -30,7 +30,7 @@ export async function buildCamp(scene, o = {}) {
   const sunDir = o.sun || [0.8, 0.5, 0.33];
   const sun = new THREE.DirectionalLight('#fff0a4', K.sun);
   sun.position.set(...sunDir).normalize().multiplyScalar(14); sun.target.position.set(0, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.setScalar(o.touch ? 2048 : 4096); sun.shadow.radius = o.touch ? 3 : 5; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.018;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.018;
   Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 30 });
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#f2dcf4', '#ecbc92', K.hemi); scene.add(hemi);

@@ -36,7 +36,7 @@ const crownGeo = new THREE.ExtrudeGeometry(CROWN, { depth: 16, bevelEnabled: tru
 /** 판 하나의 장면. route = makeIslandRoute(…), cats = [{doll, slot, color}] */
 export async function buildScene(renderer, tv, route, cats, clock) {
   const [T, geo, signGeo, cloudGeo, plantGeo, cageGeo] = await Promise.all([loadTerrain(), loadFootholds(), loadSign('./sign/sign-low.glb'), loadClouds(), loadPlants(), loadProps('cage')]), { look, meta, U: sky } = T, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 600);
-  const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight('#fff4dc', SUN); sun.castShadow = true; sun.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
+  const toSun = B(...meta.toSun).normalize(), sun = new THREE.DirectionalLight('#fff4dc', SUN); sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target, landSky(sky), T.group, new THREE.HemisphereLight('#f4f0ff', '#f6cdc6', 2.05));   // 둘레 빛은 고양이에게만 듣는다(지형·발판 재질은 제 계산을 씀)
   look.uniforms.uIslSunMax.value = SUN; const plants = createPlants(plantGeo, sky, T.mats); scene.add(plants.group);
   const data = await (await fetch(`./board/board-${route.length}-${route.layout}-${route.luck}.json`)).json();
@@ -342,7 +342,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
 
   const sR = V().crossVectors(V(0, 1, 0), toSun).normalize(), sU = V().crossVectors(toSun, sR).normalize(), clouds = [];
   function fitShadow(p, half) { const k = sun.shadow.camera; if (Math.abs(k.right - half) > 0.01) { k.left = k.bottom = -half; k.right = k.top = half; k.near = 1; k.far = 150; k.updateProjectionMatrix(); } const px = 2 * half / sun.shadow.mapSize.x; sun.target.position.set(0, 0, 0).addScaledVector(sR, Math.round(p.dot(sR) / px) * px).addScaledVector(sU, Math.round(p.dot(sU) / px) * px).addScaledVector(toSun, p.dot(toSun)); sun.position.copy(sun.target.position).addScaledVector(toSun, 75); }
-  let last = clock();
+  let last = clock(), shade = false;      // shade: 그림자 지도는 두 장에 한 번만 다시 그림(섬과 나무가 그림의 절반 가까운 일)
   /** look = false 이면 움직임만 계산하고 그리지 않음(시험용: 시간을 빨리 넘길 때) */
   function draw(look = true) {
     const n = clock(), dt = Math.min(0.1, n - last); last = n; t = n;
@@ -357,12 +357,12 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
     fight.update(now.yaw); for (const c of C) { drawCat(c); stars.set(c.i, c.dizzy > 0 ? headTop(heads[c.i], 0.15, v1) : v1, c.dizzy, t, cam); }
     for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
-    if (look) { film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
+    if (look) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shade = !shade; film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
   }
   const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름을 미리 준비
   let shift = SHIFT, shiftTo = SHIFT, vw = 16, vh = 9;
   function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  function dispose() { renderer.shadowMap.autoUpdate = true; scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
   return {
     mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, feel: (i, ...a) => feel(C[i], ...a), stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

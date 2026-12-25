@@ -14,6 +14,7 @@ import { createPotato, potatoBot, POTATO } from './game/potato-rules.js';
 import { buildMap, applyLight } from './map-view.js';
 import { buildCamp, placeGameCam, PITCH } from './camp-scene.js';
 import { createMiniHud } from './mini-hud.js';
+import { createPace, dots } from './mini-pace.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -58,9 +59,10 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const LOWH = 300;
   let U = null;
+  const pace = createPace(() => fit());
   const fit = () => {
     const w = wrap.clientWidth, h = wrap.clientHeight;
-    let pr = CAMP ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2) : Math.min(1, LOWH / Math.max(1, h));
+    let pr = CAMP ? dots(h, TOUCH ? 1.5 : 2) * pace.k : Math.min(1, LOWH / Math.max(1, h));
     if (wrap.classList.contains('win')) pr *= 1.6;      // 시연 창은 작고 그림을 확대하므로 더 촘촘히
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (U) U.uRes.value.set(w * pr, h * pr);
   };
@@ -493,7 +495,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players, holder: pt && (pt.state === 'held' ? pt.holder : pt.state === 'miss' ? pt.thrower : null), ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position; return V(c.x, c.y + 0.52, c.z).project(cam); } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
       if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(G.ranking()); return; }
-      raf = requestAnimationFrame(frame);
+      pace.tick(performance.now()); raf = requestAnimationFrame(frame);
     }
     let raf = requestAnimationFrame(frame);
     const onResize = () => { fit(); };

@@ -34,6 +34,8 @@ export const PAD_CSS = `
 .pad button:disabled { opacity: .45; }
 /* 고를 것이 다섯이 넘으면(미니게임 고르기): 왼쪽 글 밑에 확인 단추, 오른쪽에 세 줄로 */
 .pad.lots { grid-template-columns: minmax(170px, .5fr) 1fr; gap: 0 22px; padding: 58px 40px 16px; } .pad.lots h2 { font-size: 27px; } .pad.lots .opts { grid-template-columns: repeat(3, 1fr); gap: 12px 11px; } .pad.lots .opts button { min-height: 0; padding: 5px 5px 7px; border-radius: 17px; font-size: 17px; } .pad.lots .opts button img { display: block; width: 100%; height: min(20cqmin, 88px); object-fit: cover; margin-bottom: 5px; border-radius: 12px; } .pad.lots .opts small { font-size: 14px; margin-top: 1px; } .pad.lots .go { font-size: 24px; min-height: 56px; }
+.pad.most { grid-template-columns: 158px 1fr; grid-template-rows: minmax(0, 1fr); gap: 0 14px; padding: 56px 22px 14px 34px; } .pad.most > div:last-child { align-self: stretch; } .pad.most h2 { font-size: 23px; }      /* 열 개 넘게 고를 때(미니게임 모두): 휴대폰을 돌려 그려서 밀어 내리기가 어려우니 한 화면에 다 넣음 */
+.pad.most .opts { height: 100%; grid-template-columns: repeat(5, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 9px 8px; } .pad.most .opts button { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 4px 5px; font-size: 14.5px; line-height: 1.12; } .pad.most .opts button img { flex: 1; min-height: 0; height: 0; margin-bottom: 3px; border-radius: 10px; } .pad.most .opts small { display: none; }
 .pad button.shake { position: relative; overflow: hidden; width: 100%; height: min(230px, 100%); min-height: 170px; border-radius: 34px; --k: #fff4da; font-size: 30px; }
 .pad button.shake i { position: absolute; inset: auto 0 0; height: 0; background: #ef8f3588; transition: height .12s; }
 .pad button.shake span { position: relative; }
@@ -56,11 +58,11 @@ function drawShake(el, v, send) {
   shakes(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };
 }
 /** 화면 위쪽: 누구인지, 체력, 왕관 */
-export function headHTML(v) { const [won, all] = String(v.crowns).split('/').map(Number); return `<div class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</div><div class="stat" role="img" aria-label="체력 ${v.stam}, 왕관 ${all || 3}개 중 ${won || 0}개">${svg(HEART, 'h')}<b>${mix(v.stam)}</b>${[0, 1, 2].map((i) => svg(CROWN, i < won ? 'c on' : 'c')).join('')}</div>`; }
+export function headHTML(v) { if (v.pts != null) return `<div class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</div><div class="stat"><b>${mix(`${v.pts}점`)}</b></div>`; const [won, all] = String(v.crowns).split('/').map(Number); return `<div class="who">${mix(`${v.slot + 1}P`)} ${mix(v.name)}</div><div class="stat" role="img" aria-label="체력 ${v.stam}, 왕관 ${all || 3}개 중 ${won || 0}개">${svg(HEART, 'h')}<b>${mix(v.stam)}</b>${[0, 1, 2].map((i) => svg(CROWN, i < won ? 'c on' : 'c')).join('')}</div>`; }
 /** 세게 흔들 때마다 f() 를 부름. false 를 돌려주면 그만 */
 export const shakes = (f) => { onShake.push(() => f()); };
 export function drawPad(el, v, send) {
-  const opts = v.opts || [], many = opts.length > 2, lots = opts.length > 4; el.className = `pad${opts.length || v.shake ? ' duo' : ''}${lots ? ' lots' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
+  const opts = v.opts || [], many = opts.length > 2, lots = opts.length > 4; el.className = `pad${opts.length || v.shake ? ' duo' : ''}${lots ? ' lots' : ''}${opts.length > 9 ? ' most' : ''}`; el.style.setProperty('--me', v.color); let sel = v.sel ?? null;
   el.innerHTML = `${headHTML(v)}<div><h2>${mix(v.head || '')}</h2>${v.sub ? `<p>${mix(v.sub)}</p>` : ''}</div>`; const side = document.createElement('div');
   if (v.shake) { drawShake(el, v, send); return; }
   if (!opts.length) { el.classList.add('idle'); const r = document.createElement('div'); r.className = 're'; for (let i = 0; i < 4; i++) { const b = document.createElement('button'); b.innerHTML = face(i, v.color); b.onpointerdown = (e) => { e.preventDefault(); send({ t: 're', v: i }); navigator.vibrate?.(12); b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) send({ t: 're', v: i }); }; r.append(b); } el.append(r); return; }
