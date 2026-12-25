@@ -11,7 +11,7 @@ const C = (h) => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z)
 export const FOG_PAL = {
   cat: { fog: '#46397f', dense: 0.15, sky: '#a79cf5', low: '#57488f', amb: 1.45, moon: '#c9c0ff', moonK: 0.85 },
   mon: { fog: '#2a2162', dense: 0.012, sky: '#c9c2ff', low: '#5a4c9c', amb: 1.25, moon: '#e6deff', moonK: 1.05 },      // 2026-12-25: 달빛 받은 밤(전에는 길과 울타리가 거의 같은 남색)
-  eye: { fog: '#241c58', dense: 0.24, sky: '#c9c2ff', low: '#5a4c9c', amb: 1.35, moon: '#e6deff', moonK: 1.0 },      // 유령 눈 담당의 3인칭 화면
+  eye: { fog: '#241c58', dense: 0.24, sky: '#c9c2ff', low: '#5a4c9c', amb: 1.35, moon: '#e6deff', moonK: 1.0 },      // 유령 눈 담당의 1인칭 화면
   path: '#c79aa6', path2: '#b18aa6', moss: '#57a08f', moss2: '#4a8c92', mist: '#a992dc',
 };
 const MONC = { hedge: '#4c55ad', path: '#8f74c6', gate: '#6a74cc' };      // 유령 팀 화면: 길은 밝은 보라, 울타리와 덤불은 짙은 파랑
@@ -127,14 +127,27 @@ export async function buildFogScene(scene, G, seed = 1) {
       stars.forEach((s, k) => { const q = (t * 0.55 + k * 0.25 + i * 0.13) % 1, w = k * 1.7 + i; s.position.set(Math.cos(w) * 0.2, 0.10 + q * 0.26, Math.sin(w) * 0.14); s.scale.setScalar(0.055 * Math.sin(q * Math.PI)); s.material.opacity = a; }); } }; });
   // ── 유령 ──
   const ghost = new THREE.Group(), ghostM = fogMat(propMaterial(U, { rim: 0.55, color: '#f4eeff' }), '#ffffff', { self: 0.42, mon: off }), ghostBody = new THREE.Mesh(Gh.Ghost.clone().rotateY(Math.PI), ghostM), ghostGlow = sprite(dotT, '#b9a4ff'), ghostSh = shade(0.5, 0.55); ghostGlow.position.y = 0.5; ghostGlow.scale.set(1.9, 2.0, 1); ghost.add(ghostBody, ghostGlow, ghostSh); scene.add(ghost);
+  // ── 유령 눈 담당의 1인칭 화면에 보이는 두 손(유령 모델의 짧고 둥근 팔과 같은 굵기) ──
+  function hands() {
+    const pts = [[0.215, -0.30], [0.195, -0.12], [0.150, 0.03], [0.112, 0.13], [0.098, 0.21], [0.098, 0.27]]; for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push([Math.max(0.0005, 0.099 * Math.cos(a)), 0.29 + 0.095 * Math.sin(a)]); }
+    const c = new THREE.Color('#efe8f4'), prof = new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(40), o = new THREE.Group();
+    const arm = [-1, 1].map((sx) => { const g = new THREE.LatheGeometry(prof, 28), q = g.attributes.position, n = q.count, col = new Float32Array(n * 4); for (let i = 0; i < n; i++) { q.setX(i, q.getX(i) - sx * 0.25 * Math.max(0, q.getY(i)) ** 2); col.set([c.r, c.g, c.b, 1], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.computeVertexNormals(); const m = new THREE.Mesh(g, ghostM); m.frustumCulled = false; o.add(m); return [m, sx]; });
+    o.visible = false; scene.add(o); let up = 0;
+    /** at 카메라, ready 잡을 수 있음, hit 잡기를 누른 뒤 몇 초(없으면 9), won 잡았나 */
+    return { o, pose(cam, t, dt, ready, hit, won) {
+      up += ((ready ? 1 : 0) - up) * (1 - Math.exp(-dt * 11)); const f = hit < 0.12 ? hit / 0.12 : Math.max(0, 1 - (hit - (won ? 0.5 : 0.18)) / 0.35), go = Math.min(1, f) * (2 - Math.min(1, f)), h = Math.max(up, go);
+      o.position.copy(cam.position); o.quaternion.copy(cam.quaternion); o.scale.setScalar(0.42);      // 작게 만들어 바짝 붙임: 화면에는 똑같이 보이고 울타리를 뚫지 않음
+      for (const [m, sx] of arm) { const w = Math.sin(t * 2.1 + sx) * 0.012 * (1 - go); m.position.set(sx * (0.42 - 0.02 * h - 0.14 * go), -0.56 + 0.13 * h + 0.06 * go + w, -0.52 - 0.06 * h - 0.18 * go); m.rotation.set(-0.75 + 0.20 * up * (1 - go) - 0.35 * go, 0, sx * (0.14 + 0.02 * h + 0.18 * go) + Math.sin(t * 5 + sx) * 0.03 * up * (1 - go)); }
+    } };
+  }
   // ── 하늘, 별, 울타리 너머 큰 구름(탈출 팀 화면에만) ──
   const veil = makeVeil(U.uT); scene.add(veil.o); const sky = makeSkyDome(U.uT); scene.add(sky); let puff = null;
   if (clouds) { const N = 13, list = [...Array(N)].map((_, i) => ({ kind: i % 4 })); puff = createClouds(clouds, list, { pal: 'night', halo: 0 }); list.forEach((_, i) => { const a = i / N * 6.283 + R() * 0.3, r = 17 + R() * 5; puff.set(i, Math.cos(a) * r, 3.8 + R() * 3.4, Math.sin(a) * r, 2.2 + R() * 1.5, R() * 6.283, 0.25); }); puff.flush(); scene.add(puff.group); }
   const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1), moon = new THREE.DirectionalLight('#ffffff', 1); moon.position.set(-4, 9, 5); scene.add(hemi, moon);
   const looks = ['cat', 'mon', 'eye'].map((k) => { const p = FOG_PAL[k]; return { fog: new THREE.FogExp2(p.fog, p.dense), bg: C(p.fog), sky: C(p.sky), low: C(p.low), moon: C(p.moon), amb: p.amb, moonK: p.moonK }; }); let openK = 0;
-  return { U, P, items, bushes, ghost, veil, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
+  return { U, P, items, bushes, ghost, hands, veil, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
     update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); liquid.step(dt, open); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
-    /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기, eye = 유령 뒤에서 보는 3인칭(짙은 안개로 몇 걸음 앞만) */
+    /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기, eye = 유령의 눈으로 보는 1인칭(짙은 안개로 몇 걸음 앞만) */
     pass(ti, cam, plain, eye) { const L = looks[ti && eye && !plain ? 2 : ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat || (!!eye && !plain); if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (sky.visible) sky.position.copy(cam.position);
       for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; liquid.show(cat); veil.o.visible = !cat && !plain && !eye; ghostM.userData.fog.uSelf.value = eye && !cat ? 0.62 : 0.42; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.34; } };
 }

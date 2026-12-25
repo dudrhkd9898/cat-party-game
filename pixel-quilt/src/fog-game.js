@@ -79,8 +79,9 @@ export async function runFogGame(o) {
 
   const cams = [new THREE.PerspectiveCamera(70, 1, 0.03, 80), new THREE.PerspectiveCamera(70, 1, 0.05, 80)];
   if (RM) cams[1].fov = 46;      // 휴대폰은 옆으로 넓어서, 유령의 동그란 시야가 화면 높이에 꽉 차게 당겨 봄
-  /** 유령 눈(시야와 잡기)을 맡은 사람의 화면은 유령 뒤에서 보는 3인칭(2026-12-25 사용자). 유령을 움직이는 사람의 휴대폰과 TV 는 위에서 보기 그대로 */
+  /** 유령 눈(시야와 잡기)을 맡은 사람의 화면은 유령의 눈으로 보는 1인칭 + 두 손(2026-12-25 사용자). 유령을 움직이는 사람의 휴대폰과 TV 는 위에서 보기 그대로 */
   const EYE = (RM ? RM.role : human ? role || o.roles?.[human] : o.roles?.[team?.me]) === 'mlook';
+  const HN = EYE ? LK.hands() : null; let hitAt = -9, hitWon = false;
   const camS = [null, null], pitchS = [0, 0], tilt = [0, 0];      // tilt: 휴대폰을 든 고개(여러 명이 할 때)
   const myLookTeam = me && (me.role === 'look' || me.role === 'mlook') ? me.team : -1;
   const inSolid = (x, y) => G.blocked(x, y, 0.14);
@@ -90,10 +91,8 @@ export async function runFogGame(o) {
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
     pitchS[ti] += ((team || RM ? tilt[ti] : myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
-    if (ti === 1 && EYE) {   // 3인칭: 뒤 2.9m, 높이 2.0m. 길이 1.2m 라 옆으로 비키지 않고, 벽에 걸리면 앞으로 당기면서 더 높이 올라가 내려다봄(유령이 화면에서 사라지지 않게)
-      const back = 2.9, hgt = 2.0; let k = 1; for (const f of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18]) { k = f; if (![1, 0.75, 0.5].some((q) => inSolid(b.x - fx * back * f * q, b.y - fy * back * f * q))) break; }
-      const want = { x: b.x - fx * back * k, y: b.y - fy * back * k, h: hgt + (1 - k) * 0.5, l: ahead - (1 - k) * 2.5 }, c = camS[1] || (camS[1] = { ...want }), a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a; c.l += (want.l - c.l) * a;
-      cams[1].position.copy(W(c.x, c.y, c.h)); cams[1].lookAt(W(b.x + fx * c.l, b.y + fy * c.l, 0.5 + Math.tan(pitchS[1]) * c.l)); return;
+    if (ti === 1 && EYE) {      // 1인칭: 유령의 눈높이. 움직이는 사람이 따로 있어 멀미가 날 수 있으니 흔들림은 넣지 않음
+      cams[1].position.copy(W(b.x, b.y, 0.66)); cams[1].lookAt(W(b.x + fx * 4, b.y + fy * 4, 0.66 + Math.tan(pitchS[1] - 0.22) * 4)); return;
     }
     if (ti === 1) {   // 2026-12-22 사용자: 유령 시점은 위에서 내려다보기(탑 뷰). 유령이 보는 쪽이 화면 위쪽(조이스틱 기준 그대로)
       const want = { x: b.x - fx * 2.6, y: b.y - fy * 2.6, h: 12 };   // 시야 원(반지름 4.4m)이 화면 폭에 들어오게 높이 12m
@@ -235,8 +234,8 @@ export async function runFogGame(o) {
       case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
       case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
       case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
-      case 'catch': shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
-      case 'miss': toast(1, '헛손질!', '#b9b4c6'); break;
+      case 'catch': hitAt = S.t; hitWon = true; shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
+      case 'miss': hitAt = S.t; hitWon = false; toast(1, '헛손질!', '#b9b4c6'); break;
       case 'flash': toast(0, `✨ 눈부심! 유령 ${F.STUN_T}초 멈춤`, '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
       case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;
       default:
@@ -315,7 +314,7 @@ export async function runFogGame(o) {
       if (!top) {
         // 2026-12-22 사용자: 유령 화면 전체를 동그랗게 제한(반지름 = 시야 거리의 2배). 탑 뷰라 화면에서는 타원
         const mo = S.mon, [fx, fy] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), Rv = F.MON_SEE * 2;
-        // 3인칭: 화면 테두리를 시야 원으로 보고, 유령이 보는 쪽 = 위
+        // 1인칭: 화면 테두리를 시야 원으로 보고, 유령이 보는 쪽 = 위
         const px = (x, y) => { if (EYE) { const dx = (x - mo.x) / Rv, dy = (y - mo.y) / Rv; return [hw2 * (0.5 + 0.52 * (dx * rx + dy * ry)), h * (0.5 - 0.52 * (dx * fx + dy * fy))]; } proj.copy(W(x, y, 0)).project(cams[1]); return [(proj.x * 0.5 + 0.5) * hw2, (0.5 - proj.y * 0.5) * h]; };
         const [ax, ay] = px(mo.x + fx * Rv, mo.y + fy * Rv), [bx, by] = px(mo.x - fx * Rv, mo.y - fy * Rv), [sx, sy] = px(mo.x + rx * Rv, mo.y + ry * Rv), [tx, ty] = px(mo.x - rx * Rv, mo.y - ry * Rv);
         const cx = (ax + bx) / 2, cy = (ay + by) / 2, ex = Math.hypot(sx - tx, sy - ty) / 2, ey = Math.hypot(ax - bx, ay - by) / 2;
@@ -334,7 +333,7 @@ export async function runFogGame(o) {
       }
       // 잡기 표시: 고양이 자리에 버튼이 켜짐(유령 시점 담당이 누름)
       if (S.grabOK && !top) {
-        proj.copy(W(S.cat.x, S.cat.y, 0.12)).project(cams[1]);
+        proj.copy(W(S.cat.x, S.cat.y, EYE ? 0.44 : 0.12)).project(cams[1]);
         if (proj.z < 1) over += `<div class="fgrabmark" style="left:${((proj.x * 0.5 + 0.5) * 100).toFixed(1)}%;top:${((0.5 - proj.y * 0.5) * 100).toFixed(1)}%">${icon('paw')}</div>`;
       }
     }
@@ -389,14 +388,14 @@ export async function runFogGame(o) {
     const w = wrap.clientWidth, h = Math.max(1, wrap.clientHeight), hw2 = RM ? w : Math.floor(w / 2);
     for (const ti of RM ? [RM.team] : [0, 1]) {
       const cam = cams[ti], monPass = ti === 1;
-      if (S.t - shakeT[ti] < 0.4) { const k = (1 - (S.t - shakeT[ti]) / 0.4) * 0.06; cam.position.x += Math.sin(nowMs / 23) * k; cam.position.y += Math.sin(nowMs / 17) * k; }
+      if (S.t - shakeT[ti] < 0.4 && !(EYE && ti)) { const k = (1 - (S.t - shakeT[ti]) / 0.4) * 0.06; cam.position.x += Math.sin(nowMs / 23) * k; cam.position.y += Math.sin(nowMs / 17) * k; }
       LK.pass(ti, cam, false, EYE); beam.material.uniforms.uK.value = (monPass ? 0.34 : 0.42) + 0.03 * Math.sin(nowMs / 130); nightEye.visible = monPass; selfLamp.visible = !monPass;
       // 유령 화면의 고양이: 가까이에서 움직일 때(또는 아주 가까울 때), 또는 손전등을 켜고 있을 때만
       catG.visible = monPass ? (!c.hidden && (S.sees || S.light)) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);   // 덤불 안이면 유령 화면에서 사라짐
-      lampG.visible = catG.visible; monG.visible = monPass || S.seesMon;   // 탈출 팀 화면: 손전등을 켰거나 가까우면
+      lampG.visible = catG.visible; monG.visible = monPass ? !EYE : S.seesMon; if (HN) { HN.o.visible = monPass; if (monPass) HN.pose(cam, S.t, dt, S.grabOK, S.t - hitAt, hitWon); }   // 탈출 팀 화면: 손전등을 켰거나 가까우면
       // 유령 화면의 빛줄기: 유령 눈에 빛이 보일 때만(벽 너머 빛줄기가 위에서 보이지 않게)
       beam.visible = !!S.beam && !S.over && (!monPass || S.glow); hitGlow.visible = !!(S.beam && S.beam.hit) && !S.over && (!monPass || S.glow);
-      for (const q of bushes) q.m.opacity = !monPass && c.hidden && Math.hypot(q.o.x - c.x, q.o.y - c.y) < q.o.r + 0.3 ? 0.35 : 1;   // 2026-12-21 사용자: 탈출 팀 화면에서 유령은 손전등을 켰을 때만 보임
+      for (const q of bushes) { const b = monPass ? mo : c; q.m.opacity = (monPass ? EYE : c.hidden) && Math.hypot(q.o.x - b.x, q.o.y - b.y) < q.o.r + 0.3 ? 0.35 : 1; }   // 2026-12-21 사용자: 탈출 팀 화면에서 유령은 손전등을 켰을 때만 보임
       { const vx = RM ? 0 : ti * hw2; renderer.setViewport(vx, 0, hw2, h); renderer.setScissor(vx, 0, hw2, h); }
       if (top && monPass) {   // 시험용: 오른쪽에 들판 전체(물건도 보임)
         LK.pass(1, cam, true); catG.visible = lampG.visible = monG.visible = true; const keep = items.map((o) => o.a); items.forEach((o, k) => { o.draw(nowMs / 1000, S.items[k].taken ? 0 : 1, 0); });
@@ -405,7 +404,7 @@ export async function runFogGame(o) {
         items.forEach((o, k) => { o.draw(nowMs / 1000, keep[k], 0); });
         continue;
       }
-      cam.aspect = hw2 / h; cam.updateProjectionMatrix();
+      cam.aspect = hw2 / h; if (EYE && monPass) cam.fov = Math.min(84, Math.max(60, 114.6 * Math.atan(1.12 / cam.aspect))); cam.updateProjectionMatrix();      // 1인칭: 잡을 수 있는 각(0.8rad)이 늘 화면 안에 들게
       if (monPass && !EYE) {      // 둥근 시야(반지름 = 시야 거리의 2배) 밖은 도는 안개로 덮음(fog-scene.js veil)
         const Rv = F.MON_SEE * 2, [ax, ay] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), at = (x, y) => { proj.copy(W(mo.x + x * Rv, mo.y + y * Rv, 0)).project(cam); return [proj.x, proj.y]; }, [a, b2] = at(ax, ay), [a2, b3] = at(-ax, -ay), [s1, s2] = at(rx, ry), [s3, s4] = at(-rx, -ry);
         LK.veil.aim((a + a2) / 2, (b2 + b3) / 2, Math.hypot((s1 - s3) / 2, (s2 - s4) / 2 * h / hw2), Math.hypot((a - a2) / 2 * hw2 / h, (b2 - b3) / 2));
@@ -457,7 +456,7 @@ export async function runFogGame(o) {
       renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
       if (pad) pad.innerHTML = padOld;
     }
-    window.__fog = { get phase() { return phase; }, G, input, cams, get dark() { return dark; }, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = S.t + sec; while (S.t < t1 && !S.over) stepOnce(); draw(0.016, true); } };
+    window.__fog = { hit(won) { hitAt = S.t; hitWon = won; }, get phase() { return phase; }, G, input, cams, get dark() { return dark; }, draw: (snap = true) => draw(0.016, snap), skip: (sec) => { const t1 = S.t + sec; while (S.t < t1 && !S.over) stepOnce(); draw(0.016, true); } };
     if (still != null) { draw(0.016, true); draw(0.016, true); resolve(null); return; }
     raf = requestAnimationFrame(frame);
   });
