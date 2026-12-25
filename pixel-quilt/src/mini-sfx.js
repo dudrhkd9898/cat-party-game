@@ -5,7 +5,7 @@ const v = (n, k, o) => [n, { v: k, ...o }], hits = (n, count, gap, k = 1) => { f
 const BUMP = v('boat-bump', 0.9), near = (S, e, r) => S.boats.some((b) => Math.hypot(b.x - e.x, b.y - e.y) < r), ahead = (S, e) => S.boats.some((b) => b.path === 1 && Math.abs(e.s - b.s) < 30);
 const T = {
   potato: {
-    spawn: 'appear-up', throw: 'swish', give: 'hot', catch: 'hot', miss: v('flop', 0.7), boom: 'boom', dash: v('swish', 0.6), dashHit: 'hit-soft', tag: 'hit-soft', burn: v('hit-soft', 0.8), collapse: 'rock', sparkUp: v('cloud', 0.6),
+    spawn: 'appear-up', throw: 'swish', give: 'hot', catch: 'hot', miss: v('flop', 0.7), boom: (e) => { if (e.how !== 'blast') sfx('boom'); }, dash: v('swish', 0.6), dashHit: 'hit-soft', tag: 'hit-soft', burn: v('hit-soft', 0.8), collapse: 'rock', sparkUp: v('cloud', 0.6),
     tentIn: 'appear-down', tentOut: 'appear-up', palletDown: v('hit-hard', 0.8), palletHit: 'hit-hard', haunt: 'ghost',
   },
   raft: {
