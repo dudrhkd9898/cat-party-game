@@ -17,6 +17,7 @@ import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 import { createBrawl } from './brawl-cloud.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
 import { mugshots } from './mugs.js';
+import { crowd } from './half/cats.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -65,6 +66,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     const root = new THREE.Group(); root.add(doll.object); doll.object.position.set(0, 0, 0); doll.object.rotation.set(0, 0, 0); doll.object.scale.setScalar(1); scene.add(root);
     return { i, slot, color, doll, root, pin, pos: V(), node: null, yaw: 0, tilt: 0, q: 0, qT: -9, amp: 0, mix: null, arms: 0, dizzy: 0, foot: null };
   });
+  crowd(C.map((c) => c.doll.object), 0.7);      // 한 칸에 여럿이 서면 몸이 살짝 밀림(보이는 몸만, 약하게)
   /** 고양이가 밟고 있는 발판(없으면 null). 발판이 눌리면 고양이도 같이 내려감 */
   const stepOn = (c, id) => { if (c.foot === id) return; if (c.foot != null) set.load(c.foot, false); c.foot = id != null && set.F[id] ? id : null; if (c.foot != null) set.load(c.foot, true); };
   /** 한 칸에 여럿이면 옆으로 나눠 섬 */
