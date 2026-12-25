@@ -10,6 +10,7 @@ import { Face, bones as faceBones, keys as faceKeys } from './face.js';
 import { Drawn, LOOK, loadDrawn, paint, still, moved as redraw } from './drawn.js';
 import { MODELS, TALL, idOf, isPic, plain } from './cats.js';
 import { Dash, Squash, bend, fxOf, rootOf } from '../juice.js';
+import { aim, turn } from '../limbs.js';
 import { loadGLB } from '../load-glb.js';
 import { performance as game } from '../pause.js';      // 잠깐 멈추면 고양이도 멈춤
 
@@ -38,7 +39,7 @@ export const hit = (kind, o) => { for (const d of live) if (d.kind === kind) d.h
 
 // ───────── 얼굴 ─────────
 /** 동작 → 표정. 여러 개면 앞의 것 */
-const MOOD = [['LayToIdle', 'fluster'], ['Swim_Idle_Loop', 'fluster'], ['Punch_Jab', 'glare'], ['Punch_Cross', 'glare'], ['Dance_Loop', 'joy']];
+const MOOD = [['LayToIdle', 'fluster'], ['Swim_Idle_Loop', 'fluster'], ['Hang_Loop', 'fluster'], ['Drape_Loop', 'fluster'], ['Punch_Jab', 'glare'], ['Punch_Cross', 'glare'], ['Dance_Loop', 'joy']];
 /** 한 번 나온 표정이 적어도 머무는 초(동작이 짧아도 표정이 다 지어지도록) */
 const STAY = { glare: .95, hurt: 1.15, fluster: 1.1, wow: .9, joy: 1.4, sad: 2, smug: 1.5 };
 // face.js 는 z 가 위인 축, three 는 y 가 위 → C 로 옮김. 뼈의 새 자리 = L(부모 제자리의 거꾸로) · 움직임 · R(제자리)
@@ -87,7 +88,7 @@ class HalfDoll extends THREE.Group {
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
     const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; const q = clamp(dt, 0, .12); this.advance(q); this.juice(q, n); }
-    this.show(); if (this.ds || this.sq) { const x = (this.sq || this.ds).matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
+    this.show(); if (this.ds || this.sq) { const x = (this.sq || this.ds).matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); if (this.grip || this.arm0) this.hold(); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
   }
   // ───────── 손맛(juice.js) ─────────
   /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines 끄기} */
@@ -99,8 +100,8 @@ class HalfDoll extends THREE.Group {
     const F = fxOf(R), c = this.c, fly = this.m.fly && c.mode === 'code', limp = c.mode !== 'code'; F.tick(now);
     if (this.wantHit) { const { dir, k, hold, down } = this.wantHit; this.wantHit = null; this.sq = new Squash({ dir: dir && dir.clone().setY(0).normalize(), k, hold, down }); this.wasLimp = limp; F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
     if (limp && !this.wasLimp && !this.soft) { F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, 1.15); this.ds = new Dash({ k: .7, wind: .05, lines: false, dust: false, back: 0 }); } this.wasLimp = limp;
-    if (fly && !this.wasFly && !this.ds) F.puff(this.wp, 3, H, { k: .55 }); if (!fly && this.wasFly && !limp) { F.puff(this.wp, 7, H, { k: .8 }); F.stones(this.wp, 2, H, { k: .6 }); } this.wasFly = fly;
-    { const v = this.m.v; if (v > 2.3 && !fly && !limp && !this.ds && F.look.steps && Math.abs(this.m.vy) < .4) { if (now - (this.stepT || 0) > .19 || now < this.stepT) { this.stepT = now; F.puff(this.wp.clone().addScaledVector(b.fwd, -H * .12), 1, H, { dir: b.fwd.clone().negate(), k: .5, up: .35 }); } } }      // 달리는 발밑의 작은 먼지
+    if (fly && !this.wasFly && !this.ds) F.puff(this.wp, 3, H, { k: .55 }); if (!fly && this.wasFly && !limp && !this.grip) { F.puff(this.wp, 7, H, { k: .8 }); F.stones(this.wp, 2, H, { k: .6 }); } this.wasFly = fly;
+    { const v = this.m.v; if (v > 2.3 && !fly && !limp && !this.grip && !this.soft && !this.ds && F.look.steps && Math.abs(this.m.vy) < .4) { if (now - (this.stepT || 0) > .19 || now < this.stepT) { this.stepT = now; F.puff(this.wp.clone().addScaledVector(b.fwd, -H * .12), 1, H, { dir: b.fwd.clone().negate(), k: .5, up: .35 }); } } }      // 달리는 발밑의 작은 먼지
     if (this.sq?.step(dt)) this.sq = null;
     if (this.ds) { const v = this.m.v; this.top = Math.max(this.top, v); if (this.ds.step(dt, F, b, H)) { if (this.ds.dust && !fly && !limp && v < this.top * .55 && this.top > 1.5) F.puff(this.wp, 4, H, { dir: b.fwd, k: .6 }); this.ds = null; } }
   }
@@ -134,6 +135,19 @@ class HalfDoll extends THREE.Group {
   show() {
     const c = this.c, b = this.bones, H = this.B.Head; b.parent = null; H.children = NONE; c.draw(); H.children = this.kids; b.parent = this.inner; b.updateMatrix(); this.inner.matrix.compose(c.root, this.wq, ONE).invert();
     if (this.nod) { H.position.copy(this.head0).add(p0.copy(this.nod[0]).applyQuaternion(H.quaternion)); H.quaternion.multiply(this.nod[1]); H.scale.copy(this.squash).multiply(this.nod[2]); }      // 표정의 고갯짓은 물리가 정한 머리 위에 더함
+  }
+
+  /** 매달린 손(2026-12-25): grip = {l, r = 손목이 있을 세계의 점(null 이면 놓은 손), k 붙는 정도 0~1, to 손끝이 넘어가는 쪽}. 어깨에서 그 점까지 팔을 굽히거나 고무처럼 늘려 잇는다 */
+  hold() {
+    const B = this.B, g = this.grip, J = (this.arm0 ??= Object.fromEntries(['lowerarm_l', 'hand_l', 'lowerarm_r', 'hand_r'].map((n) => [n, B[n].position.clone()]))), at = (b, v) => v.setFromMatrixPosition(b.matrixWorld);
+    for (const s of ['l', 'r']) {
+      const u = B['upperarm_' + s], e = B['lowerarm_' + s], h = B['hand_' + s]; e.position.copy(J['lowerarm_' + s]); h.position.copy(J['hand_' + s]); u.updateMatrixWorld(true); if (!g?.[s] || !(g.k > 0)) continue;
+      const S = at(u, V()), E = at(e, V()), H = at(h, V()), T = H.clone().lerp(g[s], g.k), a = E.distanceTo(S), b = H.distanceTo(E), d = T.clone().sub(S), D = d.length(), r = Math.max(1, D / (a + b) / .985); d.divideScalar(D);
+      const x = clamp((D * D + a * a * r * r - b * b * r * r) / (2 * D), -a * r, a * r), o = V(s === 'l' ? 1 : -1, -.3, .2).applyQuaternion(this.wq); o.addScaledVector(d, -o.dot(d)).normalize();      // 팔꿈치는 바깥쪽으로
+      const M = S.clone().addScaledVector(d, x).addScaledVector(o, Math.sqrt(Math.max(0, a * a * r * r - x * x))); aim(u, e, M.clone().sub(S).normalize()); e.position.multiplyScalar(r); u.updateMatrixWorld(true); at(e, E); aim(e, h, T.clone().sub(E).normalize()); h.position.multiplyScalar(r); e.updateMatrixWorld(true);
+      if (g.to) { const w = at(h, H).sub(E).normalize(); turn(h, new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(w, g.to), .75 * g.k)); }
+    }
+    if (!g) this.arm0 = null;
   }
 
   // ───────── 표정 ─────────
@@ -171,5 +185,5 @@ const ONE = V(1, 1, 1), UP = V(0, 1, 0);
 export function makeHalfDoll(rig, kind) {
   const o = new HalfDoll(kind), bob = new THREE.Group(); bob.position.set(0, .99, .02); o.add(bob); const no = () => {};
   const poseMix = (mix) => { o.mix = mix.filter((x) => x[2] > 0); if (!o.mix.length) o.mix = [['Idle_Loop', 0, 1]]; };
-  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), dash: (a) => o.dash(a), hit: (a) => o.hit(a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), mugMat: (m) => (o.pen && m.name === 'Draw' ? o.painSheet() : null), portrait: () => o.portrait(), wide: MODELS[o.model].ears ? 1.24 : 1 };      // wide = 얼굴 사진을 이만큼 멀리서(귀가 옆으로 넓은 모래고양이)
+  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), hang: (h, grip, soft = false) => { if (o.c) o.c.hang = h; o.grip = grip; o.soft = soft; if (grip) o.ds = null; }, dash: (a) => o.dash(a), hit: (a) => o.hit(a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), mugMat: (m) => (o.pen && m.name === 'Draw' ? o.painSheet() : null), portrait: () => o.portrait(), wide: MODELS[o.model].ears ? 1.24 : 1 };      // wide = 얼굴 사진을 이만큼 멀리서(귀가 옆으로 넓은 모래고양이)
 }

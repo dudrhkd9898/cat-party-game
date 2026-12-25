@@ -33,7 +33,9 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     return (stands[n.id] = g.localToWorld(V(f.x, 0, f.stand)));
   }
   /** 쉼터 선반: 둥근 나무 마루(1.2 × 0.75m) + 발바닥 방석. 서는 높이 0.13 */
+  const decks = [];
   function shelf(pos, yaw) {
+    decks.push([pos, yaw]);
     const g = new THREE.Group(), base = mesh(geo.PadBase), paw = mesh(geo.GPaw); base.scale.set(2.2, 1.5, 1.62); base.position.y = 0.04; paw.scale.set(0.8, 0.55, 0.8); paw.position.set(0.36, 0.13 + 0.133 * 0.55, 0.02); g.add(base, paw);
     for (const x of [-0.42, 0.42]) { const leg = mesh(geo.GPawStump); leg.scale.set(0.5, 0.8, 0.5); leg.position.set(x, -0.13, 0); g.add(leg); } g.position.copy(pos); g.rotation.y = yaw; scene.add(g);
   }
@@ -49,6 +51,15 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
   const lift = (id) => { const o = F[id]; return o ? o.f.top(o.f.stand) : 0; };
   /** 매달리는 자리(고양이 손): 들어갔으면 남은 끝, 아니면 판 앞 끝 */
   const edge = (id, pulled) => { const { f, wall } = F[id]; return f.group.localToWorld(V(f.x, f.grab + (wall ? 0 : f.top(0)), pulled || !wall ? f.edge : f.reach)); };
+  /** 옆 끝(2026-12-25, 매달리기): d = -1 왼쪽 · 1 오른쪽. {p 두 손의 가운데, u 두 손이 벌어지는 쪽(벽 → 앞), n 발판 앞쪽}. 몸이 흔들릴 자리에 땅이 있으면 null. low = 다리만 늘어뜨릴 때(배로 걸침) */
+  const SIDE = { Wide: [0.296, 0.30], Small: [0.205, 0.235], Peg: [0.085, 0.33] };
+  function side(id, d, low = false) {
+    const { f } = F[id], [w, z] = SIDE[f.size], q = f.ground ? 0.03 : z, y = f.top(0), at = (a, h, b) => f.group.localToWorld(V(d * a, y - h, b));
+    for (const s of low ? [0] : [-0.3, 0, 0.45]) for (const [h, b] of low ? [[0.16, 0.1]] : [[0.58, 0.03], [0.35, 0.09]]) { const p = at(w + 0.02 - Math.sin(s) * h, Math.cos(s) * h, q - b); if (high(p.x, p.z) > p.y) return null; }
+    return { p: at(w, 0, q), n: V(0, 0, 1).transformDirection(f.group.matrixWorld) };
+  }
+  /** 쉼터 선반의 앞 끝: q = 고양이가 서는 자리. {p, n 앞쪽} */
+  function deckEdge(q) { const [pos, yaw] = decks.reduce((a, b) => (b[0].distanceTo(q) < a[0].distanceTo(q) ? b : a)), n = V(Math.sin(yaw), 0, Math.cos(yaw)); return { p: pos.clone().addScaledVector(n, 0.36).add(V(0, 0.14, 0)), n }; }
   const top = (id) => { const { f } = F[id]; return f.group.localToWorld(V(f.x, f.top(f.stand), f.stand)); };
 
   // ───────── 높은데 쌈 = 매듭 밧줄, 먼데 쌈 = 접이식 다리 (한 번 나오면 판이 끝날 때까지 남음) ─────────
@@ -165,5 +176,5 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     for (const id in loose) { loose[id].visible = !hidden.has(+id); loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
     const s = t - boo0; boo.visible = s >= 0 && s < 1.5; if (boo.visible) { const k = back(cl(s / 0.16)), u = Math.max(0, s - 0.45); boo.scale.setScalar(Math.max(0.01, k)); boo.position.copy(booAt).add(v1.set(0.9 * u, 1.6 * u - 5.5 * u * u, 0.9 * u)); boo.rotation.set(u * 9, 0.4 + Math.sin(s * 30) * 0.2 * (s < 0.45), u * 5); }
   }
-  return { step, shelf, F, stands, load, sink, out, lift, edge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
+  return { step, shelf, F, stands, load, sink, out, lift, edge, side, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
 }

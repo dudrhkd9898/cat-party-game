@@ -139,13 +139,54 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(0.42, (u, s) => { c.q = u < 0.6 ? -0.16 * smooth(s / 0.07) : lerp(-0.16, 0.42, smooth((u - 0.6) / 0.4)); c.arms = u < 0.6 ? smooth(s / 0.07) : 1 - smooth((u - 0.6) / 0.4); c.pos.x = x0 + (u < 0.6 ? 0.012 * Math.sin(s * 90) : 0); c.mix = [['Idle_Loop', 0.4, 1]]; });
     c.pos.set(x0, y0, c.pos.z); puff(c.pos, 14, 0.7); shakeT = t; await fly(c, to, 2.6);
   }
+  // ───────── 매달렸다 떨어지기(2026-12-25 사용자) ─────────
+  /** 옆 끝을 두 손으로 턱 → 발판 밑으로 시계추 → 버둥거리며 아래를 힐끗 → 한 손이 빠지고 굳음 → 남은 손도 빠짐. 초 */
+  const HANG = { swing: 0.8, kick: 0.7, slip: 0.4 }, GRIP = 0.055, bump = (s, a, b, r = 0.12) => smooth((s - a) / r) * (1 - smooth((s - b + r) / r));
+  /** 붙잡을 곳: {p 두 손 가운데, u 두 손이 벌어지는 쪽, n 발판 앞쪽, d 발판이 있는 쪽(1 오른쪽 · -1 왼쪽), yaw 몸이 보는 쪽, front 앞 끝을 잡음}. 뛰어온 쪽 옆 끝 → 반대쪽 → (땅에 닿거나 발판이 들어가 버리면) 앞 끝 */
+  function gripOf(c, at, trap) {
+    const o = set.F[at]; if (o && !(trap && o.wall)) { const a = c.pos.x < stand(at).x ? -1 : 1; for (const s of [a, -a]) { const g = set.side(at, s); if (g) { const y = Math.atan2(g.n.x, g.n.z); return { ...g, u: g.n, d: -s, yaw: now.yaw + (y - now.yaw) * 0.2 - s * 0.16, open: now.yaw + (y - now.yaw) * 0.2 - s * 0.04, front: false }; } } if (!o.wall) return null; }      // 낮은 땅 발판: 매달릴 높이가 없음
+    if (!o && (N[at].kind !== 'shelf' || T.high(stand(at).x, stand(at).z + 0.4) > stand(at).y - 0.6)) return null;      // 땅에 놓인 쉼터
+    const e = o ? null : set.deckEdge(stand(at)), p = o ? set.edge(at, trap).add(V(0, 0.03, 0)) : e.p, n = o ? V(0, 0, 1).transformDirection(o.f.group.matrixWorld) : e.n, y = Math.atan2(n.x, n.z), d = c.pos.x < p.x ? 1 : -1; return { p, n, u: V(n.z, 0, -n.x).multiplyScalar(d), d, yaw: y, open: y, front: true };
+  }
+  async function hangOn(c, G) {
+    const { p, u, n, d } = G, w = V(d, 0, 0).applyQuaternion(q0.setFromAxisAngle(V(0, 1, 0), Math.atan2(n.x, n.z))).clone(), { swing, kick, slip } = HANG, E = swing + kick, out = G.front ? n : w.clone().negate(), Rot = new THREE.Quaternion(), sw = new THREE.Quaternion(), hl = V(), at = V(), h = { legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0 }, grip = { l: V(), r: V(), k: 0, to: out.clone().negate().add(V(0, -0.5, 0)).normalize() };
+    const inner = u.clone().multiplyScalar(-GRIP), outer = u.clone().multiplyScalar(GRIP), left = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), G.yaw).dot(u) > 0 ? 1 : -1;      // left = 앞쪽(카메라 쪽) 손이 왼손(1)인지 오른손(-1)인지
+    const theta = (s) => (G.front ? 0.34 : 0.7) * Math.exp(-1.35 * Math.max(0, s)) * Math.sin(Math.max(0, s) * 7.4) * (1 - 0.6 * smooth((s - E) / 0.15));
+    /** 매달리고 s 초 뒤의 자리와 자세 */
+    const pose = (s) => {
+      const a = theta(s), lag = theta(s - 0.1) - a, one = smooth((s - E) / 0.13), gone = cl((s - E - slip + 0.12) / 0.12), k = bump(s, swing - 0.1, E + 0.05), beat = Math.sin((s - swing) * 13.5), pull = 0.75 * bump(s, swing - 0.05, swing + 0.42, 0.18);
+      h.legs[0] = lag * 1.3 + k * (0.2 + 0.85 * beat) + one * 0.25; h.legs[1] = lag * 1.3 + k * (0.2 - 0.85 * beat) - one * 0.15; h.pull = pull; h.nod = 0.36 * bump(s, swing + 0.3, E + 0.05, 0.15) - 0.1 * one; h.look = G.front ? 0 : d * (0.12 * one - 0.1 * (1 - one) + 0.25 * bump(s, swing + 0.3, E + 0.05, 0.15)); h.free = one > 0 ? left : 0;
+      const hold = -left; sw.setFromAxisAngle(n, d * a); c.yaw = lerp(G.yaw, G.open, one); c.tilt = hold * 0.3 * one * (1 + 0.25 * Math.exp(-6 * Math.max(0, s - E)) * Math.sin(Math.max(0, s - E) * 16));
+      Rot.setFromAxisAngle(V(0, 1, 0), c.yaw).multiply(q1.setFromAxisAngle(V(0, 0, 1), c.tilt)).premultiply(sw);
+      hl.set(hold * 0.08 * one, (G.front ? 0.53 : 0.60) + 0.05 * Math.abs(theta(s)) - 0.06 * pull + 0.02 * one + 0.10 * gone * gone, G.front ? -0.03 : 0.05); at.copy(p).addScaledVector(outer, 0.8 * one); c.pos.copy(at).sub(hl.applyQuaternion(Rot)); c.sw = sw;
+      const front = left > 0 ? 'l' : 'r', back = left > 0 ? 'r' : 'l'; (grip[back] ||= V()).copy(p).addScaledVector(outer, -1 + 1.8 * one).addScaledVector(out, 0.012 + 0.03 * gone).y -= 0.02 + 0.03 * gone; if (one > 0) grip[front] = null; else grip[front].copy(p).add(outer).addScaledVector(out, 0.012).y -= 0.02; grip.k = cl(s / 0.06);
+    };
+    const from = c.pos.clone(); pose(0); const a = c.pos.clone(); c.pos.copy(from); c.sw = null; c.tilt = c.yaw = 0; await leap(c, from, a, 0.25, { up: true, fast: 0.85 }); const y0 = c.yaw; sfx('stretch'); let said = false; c.mix = [['Hang_Loop', 0, 1]]; c.arms = 0;
+    await run(E + slip, (_, s) => { pose(s); c.yaw = lerp(y0, c.yaw, smooth(s / 0.14)); c.doll.hang(h, grip); if (!said && s >= E - 0.1) { said = true; sfx('swish', { v: 0.8 }); feel(c, 'wow', 9, true); } });
+    // 손을 놓음: 엉덩이 자리는 그대로 두고 몸만 똑바로 선 기준으로 바꿈(그다음은 물리로 허우적)
+    const hip = V(0, CAT_H * 0.3, 0), b = c.pos.clone().add(hip.clone().applyQuaternion(Rot)).sub(hip); c.sw = null; c.tilt = 0; c.pos.copy(b); c.doll.hang(null, null, true);
+  }
+  /** 아래 벽 발판에 배로 턱 걸쳤다가 버둥거리며 올라섬(푹신 쿠션으로 한 칸만 떨어질 때). 옆 끝에 자리가 없으면 false */
+  async function drape(c, to) {
+    const f = set.F[to], a = c.pos.x < stand(to).x ? -1 : 1, s = (f.f.item && !f.taken ? [-1] : [a, -a]).find((x) => set.side(to, x, true)); if (!s) return false;      // 물건은 오른쪽에 놓여 있음
+    const e = set.side(to, s, true), w = V(s, 0, 0).applyQuaternion(q0.setFromAxisAngle(V(0, 1, 0), Math.atan2(e.n.x, e.n.z))).clone(), PEL = CAT_H * 0.295, h = { lay: 0, legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0 }, at = (o, y) => e.p.clone().addScaledVector(w, o).addScaledVector(e.n, -0.04).add(V(0, y - PEL, 0)), s0 = c.pos.clone(), y0 = c.yaw, yaw = now.yaw + (Math.atan2(e.n.x, e.n.z) - now.yaw) * 0.5 - s * 0.95, b = at(0.04, 0.075), D = 0.36 + 0.1 * s0.distanceTo(b);
+    sfx('fall', { d: D }); c.node = to; c.doll.hang(h, null, true); feel(c, 'wow', D + 0.35, true); const kick = (k, t0) => { const q = Math.sin(t0 * 14); h.legs = [k * (0.05 + 0.95 * q), k * (0.05 - 0.95 * q)]; };
+    await run(D, (u, t0) => { c.pos.set(lerp(s0.x, b.x, smooth(u)), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, smooth(u)) + 0.22 * Math.sin(Math.PI * u)); c.yaw = lerp(y0, yaw, smooth(u * 1.3)); h.lay = smooth((u - 0.45) / 0.5); kick(0.8, t0); c.mix = [['Drape_Loop', 0, 1]]; });
+    stepOn(c, to); land(c, 0.45); sfx('flop', { v: 0.8 }); puff(e.p, 8, 0.35); shakeT = t; shakeK = 0.6; feel(c, 'hurt', 0.5, true); h.lay = 1;
+    // 스르르 미끄러지다 붙잡고, 버둥거리며 조금씩 올라탐
+    await run(1.05, (_, r) => { const slide = smooth(r / 0.32), climb = smooth((r - 0.4) / 0.6); c.pos.copy(at(0.04 + 0.035 * slide - 0.10 * climb, 0.075 - 0.045 * slide + 0.06 * climb)); c.pos.y += 0.012 * Math.sin((r - 0.4) * 14) * climb; kick(smooth((r - 0.22) / 0.15) * (1 - 0.4 * climb), r); h.nod = -0.3 * climb; h.look = -s * 0.3 * climb; c.dizzy = 0; });
+    stepOn(c, null); await mount(c, to, 0.34); c.arms = 0; c.pos.copy(stand(to)); c.yaw = yaw * 0.5; await arrive(c, to); c.doll.hang(null, null); return true;
+  }
   /** 칸까지 못 미쳐 매달렸다가 아래 칸으로 떨어짐. at = 매달리는 칸, to = 떨어지는 칸, hang = 매달리는 시간(오이에 놀라 튀어 오르면 0, 바로 떨어지면 null). how 'fling' = 싸움구름에서 튕겨 나감 */
   async function fall(i, at, to, { hang = 1.1, how = null } = {}) {
     const c = C[i], o = set.F[at], trap = how === 'trap' && o, g = o ? null : stand(at).add(V(0, -CAT_H * (HAND + 0.24), 0.16)); c.busy = true;
     if (hang) {
-      if (trap) { c.y0 = c.pos.y; set.sink(at); sfx(o.wall ? 'appear-down' : 'appear-up'); await startle(c); await wait(0.12); } const p = g || hangAt(at, !!trap);
+      if (trap) { c.y0 = c.pos.y; set.sink(at); sfx(o.wall ? 'appear-down' : 'appear-up'); await startle(c); await wait(0.12); } const G = c.doll.half && gripOf(c, at, trap);
+      if (G) { await hangOn(c, G); if (trap) wait(0.35).then(() => set.out(at)); if (set.F[to]?.wall) { stepOn(c, null); if (await drape(c, to)) return; } }
+      else {      // 매달릴 높이가 없는 땅 발판과 쉼터, 예전 고양이: 전과 같음
+      const p = g || hangAt(at, !!trap);
       await leap(c, c.pos.clone(), p, 0.25, { up: true, fast: 0.85 });
-      sfx('stretch'); await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at));
+      sfx('stretch'); await run(hang, (u, s) => { dangle(c, p, s); c.pos.y -= 0.10 * smooth((u - 0.75) * 4); }); if (trap) wait(0.35).then(() => set.out(at)); }
     }
     if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
@@ -154,7 +195,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     c.arms = c.tilt = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
-    c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false;
+    c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false; c.doll.hang?.(null, null);
   }
   /** 털뭉치 던지기 */
   async function throwYarn(i, j) { const a = C[i].pos.clone().add(V(0, 0.4, 0)), c = C[j]; yarn.visible = true; sfx('swish'); await run(0.5 + a.distanceTo(c.pos) * 0.05, (u) => { yarn.position.lerpVectors(a, v1.copy(c.pos).add(v2.set(0, 0.3, 0)), u); yarn.position.y += Math.sin(Math.PI * u) * 1.2; yarn.rotation.x = u * 12; }); yarn.visible = false; sfx('hit-soft'); land(c, 0.4); puff(c.pos); feel(c, 'hurt', 1.6); feel(C[i], 'smug', 2.2); }
@@ -218,7 +259,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   function drawCat(c) {
     const b = t - c.qT, q = c.q + (b < 1.2 ? c.amp * Math.exp(-7 * b) * Math.cos(b * 21) : 0);
     if (!c.rest || c.doll.half) c.doll.poseMix(c.mix || [[c.dance ? 'Dance_Loop' : 'Idle_Loop', t + c.i * 0.7, 1]]); if (!c.rest) c.doll.swish(t, 1);
-    c.root.position.copy(c.pos); if (c.foot != null) c.root.position.y += set.lift(c.foot); c.root.rotation.set(0, c.yaw, c.tilt); c.root.scale.set(S0 * (1 + q * 0.5), S0 * (1 - q), S0 * (1 + q * 0.5)); if (c.doll.half) c.doll.arms(c.arms); else if (c.arms > 0 && !c.rest) raise(c, c.arms);
+    c.root.position.copy(c.pos); if (c.foot != null) c.root.position.y += set.lift(c.foot); c.root.rotation.set(0, c.yaw, c.tilt); if (c.sw) c.root.quaternion.premultiply(c.sw); c.root.scale.set(S0 * (1 + q * 0.5), S0 * (1 - q), S0 * (1 + q * 0.5)); if (c.doll.half) c.doll.arms(c.arms); else if (c.arms > 0 && !c.rest) raise(c, c.arms);
     if (c.rest) { const k = (t - c.rest.t0) / 0.55; if (c.rest.dip) c.root.position.y += c.rest.dip(); c.root.rotation.y = lerp(c.rest.y0, c.rest.P.yaw, smooth(k)); c.rest.P.update(t + c.i * 1.7, k); }
     fight.stick(c); (c.pinAt ? v1.copy(c.pinAt) : v1.copy(c.pos).add(v2.set(0, CAT_H * (1 - q) + 0.1 + (c.rest ? 0 : c.doll.lift?.() || 0), 0))).project(cam); c.pin.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -100%)`; c.pin.classList.toggle('on', v1.z < 1 && !c.hide);
   }
