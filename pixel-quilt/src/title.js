@@ -8,7 +8,8 @@ import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
 import { clayMaterial, makeSky, makeSea } from './clay-look.js';
 import { createFabrics } from './from-quilt/fabric.js';
-import { loadDollRig, makeFeltDoll, CAT_FILES } from './felt-doll.js';
+import { loadDollRig, makeFeltDoll, CAT_FILES, CAT_Q } from './felt-doll.js';
+import { picOf } from './half/cats.js';
 import { rockStrata } from './strata.js';
 import { GLYPH } from './title-logo.js';
 import { en } from './en-glyph.js';
@@ -31,7 +32,7 @@ if (LIVE || Q.get('ui') === '0') document.body.classList.add('bare');
 const tv = $('tv');
 // 브라우저는 화면을 한 번 누르기 전까지 소리를 막음: 그동안만 아래에 한 줄
 if (!STILL) onSfx(({ blocked, off }) => { const e = $('snd'); e.classList.toggle('on', blocked || off); if (blocked || off) e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5m0-5l-5 5"/></svg>${blocked ? '화면을 한 번 누르면 소리가 나요' : `${en('M')}을 누르면 소리가 나요`}`; });
-const CAT_FILE = { user: './figure/cat-user.glb', ...CAT_FILES }[Q.get('cat')] || null;   // 기본 = 얼굴·무늬가 있는 인형(임시)
+const CAT_FILE = { user: './figure/cat-user.glb', ...CAT_FILES }[CAT_Q] || null;   // ?cat=old = 얼굴·무늬가 있는 예전 인형
 
 // ───────── 로고(케듀체 Line, 속은 B 로 채움) ─────────
 {
@@ -125,11 +126,12 @@ const fabrics = createFabrics(), clipNames = Object.keys(rig.clips), clip = (n) 
 let S = 0; const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 8, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.7, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 scene.updateMatrixWorld(true);
 // 고양이 모델은 종류마다 하나(겹쳐 고를 수 없으니 충분함), 자리(cats) 넷이 고른 모델을 태움
-const dolls = CATS.map(([kind]) => {
+const makeDoll = (kind) => {
   const d = makeFeltDoll(fabrics, rig, kind); d.poseMix([['Idle_Loop', 0, 1]]); d.object.updateMatrixWorld(true);
   S ||= H / (d.tall || new THREE.Box3().setFromObject(d.object, true).getSize(new THREE.Vector3()).y); d.object.scale.setScalar(S);
   d.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return d;
-});
+};
+const dolls = CATS.map(([kind]) => makeDoll(kind)), pics = [];      // pics = 그림 얼굴 쪽(고르면 그때 만듦)
 const cats = SPOT.map(([x, z], i) => {
   const y = raftInfo.deck;   // SPOT 은 화면에서 본 방향 기준이라 뗏목이 돌아간 만큼 되돌려 놓음
   const aa = raftInfo.yaw - raftInfo.face, lx = x * Math.cos(aa) - z * Math.sin(aa), lz = x * Math.sin(aa) + z * Math.cos(aa);
@@ -138,15 +140,22 @@ const cats = SPOT.map(([x, z], i) => {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.165, 40), new THREE.MeshBasicMaterial({ color: '#fff4da', transparent: true, opacity: 0.8, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(lx, y + 0.012, lz); deck.add(ring);
   const puffs = Array.from({ length: 9 }, (_, k) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: '#fff0cd', transparent: true, depthWrite: false })); p.visible = false; p.userData.a = k / 9 * 6.283 + 0.3; deck.add(p); return p; });
   const tag = document.createElement('div'); tag.className = 'tag'; $('tags').append(tag);
-  return { root, yaw: root.rotation.y, k: -1, swap: -9, dir: 1, ready: false, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, t1: null, hop: -9, i };
+  return { root, yaw: root.rotation.y, k: -1, pic: false, on: null, swap: -9, dir: 1, ready: false, ring, puffs, tag, x: lx, sx: x, y, z: lz, t0: null, t1: null, hop: -9, i };
 });
 /** 자리 c 의 고양이를 k 번으로. 바뀌면 한 바퀴 돌며 뿅 */
 function setCat(c, k, now = -9, dir = 1) {
-  if (c.k !== k) { if (c.k >= 0) sfx('swish'); if (c.k >= 0) c.root.remove(dolls[c.k].object); c.k = k; c.root.add(dolls[k].object); c.poseMix = dolls[k].poseMix; c.swap = now; c.dir = dir; }
+  if (c.pic && !pics[k] && rig.half?.hasPic(picOf(CATS[k][0], true))) pics[k] = makeDoll(picOf(CATS[k][0], true));
+  const d = (c.pic && pics[k]) || dolls[k];
+  if (c.on !== d) { if (c.on) { sfx('swish'); c.root.remove(c.on.object); } c.k = k; c.on = d; c.root.add(d.object); c.poseMix = d.poseMix; c.swap = now; c.dir = dir; }
   c.tag.style.setProperty('--c', CATS[k][2]); c.tag.innerHTML = `${en(`${c.i + 1}P`)} ${CATS[k][1]}`;
 }
 /** 표정(새 고양이만 있음): 이름, 초 */
-const feel = (c, name, sec) => dolls[c.k]?.feel?.(name, sec);
+const feel = (c, name, sec) => c.on?.feel?.(name, sec);
+/** 얼굴 고르기: pic = 그림 얼굴, 아니면 3D 얼굴. 그림 얼굴 파일은 처음 고를 때(보통은 타이틀이 뜬 뒤 미리) 받음 */
+async function setPic(c, pic, show = true) {
+  c.pic = !!pic; if (!rig.half) return; if (c.pic) await rig.half.getPics().catch(() => {}); if (c.pic !== !!pic || c.k < 0) return;
+  const was = c.on; setCat(c, c.k, show ? clock.getElapsedTime() : -9); if (show && c.on !== was) feel(c, 'joy', 1.7);
+}
 function setReady(c, on, now) { c.ready = on; c.tag.classList.toggle('ready', on); if (on) { c.hop = now; feel(c, 'joy', 2.2); } }
 const v = new THREE.Vector3(), gaze = new THREE.Vector3(), cl = (a) => Math.min(1, Math.max(0, a));
 const here = () => cats.filter((c) => c.t0 != null && c.t1 == null).length;
@@ -159,7 +168,7 @@ function updateCat(c, now) {
   c.ring.visible = !on || a < FALL; c.ring.scale.setScalar(CALM ? 1 : 1 + 0.06 * Math.sin(now * 2.4 + c.i));
   const b = a - FALL, sw = now - c.swap, pf = sw < 0.55 ? sw : b; c.puffs.forEach((p) => { p.visible = on && pf > 0 && pf < 0.55; if (!p.visible) return; const u = pf / 0.55, r = 0.12 + 0.3 * (1 - (1 - u) ** 3); p.position.set(c.x + Math.cos(p.userData.a) * r, c.y + 0.05 + 0.08 * u, c.z + Math.sin(p.userData.a) * r * 0.6 + 0.05); p.scale.setScalar(0.10 + 0.12 * u); p.material.opacity = 0.9 * (1 - u) ** 1.2; });
   if (!on) return;
-  { const o = cats.filter((q) => q.t0 != null && q !== c).sort((p, q) => q.t0 - p.t0)[0]; dolls[c.k].look?.(o && now - o.t0 > -0.2 && now - o.t0 < 1.7 && goT == null ? o.root.getWorldPosition(gaze).add(v.set(0, H * 0.7, 0)).clone() : null); }      // 막 내려오는 고양이를 다 같이 쳐다봄
+  { const o = cats.filter((q) => q.t0 != null && q !== c).sort((p, q) => q.t0 - p.t0)[0]; c.on.look?.(o && now - o.t0 > -0.2 && now - o.t0 < 1.7 && goT == null ? o.root.getWorldPosition(gaze).add(v.set(0, H * 0.7, 0)).clone() : null); }      // 막 내려오는 고양이를 다 같이 쳐다봄
   let h = 0, sy = 1;
   if (a < FALL) { const u = a / FALL; h = DROP * (1 - u * u); sy = 1 + 0.16 * u; c.poseMix([[clip('Jump_Loop'), now % 1, 1]]); }
   else {
@@ -173,7 +182,7 @@ function updateCat(c, now) {
   if (c.t1 != null) { const u = (now - c.t1) / FALL; h = DROP * u * u; sy = 1 + 0.16 * u; }
   if (sw < 0.5) { const u = 1 - (1 - sw / 0.5) ** 3; c.root.rotation.y = c.yaw + c.dir * 6.2832 * (u - 1); sy *= 1 - 0.3 * Math.exp(-sw * 8) * Math.cos(sw * 20); } else c.root.rotation.y = c.yaw;
   c.root.position.y = c.y + h; c.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-  v.set(c.x, c.y + h + H * sy + 0.05 + (dolls[c.k].lift?.() || 0), c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
+  v.set(c.x, c.y + h + H * sy + 0.05 + (c.on.lift?.() || 0), c.z).applyMatrix4(deck.matrixWorld).project(cam); c.tag.style.transform = `translate(${(v.x * 0.5 + 0.5) * tv.clientWidth}px, ${(0.5 - v.y * 0.5) * tv.clientHeight}px) translate(-50%, -100%)`;
 }
 // ───────── 화면 ─────────
 let board = null, sharp = +(Q.get('q') || 2), slow = 0, seenT = 0;
@@ -201,7 +210,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 let again = false;
 async function start(length, net, back) {
   tv.classList.add('picked'); if (!again) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
-  const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: CATS[c.k][0], doll: dolls[c.k] } : null)).filter(Boolean);
+  const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: picOf(CATS[c.k][0], c.on !== dolls[c.k]), doll: c.on } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
   const B = await startBoard({ renderer, tv, length, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
   music('board'); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
@@ -217,7 +226,7 @@ function pace() {
 }
 async function end(back) {
   if (!board) return; tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
-  for (const c of cats) if (c.k >= 0) { const o = dolls[c.k].object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
+  for (const c of cats) if (c.on) { const o = c.on.object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
   home(); fit(); back(); music('title'); await nap(100); tv.classList.remove('wipe');
 }
 function home() { goT = null; shown = 0; $('route').innerHTML = ''; tv.classList.remove('go', 'len', 'picked'); }
@@ -243,7 +252,8 @@ let sailing = 0; const mock = { pads: {}, back: null };
 const menu = window.__menu = createTvMenu({ tv, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`${window.JOIN_PAGE || 'join.html'}?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
-  join: (i, k) => { cats[i].tag.classList.remove('off'); join(clock.getElapsedTime(), i, k); },
+  join: (i, k, pic) => { cats[i].tag.classList.remove('off'); cats[i].pic = false; join(clock.getElapsedTime(), i, k); setPic(cats[i], pic, false); },
+  face: (i, pic) => setPic(cats[i], pic),
   cat: (i, k, d) => setCat(cats[i], k, clock.getElapsedTime(), d),
   ready: (i, on, pressed) => { setReady(cats[i], on, clock.getElapsedTime()); if (pressed) readySfx(on ? window.__room.seats.filter((s) => s?.ready).length : 0); },
   go: () => { sailing = go(() => window.__room.arrive()); },
@@ -254,7 +264,8 @@ if (LIVE) window.__room = openTitleRoom({
   link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2 });
- window.__title = { draw, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
+ if (rig.half && !STILL) setTimeout(() => rig.half.getPics().catch(() => {}), 1500);      // 그림 얼굴은 화면이 뜬 뒤에 미리 받아 둠
+ window.__title = { draw, setPic, pics, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
 if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는지, 한 장에 물리 계산이 몇 ms 인지
   const e = document.createElement('div'); e.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:700 18px/1.3 sans-serif;padding:6px 10px;border-radius:8px'; document.body.append(e);
   let n = 0, t0 = performance.now(), m0 = 0; const f = () => { n++; const t = performance.now(); if (t - t0 > 1000) { const st = rig.half?.stat, ms = st ? (st.ms + st.face - m0) / n : 0; if (st) m0 = st.ms + st.face; e.textContent = `초당 ${Math.round(n * 1000 / (t - t0))}장${st ? ` · 고양이 계산 ${ms.toFixed(1)}ms` : ''}`; window.__fps = e.textContent; n = 0; t0 = t; } requestAnimationFrame(f); }; f();

@@ -13,7 +13,7 @@ async def main():
         await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=potato&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(3):
-            g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.add_init_script("window.__way = []; const L = screen.orientation; L.lock = (w) => { window.__way.push(w); return Promise.resolve(); }"); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
+            g = await (await b.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True)).new_page(); await g.add_init_script("try { localStorage.setItem('catparty-face', 'pic') } catch { /* 저장 못 함 */ }"); g.on("pageerror", lambda e: errs.append(str(e))); await g.add_init_script("window.__way = []; const L = screen.orientation; L.lock = (w) => { window.__way.push(w); return Promise.resolve(); }"); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
         for g in ph: await g.click("#ready")
         await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=60000); await tv.wait_for_timeout(1500); await ph[0].click("#start")
         await tv.wait_for_function("window.__potato", timeout=180000); T = "window.__potato"; me = lambda i: tv.evaluate(f"(() => {{ const p = {T}.G.S.players[{i}]; return [p.x, p.y]; }})()")
@@ -59,7 +59,7 @@ async def raft():
         await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=raft&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(2):
-            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
+            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); await g.add_init_script("try { localStorage.setItem('catparty-face', 'pic') } catch { /* 저장 못 함 */ }"); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
         for g in ph: await g.click("#ready")
         await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=60000); await tv.wait_for_timeout(1500); await ph[0].click("#start")
         await tv.wait_for_function("window.__raft", timeout=180000); T = "window.__raft"; P = f"{T}.G.S.players"
@@ -90,7 +90,7 @@ async def team(game):
         await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini={game}&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(3):
-            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
+            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); await g.add_init_script("try { localStorage.setItem('catparty-face', 'pic') } catch { /* 저장 못 함 */ }"); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
         for g in ph: await g.click("#ready")
         await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=60000); await tv.wait_for_timeout(1500); await ph[0].click("#start"); await tv.wait_for_function(T, timeout=240000)
         for g in ph: await g.wait_for_function("document.querySelector('.mn .talk')?.offsetParent", timeout=60000)
@@ -153,7 +153,7 @@ async def bell():
         await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=bell&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
         for _ in range(2):
-            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); g.on("pageerror", lambda e: errs.append(str(e)))
+            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); await g.add_init_script("try { localStorage.setItem('catparty-face', 'pic') } catch { /* 저장 못 함 */ }"); g.on("pageerror", lambda e: errs.append(str(e)))
             await g.add_init_script("navigator.mediaDevices.getUserMedia = async () => { window.__asked = (window.__asked || 0) + 1; const c = new AudioContext(), o = c.createOscillator(), v = window.__vol = c.createGain(), d = c.createMediaStreamDestination(); v.gain.value = 0; o.connect(v).connect(d); o.start(); return d.stream; }")
             await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
         for g in ph: await g.click("#ready")

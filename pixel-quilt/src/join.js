@@ -3,7 +3,7 @@ import { startSfx, touch } from './sfx.js';
 import { peerOptions, BACKUP, loadBackup } from './net/remote-pad.js';
 import { titleHostId } from './net/title-room.js';
 import { en } from './en-glyph.js';
-import { CATS } from './title-cats.js';
+import { CATS, NEW_CATS } from './title-cats.js';
 import { LENGTHS, lengthText } from './title-route.js';
 import { createPadScreen } from './pad-screen.js';
 import { addCss, JOIN_SKIN } from './ui-look.js';
@@ -29,6 +29,7 @@ function pick(m) {
   document.body.className = 'in' + (m.ready ? ' ready' : '') + (m.stage !== 'pick' ? ' go' : '') + (m.stage === 'play' ? ' play' : '') + (m.stage === 'len' && m.boss === m.slot ? ' boss' : ''); document.body.style.setProperty('--me', c[2]);
   $('p').innerHTML = en(`${m.slot + 1}P`); $('big').textContent = c[1]; $('ready').textContent = m.ready ? '준비 취소' : '준비';
   if (changed) { $('big').style.animation = 'none'; void $('big').offsetWidth; $('big').style.animation = ''; }
+  $('face').hidden = !NEW_CATS; for (const [q, on] of [['f3', !m.pic], ['f2', m.pic]]) { $(q).classList.toggle('on', on); $(q).setAttribute('aria-pressed', on); }
   for (const k of [20, 30]) { $('l' + k).classList.toggle('on', m.len === k); $('l' + k).setAttribute('aria-pressed', m.len === k); }
   $('start').textContent = '이 길로 가기';
   $('msg').textContent = m.stage === 'len' ? (m.boss === m.slot ? '판 길이를 골라 주세요' : `${m.boss + 1}P가 판 길이를 고르는 중`) : m.stage !== 'pick' ? 'TV를 봐 주세요' : !m.ready ? 'TV를 보면서 골라 보세요' : m.n < 2 ? '친구가 들어오길 기다리는 중' : m.readyN < m.n ? `친구를 기다리는 중 (${m.readyN}/${m.n})` : '곧 출발해요';
@@ -46,6 +47,10 @@ addEventListener('pointerup', () => { if (document.body.classList.contains('play
 const send = (m) => { if (conn && conn.open) conn.send(m); };
 const turn = (d) => { if (state === 'in' && me && !me.ready) send({ t: 'pick', d }); };
 $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
+/** 얼굴 고르기: 3D | 그림. 고른 것을 이 휴대폰에 적어 두어 다음에 들어올 때도 그 얼굴로 */
+let pic = false; try { pic = localStorage.getItem('catparty-face') === 'pic'; } catch { /* 저장 못 함 */ }
+const setFace = (v) => { if (state !== 'in' || !me || me.ready || me.pic === v) return; pic = v; try { localStorage.setItem('catparty-face', v ? 'pic' : '3d'); } catch { /* 저장 못 함 */ } send({ t: 'face', pic: v }); };
+$('f3').onclick = () => setFace(false); $('f2').onclick = () => setFace(true);
 let x0 = null, y0 = 0;   // 옆으로 밀기
 addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; });
 addEventListener('pointerup', (e) => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - y0) * 1.5) turn(dx < 0 ? 1 : -1); x0 = null; });
@@ -79,7 +84,7 @@ function dial() {
   if (conn) try { conn.close(); } catch { /* 이미 닫힘 */ }
   const c = conn = peer.connect(titleHostId(room), { reliable: true });
   setTimeout(() => { if (c === conn && !c.open) lost(); }, 10000);
-  c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id }); });
+  c.on('open', () => { pong = performance.now(); c.send({ t: 'join', id, pic }); });
   c.on('data', (m) => { if (c !== conn || !m) return; pong = performance.now(); if (m.t === 'state') pick(m); else if (m.t === 'view') pad(m.v); else if (m.t === 'sync') screen?.sync(m.d); else if (m.t === 'menu') screen?.menu(m.m); else if (m.t === 'full' || m.t === 'busy') show(m.t); });
   c.on('close', () => { if (c === conn) lost(); });
 }

@@ -5,6 +5,7 @@ import { performance, setTimeout } from './pause.js';
 import { sfx, loop, music, readySfx } from './sfx.js';
 import { STAM, TEAM_STAM, KING_STAM } from './game/island-rules.js';
 import { CATS } from './title-cats.js';
+import { plain } from './half/cats.js';
 import { createRolePick } from './role-pick.js';
 import { INFO, closeDemo } from './mini-hud.js';
 
@@ -41,7 +42,7 @@ export function createMinis(ctx) {
   async function play({ game, king }) {
     last = game.v; const scenes = !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null, picker = null, fullAt = 0;
     for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot, mug: c.mug }; inp[c.slot] = zero(); }
-    CATS.filter(([kind]) => !cats.some((c) => c.kind === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
+    CATS.filter(([kind]) => !cats.some((c) => plain(c.kind) === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
     const kinds = Object.keys(look), slotOf = (k) => look[k].slot, human = (k) => slotOf(k) != null, live = (k) => human(k) && net.linked(slotOf(k)) && !bot(slotOf(k));
     const rank = [...g.boardRank(), ...kinds.filter((k) => !human(k))], teams = game.team ? [[rank[0], rank[3]], [rank[1], rank[2]]] : null; if (game.v === 'fog' && Math.random() < 0.5) teams.reverse();      // 안개 미로: 어느 팀이 유령인지는 무작위
     const side = (k) => teams?.findIndex((t) => t.includes(k)), mate = (k) => teams[side(k)].find((q) => q !== k), rolesOf = (k) => info.roles?.[side(k)], other = (k, v) => rolesOf(k).find((r) => r.v !== v).v, taken = (k) => (ready.has(mate(k)) && live(mate(k)) ? pick[mate(k)] : null);      // taken = 짝이 먼저 준비해서 못 고르는 역할

@@ -47,12 +47,13 @@ export const SEQ = {
 export const CAT = {
   hood:{ opk:.92, fr:1.7, kz:.35, bl:.020, wow:{ os:.92 } }, fold_cream:{ opk:.88, fr:1.35, kz:.5, dl:30, bl:.026 }, fold_white:{ opk:.78, fr:1.6, kz:.5, dl:30, bl:.030, wow:{ os:.86 } },
   manul:{ wide:.13, kl:.5, gy:17, bl:.030, base:{ bw:[-.6,28.5,37,-1.5,-3.5,.8,7.2] }, sad:{ up:.50, upt:8 }, smug:{ up:.50, dn:.20 }, glare:{ up:.52, upt:-5 }, hurt:{ up:.63, dn:.19 } },
+  tux:{ kz:.6 },
   sand:{ kz:.6, base:{ bw:[1.6,25.5,45,3.4,-7.4,.6,5.8] } },
   fold_gray:{ wide:.07, kl:.75, opk:.74, bl:.030, kz:.5, dl:34, base:{ bw:[-.4,28,38,-.5,-4.5,.8,6.8] }, sad:{ up:.34 }, smug:{ up:.44 }, glare:{ up:.42 }, hurt:{ up:.50 } },
 };
 // 깜빡임 성격: 24장 기준 [감기, 머묾, 뜨기]. 어리고 활기찬 쪽은 짧게, 반쯤 감긴 두 마리는 느릿하게
 const LIVELY = [1.4, 1, 2.8], SLEEPY = [2, 3, 4.2];
-export const TEMPO = { orange:LIVELY, calico:LIVELY, hood:[1.6,1.2,3], fold_cream:LIVELY, fold_white:[1.6,1.2,3], manul:SLEEPY, fold_gray:SLEEPY, sand:LIVELY };
+export const TEMPO = { orange:LIVELY, calico:LIVELY, hood:[1.6,1.2,3], fold_cream:LIVELY, fold_white:[1.6,1.2,3], manul:SLEEPY, fold_gray:SLEEPY, sand:LIVELY, tux:LIVELY };
 
 // ───────── ② 뼈 셈 ─────────
 export const K = 1.24/31.18, F24 = 1/24; const D = Math.PI/180, { sin, cos, abs, min, max, sqrt, exp, PI } = Math;
@@ -125,7 +126,7 @@ export function bones(q, d) {
     P['eye_'+sd] = [mul(rz(lx), rx(-lz)), back ? fv.map(x => -x*.10*back*K) : null];
     const C = e.C, g = e.gl, v = add(g, C, -1), n = sqrt(dot(v,v)), v0 = v.map(x => x/n), cr = cross(v0, ia), an = Math.atan2(sqrt(dot(cr,cr)), dot(v0,ia))*clip(1-k)*1.15; const gy = (CAT[d.sk]?.gy ?? 0)*clip(1-f/(e.f0||1))*(1-clip(1-k)*.8); let G = mul(rz(.4*lx), rx(-.4*lz-gy)); if (an > 1e-6) G = mul(G, rv(cr,an));      // 반짝임은 시선을 조금 따라가고, 동공이 줄면 동공 위로
     const gs = clip((1-shut)/.10, .001, 1); P['glint_'+sd] = [G, add(add(C, app(G,v)), g, -1), max(.001, gs*q.gk[0])]; if (e.gl2) { const v2 = add(e.gl2, C, -1); P['glint2_'+sd] = [G, add(add(C, app(G,v2)), e.gl2, -1), max(.001, gs*q.g2[0])]; } P['pupil_'+sd] = [null, ia.map(x => x*.030*max(0,1-k)*K), k];
-    const ek = d.sk.startsWith('fold') ? .45 : 1; P['ear_'+sd] = [mul(rx(-ek*q.ear[i]), ry(s*ek*q.eart[i]))]; if (d.sk === 'hood') P['whisk_'+sd] = [ry(-s*q.whisk[i])];
+    const ek = d.sk.startsWith('fold') ? .45 : 1; P['ear_'+sd] = [mul(rx(-ek*q.ear[i]), ry(s*ek*q.eart[i]))]; if (d.sk === 'hood' || d.sk === 'tux') P['whisk_'+sd] = [ry(-s*q.whisk[i])];
   }
   const [hp,hy,hr] = q.head, hs = q.hs[0], w = 1/sqrt(hs); P.Head = [mul(mul(rz(hy), rx(hp)), ry(hr)), q.ht.map(x => x*K), [w,w,hs]]; return P;
 }

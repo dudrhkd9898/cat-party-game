@@ -23,16 +23,21 @@ async def main():
         async def rings(): return await tv.evaluate("window.__sfx.log.map((x) => x[1]).filter((n) => n.startsWith('ready')).join(' ')")      # 지금까지 난 준비 소리
         ph = []
         for i in range(4): ph.append(await phone())
-        check("네 대 참가", [await name(g) for g in ph], ["1P 치즈", "2P 고등어", "3P 딸기", "4P 턱시도"]); await tv.wait_for_timeout(500); check("TV 고양이", await here(), "1111")
+        check("네 대 참가", [await name(g) for g in ph], ["1P 치즈", "2P 까망이", "3P 회색이", "4P 마눌"]); await tv.wait_for_timeout(500); check("TV 고양이", await here(), "1111")
         # 고양이 고르기: 남이 고른 고양이는 건너뜀
         tvcat = lambda i: tv.evaluate(f"document.querySelectorAll('.tag')[{i}].textContent.trim()")
         async def tap(g, sel): await g.click(sel); await g.wait_for_timeout(3000)
-        await tap(ph[0], "#next"); check("다음 고양이(겹치는 셋은 건너뜀)", [await name(ph[0]), await tvcat(0)], ["1P 삼색", "삼색"])
-        await tap(ph[0], "#next"); check("한 번 더", await name(ph[0]), "1P 까망"); await tap(ph[1], "#prev"); check("이전 고양이", await name(ph[1]), "2P 치즈")
+        await tap(ph[0], "#next"); check("다음 고양이(겹치는 셋은 건너뜀)", [await name(ph[0]), await tvcat(0)], ["1P 삼색이", "삼색이"])
+        await tap(ph[0], "#next"); check("한 번 더", await name(ph[0]), "1P 크림이"); await tap(ph[1], "#prev"); check("이전 고양이", await name(ph[1]), "2P 치즈")
+        # 얼굴 고르기: 3D | 그림. 1P·2P 는 그림, 3P·4P 는 3D
+        FACE = "window.__title.cats.map((c) => c.on === window.__title.pics[c.k] && c.pic ? 'P' : '3').join('')"
+        for g in ph[:2]: await tap(g, "#f2")
+        await tv.wait_for_function(f"{FACE} === 'PP33'", timeout=60000); check("그림 얼굴 고르기", [await g.evaluate("document.querySelector('#face .on').textContent") for g in ph], ["그림", "그림", "3D", "3D"])
+        await tap(ph[1], "#f3"); check("3D로 되돌리기", await tv.evaluate(FACE), "P333"); await tap(ph[1], "#f2"); check("다시 그림", await tv.evaluate(FACE), "PP33")
         await tv.wait_for_timeout(1500); await tv.screenshot(path=str(OUT / "title_pick.png")); await ph[0].screenshot(path=str(OUT / "join_pick.png"))
         await tap(ph[0], "#ready"); check("준비하면 못 바꿈", await ph[0].evaluate("getComputedStyle(document.getElementById('next')).visibility"), "hidden")
         await tv.wait_for_timeout(500); await tv.screenshot(path=str(OUT / "title_ready.png")); await ph[0].screenshot(path=str(OUT / "join_ready.png"))
-        await tap(ph[0], "#ready"); await tap(ph[0], "#next"); check("준비 취소 뒤 다시 고름", await name(ph[0]), "1P 고등어")
+        await tap(ph[0], "#ready"); await tap(ph[0], "#next"); check("준비 취소 뒤 다시 고름", await name(ph[0]), "1P 하양이"); check("고양이를 바꿔도 그림 얼굴", await tv.evaluate(FACE), "PP33")
         for g in ph: await tap(g, "#ready")
         await tv.wait_for_function("document.getElementById('tv').classList.contains('go')", timeout=15000); await ph[0].wait_for_timeout(300); check("준비 소리: 준비한 사람 수만큼 올라감", await rings(), "ready1 ready-off ready1 ready2 ready3 ready4")
         check("모두 준비되면 출발", await ph[0].evaluate("document.body.classList.contains('go')"), True)
@@ -50,7 +55,7 @@ async def main():
         check("긴 판도 시작할 수 있음", await ph[0].evaluate("document.getElementById('start').disabled"), False); await tap(ph[0], "#l20")
         # 섬 말판: 차례인 휴대폰만 고르고, 새로고침해도 이어지고, 끊기면 대신 해 줌
         await tap(ph[0], "#start"); await tv.wait_for_function("window.__board && window.__board.pending", timeout=90000)
-        check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4)
+        check("고양이 네 마리가 말판에", await tv.evaluate("window.__board.X.C.length"), 4); check("말판에서도 고른 얼굴", await tv.evaluate("window.__board.X.C.map((c) => c.doll.kind.endsWith('-pic') ? 'P' : '3').join('')"), "PP33")
         # 말판 연습: 1P 가 고르면 네 휴대폰이 한꺼번에 주사위 화면 → 저마다 끝냄 → 세 줄 + 준비
         await ph[0].wait_for_function("document.querySelector('#pad button')", timeout=30000); await ph[0].screenshot(path=str(OUT / "pad_intro.png")); await ph[0].click("#pad button.go")
         for g in ph: await g.wait_for_function("!!window.__join.step", timeout=30000)
@@ -166,7 +171,7 @@ async def main():
         await ph[1].evaluate("window.__join.drop()"); await ph[1].wait_for_timeout(200); await ph[1].wait_for_function(IN, timeout=20000); check("끊긴 뒤 같은 자리", await name(ph[1]), NOW[1])
         await tv.reload(); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
         for g in ph: await g.wait_for_function(IN, timeout=40000)
-        check("TV 새로고침 뒤 같은 방", await tv.evaluate("window.__room.code"), code); check("TV 새로고침 뒤 같은 자리·같은 고양이", [await name(g) for g in ph], NOW)
+        check("TV 새로고침 뒤 같은 방", await tv.evaluate("window.__room.code"), code); check("TV 새로고침 뒤 같은 자리·같은 고양이", [await name(g) for g in ph], NOW); await tv.wait_for_function(f"{FACE} === 'PP33'", timeout=60000); check("TV 새로고침 뒤 같은 얼굴", await tv.evaluate(FACE), "PP33")
         await ph[0].context.close(); await tv.wait_for_timeout(9000); check("나간 직후엔 자리 유지", await here(), "1111")
         await tv.wait_for_timeout(34000); check("30초 뒤 자리 비움", await here(), "0111")
         g = await phone(); check("새 휴대폰이 빈자리로", (await name(g))[:2], "1P")
