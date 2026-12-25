@@ -1,1 +1,0 @@
-import"./modulepreload-polyfill-P2Xu9kJm.js";import{t as e}from"./solo-page-B9utosSl.js";import{n as t}from"./bell-game-D2keDyMF.js";e({game:`bell`,run:t,classic:!0,how:[`소리를 내야 앞이 보여요. 방울을 주워 내 색 바구니에 넣어요.`,`유령은 소리를 듣고 와요. 잡히면 방울을 다 쏟아요.`,`조이스틱을 살짝 밀면 살금살금 걸어요.`],keys:`방향키로 움직이고 스페이스로 소리를 내요`});

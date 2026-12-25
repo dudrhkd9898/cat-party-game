@@ -3,7 +3,7 @@
 // 2판: 판자를 칸 단위로 그림(상어가 줄을 따라 한 칸씩 씹고, 큰 물고기가 떨어진 칸을 부숨), 뗏목이 바다 물결에 맞춰 늘 출렁임,
 //      파도 = 말려 오는 물마루 + 물보라 + 뗏목이 들렸다 놓임, 큰 너울 뒤 떠다니는 판자.
 // runRaftGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(1등부터) 고양이 이름을 돌려줌.
-import { fxOf, juiceLook } from './juice.js';
+import { fxOf, juiceLook, createStop, HIT } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { createScenes, frac } from './mini-scenes.js';
@@ -221,7 +221,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     g.rotation.order = 'YXZ'; g.rotation.y = Math.atan2(dy, dx);
     raftG.add(g); return g;
   }
-  let shakeT = -9, popText = null, swellArrows = null;
+  const stop = createStop();      // 부딪힌 순간 아주 잠깐 멈춤(juice.js)
+  let shakeT = -9, shakeK = 1, popText = null, swellArrows = null;
   const pop = (text, color = '#fff') => { if (mh) { mh.pop(text); return; } popText = { text, color, at: performance.now() }; };
   // ---------- 조작 ----------
   const input = { jump: false, push: false };
@@ -300,10 +301,10 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     function onEvent(e) {
       miniSfx('raft', e, G.S);
       const p = e.who && P(e.who);
-      if (team && phase !== 'demo') { const z = { bigHit: [60, 40, 90], smallHit: 50, waveHit: 70, ripHit: 70, splash: 300 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'pushHit') team.buzz(e.target, 60); if (e.type === 'bump') { team.buzz(e.a, 25); team.buzz(e.b, 25); } }
+      if (team && phase !== 'demo') { const z = { bigHit: [60, 40, 90], smallHit: 50, waveHit: 70, ripHit: 70, splash: 300 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'pushHit') team.buzz(e.target, HIT.weak.buzz); if (e.type === 'bump') { team.buzz(e.a, 25); team.buzz(e.b, 25); } }
       if (e.type === 'biteWarn') { pop('🦈 상어가 노린다!', '#ffb0a0'); dirty = true; }
       if (e.type === 'chew') {
-        shakeT = G.S.t - 0.2;
+        shakeT = G.S.t - 0.2; shakeK = 1;
         const [dx, dy] = SIDE_DIR[e.side];
         // 씹힌 칸 조각: 바깥으로 튕겨 떠내려감
         const m = plankPiece(e.c, Y0 + e.r * CELL + 0.01, Y0 + (e.r + 1) * CELL - 0.01);
@@ -326,7 +327,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
         dirty = true;
       }
       if (e.type === 'big') {
-        if (e.onRaft) { burst(e.x, e.y, 0.05, '#ffd6a8', 8, 0.025, 0.35); ringFx(e.x, e.y, 0.1, 0.4, '#ffffff', 0.4); shakeT = G.S.t; }
+        if (e.onRaft) { burst(e.x, e.y, 0.05, '#ffd6a8', 8, 0.025, 0.35); ringFx(e.x, e.y, 0.1, 0.4, '#ffffff', 0.4); shakeT = G.S.t; shakeK = 1; }
         else splash(e.x, e.y, 1);
         if (e.breaks) dirty = true;
       }
@@ -336,7 +337,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
           detach(m, (rng() - 0.5) * 0.1, s * 0.08, { spin: 0.6, drop: 0.5, life: 1.6, tilt: 0.9 });
         }
         burst(e.x, e.y, 0.02, WOOD, 8, 0.02, 0.4, 0.9);
-        splash(e.x, e.y, 0.9); shakeT = G.S.t;
+        splash(e.x, e.y, 0.9); shakeT = G.S.t; shakeK = 1;
         dirty = true;
       }
       if (e.type === 'small' && !e.onRaft) splash(e.x, e.y, 0.4);
@@ -352,8 +353,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (e.type === 'ghost') { pop(`👻 ${NAMES[e.who]} 물귀신이 됐다`, '#dff6ff'); }
       if (e.type === 'hop') { splash(e.x, e.y, 0.7); }
       if (e.type === 'push') cats[e.who].dash?.({ dir: way(p.face), k: 0.75, wind: 0.04 });
-      if (e.type === 'pushHit') { const a = P(e.who), b = P(e.target); cats[e.target].hit?.({ dir: way(Math.atan2(b.y - a.y, b.x - a.x)), k: 1 }); shakeT = G.S.t - 0.2; const q = P(e.target); burst(q.x, q.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
-      if (e.type === 'jump') cats[e.who].dash?.({ dir: W(0, 0, 1), air: true, k: 0.4, wind: 0, ghosts: 3, lines: false });
+      if (e.type === 'pushHit') { const a = P(e.who), b = P(e.target); cats[e.target].hit?.({ dir: way(Math.atan2(b.y - a.y, b.x - a.x)), k: HIT.weak.k, hold: HIT.weak.stop + 0.02 }); stop.hit(HIT.weak.stop); shakeT = G.S.t; shakeK = HIT.weak.shake; const q = P(e.target); burst(q.x, q.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
+      if (e.type === 'jump') cats[e.who].dash?.({ dir: W(0, 0, 1), air: true, k: 0.4, wind: 0, lines: false });
       if (e.type === 'smallHit' || e.type === 'ripHit') cats[e.who].hit?.({ k: 0.5 });
       if (e.type === 'bump') burst(e.x, e.y, 0.2, '#ffffff', 3, 0.015, 0.15, 0.4);
     }
@@ -363,7 +364,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) restart(); }
       if (phase === 'go' || phase === 'demo') {
-        acc += phase === 'demo' && SC ? SC.tick(dt) : dt;
+        acc += stop.take(phase === 'demo' && SC ? SC.tick(dt) : dt);
         if (skipTo > G.S.t) { acc += skipTo - G.S.t; skipTo = 0; }   // 시험용: 시간 건너뛰기(__raft.skip)
         while (acc >= 1 / 60) {
           if (phase === 'demo' && SC?.hold) { acc = 0; break; }
@@ -603,7 +604,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       }
       if (team && (phase === 'count' || phase === 'go')) for (const k of kinds) if (LOOK[k].slot != null) team.button(k, buttonsOf(k));
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (St - f.t0) / f.dur; if (q >= 1) { raftG.remove(f.mesh); if (f.mesh.geometry !== sphereG) f.mesh.traverse?.((m) => { if (m.geometry !== sphereG) m.geometry?.dispose(); }); fx.splice(i, 1); } else if (q >= 0) f.update(q, St - f.t0); }
-      placeCam(Math.max(0, 1 - (St - shakeT) / 0.4));
+      placeCam(Math.max(0, 1 - (St - shakeT) / 0.4) * shakeK);
       for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i], q = (St - r.t0) / r.dur; if (q >= 1) rings.splice(i, 1); else if (q >= 0) marks.push([r.x, -r.y, r.r0 + (r.r1 - r.r0) * Math.sqrt(q), r.k * (1 - q)]); }
       ocean.setMarks(marks); ocean.setRidges(ridges);
       R.unseen.length = 1; if (!ridges.some((r) => r.curl)) for (const p of G.S.players) if (!p.ghost && p.sinkT < 0 && G.onRaft(p.x, p.y)) R.unseen.push(cats[p.kind].object);
