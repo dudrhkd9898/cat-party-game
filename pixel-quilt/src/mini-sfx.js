@@ -33,7 +33,7 @@ const T = {
   },
   dog: {
     pick: (e) => sfx('get', { v: 0.25 + e.v * 0.08, r: 0.92 + e.v * 0.06 }), punch: v('swish', 0.5), miss: v('stretch', 0.25), charge: (e) => sfx('stretch', { v: 0.3 + 0.1 * e.k, r: 0.8 + 0.2 * e.k }), slap: (e) => sfx(e.pw > 1 ? 'hit-hard' : 'hit-soft', { v: 0.5 + 0.15 * e.pw }), land: (e) => sfx('flop', { v: e.k > 0.09 ? 1 : 0.45 }), kick: v('tap', 0.8), clang: () => { sfx('bell-score1', { v: 0.8, r: 0.62 }); sfx('hit-soft', { v: 0.6 }); }, bump: v('hit-soft', 0.3),
-    snore: v('ghost-hum', 0.45, { r: 0.6 }), hush: v('cloud', 0.3), wake: () => { sfx('scare', { v: 0.8 }); sfx('stretch', { v: 0.5, d: 0.2, r: 0.6 }); }, hunt: v('ghost-alert', 0.5), aim: v('stretch', 0.7), stomp: () => { sfx('boom', { r: 0.8 }); sfx('land', { d: 0.03 }); }, flat: v('flop', 0.9), pop: 'appear-up', pour: () => { for (let i = 0; i < 5; i++) sfx('land', { v: 0.5, d: 0.1 + i * 0.07 }); },
+    snore: 'dog-snore', hush: v('cloud', 0.3), wake: 'dog-wake', hunt: 'dog-growl', aim: v('stretch', 0.7), stomp: 'dog-stomp', flat: v('flop', 0.9), pop: 'appear-up', pour: () => { for (let i = 0; i < 5; i++) sfx('land', { v: 0.5, d: 0.1 + i * 0.07 }); },
   },
   mugung: {
     chop: (e) => sfx('tap', { v: 0.75, r: e.n % 2 ? 0.62 : 0.56 }), twitch: v('swish', 0.5), turn: () => { sfx('swish', { v: 0.9 }); sfx('scare', { v: 0.45, d: 0.1 }); }, look: v('drum', 0.0), back: v('swish', 0.4), punch: v('swish', 0.5), miss: v('stretch', 0.35), slap: 'hit-soft', lane: v('jump', 0.3),

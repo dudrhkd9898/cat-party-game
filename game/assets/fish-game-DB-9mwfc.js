@@ -1,0 +1,1 @@
+export{i as runFishGame}from"./fish-game-CtJc0tl4.js";
