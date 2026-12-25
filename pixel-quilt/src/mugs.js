@@ -15,3 +15,10 @@ export function mugshots(renderer, scene, C, H, unit, size = 192) {
   }
   renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha); hid.forEach((o) => { o.visible = true; }); rt.dispose(); return out;
 }
+
+/** 그 물체들만 투명 바탕에 찍은 사진 한 장(그림 주소). cam 은 이미 놓아 둔 카메라 */
+export function photo(renderer, scene, things, cam, size = 192) {
+  const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 }), px = new Uint8Array(size * size * 4), cv = document.createElement('canvas'), g = cv.getContext('2d'), clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), bg = scene.background, hid = scene.children.filter((o) => o.visible && !o.isLight && !things.includes(o));
+  cv.width = cv.height = size; hid.forEach((o) => { o.visible = false; }); scene.background = null; renderer.setClearColor(0, 0); cam.updateMatrixWorld(true); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha); scene.background = bg; hid.forEach((o) => { o.visible = true; }); rt.dispose();
+  const im = g.createImageData(size, size), up = (v) => { const c = v / 255; return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055); }; for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const a = (y * size + x) * 4, b = ((size - 1 - y) * size + x) * 4, k = px[a + 3]; for (let j = 0; j < 3; j++) im.data[b + j] = up(k ? Math.min(255, px[a + j] * 255 / k) : 0); im.data[b + 3] = k; } g.putImageData(im, 0, 0); return cv.toDataURL();
+}

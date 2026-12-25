@@ -2,8 +2,9 @@
 // 게임마다 규칙(game/<이름>-rules.js)과 그리기만 따로 둠: runMini(o, D)
 //   attract = 고르는 화면 뒤에서 소리와 글 없이 저절로 도는 판(team.stop 으로 끔)
 //   o = 페이지(나중에는 말판)가 주는 것 {host, pad, kinds, human 내가 움직일 고양이, rig, fabrics, seed, dur, manual 한 장씩 찍기, team, extra 규칙에 더 넘길 것}
-//   D = {game INFO 이름, size 고양이 키 m, rules(kinds, 설정) → {S, step, rank}, bot(G, 고양이, 기억) → 입력, pad 'stick' | 'lanes', buttons(p, S) → [{mode, i 그림, left, of, hot, pole 자석 버튼이면 지금 극}],
-//        build(K) → {draw(dt), on(사건), hud?(p) → {num, alive, hidden}}, result?(G)}
+//   D = {game INFO 이름, size 고양이 키 m, rules(kinds, 설정) → {S, step, rank}, bot(G, 고양이, 기억) → 입력, pad 'stick' | 'lanes', hud 화면 글상자 설정(mini-hud.js createMiniHud), buttons(p, S) → [{mode, i 그림, left, of, hot, pole 자석 버튼이면 지금 극}],
+//        input(pad, 색, K) → {take, show, close} 이 게임만의 조작판(없으면 pad 방식),
+//        build(K) → {draw(dt), on(사건), hud?(p) → {num, alive, hidden}, left?() 시계에 보일 남은 초(null = 비움), intro?(초) → 끝났나 = 맨 처음에 한 번 보여 주는 컷신(누르면 넘어감)}, result?(G)}
 // 좌표: 규칙의 (x, y) → three (x, 높이, -y)
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import * as THREE from 'three';
@@ -32,6 +33,7 @@ const CSS = `
 .mk .kgauge { white-space: nowrap; position: absolute; left: 50%; bottom: 2.6cqh; transform: translateX(-50%); display: flex; align-items: center; gap: .6cqw; font: max(17px, 2.3cqw)/1 'Kedu', 'Jua', sans-serif; color: #fff6df; } .mk .kgauge .ic { width: max(20px, 2.6cqw); height: max(20px, 2.6cqw); stroke-width: 0; filter: drop-shadow(0 .1em .1em #0006); }
 .mk .kgauge b { display: block; position: relative; width: max(150px, 26cqw); height: max(14px, 1.8cqw); border-radius: 9cqw; background: #3a2448b0; box-shadow: 0 0 0 max(2px, .25cqw) #fff6df; overflow: hidden; } .mk .kgauge i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9cqw; background: linear-gradient(#fff8, #fff0 55%), var(--g); } .mk .kgauge.hot { animation: kg .12s infinite alternate; } @keyframes kg { to { margin-left: .3cqw; } } .mk .kgauge span { filter: drop-shadow(.05em 0 0 #4a2a20) drop-shadow(-.05em 0 0 #4a2a20) drop-shadow(0 .05em 0 #4a2a20) drop-shadow(0 -.05em 0 #4a2a20); } .mk .kgauge span:empty { display: none; }
 .mk { position: absolute; inset: 0; overflow: hidden; }
+.mk.intro > .mh, .mk.intro > .kgauge { visibility: hidden; }
 .mk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mk .kpop { position: absolute; display: flex; align-items: center; gap: .1em; transform: translate(-50%, -100%); font: max(17px, 3cqw)/1 'Kedu', 'Jua', sans-serif; color: var(--c, #fff); filter: drop-shadow(.06em 0 0 #4a2a20) drop-shadow(-.06em 0 0 #4a2a20) drop-shadow(0 .06em 0 #4a2a20) drop-shadow(0 -.06em 0 #4a2a20); pointer-events: none; animation: kpop .95s cubic-bezier(.3, 1.6, .5, 1) both; }
 .mk .kpop .ic { width: 1em; height: 1em; stroke-width: 0; vertical-align: 0; }
@@ -90,6 +92,7 @@ function createBits(scene, max = 240) {
   };
 }
 
+const SEEN = new Set();      // 컷신은 게임마다 처음 한 번만
 export async function runMini(o, D) {
   const { host, pad = null, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, dur, manual = false, attract = false, team } = o, LOOK = team.look, info = INFO[D.game];
   if (!document.getElementById('mkcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mkcss', textContent: CSS }));
@@ -157,18 +160,18 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
-  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5 }), flow = attract ? () => {} : createFlow(D.game, false), input = human ? createInput(pad, D.pad || 'stick', LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
-  let phase = 'count', now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
+  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud }), flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
+  let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
   const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && team.read(k)) || D.bot(G, k, mem[k] ??= {}); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); } S.events.length = 0; };
-  const draw = (dt) => { clock += dt; U.uT.value = clock; view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
-  const hud = () => { if (attract) return;
-    const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = S.dur - S.t; flow(phase, { count, left });
+  const draw = (dt) => { clock += dt; U.uT.value = clock; if (phase === 'intro') { introT += dt; if (view.intro(introT, dt) || skip) { phase = 'count'; t0 = performance.now(); wrap.classList.remove('intro'); off.forEach((f) => f()); view.introEnd?.(); view.draw(0); } } else view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
+  const hud = () => { if (attract || phase === 'intro') return;
+    const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = view.left ? view.left() : S.dur - S.t; flow(phase, { count, left });
     mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z).project(cam); } });
     if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })));
   };
   return new Promise((ok) => {
-    let raf = 0; const close = () => { if (!attract) miniLoop(D.game, false); cancelAnimationFrame(raf); removeEventListener('resize', fit); size.disconnect(); input?.close(); view.close?.(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };
+    let raf = 0; const close = () => { off.forEach((f) => f()); if (!attract) miniLoop(D.game, false); cancelAnimationFrame(raf); removeEventListener('resize', fit); size.disconnect(); input?.close(); view.close?.(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };
     addEventListener('resize', fit); const size = new ResizeObserver(() => fit()); size.observe(wrap);
     function frame() {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }

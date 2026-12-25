@@ -12,6 +12,6 @@ export default {
     target: 'es2022',
     outDir: `${here}../game`,
     emptyOutDir: true,
-    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, fog: `${here}fog-game.html`, pull: `${here}pull-game.html`, mugung: `${here}mugung-game.html`, dog: `${here}dog-game.html`, catnip: `${here}catnip-game.html`, join: `${here}join.html`, step: `${here}step-demo.html`, things: `${here}things-demo.html`, sign: `${here}sign-demo.html`, foothold: `${here}foothold-demo.html`, fish: `${here}fish-game.html`, hide: `${here}hide-game.html`, boat: `${here}boat-game.html`, bell: `${here}bell-game.html`, raft: `${here}raft-game.html` } },
+    rollupOptions: { input: { tv: `${here}tv-game.html`, pad: `${here}pad.html`, title: `${here}title.html`, fog: `${here}fog-game.html`, pull: `${here}pull-game.html`, dye: `${here}dye-game.html`, mugung: `${here}mugung-game.html`, dog: `${here}dog-game.html`, catnip: `${here}catnip-game.html`, join: `${here}join.html`, step: `${here}step-demo.html`, things: `${here}things-demo.html`, sign: `${here}sign-demo.html`, foothold: `${here}foothold-demo.html`, fish: `${here}fish-game.html`, hide: `${here}hide-game.html`, boat: `${here}boat-game.html`, bell: `${here}bell-game.html`, raft: `${here}raft-game.html` } },
   },
 };
