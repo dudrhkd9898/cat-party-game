@@ -59,6 +59,13 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     return { p: at(w, 0, q), n: V(0, 0, 1).transformDirection(f.group.matrixWorld) };
   }
   /** 쉼터 선반의 앞 끝: q = 고양이가 서는 자리. {p, n 앞쪽} */
+  /** 땅 발판·쉼터에서 (dx, dz) 쪽으로 뛰어올 때 먼저 닿는 끝: {p 끝의 윗면, n 바깥쪽}. 땅 발판이 아니면 null(왕좌 앞) */
+  function rim(id, q, dx, dz) {
+    const o = F[id], g = o ? null : route.nodes[id].kind === 'shelf' && decks.reduce((a, b) => (b[0].distanceTo(q) < a[0].distanceTo(q) ? b : a)); if (!o && !g) return null;
+    const yaw = o ? o.f.group.rotation.y : g[1], c = Math.cos(yaw), s = Math.sin(yaw), lx = dx * c - dz * s, lz = dx * s + dz * c, [w, z] = o ? { Wide: [0.296, 0.17], Small: [0.2, 0.15], Peg: [0.15, 0.15] }[o.f.size] : [0.58, 0.36], sideways = Math.abs(lx) > Math.abs(lz) || (g && lz > 0);
+    const at = sideways ? V(-Math.sign(lx || 1) * w, 0, o?.f.item && lx < 0 ? 0.09 : 0) : V(o ? o.f.x : 0, 0, -Math.sign(lz) * z), n = sideways ? V(-Math.sign(lx || 1), 0, 0) : V(0, 0, -Math.sign(lz)); at.y = o ? o.f.top(0) : 0.14; const M4 = new THREE.Matrix4().makeRotationY(yaw);
+    return { p: at.applyMatrix4(M4).add(o ? o.f.group.position : g[0]), n: n.applyMatrix4(M4) };
+  }
   function deckEdge(q) { const [pos, yaw] = decks.reduce((a, b) => (b[0].distanceTo(q) < a[0].distanceTo(q) ? b : a)), n = V(Math.sin(yaw), 0, Math.cos(yaw)); return { p: pos.clone().addScaledVector(n, 0.36).add(V(0, 0.14, 0)), n }; }
   const top = (id) => { const { f } = F[id]; return f.group.localToWorld(V(f.x, f.top(f.stand), f.stand)); };
 
@@ -176,5 +183,5 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     for (const id in loose) { loose[id].visible = !hidden.has(+id); loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
     const s = t - boo0; boo.visible = s >= 0 && s < 1.5; if (boo.visible) { const k = back(cl(s / 0.16)), u = Math.max(0, s - 0.45); boo.scale.setScalar(Math.max(0.01, k)); boo.position.copy(booAt).add(v1.set(0.9 * u, 1.6 * u - 5.5 * u * u, 0.9 * u)); boo.rotation.set(u * 9, 0.4 + Math.sin(s * 30) * 0.2 * (s < 0.45), u * 5); }
   }
-  return { step, shelf, F, stands, load, sink, out, lift, edge, side, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
+  return { step, shelf, F, stands, load, sink, out, lift, edge, side, rim, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
 }

@@ -31,9 +31,9 @@ function hang(c, h) {
   for (const s of [1, -1]) if (h.free === s) arm(P, s, [.95, .35, .35], [.7, .9, .4]); else arm(P, s, [.22, 1, .3], [.05, 1, .3]);
   P.t1 = eul(.25, Math.sin(T * 3) * .3, 0); P.t2 = eul(.45, Math.sin(T * 3 - .7) * .45, 0); P.t3 = eul(.6, Math.sin(T * 3 - 1.4) * .55, 0); return P;
 }
-/** 배로 발판에 걸침(말판, 2026-12-25). lay = 엎드린 정도 0~1(0 이면 허우적거리며 떨어지는 중), legs = 다리가 앞으로 나온 각, back = 다리를 뒤로 뻗은 각(발밑이 바로 땅일 때) */
+/** 배로 발판에 걸침(말판, 2026-12-25). lay = 엎드린 정도 0~1(0 이면 허우적거리며 떨어지는 중), legs = 다리가 앞으로 나온 각, back = 다리를 뒤로 뻗은 각(발밑이 바로 땅일 때), flat = 더 납작 엎드린 각 */
 function drape(c, h) {
-  const P = idle(0), T = c.world.T, k = h.lay, a = Math.sin(T * 11), lp = (x, y) => x.map((v, i) => lerp(v, y[i], k)); P.ground = false; P.pelvis = eul(.25 + .85 * k, .22 * (h.legs[0] - h.legs[1]) * k, .06 * a * (1 - k)); P.chest = eul(.3 + .7 * k, 0, 0); P.head = eul(-.1 + .35 * k + h.nod, h.look, 0); P.legL = eul((h.back || 0) * k - h.legs[0], 0, .1); P.legR = eul((h.back || 0) * k - h.legs[1], 0, -.1);
+  const P = idle(0), T = c.world.T, k = h.lay, a = Math.sin(T * 11), lp = (x, y) => x.map((v, i) => lerp(v, y[i], k)); P.ground = false; P.pelvis = eul(.25 + (.85 + (h.flat || 0)) * k, .22 * (h.legs[0] - h.legs[1]) * k, .06 * a * (1 - k)); P.chest = eul(.3 + (.7 + (h.flat || 0)) * k, 0, 0); P.head = eul(-.1 + .35 * k + h.nod, h.look, 0); P.legL = eul((h.back || 0) * k - h.legs[0], 0, .1); P.legR = eul((h.back || 0) * k - h.legs[1], 0, -.1);
   for (const s of [1, -1]) arm(P, s, lp([.75, .7 + .3 * a * s, .35], [.45, -.12, 1]), lp([.5, .8 - .3 * a * s, .45], [.3, -.35, 1])); P.t1 = eul(.5 + .5 * k, Math.sin(T * 4) * .3, 0); P.t2 = eul(.8 + .5 * k, Math.sin(T * 4 - .7) * .4, 0); P.t3 = eul(1 + .5 * k, Math.sin(T * 4 - 1.4) * .5, 0); return P;
 }
 // 높이 .12 = 말판의 sit() 이 엉덩이를 0.14m 내리는 것에 맞춤

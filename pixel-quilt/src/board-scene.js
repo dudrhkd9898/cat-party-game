@@ -84,12 +84,12 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     const c = C[i], a = c.pos.clone(); c.busy = true; c.node = id; const b = spot(c, id); await leap(c, a, b, high); await arrive(c, id);
   }
   async function crouch(c, turn = 0) { await run(0.13, (u) => { c.q = 0.28 * u; c.mix = [['Jump_Start', 0.3 + u * 0.2, u], ['Idle_Loop', t, 1 - u]]; c.yaw = turn * u; }); stepOn(c, null); }
-  async function leap(c, a, b, high, { arms = 0.7, fast = 1, up = false } = {}) {
-    const dy = b.y - a.y, d = a.distanceTo(b), top = Math.max(a.y, b.y) + high, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), turn = cl((b.x - a.x) * 1.2, -0.9, 0.9);
+  async function leap(c, a, b, high, { arms = 0.7, fast = 1, up = false, face = null } = {}) {
+    const dy = b.y - a.y, d = a.distanceTo(b), top = Math.max(a.y, b.y) + high, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), turn = face ?? cl((b.x - a.x) * 1.2, -0.9, 0.9);
     await crouch(c, turn); sfx('jump'); c.doll.dash?.({ dir: v2.copy(b).sub(a).clone(), air: true, wind: 0, k: 0.45 + 0.3 * cl(d), dust: true });
     await run((0.34 + 0.11 * d + Math.max(0, dy) * 0.05) * fast, (u) => {
       const y = u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2;
-      c.pos.set(lerp(a.x, b.x, smooth(u) * 0.4 + u * 0.6), y, lerp(a.z, b.z, u) + 0.3 * Math.sin(Math.PI * u) * cl(d)); c.q = -0.16 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; c.yaw = turn * (1 - u * 0.6); c.arms = up ? smooth(u * 1.6) : arms * Math.sin(Math.PI * u);
+      c.pos.set(lerp(a.x, b.x, smooth(u) * 0.4 + u * 0.6), y, lerp(a.z, b.z, u) + 0.3 * Math.sin(Math.PI * u) * cl(d)); c.q = -0.16 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; c.yaw = face ?? turn * (1 - u * 0.6); c.arms = up ? smooth(u * 1.6) : arms * Math.sin(Math.PI * u);
     }); c.q = 0;
   }
   async function arrive(c, id) {
@@ -181,15 +181,18 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   }
   /** 매달릴 높이가 없는 낮은 발판·쉼터·왕좌 앞(2026-12-25 사용자): 앞 끝에 배로 턱 걸쳐 버둥거리다 주르륵 미끄러져 내려옴 */
   async function slip(c, at) {
-    const o = set.F[at], k = N[at].kind === 'shelf' ? set.deckEdge(stand(at)) : null, n = k ? k.n : o ? V(0, 0, 1).transformDirection(o.f.group.matrixWorld) : V(0, 0, 1), p = k ? k.p : o ? set.edge(at).add(V(0, 0.03, 0)) : stand(at).addScaledVector(n, 0.25), from = c.pos.clone(), d = from.x < p.x ? 1 : -1; if (k) p.x = stand(at).x; const PEL = CAT_H * 0.295;
+    const o = set.F[at], from = c.pos.clone(), v = stand(at).sub(from).setY(0), open = (e) => !e || [[0.1, 0], [0.1, 0.1], [0.1, -0.1], [-0.12, 0]].every(([a, b]) => T.high(e.p.x + e.n.x * a + e.n.z * b, e.p.z + e.n.z * a - e.n.x * b) < e.p.y + 0.06), e0 = set.rim(at, stand(at), v.x, v.z), e = open(e0) ? e0 : set.rim(at, stand(at), 0, -1), n = e ? e.n : v.normalize().negate().clone(), p = e ? e.p : stand(at).addScaledVector(n, 0.25), PEL = CAT_H * 0.295;      // n = 뛰어온 쪽(바깥)
     const h = { lay: 0, legs: [0, 0], back: 0, nod: 0, look: 0, free: 0, pull: 0 }, floor = (q) => T.high(q.x, q.z), pos = (out, y) => { const q = p.clone().addScaledVector(n, out); q.y = Math.max(p.y + y, floor(q) + 0.07) - PEL; h.back = Math.acos(cl((q.y + PEL - floor(q)) / 0.17)); return q; };
-    const a = pos(0.03, 0.07), yaw = Math.atan2(n.x, n.z) + d * 1.85, grip = { l: V(), r: V(), k: 0, to: V(0, -1, 0).addScaledVector(n, -0.4).normalize() };
-    await leap(c, from, a, 0.25, { up: true, fast: 0.85 }); const y0 = c.yaw; c.arms = 0; c.mix = [['Drape_Loop', 0, 1]]; c.doll.hang(h, null, true); sfx('flop', { v: 0.8 }); land(c, 0.4); puff(p, 7, 0.3); if (o) { set.load(at, true); set.load(at, false); }
+    const a = pos(0.03, 0.07), yaw = Math.atan2(-n.x, -n.z), grip = { l: V(), r: V(), k: 0, to: V(0, -1, 0).addScaledVector(n, -0.4).normalize() };      // 가는 쪽을 봄: 뒤로 가면 뒷모습, 옆으로 가면 옆모습(2026-12-25 사용자)
+    await leap(c, from, a, 0.25, { up: true, fast: 0.85, face: yaw }); const y0 = c.yaw; c.arms = 0; c.mix = [['Drape_Loop', 0, 1]]; c.doll.hang(h, null, true); sfx('flop', { v: 0.8 }); land(c, 0.4); puff(p, 7, 0.3); if (o) { set.load(at, true); set.load(at, false); }
     const w = V(Math.sin(yaw), 0, Math.cos(yaw)), u = V(Math.cos(yaw), 0, -Math.sin(yaw)); let said = false;
-    await run(1.05, (_, s) => {
-      const q = smooth((s - 0.5) / 0.5), b = Math.sin(s * 14) * (1 - 0.5 * q); h.lay = smooth(s / 0.12); c.yaw = lerp(y0, yaw, smooth(s / 0.14)); c.pos.copy(pos(0.03 + 0.20 * q * q, 0.07 - 0.02 * smooth(s / 0.3) - 0.4 * q * q)); h.legs = [0.55 * b, -0.55 * b]; h.nod = -0.25 * (1 - q); h.look = -d * 0.6;
-      grip.k = smooth((s - 0.3) / 0.15) * (1 - smooth((s - 0.93) / 0.1)); for (const [m, x] of [['l', 1], ['r', -1]]) grip[m].copy(p).addScaledVector(w, 0.12).addScaledVector(u, 0.06 * x).addScaledVector(n, -0.03 + 0.05 * q).y += 0.03; c.doll.hang(h, grip, true);
-      if (!said && s > 0.5) { said = true; sfx('stretch'); feel(c, 'wow', 9, true); }
+    // 턱(0.25초) → 배를 깔고 두 다리를 번갈아 크게 바둥바둥(0.9초, 2026-12-25 사용자) → 힘이 빠지며 주르륵(0.45초). 바둥거리는 동안은 다리가 뒤로 들려 땅에 닿지 않음
+    const K0 = 0.22, K1 = 1.15, END = 1.6;
+    await run(END, (_, s) => {
+      const q = smooth((s - K1) / (END - K1)), k = bump(s, K0, K1 + 0.08, 0.16), b = Math.sin((s - K0) * 15.5); h.lay = smooth(s / 0.12); c.yaw = lerp(y0, yaw, smooth(s / 0.14)); c.pos.copy(pos(0.03 - 0.035 * k + 0.20 * q * q, 0.07 - 0.02 * smooth(s / 0.2) + 0.02 * k - 0.4 * q * q)); c.pos.y += 0.008 * k * Math.abs(b);
+      h.flat = 0.32 * k; h.back = lerp(h.back, Math.max(h.back, 1.35), k); h.legs = [k * 0.85 * b, -k * 0.85 * b]; h.nod = -0.3 * k; h.look = 0;
+      grip.k = smooth((s - 0.2) / 0.15) * (1 - smooth((s - END + 0.12) / 0.1)); for (const [m, x] of [['l', 1], ['r', -1]]) grip[m].copy(p).addScaledVector(w, 0.12).addScaledVector(u, 0.06 * x).addScaledVector(n, -0.03 + 0.05 * q).y += 0.03; c.doll.hang(h, grip, true);
+      if (!said && s > K1 - 0.08) { said = true; sfx('stretch'); feel(c, 'wow', 9, true); }
     });
     c.doll.hang(null, null, true);
   }
@@ -208,8 +211,9 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
-    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); if (low) c.pos.y = Math.max(c.pos.y, Math.min(T.high(c.pos.x, c.pos.z), Math.max(s0.y, b.y) + 0.3)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
-    c.arms = c.tilt = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
+    let out = 0.5; if (low) for (let o = 0.1; o < 1.8; o += 0.2) { let ok = true; for (let u = 0.1; u < 0.95 && ok; u += 0.05) ok = T.high(lerp(s0.x, b.x, u), lerp(s0.z, b.z, u) + o * Math.sin(Math.PI * u)) < lerp(s0.y, b.y, u * u) + 0.06; if (ok) { out = o; break; } }      // 땅에서 굴러떨어질 때는 땅에 걸리지 않는 길로
+    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + out * Math.sin(Math.PI * u)); if (low) c.pos.y = Math.max(c.pos.y, Math.min(T.high(c.pos.x, c.pos.z), Math.max(s0.y, b.y) + 0.3)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
+    c.arms = c.tilt = 0; if (c.doll.half) c.yaw = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });
     c.dizzy = 0; c.mix = null; c.q = 0; c.busy = false; c.doll.hang?.(null, null);
