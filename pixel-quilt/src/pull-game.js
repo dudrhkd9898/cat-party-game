@@ -67,7 +67,7 @@ async function build(K) {
   const dry = [one, ...twos, ...arrows, water, lap, kRing, kFill, kTag, crab, crabRing, ...shoals.flatMap((s) => [s.patch, s.tag]), ...Object.values(own).flatMap((o) => [o.hat, o.ring, o.gauge])];
 
   function draw(dt) {
-    const t = S.t, T = K.t; if (K.asp > 1.15) { const w = lerp(6.75, 6.35, S.tide); K.frame({ w, h: w / 1.778, cy: 0.1 }); } else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
+    const t = S.t, T = K.t; if (K.asp > 1.15) { const w = lerp(7.15, 6.7, S.tide); K.frame({ w, h: w / 1.778, cy: 0.24 }); } else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
     if (S.tide !== tideWas) { tideWas = S.tide; shape(); water.scale.setScalar(S.IN - 0.01); const r2 = (S.IN + S.MID) / 2 + 0.02; twos.forEach((m, i) => { const a = Math.PI * (0.5 + (i - 1) * 0.68) + Math.PI; m.position.copy(W(Math.cos(a) * r2, Math.sin(a) * r2, 0.014)); }); one.position.set(0, 0.004, 0); shoals.forEach((s) => { s.key = ''; }); }
     const warn = S.tideWarn && S.tide < 1; lap.visible = warn; if (warn) lap.material.opacity = (0.28 + 0.22 * Math.sin(t * 5)) * (1 - S.tide);
     // 물고기 떼
@@ -113,13 +113,13 @@ async function build(K) {
     on(e) {
       const p = e.who && S.players.find((q) => q.kind === e.who);
       if (e.type === 'catch') { const o = own[e.who], to = W(p.x - Math.cos(o.face) * 0.2, p.y - Math.sin(o.face) * 0.2, 0.3); K.bits.add(o.src, 5, { c: '#ffffff', v: 0.5, up: 1.1, s: 0.026, d: 0.4 }); toss(o.src.clone(), to, 0.4, 0.6 + e.v * 0.12, () => { o.full = K.t; K.pop(headAt(p), `+${e.v}${K.icon('fish')}`, e.v >= 4 ? '#ffe27a' : '#fff'); }); if (e.v >= 4) K.feel(e.who, 'joy', 0.9); }
-      if (e.type === 'flip') { K.bits.add(headAt(p), 6, { c: POLE[e.pole], v: 0.6, up: 0.9, s: 0.026, d: 0.4 }); K.buzz(e.who, 15); }
-      if (e.type === 'burst') { K.bits.add(W(e.x, e.y, 0.2), 8, { c: '#fff3b0', v: 1.5, up: 0.8, s: 0.04, d: 0.42, star: true }); if (e.k > 0.4) { K.shake(0.6 + e.k); K.feel(e.b, 'wow', 0.8); K.feel(e.a, 'glare', 0.6); K.buzz(e.b, 60); } }
+      if (e.type === 'flip') { K.fx.line(headAt(p), new THREE.Vector3(0, 1, 0), 0.35, 0.6, { c: POLE[e.pole], w: 0.03 }); K.bits.add(headAt(p), 6, { c: POLE[e.pole], v: 0.6, up: 0.9, s: 0.026, d: 0.4 }); K.buzz(e.who, 15); }
+      if (e.type === 'burst') { const f = (n) => S.players.find((v) => v.kind === n), q = f(e.b), o = f(e.a), a0 = Math.atan2(q.y - o.y, q.x - o.x), k = 0.5 + 0.7 * e.k; K.fx.impact(W(e.x, e.y, 0.35), 0.6, k); K.dash(e.b, { dir: a0, k, wind: 0.03 }); K.dash(e.a, { dir: a0 + Math.PI, k: k * 0.7, wind: 0.03, ghosts: 3 }); K.bits.add(W(e.x, e.y, 0.2), 8, { c: '#fff3b0', v: 1.5, up: 0.8, s: 0.04, d: 0.42, star: true }); if (e.k > 0.4) { K.shake(0.6 + e.k); K.feel(e.b, 'wow', 0.8); K.feel(e.a, 'glare', 0.6); K.buzz(e.b, 60); } }
       if (e.type === 'fall') { const c = K.cats[e.who], a = Math.atan2(e.y, e.x); own[e.who].dive = { t: K.t, x: e.x, y: e.y, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5 }; K.feel(e.who, 'wow', 1, true); K.buzz(e.who, 180); if (e.by) K.feel(e.by, 'smug', 1.6); if (e.lost) K.pop(W(e.x, e.y, 0.9), `-${e.lost}${K.icon('fish')}`, '#ffb3a8'); c.sp = 0; }
       if (e.type === 'pick') { K.pop(headAt(p), `+${e.v}${K.icon('fish')}`, '#ffe27a'); K.bits.add(headAt(p), 5, { c: '#bfe9ff', v: 0.5, up: 0.8, s: 0.025, d: 0.4 }); K.buzz(e.who, 25); }
       if (e.type === 'crab') K.bits.add(W(e.x, e.y, 0.1), 12, { c: '#f8e6bd', v: 0.9, up: 1.2, s: 0.045 });
       if (e.type === 'king') bigAt = K.t; if (e.type === 'kingGot') { bigTo = { t: 0, a: big.position.clone(), b: headAt(p) }; K.pop(W(e.x, e.y, 1.1), `+${e.v}${K.icon('fish')}`, '#ffd23f'); K.shake(1.2); K.feel(e.who, 'joy', 2.4); K.bits.add(W(e.x, e.y, 0.3), 18, { c: '#ffd23f', v: 1.4, up: 2, s: 0.05, d: 0.8, star: true }); K.buzz(e.who, 120); }
-      if (e.type === 'back') { K.bits.add(W(e.x, e.y, 0.05), 10, { c: '#ffffff', v: 0.8, up: 0.9, s: 0.04, d: 0.5 }); }
+      if (e.type === 'back') { K.dash(e.who, { k: 0.8, wind: 0 }); K.bits.add(W(e.x, e.y, 0.05), 10, { c: '#ffffff', v: 0.8, up: 0.9, s: 0.04, d: 0.5 }); }
     },
   };
 }

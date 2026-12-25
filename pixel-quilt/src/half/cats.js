@@ -6,6 +6,8 @@ const MANUL = { tail: [[6.82, 7.49], [9.59, 5.93], [11.63, 5.05], [14.95, 3.71]]
 // ears = 귀가 옆으로 넓어서 팔을 귀 앞쪽으로 드는 고양이(engine.js clearEars). from~to = 손이 이만큼 올라가면, ua·fa = 위팔·아래팔이 향하는 쪽(바깥, 위, 앞)
 const SAND = { tail: [[6.7, 7.24], [10.98, 5.74], [15.04, 4.72], [19.46, 4.06]], tr: [1.38, 1.38, 1.45], hr: 6.6, ears: { from: .1, to: .35, ua: [.5, .35, .8], fa: [.1, .95, .3] } };
 export const MODELS = { orange: CAT, calico: CAT, hood: CAT, manul: MANUL, fold_gray: FOLD, fold_cream: FOLD, fold_white: FOLD, sand: SAND, tux: CAT };
+/** 돌진할 때 뒤에 남는 잔상의 색(털색) */
+export const TINT = { orange: '#f58a2e', calico: '#f2b56e', hood: '#56525e', manul: '#a89a84', fold_gray: '#8e9ab0', fold_cream: '#eabf7c', fold_white: '#ffffff', sand: '#dca45c', tux: '#4a4756' };
 /** 얼굴이 두 가지(2026-12-25): 이름 그대로 = 3D 얼굴, 뒤에 -pic = 그림 얼굴(얼굴 없는 몸 + 그림판, drawn.js). 게임은 이 이름을 고양이 종류로 들고 다니면 됨 */
 export const PIC = '-pic', picOf = (kind, on) => kind.replace(PIC, '') + (on ? PIC : ''), isPic = (kind) => kind.endsWith(PIC), plain = (kind) => kind.replace(PIC, '');
 for (const k of Object.keys(MODELS)) MODELS[k + PIC] = MODELS[k];

@@ -2,6 +2,7 @@
 //   레버: 잡고 옮기면 처음엔 뻑뻑하게 버티다가(막대가 휘고 부르르) 어느 정도 넘으면 철컥하고 다음 자리로 넘어감. 손을 떼고 잠깐 두면 고리가 차면서 정해짐. 다시 잡으면 취소
 //   상자: 흔들면 같이 흔들리며 뚜껑이 들썩들썩 열리려고 함 → 충분히 흔든 뒤 멈추면 숨을 들이마시듯 움츠렸다가 활짝. 누르는 것도 한 번 흔든 것으로 셈
 // view.lever = {now, opts: [{v, b}]} → {t:'sel', v}(철컥할 때마다) · {t:'act', v}(정해짐)      view.box = {need} → {t:'shk', n} · {t:'act', v:'open'}(활짝 열리는 순간)
+import { senses } from './senses.js';
 import { touch } from './sfx.js';
 import { createClay, rotX, rotZ } from './clay-gl.js';
 import { headHTML, mix, shakes } from './pad-view.js';
@@ -108,7 +109,7 @@ export function createThings(el, send) {
     shakes(hit);
     function open() { mode = 'open'; t = 0; shakeA = 15; big.v += 4; sq.v += 11; flap.forEach((f, i) => { f.v = 13 + i * 1.5; }); buzz([60, 30, 24, 24, 12]); clearTimeout(flush); tell(); send({ t: 'act', id: v.id, v: 'open' }); const [mx, my] = gl.at(o, 0, 1.25); wave(mx, my, 40, 14, 0.42, 2.1); wave(mx, my, 24, 7, 0.55, 3.4); burst(mx, my, 30, 1.35, ['#ffd44c', '#fff4da', '#fff', '#ff8b9b', '#ffe9a8'], 2.3); }
     return {
-      down() { btn.style.cursor = 'grabbing'; hit(); }, move() {}, up() {}, close() { dead = true; clearTimeout(flush); },
+      down() { if (senses.shake) { sq.v += 2; roll.v += Math.random() < 0.5 ? -2 : 2; return; } btn.style.cursor = 'grabbing'; hit(); }, move() {}, up() {}, close() { dead = true; clearTimeout(flush); },
       place() { o.x = W / 2; o.y = H * 0.82; o.s = Math.min(H * 0.26, W * 0.15); },
       feel(a) { if (mode === 'shake' && !still) { x.v += clamp(a, -14, 14) * W * 0.012; roll.v += clamp(a, -14, 14) * 0.07; } },   // 휴대폰을 움직이는 대로 상자가 뒤처져 따라옴
       got(view) { gotV = view; later(0.2, () => talk(gotV, top)); }, get wants() { return mode === 'open' && !gotV; }, again() { if (mode === 'open') send({ t: 'act', id: v.id, v: 'open' }); else { sent = -1; tell(); } },

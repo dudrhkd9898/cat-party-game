@@ -4,6 +4,7 @@
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
+import { fxOf, juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
@@ -74,7 +75,7 @@ export async function runHideGame(o) {
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   const mh = team ? createMiniHud(wrap, team, kinds, { demo: DEMO, zoom: 1.6 }) : null; if (mh) hud.remove();
   const tags = document.createElement('div'); tags.style.cssText = 'position:absolute;inset:0;pointer-events:none'; wrap.appendChild(tags);
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); juiceLook(scene, { dust: '#fdeccd' });
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
   // 덤불 칸 판은 둥근 소품으로 꾸민 마당(hide-scene.js), 덤불숲 판은 회색 시험판 그대로
   const LK = L.grid ? await buildHideScene(scene, L, seed) : null; let { rig, fabrics } = o;
@@ -142,7 +143,7 @@ export async function runHideGame(o) {
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font-size:11px';
     tag.textContent = team ? '' : (p.king ? '🐭 ' : '') + NAMES[p.kind] + (p.kind === human ? '(나)' : ''); tags.appendChild(tag);
     // 기력 막대(이름 아래): 줄어들면 보이고, 가득 차면 숨김. 탈진하면 깜빡임
-    const sta = document.createElement('div'); sta.style.cssText = team ? 'width:4.2cqw;height:.8cqw;margin:.35cqw auto 0;border:.18cqw solid #fff;border-radius:9cqw;overflow:hidden;background:#2a3278;box-shadow:0 0 0 .1cqw #12143a,0 .22cqw 0 .1cqw #12143a' : 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
+    const sta = document.createElement('div'); sta.style.cssText = team ? 'width:4.2cqw;height:.8cqw;margin:1.5cqw auto 0;border:.18cqw solid #fff;border-radius:9cqw;overflow:hidden;background:#2a3278;box-shadow:0 0 0 .1cqw #12143a,0 .22cqw 0 .1cqw #12143a' : 'width:34px;height:4px;margin:2px auto 0;background:#222;border:1px solid #111';
     const staIn = document.createElement('div'); staIn.style.cssText = `height:100%;width:100%;background:${team ? 'linear-gradient(180deg, #fff0a0, #ffb52e 50%, #f5761a)' : '#eee'}`; sta.appendChild(staIn); tag.appendChild(sta);
     cats[p.kind] = { ...c, lamp, tag, sta, staIn };
   }
@@ -183,6 +184,7 @@ export async function runHideGame(o) {
   function topAt(x, y) { if (!L.grid) return 0; const in_ = (m) => Math.abs(m.x - x) < 0.2 && Math.abs(m.y - y) < 0.2, i = L.mounds.findIndex(in_); return i >= 0 && !goneT.has(i) ? 0.17 : L.blocks.some(in_) ? 0.34 : 0; }
   /** 뿅망치가 닿은 순간(♪ 뿅): 고리 하나와 눌린 덤불만. 손맛은 망치 자체가 냄(2026-12-24 사용자: 또잉또잉 + 휘두를 때 살짝 커짐 + 아주 잠깐 멈춤) */
   function bonkFx(e) {
+    { const f = fxOf(scene), o = W(e.x, e.y, topAt(e.x, e.y) + 0.06); f.puff(o, 7, 0.4, { k: 1 }); if (e.hit) f.impact(o.setY(o.y + 0.12), 0.45, 1.3); else if (e.bush >= 0) f.pop(o, 6, 0.4, { c: G.S.phase === 'day' ? ['#7fbf72', '#a8d98a'] : ['#f0a050', '#e87850'], s: 0.05 }); }
     ringFx(e.x, e.y, HIDE.HAM_R * 0.6, HIDE.HAM_R * 1.25, 0.35, 1, 1, topAt(e.x, e.y));
     if (e.bush >= 0) { wobble.set(e.bush, G.S.t); slam.set(e.bush, G.S.t); }
   }
@@ -355,6 +357,7 @@ export async function runHideGame(o) {
           }
           // ang·piv 는 화면 세계의 기울기와 손 높이: 몸이 기울어도 머리가 딱 칠 자리(HAM_REACH)에 닿게 되돌려 놓음
           const hx = fwd * (HIDE.HAM_REACH - HAM_L * (1 + (BIG - 1) * 0.45) * Math.cos(HAM_HIT)), cl = Math.cos(lean), sl = Math.sin(lean); c.ham.rotation.z = ang - lean; c.ham.position.set(hx * cl + piv * sl, piv * cl - hx * sl, 0); const wide = 1 + (big - 1) * 0.45; c.hamHead.scale.set(wide, big * (1 + 0.45 * flat), big * (1 - flat)).multiplyScalar(c.hamS); c.body.rotation.z = lean; if (c.cat) c.cat.root.scale.y = 1 - 0.12 * sq;
+          if (ht > T1 * 0.4 && hb < 0.02) { const h = c.hamHead; c.g.updateMatrixWorld(true); c.trB ??= new THREE.Object3D(); c.trB.position.copy(new THREE.Box3().setFromObject(h).getCenter(new THREE.Vector3())); c.trB.updateMatrixWorld(); fxOf(scene).trail(c.trB, 0.07, '#ff8f8a', { every: 0.012, a: 0.4, d: 0.2 }); }      // 망치 머리의 잔상
           const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
           if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, (c.base || 0) + 0.012));
         }
@@ -364,7 +367,7 @@ export async function runHideGame(o) {
         const sq = p.king ? 1 : p.sta / HIDE.HAM_STA;
         c.sta.style.visibility = !p.king && (sq < 0.999 || p.exh > 0) ? 'visible' : 'hidden';
         c.staIn.style.width = `${Math.round(sq * 100)}%`;
-        c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#555' : '#fff') : team ? 'linear-gradient(180deg, #fff0a0, #ffb52e 50%, #f5761a)' : '#eee';
+        c.staIn.style.background = p.exh > 0 ? (Math.floor(nowMs / 150) % 2 ? '#8a3350' : '#ff7a72') : team ? 'linear-gradient(180deg, #fff0a0, #ffb52e 50%, #f5761a)' : '#eee';
         if (p.kind === human && padSta) { padSta.style.width = `${Math.round(sq * 100)}%`; padSta.style.background = p.exh > 0 ? '#666' : '#eee'; }
         if (show) { tmp.copy(W(p.x, p.y, lift + (p.king ? 0.3 : 0.5))).project(cam); c.tag.style.left = `${(tmp.x * 0.5 + 0.5) * rect.width}px`; c.tag.style.top = `${(-tmp.y * 0.5 + 0.5) * rect.height}px`; }
       }

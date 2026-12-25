@@ -84,7 +84,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
   async function crouch(c, turn = 0) { await run(0.13, (u) => { c.q = 0.28 * u; c.mix = [['Jump_Start', 0.3 + u * 0.2, u], ['Idle_Loop', t, 1 - u]]; c.yaw = turn * u; }); stepOn(c, null); }
   async function leap(c, a, b, high, { arms = 0.7, fast = 1, up = false } = {}) {
     const dy = b.y - a.y, d = a.distanceTo(b), top = Math.max(a.y, b.y) + high, ua = Math.sqrt(top - a.y), dn = Math.sqrt(top - b.y), k = ua / (ua + dn), turn = cl((b.x - a.x) * 1.2, -0.9, 0.9);
-    await crouch(c, turn); sfx('jump');
+    await crouch(c, turn); sfx('jump'); c.doll.dash?.({ dir: v2.copy(b).sub(a).clone(), air: true, wind: 0, k: 0.45 + 0.3 * cl(d), ghosts: 4, dust: true });
     await run((0.34 + 0.11 * d + Math.max(0, dy) * 0.05) * fast, (u) => {
       const y = u < k ? top - (top - a.y) * (1 - u / k) ** 2 : top - (top - b.y) * ((u - k) / (1 - k)) ** 2;
       c.pos.set(lerp(a.x, b.x, smooth(u) * 0.4 + u * 0.6), y, lerp(a.z, b.z, u) + 0.3 * Math.sin(Math.PI * u) * cl(d)); c.q = -0.16 * Math.sin(Math.PI * u); c.mix = [['Jump_Loop', u * 0.5, 1]]; c.yaw = turn * (1 - u * 0.6); c.arms = up ? smooth(u * 1.6) : arms * Math.sin(Math.PI * u);

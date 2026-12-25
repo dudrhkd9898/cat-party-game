@@ -14,6 +14,7 @@ export const GAMES = [
   { v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) },
   { v: 'raft', b: '바다 뗏목', run: () => import('./raft-game.js').then((m) => m.runRaftGame) },
   { v: 'bell', b: '방울 훔치기', run: () => import('./bell-game.js').then((m) => m.runBellGame) },
+  { v: 'dog', b: '잠든 강아지의 간식', run: () => import('./dog-game.js').then((m) => m.runDogGame) },
   { v: 'fish', b: '물고기 선별 기계', team: true, run: () => import('./fish-game.js').then((m) => m.runFishGame) },
   { v: 'boat', b: '종이배 개울 경주', team: true, run: () => import('./boat-game.js').then((m) => m.runBoatGame) },
   { v: 'fog', b: '안개 미로', team: true, run: () => import('./fog-game.js').then((m) => m.runFogGame) },
@@ -77,7 +78,7 @@ export function createMinis(ctx) {
         begun = true; if (!info.roles) return {}; const out = {};
         teams.forEach((t, i) => { const V = info.roles[i].map((r) => r.v), [a, b] = t; let x = human(a) ? pick[a] : null, y = human(b) ? pick[b] : null; if (x && x === y) y = null; if (!x && !y) x = human(a) || human(b) ? pick1(V) : V[0]; x ??= V.find((v) => v !== y); y = V.find((v) => v !== x); out[a] = x; out[b] = y; }); return out;
       },
-      read(k) { const q = human(k) ? inp[slotOf(k)] : null; if (!q) return null; const r = { ...q }; Object.assign(q, { act: false, act2: false, swing: false, ax: 0, ay: 0, sL: 0, sR: 0 }); if (live(k)) return r; Object.assign(q, zero()); return null; },
+      read(k) { const q = human(k) ? inp[slotOf(k)] : null; if (!q) return null; const r = take(q); if (live(k)) return r; Object.assign(q, zero()); return null; },
       /** 휴대폰 조작 화면. 버튼이 하는 일이 바뀔 때만 알림(다시 쓸 때까지는 휴대폰이 스스로 셈). o = {ctl 조작 종류, role 맡은 일} */
       button(k, list, o = {}) {
         const at = list.map((b) => (b.left > 0.05 ? Math.round((clock() + b.left) * 5) : 0)), key = `${list.map((b) => b.mode + (b.hot ? '!' : '')).join()}|${o.ctl || ''}|${o.role || ''}`, was = sent[k], bz = rung[k]; if (was && was.key === key && at.every((t, i) => Math.abs(was.at[i] - t) < 2) && was.bz === bz) return;
@@ -98,9 +99,8 @@ export function createMinis(ctx) {
       },
     };
     now = { id, team, on(slot, m) {
-      const q = inp[slot], k = 'p' + slot, num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-      if (m.t === 'cal') team.onCal?.(k, m); else if (m.t === 'in') { if ('vo' in m) q.vo = Math.max(0, num(m.vo, 1)); else if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } }
-      else if (m.t === 'hit') { if ('hold' in m) q.hold = !!m.hold; else if ('p' in m) q[m.n === 2 ? 'sR' : 'sL'] = num(m.p, 1); else q[m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; }
+      const q = inp[slot], k = 'p' + slot;
+      if (m.t === 'cal') team.onCal?.(k, m); else if (feed(q, m)) return;
       else if (begun || sent[k]) return;
       else if (picker) {      // 왼쪽이나 오른쪽 → 준비(다시 누르면 취소). 먼저 준비한 쪽이 그 역할을 갖고, 같은 역할에 서 있던 짝은 반대쪽으로 밀려남
         if (m.t === 'sel' && !ready.has(k) && m.v !== taken(k) && rolesOf(k).some((r) => r.v === m.v)) pick[k] = m.v;
@@ -119,4 +119,14 @@ export function verdict({ info, team, teams, king, look, human, who }, r) {
   if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = r.kingWin ? [king, ...H] : [...H, king]; return { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', big: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }; }
   const order = r.filter(human); return { title: '결과', big: `${look[order[0]].slot + 1}P 1등`, order, rows: order.map((k, i) => row(k, `${i + 1}등`, STAM[i])) };
 }
-const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0, u: null, v: null, vo: 0 });
+/** 휴대폰 하나에서 지금까지 들어온 입력. 단독 페이지(solo-pad.js)도 같이 씀 */
+export const zero = () => ({ x: 0, y: 0, act: false, act2: false, swing: false, hold: false, ax: 0, ay: 0, el: null, sL: 0, sR: 0, u: null, v: null, vo: 0 });
+const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
+/** 휴대폰이 보낸 것(pad-mini.js 의 in · hit)을 입력에 더함. 조작이 아니면 false */
+export function feed(q, m) {
+  if (m.t === 'in') { if ('vo' in m) q.vo = Math.max(0, num(m.vo, 1)); else if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } return true; }
+  if (m.t === 'hit') { if ('hold' in m) { q.hold = !!m.hold; if (m.hold) q.tap = true; } else if ('p' in m) q[m.n === 2 ? 'sR' : 'sL'] = num(m.p, 1); else q[m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; return true; }
+  return false;
+}
+/** 꺼내 쓰기: 누름과 돌린 만큼은 한 번만 */
+export function take(q) { const r = { ...q }; Object.assign(q, { act: false, act2: false, swing: false, tap: false, ax: 0, ay: 0, sL: 0, sR: 0 }); return r; }

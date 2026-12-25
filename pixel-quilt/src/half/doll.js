@@ -8,7 +8,8 @@ import { start as startPhysics, add, rigOf, body, World, S, DT, V, lerp, clamp, 
 import { poseOf, HOLD, blend, raise, lean } from './poses.js';
 import { Face, bones as faceBones, keys as faceKeys } from './face.js';
 import { Drawn, LOOK, loadDrawn, paint, still, moved as redraw } from './drawn.js';
-import { MODELS, TALL, idOf, isPic, plain } from './cats.js';
+import { MODELS, TALL, TINT, idOf, isPic, plain } from './cats.js';
+import { Dash, bend, fxOf, rootOf } from '../juice.js';
 import { loadGLB } from '../load-glb.js';
 import { performance as game } from '../pause.js';      // 잠깐 멈추면 고양이도 멈춤
 
@@ -31,6 +32,9 @@ export const stat = { ms: 0, steps: 0, face: 0, paint: 0 };   // 시험용: 물�
 const PX = 512;      // 그림판 가로세로
 /** 그 종류의 고양이 모두에게 표정을 정해 줌(미니게임 결과처럼 고양이를 직접 들고 있지 않은 곳에서) */
 export const feel = (kind, name, sec, over) => { for (const d of live) if (d.kind === kind) d.feel(name, sec, over); };
+/** 그 종류의 고양이에게 돌진 연출(juice.js) */
+export const dash = (kind, o) => { for (const d of live) if (d.kind === kind) d.dash(o); };
+export const hit = (kind, o) => { for (const d of live) if (d.kind === kind) d.hit(o); };
 
 // ───────── 얼굴 ─────────
 /** 동작 → 표정. 여러 개면 앞의 것 */
@@ -58,7 +62,7 @@ class HalfDoll extends THREE.Group {
       o.material = mat[n] ??= draw ? this.sheet() : new THREE.MeshStandardMaterial({ name: n, map: o.material.map, color: o.material.map ? '#fff' : o.material.color, roughness: eye ? .42 : .8 }); if (o.material.map) o.material.map.anisotropy = 4; if (draw) o.renderOrder = 1;
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (eye) for (const k of ['castShadow', 'receiveShadow']) Object.defineProperty(o, k, { get: () => false, set() {} });      // 눈알은 그림자를 안 만듦
     });
-    this.mats = Object.values(mat); this.face_ = this.newFace(); this.fb = faceRig(this.model); this.kids = this.B.Head.children; this.head0 = this.B.Head.position.clone(); for (const n in this.fb) if (n !== 'Head') this.B[n].matrixAutoUpdate = false; this.mood = 'base'; this.kept = 9; this.wish = null; this.target = null;
+    this.mats = Object.values(mat); this.bones.traverse((o) => { if (o.isSkinnedMesh && o.material === mat.Fur && (!this.skin || o.geometry.attributes.position.count > this.skin.geometry.attributes.position.count)) this.skin = o; }); this.face_ = this.newFace(); this.fb = faceRig(this.model); this.kids = this.B.Head.children; this.head0 = this.B.Head.position.clone(); for (const n in this.fb) if (n !== 'Head') this.B[n].matrixAutoUpdate = false; this.mood = 'base'; this.kept = 9; this.wish = null; this.target = null;
     this.mix = [['Idle_Loop', 0, 1]]; this.now = {}; this.arms = 0; this.m = { v: 0, air: 0, side: 1, vy: 0, top: 3 }; this.idx = live.n = (live.n || 0) + 1;
     this.wp = V(); this.wq = new THREE.Quaternion(); this.ws = V(); this.pp = V(); this.root0 = V(); this.squash = V(1, 1, 1); this.draw();
   }
@@ -82,8 +86,22 @@ class HalfDoll extends THREE.Group {
     if (this.matrixAutoUpdate) this.updateMatrix(); if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix);
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
-    const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; this.advance(clamp(dt, 0, .12)); }
-    this.show(); this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
+    const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; const q = clamp(dt, 0, .12); this.advance(q); this.juice(q, n); }
+    this.show(); if (this.ds) { const x = this.ds.matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); if (this.jb?.after.length) { for (const f of this.jb.after) f(); this.jb.after.length = 0; } this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
+  }
+  // ───────── 손맛(juice.js) ─────────
+  /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines·ghosts 끄거나 수} */
+  dash(o = {}) { this.ds = new Dash(o); this.top = 0; }
+  /** 맞음: {dir 밀리는 쪽, k 세기}. 널브러지지 않아도 몸이 기우뚱하고 부딪힌 자리에 빛줄기 */
+  hit({ dir = null, k = 1 } = {}) { this.wantHit = { dir, k }; }
+  juice(dt, now) {
+    const b = (this.jb ??= { wp: V(), fwd: V(0, 0, 1), shown: V(), after: [], skin: this.skin, tint: TINT[plain(this.model)] }); b.wp.copy(this.wp); b.shown.copy(this.wp); b.fwd.set(Math.sin(this.yaw || 0), 0, Math.cos(this.yaw || 0)); const H = b.H = TALL * this.s, R = (this.jr = this.parent ? rootOf(this) : null); if (!R?.isScene) { this.ds = null; return; }
+    const F = fxOf(R), c = this.c, fly = this.m.fly && c.mode === 'code', limp = c.mode !== 'code'; F.tick(now);
+    if (this.wantHit) { const { dir, k } = this.wantHit; this.wantHit = null; F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
+    if (limp && !this.wasLimp && !this.soft) { F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, 1.15); this.ds = new Dash({ k: .7, wind: .05, lines: false, ghosts: 4, dust: false, back: 0 }); } this.wasLimp = limp;
+    if (fly && !this.wasFly && !this.ds) F.puff(this.wp, 3, H, { k: .55 }); if (!fly && this.wasFly && !limp) { F.puff(this.wp, 7, H, { k: .8 }); F.stones(this.wp, 2, H, { k: .6 }); } this.wasFly = fly;
+    { const v = this.m.v; if (v > 2.3 && !fly && !limp && !this.ds && F.look.steps && Math.abs(this.m.vy) < .4) { if (now - (this.stepT || 0) > .19 || now < this.stepT) { this.stepT = now; F.puff(this.wp.clone().addScaledVector(b.fwd, -H * .12), 1, H, { dir: b.fwd.clone().negate(), k: .5, up: .35 }); } } }      // 달리는 발밑의 작은 먼지
+    if (this.ds) { const v = this.m.v; this.top = Math.max(this.top, v); if (this.ds.step(dt, F, b, H)) { if (this.ds.dust && !fly && !limp && v < this.top * .55 && this.top > 1.5) F.puff(this.wp, 4, H, { dir: b.fwd, k: .6 }); this.ds = null; } }
   }
   advance(dt) {
     const c = this.c, w = this.w, m = this.m, t0 = performance.now(), d = this.wp.clone().sub(this.pp).divideScalar(this.s); this.pp.copy(this.wp); if (dt <= 0) return;
@@ -146,11 +164,11 @@ function frozen(o) {
   b.traverse((x) => { if (x.isBone && x.name !== 'Head' && P[x.name] && o.fb[x.name]) { x.matrixAutoUpdate = false; x.matrix.copy(moved(o.fb[x.name], P[x.name])); } }); b.updateMatrixWorld(true);
   b.traverse((m) => { if (!m.isSkinnedMesh) return; const A = m.geometry.attributes.position, a = new Float32Array(A.count * 3), i0 = m.skeleton.bones.findIndex((x) => x.name === 'Head'); D.copy(m.skeleton.boneInverses[i0]).invert().multiply(H0); for (let i = 0; i < A.count; i++) m.applyBoneTransform(i, v.fromBufferAttribute(A, i)).applyMatrix4(D).toArray(a, i * 3); out.push(a); }); return out;
 }
-const ONE = V(1, 1, 1);
+const ONE = V(1, 1, 1), UP = V(0, 1, 0);
 
 /** felt-doll.js 의 makeFeltDoll 과 같은 모양을 돌려준다 */
 export function makeHalfDoll(rig, kind) {
   const o = new HalfDoll(kind), bob = new THREE.Group(); bob.position.set(0, .99, .02); o.add(bob); const no = () => {};
   const poseMix = (mix) => { o.mix = mix.filter((x) => x[2] > 0); if (!o.mix.length) o.mix = [['Idle_Loop', 0, 1]]; };
-  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), mugMat: (m) => (o.pen && m.name === 'Draw' ? o.painSheet() : null), portrait: () => o.portrait(), wide: MODELS[o.model].ears ? 1.24 : 1 };      // wide = 얼굴 사진을 이만큼 멀리서(귀가 옆으로 넓은 모래고양이)
+  return { object: o, B: o.B, poseMix, pose: (n, t) => poseMix([[n, t, 1]]), arms: (k) => { o.arms = k; }, feel: (...a) => o.feel(...a), dash: (a) => o.dash(a), hit: (a) => o.hit(a), look: (p) => o.look(p), lift: () => o.lift, swish: no, earFlick: no, setHeadSquash: (q) => o.squash.set(1 + q * .1, 1 - q * .15, 1 + q * .1), flash: (k) => { for (const m of o.mats) { m.emissive.setRGB(1, .97, .9); m.emissiveIntensity = k * .35; } }, ears: [], bob, tail: [], actions: {}, motion: rig.motion, kind, clips: rig.clips, doll: true, blender: true, half: true, tall: TALL, frozen: () => frozen(o), mugMat: (m) => (o.pen && m.name === 'Draw' ? o.painSheet() : null), portrait: () => o.portrait(), wide: MODELS[o.model].ears ? 1.24 : 1 };      // wide = 얼굴 사진을 이만큼 멀리서(귀가 옆으로 넓은 모래고양이)
 }

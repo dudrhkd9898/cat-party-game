@@ -8,6 +8,9 @@ import { soloTeam, watching } from './solo-team.js';
 import { CATS } from './title-cats.js';
 import { mix } from './pad-view.js';
 import { createLand, LAND_CSS } from './land.js';
+import { soloPad } from './solo-pad.js';
+import { askMotion } from './senses.js';
+import { shot } from './board-mini.js';
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const CSS = `
 html, body { margin: 0; height: 100%; background: #2a2348; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -29,22 +32,33 @@ body.phone #pad .kpad .bs button:nth-child(2) { width: 28cqh; right: calc(var(--
 body.phone #pad .kpad .ud button { right: auto; left: calc(var(--side) + 33cqh); width: 31cqh; } body.phone #pad .kpad .ud button:first-child { left: var(--side); }
 body.phone #pad .kpad.lanes .bs button:nth-child(1) { width: 30cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); } body.phone #pad .kpad.lanes .bs button:nth-child(2) { width: 37cqh; right: var(--side); bottom: var(--low); }
 #pad .menu .g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #pad .menu .sub { background: #5d5390; }
+body.classic #view .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+body.classic.playing #view { position: absolute; inset: 0; isolation: isolate; z-index: 0; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #2a2348; color: #fff4da; font: 20px 'Jua', sans-serif; z-index: 10; }`;
 document.head.append(Object.assign(document.createElement('style'), { textContent: LAND_CSS + CSS }));
 const phone = Q.has('phone') || matchMedia('(pointer: coarse)').matches; if (phone) { document.body.classList.add('phone'); createLand(document.body).append($('wrap')); }
 /** 안드로이드: 누를 때 전체 화면 + 가로 고정. 아이폰은 막혀 있어 돌려 그린 화면을 옆으로 쥐면 됨 */
 function full() { const E = document.documentElement, turn = () => window.screen.orientation?.lock?.('landscape').catch(() => {}); if (!phone) return; if (document.fullscreenElement) turn(); else E.requestFullscreen?.({ navigationUI: 'hide' }).then(turn).catch(() => {}); }
-/** o = {game INFO 이름, run 게임 함수, how 짧은 안내 [글…], keys 컴퓨터 조작 글, roles 고양이 대신 맡을 역할을 고르는 게임 [{v, b, c}], king 왕 사냥, teams 2대2(짝은 무작위)} */
-export async function soloPage({ game, run, how, keys, roles = null, king = false, teams = false }) {
+/** o = {game INFO 이름, run 게임 함수, how 짧은 안내 [글…], keys 컴퓨터 조작 글, roles 고양이 대신 맡을 역할을 고르는 게임 [{v, b, c}], king 왕 사냥, teams 2대2(짝은 무작위), classic 말판에 이어진 게임(휴대폰 여러 대로 하는 것과 같은 조작 화면 solo-pad.js 를 씀. roles 의 side = 그 역할이 있는 팀, me = 'king' | 'hunter')} */
+export async function soloPage({ game, run, how, keys, roles = null, king = false, teams = false, classic = false }) {
   const K = CATS.slice(0, 4), kinds = K.map((c) => c[0]), pad = $('pad'), fabrics = createFabrics(), rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true, kinds }); $('loading').remove(); window.__ready = true;
-  const pairs = (me) => { if (!teams) return {}; const L = kinds.filter((k) => k !== me).sort(() => (Q.has('seed') ? 0 : Math.random() - 0.5)); if (me) L.unshift(me); const T = [[L[0], L[1]], [L[2], L[3]]]; if (me && Math.random() < 0.5) T.reverse(); return { teams: T, extra: { teams: T } }; }, team = (P = {}) => soloTeam(game, { kinds, king: king ? kinds[0] : null, ...(P.teams && { teams: P.teams }) }), base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
+  const pairs = (me) => { if (!teams) return {}; const L = kinds.filter((k) => k !== me).sort(() => (Q.has('seed') ? 0 : Math.random() - 0.5)); if (me) L.unshift(me); const T = [[L[0], L[1]], [L[2], L[3]]]; if (me && Math.random() < 0.5) T.reverse(); return { teams: T, extra: { teams: T } }; }, team = (P = {}) => soloTeam(game, { kinds, king: king ? kinds[0] : null, ...(P.teams && { teams: P.teams }) }), old = (me, role) => {      // 말판에 이어진 게임에 넘길 것
+    const R = roles?.find((r) => r.v === role), P = pairs(me); if (R?.side != null && P.teams && P.teams[R.side].indexOf(me) < 0) { P.teams.reverse(); } const T = team(P); return { ...base, pad: null, human: null, kinds, manual: Q.has('still') && game === 'bell', teams: P.teams, ...(R?.side !== undefined && P.teams && { roles: { [me]: role } }), ...(king && { king: kinds[0], hunters: kinds.slice(1) }), team: T };
+  }, base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
+  if (classic && (Q.has('watch') || Q.has('still'))) { watching(true); for (;;) await run(old(null, null)); }
   if (Q.has('watch') || Q.has('still')) { if (!Q.has('pad')) watching(true); for (;;) { const me = Q.get('me') ? kinds[+Q.get('me')] : null, P = pairs(me); await run({ ...base, ...P, human: me, team: team(P) }); } }
-  let last = '';
+  const menu = (last) => `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`;
+  const pressed = () => new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; full(); askMotion(); ok(b.dataset.a); } }; });
+  let last = ''; const words = (r, me) => (Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.win ? (me ? (r.win.includes(me) ? '우리 팀이 이겼어요' : '상대 팀이 이겼어요') : '') : r && 'kingWin' in r && !r.text ? (r.kingWin ? '왕이 이겼어요' : '사냥꾼이 이겼어요') : r?.text || '');
+  if (classic) document.body.classList.add('classic');
+  for (; classic;) {
+    $('view').innerHTML = `<img class="still" src="${shot(game)}" alt="">`; pad.innerHTML = menu(last); const a = await pressed(); $('view').innerHTML = ''; const see = a === 'watch', r0 = roles?.find((r) => r.v === a), me = see ? null : roles ? kinds[r0.i ?? 0] : a, A = old(me, roles && a); watching(see); document.body.classList.add('playing');
+    const shut = me && soloPad(pad, A.team, me), r = await run(A); shut?.(); document.body.classList.remove('playing'); watching(false); last = words(r, me);
+  }
   for (;;) {
     const BP = pairs(null), back = team(BP); (async () => { for (;;) await run({ ...base, ...BP, human: null, pad: null, attract: true, team: back }); })();      // 고르는 동안 뒤에서 저절로 도는 판(소리 없음)
-    pad.innerHTML = `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`;
-    const a = await new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; full(); ok(b.dataset.a); } }; }); try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch { /* 센서 없음 */ }
+    pad.innerHTML = menu(last); const a = await pressed();
     back.stop = true; await new Promise((ok) => setTimeout(ok, 60)); watching(a === 'watch'); const me = a === 'watch' ? null : roles ? kinds[roles.find((r) => r.v === a).i] : a, P = pairs(me), r = await run({ ...base, ...P, human: me, team: team(P) }); watching(false);
-    last = Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.win ? (me ? (r.win.includes(me) ? '우리 팀이 이겼어요' : '상대 팀이 이겼어요') : '') : r?.text || '';
+    last = words(r, me);
   }
 }

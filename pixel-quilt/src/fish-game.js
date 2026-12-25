@@ -4,6 +4,7 @@
 // 넣은 물고기는 쟁반 밑에서 구불구불한 관을 따라 굴러 바구니로(2026-12-20). 움직이는 구멍·미닫이 칸막이는 더 짙은 색 + 오가는 홈.
 // 철망 덮개는 안이 잘 보이게 테두리만. 조작·휴대폰 화면은 미로 쟁반(maze-game.js)과 같음(MAZE_CSS 그대로 씀).
 // runFishGame()은 나중에 말판 2대2 룰렛에서 미로 쟁반 대신 부를 것: 끝나면 결과(이긴 팀·진 팀, 얻은 수, 정확도, MVP)를 돌려줌.
+import { fxOf, juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
@@ -225,7 +226,7 @@ export async function runFishGame(o) {
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   const mh = team ? createMiniHud(wrap, team, kinds, { names: false, demo: DEMO, zoom: 1.5 }) : null; if (mh) { hud.className = 'tg'; }
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); juiceLook(scene, { dust: '#fff2dc' }); const out = (tray, x, y, h) => tray.localToWorld(W(x, y, h));
   scene.background = new THREE.Color(0.62, 0.62, 0.62);
   // 갑판: 바닥·기계·레버·고양이를 한 묶음으로 → 폭풍 때 통째로 기울어짐(빛·카메라는 그대로)
   const deck = new THREE.Group(); scene.add(deck);
@@ -427,11 +428,11 @@ export async function runFishGame(o) {
             miniSfx('fish', e, M.S); if (team && !DEMO) onTeam(e); SC?.on(e);
             const tray = e.team != null ? machines[e.team].tray : null;
             if (e.type === 'press') pressFx[e.who] = nowMs;
-            if (e.type === 'hop') { const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
+            if (e.type === 'hop') { for (const k of teams[e.team]) cats[k].cat.doll.dash?.({ dir: W(0, 0, 1), air: true, k: 0.5, wind: 0.02, ghosts: 0, lines: false, dust: false }); const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
             if (e.type === 'land') burst(tray, W(e.x, e.y, 0.02), '#dddddd', 4, 0.012, 0.15);
             { const n = { catch: 'joy', fall: 'sad', wrong: 'wow' }[e.type]; if (n) for (const k of teams[e.team]) cats[k].cat.doll.feel?.(n, 2.2); }
-            if (e.type === 'fall') { LK.bossSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
-            if (e.type === 'catch') { LK.bossSee(e.team, true);
+            if (e.type === 'fall') { fxOf(scene).pop(out(tray, e.x, e.y, 0.05), 10, 0.5, { c: ['#ffffff', '#a9dcf2'], s: 0.035 }); LK.bossSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }
+            if (e.type === 'catch') { LK.bossSee(e.team, true); { const f = fxOf(scene), o = out(tray, e.x, e.y, 0.08); f.impact(o, 0.5, 1); f.pop(o, 14, 0.7, { c: ['#ffe27a', '#ffffff', FISH_TINT[e.team]], s: 0.03, up: 2.6 }); }
               burst(tray, W(e.x, e.y, 0.05), '#ffffff', 14, 0.02, 0.4); toast(e.team, `바구니로! 🐟 ${e.n}`, '#ffe27a'); shakeT = M.S.t;
               // 구멍으로 쏙 → 쟁반 밑 관을 따라 굴러 바구니로
               const rf = makeFishMesh(e.kind, M.S.trays[e.team].L.nK > 1); rf.visible = false; scene.add(rf);
@@ -447,6 +448,7 @@ export async function runFishGame(o) {
             if (e.type === 'storm') { stormAt = nowMs; if (!team) { toast(0, '🌊 폭풍!', '#9ad8ff'); toast(1, '🌊 폭풍!', '#9ad8ff'); } }
             if (e.type === 'gust') shakeT = M.S.t;   // 방향이 바뀔 때 화면이 한 번 덜컹
             if (e.type === 'drop') ringFx(tray, W(e.x, e.y, 0.01), 0.03, 0.12, '#ffffff', 0.4);
+            if (e.type === 'bump' && e.v > 0.9) { const b = M.S.trays[e.team].fish; if (b) fxOf(scene).impact(out(tray, b.x, b.y, 0.05), 0.2, 0.7); }
             if (e.type === 'bump') { const b = M.S.trays[e.team].fish; if (b) burst(tray, W(b.x, b.y, 0.04), '#ffffff', 3, 0.01, 0.12); }
             if (e.type === 'steam') { steam(0); steam(1); }
             if (e.type === 'swap') { if (!team) { toast(0, '🔁 레버 바꿔!', '#ffe27a'); toast(1, '🔁 레버 바꿔!', '#ffe27a'); } swapAt = nowMs; buildPad(true); }

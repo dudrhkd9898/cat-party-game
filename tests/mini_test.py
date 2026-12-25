@@ -1,6 +1,6 @@
 """미니게임을 휴대폰 여러 대로(뜨거운 군고구마, 바다 뗏목, 방울 훔치기, 물고기 선별 기계, 종이배, 안개 미로, 덤불 숨바꼭질): 빌드된 game/title.html(TV) + 가상 휴대폰 3대(빈자리는 컴퓨터 고양이).
 시연 → 모두 준비하면 건너뜀 → 자기 휴대폰으로 자기 고양이만 움직임 → 버튼 → 끊기면 컴퓨터가 대신 → 다시 들어오면 이어서 → 사람끼리 등수와 체력을 확인한다.
-실행(저장소 맨 위): python tests/mini_test.py   (먼저 pixel-quilt/tools/build-tv.sh. 하나만: … mini_test.py potato|raft|bell|fish|boat|fog|hide)"""
+실행(저장소 맨 위): python tests/mini_test.py   (먼저 pixel-quilt/tools/build-tv.sh. 하나만: … mini_test.py potato|raft|bell|dog|fish|boat|fog|hide)"""
 import asyncio, sys
 from playwright.async_api import async_playwright
 from title_join_test import OUT, Q, serve
@@ -182,6 +182,38 @@ async def bell():
         await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); check("사람끼리 등수와 체력", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.kind + p.stam).join()"), "p110,p09")
         await ph[0].wait_for_function("!document.querySelector('.mn .mic')?.offsetParent", timeout=30000); check("끝나면 마이크 버튼도 없음", True, True)
         print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}", flush=True); await b.close(); return not bad and not errs
+async def dog():
+    """잠든 강아지의 간식(mini-kit.js 로 만든 게임이 말판에 이어지는지): 휴대폰 2대. 장면별 시연 → 준비 → 자기 고양이만 → 톡·꾹 때리기 → 끊기면 컴퓨터 → 등수와 체력"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=ARGS); errs = []; bad = []; T = "window.__mini"; S = f"{T}.S"; P = f"{S}.players"
+        def check(name, got, want): print(("통과" if got == want else "실패"), "[dog]", name, got, flush=True); bad.extend([] if got == want else [name])
+        tv = await (await b.new_context(viewport={"width": 640, "height": 360})).new_page(); tv.on("pageerror", lambda e: errs.append(str(e)))
+        await tv.goto(f"http://127.0.0.1:8080/game/title.html?{Q}&q=1&lay=0&seed=5&mini=dog&intro=0"); await tv.wait_for_function("window.__ready && !document.getElementById('join').hidden", timeout=90000)
+        url = f"http://127.0.0.1:8080/game/join.html?room={await tv.evaluate('window.__room.code')}&{Q}"; ph = []
+        for _ in range(2):
+            g = await (await b.new_context(viewport={"width": 760, "height": 390}, is_mobile=True, has_touch=True)).new_page(); await g.add_init_script("try { localStorage.setItem('catparty-face', 'pic') } catch { /* 저장 못 함 */ }"); g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(url); await g.wait_for_function("window.__join.state === 'in'", timeout=30000); ph.append(g)
+        for g in ph: await g.click("#ready")
+        await tv.wait_for_function("document.getElementById('tv').classList.contains('len')", timeout=60000); await tv.wait_for_timeout(1500); await ph[0].click("#start"); await tv.wait_for_function(T, timeout=240000)
+        for g in ph: await g.wait_for_function("document.querySelector('.mn .ok')?.offsetParent", timeout=60000)
+        check("고양이 넷(빈자리는 컴퓨터)", await tv.evaluate(f"{P}.map((p) => p.kind).join()"), "p0,p1,c0,c1"); check("시연 중", await tv.evaluate(f"{T}.phase"), "demo"); await ph[0].screenshot(path=str(OUT / "pad_dog_how.png")); seen = []
+        for i in range(5):      # 장면마다 짚는 순간에 멈추는지
+            await tv.wait_for_function(f"document.querySelector('.dots i:nth-child({i + 1})')?.classList.contains('on') && !document.querySelector('.mh .look').hidden", timeout=120000); await tv.screenshot(path=str(OUT / f"dog_demo_{i}.png")); seen.append(await tv.evaluate("document.querySelector('.beat').textContent"))
+        check("시연 다섯 장면", len(set(seen)), 5); print("   ", seen)
+        await asyncio.gather(*[g.evaluate("document.querySelector('.mn .ok').click()") for g in ph]); await tv.wait_for_function(f"{T}.phase === 'go'", timeout=120000)
+        for g in ph: await g.wait_for_function("document.querySelector('.mn.play .stick')?.offsetParent", timeout=30000)
+        check("새 판은 처음부터", await tv.evaluate(f"{S}.t < 5 && {S}.dur === 75"), True)
+        # 확인하는 동안: 강아지는 자고, 둘은 가운데, 컴퓨터는 구석
+        await tv.evaluate(f"(() => {{ const S = {S}, q = S.players; S.dur = 1e9; S.snacks.length = 0; Object.assign(q[0], {{ x: -0.4, y: -0.3, face: 0, links: 5 }}); Object.assign(q[1], {{ x: 0.0, y: -0.3, links: 6 }}); window.__hits = []; window.__iv = setInterval(() => {{ S.noise = 0; S.snacks.length = 0; Object.assign(q[2], {{ x: -2.8, y: -1.6, st: 'run', ch: null }}); Object.assign(q[3], {{ x: 2.8, y: -1.6, st: 'run', ch: null }}); }}, 20); const s = {T}.G.step; }})()")
+        one = ph[0].locator(".mn .one"); await one.dispatch_event("pointerdown"); await one.dispatch_event("pointerup"); await tv.wait_for_function(f"{P}[1].links === 5", timeout=30000); check("톡 = 한 개", True, True); await tv.screenshot(path=str(OUT / "dog_play.png")); await ph[0].screenshot(path=str(OUT / "pad_dog.png"))
+        await tv.wait_for_function(f"{P}[1].st === 'run' && {P}[1].safe < {S}.t", timeout=60000); await tv.evaluate(f"(() => {{ const q = {P}; Object.assign(q[0], {{ x: -0.4, y: -0.3, face: 0 }}); Object.assign(q[1], {{ x: 0.0, y: -0.3, vx: 0, vy: 0 }}); }})()")
+        await one.dispatch_event("pointerdown"); await tv.wait_for_function(f"{P}[0].lv === 3", timeout=60000); await one.dispatch_event("pointerup"); await tv.wait_for_function(f"{P}[1].links === 2", timeout=30000); check("꾹 = 세 개", True, True)
+        box = await ph[1].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2; await tv.wait_for_function(f"{P}[1].st === 'run'", timeout=60000); a = await tv.evaluate(f"[{P}[0].x, {P}[1].x]")
+        await ph[1].mouse.move(cx, cy); await ph[1].mouse.down(); await ph[1].mouse.move(cx + 80, cy); await tv.wait_for_function(f"{P}[1].x > {a[1]} + 0.3", timeout=60000); check("자기 고양이만 오른쪽으로", abs(await tv.evaluate(f"{P}[0].x") - a[0]) < 0.12, True); await ph[1].mouse.up()
+        await ph[1].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(1)", timeout=60000); await tv.evaluate("clearInterval(window.__iv)"); a = await tv.evaluate(f"[{P}[1].x, {P}[1].y]"); await tv.wait_for_function(f"Math.hypot({P}[1].x - {a[0]}, {P}[1].y - {a[1]}) > 0.3", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
+        await ph[1].goto(url); await ph[1].wait_for_function("document.querySelector('.mn.play')", timeout=40000)
+        await tv.evaluate(f"(() => {{ const S = {S}; S.players[1].links = 50; S.dur = S.t + 0.3; }})()"); await tv.wait_for_function(f"{T}.phase === 'end'", timeout=60000); await tv.wait_for_timeout(900); await tv.screenshot(path=str(OUT / "dog_end.png"))
+        await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); check("사람끼리 등수와 체력", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.kind + p.stam).join()"), "p110,p09")
+        print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}", flush=True); await b.close(); return not bad and not errs
 TEAMS = ["fish", "boat", "fog", "hide"]
-async def both(): return all([await f() for f in ([main] if "potato" in sys.argv else []) + ([raft] if "raft" in sys.argv else []) + ([bell] if "bell" in sys.argv else []) + [lambda g=g: team(g) for g in TEAMS if g in sys.argv] or [main, raft, bell] + [lambda g=g: team(g) for g in TEAMS]])
+async def both(): return all([await f() for f in ([main] if "potato" in sys.argv else []) + ([raft] if "raft" in sys.argv else []) + ([bell] if "bell" in sys.argv else []) + ([dog] if "dog" in sys.argv else []) + [lambda g=g: team(g) for g in TEAMS if g in sys.argv] or [main, raft, bell, dog] + [lambda g=g: team(g) for g in TEAMS]])
 if __name__ == "__main__": serve(both)

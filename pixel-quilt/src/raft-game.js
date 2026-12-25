@@ -3,6 +3,7 @@
 // 2판: 판자를 칸 단위로 그림(상어가 줄을 따라 한 칸씩 씹고, 큰 물고기가 떨어진 칸을 부숨), 뗏목이 바다 물결에 맞춰 늘 출렁임,
 //      파도 = 말려 오는 물마루 + 물보라 + 뗏목이 들렸다 놓임, 큰 너울 뒤 떠다니는 판자.
 // runRaftGame()은 말판(board-game.js) 개인전 룰렛에서도 불러 씀: 끝나면 등수(1등부터) 고양이 이름을 돌려줌.
+import { fxOf, juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { createScenes, frac } from './mini-scenes.js';
@@ -58,7 +59,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   hud.innerHTML = '<div class="cbig" style="font-size:22px">바다로 나가는 중…</div>';
   const mh = team ? createMiniHud(wrap, team, kinds, { zoom: 1.7 }) : null; if (mh) hud.remove();
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(), way = (a) => W(Math.cos(a), Math.sin(a)); juiceLook(scene, { dust: '#f4fbff', stone: '#bfe9f2' });
   const R = await buildRaftScene(scene, { touch: TOUCH }); U = R.U;
   const { raftG, info } = R, RI = info.raft, SEA_Z = info.sea_z, X0 = RI.x0, Y0 = RI.y0;
   fit();
@@ -350,7 +351,10 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       if (e.type === 'splash') { splash(e.x, e.y, 1.1); if (e.who === human) pop('풍덩!', '#bfeeff'); }
       if (e.type === 'ghost') { pop(`👻 ${NAMES[e.who]} 물귀신이 됐다`, '#dff6ff'); }
       if (e.type === 'hop') { splash(e.x, e.y, 0.7); }
-      if (e.type === 'pushHit') { const q = P(e.target); burst(q.x, q.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
+      if (e.type === 'push') cats[e.who].dash?.({ dir: way(p.face), k: 0.75, wind: 0.04 });
+      if (e.type === 'pushHit') { const a = P(e.who), b = P(e.target); cats[e.target].hit?.({ dir: way(Math.atan2(b.y - a.y, b.x - a.x)), k: 1 }); shakeT = G.S.t - 0.2; const q = P(e.target); burst(q.x, q.y, 0.25, '#ffffff', 6, 0.02, 0.25); }
+      if (e.type === 'jump') cats[e.who].dash?.({ dir: W(0, 0, 1), air: true, k: 0.4, wind: 0, ghosts: 3, lines: false });
+      if (e.type === 'smallHit' || e.type === 'ripHit') cats[e.who].hit?.({ k: 0.5 });
       if (e.type === 'bump') burst(e.x, e.y, 0.2, '#ffffff', 3, 0.015, 0.15, 0.4);
     }
     function frame() {

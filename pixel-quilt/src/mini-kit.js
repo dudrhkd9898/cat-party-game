@@ -21,11 +21,14 @@ import { createPace } from './mini-pace.js';
 import { createMiniHud, INFO } from './mini-hud.js';
 import { createFlow, miniSfx, miniLoop } from './mini-sfx.js';
 import { icon, iconPath } from './mini-icons.js';
+import { createScenes, frac } from './mini-scenes.js';
 import { mix as num } from './pad-view.js';
 import { en } from './en-glyph.js';
 import { createMotion } from './game/motion.js';
 import { inside } from './land.js';
 import { createPole } from './pole-button.js';
+import { fxOf, juiceLook } from './juice.js';
+import './senses.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), rad = THREE.MathUtils.degToRad;
@@ -60,7 +63,7 @@ function createInput(pad, kind, color) {
   const M = createMotion(); on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const v = clamp01((r.mag - 2) / 18), n = performance.now() / 1000; if (v >= peak || n - peakT > 0.22) { peak = v; peakT = n; } if (r.mag > 9 && was <= 9 && n - last > 0.09) { last = n; st.shakes++; } was = r.mag; });
   const old = pad?.innerHTML, poles = []; let el = null, B = [];
   if (pad) {
-    pad.innerHTML = lanes ? `<div class="kpad lanes"><div class="ud"><button data-b="up" aria-label="왼쪽 줄로">${icon('left')}</button><button data-b="down" aria-label="오른쪽 줄로">${icon('right')}</button></div><div class="bs two"><button data-b="act"></button><button data-b="act2"></button></div></div>` : `<div class="kpad"><div class="stick"><div class="knob"></div></div><div class="bs"><button data-b="act"></button><button data-b="act2" hidden></button></div></div>`; el = pad.firstChild; el.style.setProperty('--me', color); B = [...el.querySelectorAll('.bs button')];
+    pad.innerHTML = lanes ? `<div class="kpad lanes"><div class="ud"><button data-b="up" aria-label="왼쪽 줄로">${icon('left')}</button><button data-b="down" aria-label="오른쪽 줄로">${icon('right')}</button></div><div class="bs two"><button data-b="act"></button><button data-b="act2" class="by-shake"></button></div></div>` : `<div class="kpad"><div class="stick"><div class="knob"></div></div><div class="bs"><button data-b="act"></button><button data-b="act2" hidden></button></div></div>`; el = pad.firstChild; el.style.setProperty('--me', color); B = [...el.querySelectorAll('.bs button')];
     const s = el.querySelector('.stick'), knob = el.querySelector('.knob'); if (s) {
       const mv = (e) => { const [px, py, w] = inside(s, e.clientX, e.clientY), R = w / 2; let x = (px - R) / R / 0.72, y = (py - R) / R / 0.72; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } sx = x; sy = -y; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; }, up = (e) => { if (e.pointerId === id) { id = null; sx = sy = 0; knob.style.transform = ''; } };
       on(s, 'pointerdown', (e) => { id = e.pointerId; try { s.setPointerCapture(id); } catch { /* 시험 */ } mv(e); e.preventDefault(); }); on(s, 'pointermove', (e) => { if (e.pointerId === id) mv(e); }); on(s, 'pointerup', up); on(s, 'pointercancel', up); }
@@ -94,7 +97,7 @@ function createBits(scene, max = 240) {
 
 const SEEN = new Set();      // 컷신은 게임마다 처음 한 번만
 export async function runMini(o, D) {
-  const { host, pad = null, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, dur, manual = false, attract = false, team } = o, LOOK = team.look, info = INFO[D.game];
+  const { host, pad = null, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, dur, manual = false, attract = false, team } = o, LOOK = team.look, info = INFO[D.game], DEMO = !!team.demo && !o.again && !attract;      // DEMO = 말판에서 할 때의 시연(다 보면 같은 게임을 again 으로 다시 부름)
   if (!document.getElementById('mkcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mkcss', textContent: CSS }));
   const G = D.rules(kinds, { seed, dur, human, ...o.extra }), S = G.S, mem = {}, wrap = document.createElement('div'); wrap.className = 'mk'; host.append(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; wrap.append(renderer.domElement);
@@ -103,7 +106,7 @@ export async function runMini(o, D) {
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
-    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, get cam() { return cam; }, get t() { return clock; }, get ocean() { return ocean; },
+    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, get touch() { return matchMedia('(pointer: coarse)').matches; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, get cam() { return cam; }, get t() { return clock; }, get ocean() { return ocean; },
     /** 색 하나로 칠한 모양(소품과 같은 재질) */
     mesh(g, hex, ao = 1) { const m = new THREE.Mesh(tinted(g, hex, ao), mat); m.castShadow = m.receiveShadow = true; return m; },
     prop: (set, name) => prop(set, name, mat),
@@ -138,6 +141,10 @@ export async function runMini(o, D) {
     },
     feel(kind, name, sec, over) { K.cats[kind].doll.feel?.(name, sec, over); },
     look(kind, at) { K.cats[kind].doll.look?.(at); },
+    /** 손맛(juice.js): 돌진 {dir 규칙의 방향(라디안), k 세기, …}, 맞음 {dir 밀리는 쪽, k} */
+    dash(kind, { dir = null, ...x } = {}) { K.cats[kind].doll.dash?.({ ...x, dir: dir == null ? null : W(Math.cos(dir), Math.sin(dir)) }); },
+    hit(kind, { dir = null, k = 1 } = {}) { K.cats[kind].doll.hit?.({ k, dir: dir == null ? null : W(Math.cos(dir), Math.sin(dir)) }); },
+    get fx() { return fxOf(scene); }, juice: (x) => juiceLook(scene, x),
     /** 어질어질 별 */
     dizzy(kind, k) { const c = K.cats[kind]; dizzy.set(c.i, headTop(c.head, (D.size ?? 0.5) * 0.42, tmp), k, clock, cam, 0.17, 0.032); },
     /** 땅에 붙는 고리(고양이 이름표 색) */
@@ -162,14 +169,17 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
-  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud }); K.flash = (n) => mh?.flash(n); const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
-  let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
+  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
+  let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : DEMO ? 'demo' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
-  const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && team.read(k)) || D.bot(G, k, mem[k] ??= {}); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); } S.events.length = 0; };
+  /** 휴대폰에서 온 조작(말판). 톡 누른 것은 눌렀다 뗀 것이 한꺼번에 와도 놓치지 않음(tap) */
+  const phone = (k) => { const r = team.read(k); if (!r) return null; if (r.tap) r.act = true; r.shakes = +!!r.act + +!!r.swing; return rot(r); };
+  const pads = () => { if (!team.demo || !D.buttons || phase === 'demo') return; for (const p of S.players) if (LOOK[p.kind].slot != null) { team.button(p.kind, D.buttons(p, S), { sneak: info.sneak }); if (phase === 'count') team.read(p.kind); } };
+  const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && phone(k)) || D.bot(G, k, mem[k] ??= {}); if (SC && phase === 'demo') q[k] = SC.input(k, q[k]); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); if (phase === 'demo') SC?.on(e); } S.events.length = 0; };
   const draw = (dt) => { clock += dt; U.uT.value = clock; if (phase === 'intro') { introT += dt; if (view.intro(introT, dt) || skip) { phase = 'count'; t0 = performance.now(); wrap.classList.remove('intro'); off.forEach((f) => f()); view.introEnd?.(); view.draw(0); } } else view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; const V = view.views?.(); if (V) { const w = wrap.clientWidth, h = wrap.clientHeight; for (const q of V) { q.pre?.(); ocean.render(renderer, scene, q.cam, { x: 0, y: Math.round((1 - q.y - q.h) * h), w, h: Math.round(q.h * h) }); } renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h); } else ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
-  const hud = () => { if (attract || phase === 'intro') return;
+  const hud = () => { if (attract || phase === 'intro') return; pads();
     const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = view.left ? view.left() : S.dur - S.t; flow(phase, { count, left });
-    mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z), view.screen ? view.screen(tmp) : tmp.project(cam); } });
+    mh.draw({ phase, scene: SC?.view, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z), view.screen ? view.screen(tmp) : tmp.project(cam); } });
     if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })));
   };
   return new Promise((ok) => {
@@ -177,9 +187,11 @@ export async function runMini(o, D) {
     addEventListener('resize', fit); const size = new ResizeObserver(() => fit()); size.observe(wrap);
     function frame() {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || S.over || ((!SC || SC.done) && now - t0 > team.demo * 1000 / team.speed)) { close(); ok(runMini({ ...o, seed: seed + 1, again: true, roles: team.begin() }, D)); return; } }
+      if (phase === 'demo') { acc += SC ? SC.tick(dt) : dt; while (acc >= 1 / 60) { if (SC?.hold) { acc = 0; break; } acc -= 1 / 60; tick(1 / 60); if (S.over) break; } }
       if (phase === 'count' && (attract || (now - t0) * team.speed > 2400)) { phase = 'go'; input?.take(); }
       if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.win ? result.win : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
-      draw(dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
+      draw(phase === 'demo' && SC?.hold ? 0 : dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
     }
     // 한 장씩 찍기(시험용): skip(초) = 그만큼 돌리고 마지막 4초는 그리며 감
     window.__mini = { G, S, K, view, get phase() { return phase; }, end() { S.t = S.dur - 0.01; }, skip(sec, show = 4) { phase = 'go'; const n = Math.round(sec * 60); for (let i = 0; i < n && !S.over; i++) { tick(1 / 60); if (n - i < show * 60 && i % 3 === 2) { if (window.__clock != null) window.__clock += 0.05; draw(0.05); } } hud(); }, step(dt = 0.05) { if (window.__clock != null) window.__clock += dt; tick(dt / 3); tick(dt / 3); tick(dt / 3); draw(dt); hud(); }, draw, hud, tick };
