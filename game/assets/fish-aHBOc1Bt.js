@@ -1,0 +1,1 @@
+import"./modulepreload-polyfill-P2Xu9kJm.js";import{t as e}from"./solo-page-CaWSaDxF.js";import{i as t}from"./fish-game-yt18-MzN.js";e({game:`fish`,run:t,classic:!0,teams:!0,roles:[{v:`x`,b:`좌우 레버`,c:`#3f7fc4`,side:null},{v:`y`,b:`앞뒤 레버`,c:`#c9573f`,side:null}],how:[`둘이 레버를 하나씩 잡고 쟁반을 기울여요.`,`물고기를 흰 테 구멍에 넣으면 한 마리예요.`,`같이 톡을 누르면 물고기가 튀어올라요.`],keys:`방향키로 레버를 밀고 스페이스로 톡`});
