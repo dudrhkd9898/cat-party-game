@@ -131,6 +131,6 @@ async function build(K) {
     },
   };
 }
-export const runCatnipGame = (o) => runMini({ ...o, extra: { king: o.team.king || o.kinds[0] } }, { game: 'catnip', size: SIZE, rules: createCatnip, bot: catnipBot, build,
+export const runCatnipGame = (o) => runMini({ ...o, extra: { king: o.team.king || o.kinds[0] } }, { game: 'catnip', size: SIZE, crowd: 1.9, rules: createCatnip, bot: catnipBot, build,
   buttons: (p, S) => (p.king ? [{ mode: 'throw', i: 'balloon', left: p.st === 'wet' ? p.until - S.t : p.st === 'refill' ? N.REFILL - (p.fill || 0) : Math.max(0, p.cd - S.t), of: p.st === 'wet' ? N.WET : p.st === 'refill' ? N.REFILL : N.CD }, { mode: 'big', i: 'splat', hot: p.big >= 1, left: (1 - p.big) * N.BIG_T, of: N.BIG_T }] : [{ mode: 'dig', i: 'grab' }, { mode: 'hit', i: 'paw', left: Math.max(0, p.cd - S.t), of: N.PCD }]),
   result: (G) => { const r = G.result(); return { ...r, text: r.kingWin ? '왕이 이겼어요' : '사냥꾼들이 이겼어요' }; } });

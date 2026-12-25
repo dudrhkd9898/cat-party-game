@@ -8,6 +8,7 @@
 // 좌표: 규칙의 (x, y) → three (x, 높이, -y)
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import * as THREE from 'three';
+import { crowd } from './half/cats.js';
 import { makeUniforms } from './camp-scene.js';
 import { dayColors, SEA_LOOK } from './raft-scene.js';
 import { plainAO } from './hide-scene.js';
@@ -73,8 +74,8 @@ export async function runMini(o, D) {
     /** 해·하늘빛·보조빛. area = 그림자가 덮는 반쪽 m */
     light({ at = [-3.6, 8, 3.4], sun = 2.5, sky = 1.35, fill = 0.4, area = 5, warm = '#fff3d2' } = {}) { const L = new THREE.DirectionalLight(warm, sun), H = new THREE.HemisphereLight('#e9f1ff', '#f0d6b8', sky), F = new THREE.DirectionalLight('#cfe0f4', fill); L.position.set(...at); F.position.set(4, 5, 5); L.castShadow = true; L.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); L.shadow.radius = 4; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.014; Object.assign(L.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 0.5, far: 30 }); scene.add(L, L.target, H, F); return { sun: L, hemi: H, fill: F }; },
     /** 바다(바다 부품). y 물 높이, size [가로, 세로], center [x, z], far = 먼 바다가 녹아드는 색(원근 카메라에서 수평선까지 보일 때) */
-    sea({ y = -0.2, size = [24, 20], center = [0, 0], step = 0.08, sun = [-3.6, 8, 3.4], waves, look = {}, far = null } = {}) {
-      const FAR = [1e4, 2e4], sheet = new THREE.PlaneGeometry(size[0], size[1], Math.round(size[0] / step), Math.round(size[1] / step)); sheet.rotateX(-Math.PI / 2); if (far) { const q = sheet.attributes.position, wide = (v, h) => { const u = Math.max(0, Math.abs(v) - h * 0.72); return Math.sign(v) * (Math.abs(v) + u * u * 2.4); }; for (let i = 0; i < q.count; i++) q.setXYZ(i, wide(q.getX(i), size[0] / 2), 0, wide(q.getZ(i), size[1] / 2)); }      // 가장자리를 멀리 늘려 수평선까지
+    sea({ y = -0.2, size = [24, 20], center = [0, 0], step = 0.08, sun = [-3.6, 8, 3.4], waves, look = {}, far = null, cut = false } = {}) {
+      const FAR = [1e4, 2e4], sheet = new THREE.PlaneGeometry(size[0], size[1], Math.round(size[0] / step), Math.round(size[1] / step)); sheet.rotateX(-Math.PI / 2); if (far) { const q = sheet.attributes.position, wide = (v, h) => { const u = Math.max(0, Math.abs(v) - h * 0.72); return Math.sign(v) * (Math.abs(v) + u * u * 2.4); }; for (let i = 0; i < q.count; i++) q.setXYZ(i, wide(q.getX(i), size[0] / 2), 0, cut && q.getZ(i) > 0 ? q.getZ(i) : wide(q.getZ(i), size[1] / 2)); }      // 가장자리를 멀리 늘려 수평선까지(cut = 앞쪽 끝은 잘린 그대로: 물의 옆면을 보일 때)
       ocean = createOcean({ geometry: sheet, center, y, scale: 0.125, sea: waves || [[30, 20, 0.3, 0.3], [75, 12, 0.17, 0.28], [-15, 7, 0.1, 0.24], [125, 4.5, 0.06, 0.18], [50, 3, 0.03, 0.12]], ...SEA_LOOK, finish: far && farFinish(far), scattered: 0, softFoam: 13, waveShading: 1, contactSize: 0.22, contactFlat: 0.2, shoreFoam: 0.45, shoreWash: 0.05, under: { color: new THREE.Color('#58c0c4'), hide: unseen }, detailFade: FAR, dark: FAR, scatterFade: FAR, sparkleDist: 1e4, marks: 16, ...look }); ocean.setMarks([]);
       ocean.setSun(new THREE.Vector3(...sun).normalize(), new THREE.Color('#fff3dc')); scene.add(ocean.mesh); scene.background = new THREE.Color('#4fb4ba'); sp = createSplasher(ocean, scene); return ocean;
     },
@@ -132,6 +133,7 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
+  if (D.crowd) crowd(Object.values(K.cats).map((c) => c.doll.object), D.crowd);      // 고양이끼리 닿으면 몸이 밀림. 보이는 몸만
   view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); hint = mh?.tip; const flow = attract ? () => {} : createFlow(D.game, false), input = human ? PADS[D.own?.name || 'stick'](pad, LOOK[human].color, K) : null; if (!human && pad) pad.innerHTML = '';
   let phase = view.intro && !attract && !manual && (team.demo ? DEMO && team.scenes : !SEEN.has(D.game)) ? 'intro' : DEMO ? 'demo' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.own) return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };

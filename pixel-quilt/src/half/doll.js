@@ -83,7 +83,7 @@ class HalfDoll extends THREE.Group {
   face() { const f = V(0, 0, 1).applyQuaternion(this.wq); if (Math.hypot(f.x, f.z) > .05) this.yaw = Math.atan2(f.x, f.z); this.yaw ??= 0; }
   /** 화면을 그리려고 자리를 계산할 때마다 불림. 한 화면에 여러 번 불려도 시간이 안 흘렀으면 물리는 한 번만 */
   updateMatrixWorld(force) {
-    if (this.busy) return super.updateMatrixWorld(force);
+    this.shownNow = this.visible && this.parent?.visible !== false; if (this.busy) return super.updateMatrixWorld(force);
     if (this.matrixAutoUpdate) this.updateMatrix(); if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix);
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
@@ -118,6 +118,7 @@ class HalfDoll extends THREE.Group {
     const moving = Math.abs(d.y) / T > .35; if (limp && c.mode === 'code') this.knock(); else if (!limp && c.mode !== 'code') { c.root.x += 0; c.rise(has('LayToIdle') > 0 ? .75 : .32); }
     const h = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw), tilt = h.invert().multiply(this.wq); let boost = 1; for (const [k, , x] of this.mix) if (HOLD[k]) boost = Math.max(boost, 1 + (HOLD[k] - 1) * x / sum); if (this.arms > .3) boost = Math.max(boost, 5);
     c.boost = { uaL: boost, faL: boost, uaR: boost, faR: boost }; w.fx = c.root.x; w.fz = c.root.z;
+    if (this.crowd) this.touch(T);
     for (let i = 0; i < N; i++) {
       c.root.x += d.x / N; c.root.y += d.y / N; c.root.z += d.z / N; c.yaw = y0 + dy * (i + 1) / N; c.sqT = 1;
       if (c.mode === 'code') {
@@ -128,6 +129,24 @@ class HalfDoll extends THREE.Group {
     }
     for (const k in this.now) if (!this.mix.some((x) => x[0] === k)) delete this.now[k];
     stat.ms += performance.now() - t1; stat.steps += N;
+  }
+  /**
+   * 고양이끼리 닿음(2026-12-25 사용자): 가까운 고양이와 몸통·머리가 서로 밀려 기우뚱한다. 보이는 몸만 건드리고 자리(wp)는 읽기만 하므로 규칙·거리·승부는 달라지지 않는다.
+   * this.crowd = {list 같은 판의 고양이들, k 세기}. 상대의 부위는 world = wp + s·(부위 − root) 로 내 물리 세계에 옮겨 본다
+   */
+  touch(dt) {
+    const c = this.c, s = this.s, code = c.mode === 'code', k = this.crowd.k; this.met ??= new Map();
+    for (const o of this.crowd.list) {
+      if (o === this || !o.c || !o.shownNow || o.ghost || this.ghost || Math.abs(o.wp.y - this.wp.y) > 1.1 * s) continue; const gap = Math.hypot(o.wp.x - this.wp.x, o.wp.z - this.wp.z) / s, was = this.met.get(o) || { gap, k: 0, t: 0 }; this.met.set(o, was); was.t -= dt;
+      const close = clamp((was.gap - gap) / dt, 0, 6); was.v = lerp(was.v || 0, close, 1 - Math.exp(-dt * 20)); was.gap = gap; if (gap > 1.7) { was.k = 0; continue; }
+      let dir = V(this.wp.x - o.wp.x, 0, this.wp.z - o.wp.z); if (dir.length() < 1e-3) dir.set(this.idx > o.idx ? 1 : -1, 0, 0); dir.normalize();
+      if (code && gap < NEAR && was.v > 1.1 && was.t <= 0) { was.t = .6; const p = Math.min(1.25, clamp(was.v / 3.2, .3, 1) * k); c.stagger(dir, .75 * p); c.kick(-1.1 * p); }      // 달려와 부딪히는 순간 한 번
+      let deep = 0, n = V(); for (const a of TOUCH) { const A = c.b[a].worldCom(); for (const b of TOUCH) {
+        const B = o.c.b[b].worldCom(), x = A.x - c.root.x + (this.wp.x - o.wp.x - o.s * (B.x - o.c.root.x)) / s, y = A.y - c.root.y + (this.wp.y - o.wp.y - o.s * (B.y - o.c.root.y)) / s, z = A.z - c.root.z + (this.wp.z - o.wp.z - o.s * (B.z - o.c.root.z)) / s, L = Math.hypot(x, y, z), pen = SHELL[a] + SHELL[b] - L; if (pen <= 0) continue;
+        if (code) { if (a !== 'pelvis') { deep = Math.max(deep, pen); n.x += x / (L || 1) * pen; n.z += z / (L || 1) * pen; } } else { const f = Math.min(pen, .3) * 42 * k * dt * c.b[a].mass(); c.b[a].applyImpulse({ x: x / (L || 1) * f, y: Math.max(0, y / (L || 1)) * f * .5, z: z / (L || 1) * f }, true); } } }
+      was.k = lerp(was.k, Math.min(deep, .35), 1 - Math.exp(-dt * 12)); if (!code || was.k < .01) continue;      // 힘은 부드럽게 들어가고 한도가 있음(떨림 막기)
+      if (n.lengthSq() > 1e-6) dir = n.normalize(); const ax = V(dir.z, 0, -dir.x), q = was.k * k * clamp(1.4 - (c.tl.x * ax.x + c.tl.z * ax.z) / .22, 0, 1); c.tw.addScaledVector(ax, q * 30 * dt); for (const [m, f] of [['chest', 60], ['head', 95]]) { const w = c.b[m].angvel(); c.b[m].setAngvel({ x: w.x + ax.x * q * f * dt, y: w.y, z: w.z + ax.z * q * f * dt }, true); }
+    }
   }
   /** 맞음: 밀려나는 자리는 게임 규칙이 정하고, 온몸이 그 줄에 묶인 채 물리로 널브러짐 */
   knock() { const c = this.c, v = c.pv, L = Math.hypot(v.x, v.z), d = L > .4 ? V(v.x / L, 0, v.z / L) : c.fwd().negate(); this.fy = c.root.y; c.knock(d, .75 * S.power, 9); }
@@ -179,6 +198,7 @@ function frozen(o) {
   b.traverse((x) => { if (x.isBone && x.name !== 'Head' && P[x.name] && o.fb[x.name]) { x.matrixAutoUpdate = false; x.matrix.copy(moved(o.fb[x.name], P[x.name])); } }); b.updateMatrixWorld(true);
   b.traverse((m) => { if (!m.isSkinnedMesh) return; const A = m.geometry.attributes.position, a = new Float32Array(A.count * 3), i0 = m.skeleton.bones.findIndex((x) => x.name === 'Head'); D.copy(m.skeleton.boneInverses[i0]).invert().multiply(H0); for (let i = 0; i < A.count; i++) m.applyBoneTransform(i, v.fromBufferAttribute(A, i)).applyMatrix4(D).toArray(a, i * 3); out.push(a); }); return out;
 }
+const TOUCH = ['pelvis', 'chest', 'head'], SHELL = { pelvis: .36, chest: .38, head: .42 }, NEAR = 1.05;      // 닿기 시작하는 껍질 반지름과 거리(고양이 키 1.24 기준). 물리 공보다 큼: 털과 팔까지
 const ONE = V(1, 1, 1), UP = V(0, 1, 0);
 
 /** felt-doll.js 의 makeFeltDoll 과 같은 모양을 돌려준다 */

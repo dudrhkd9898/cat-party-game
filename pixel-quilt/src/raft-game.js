@@ -10,6 +10,7 @@ import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
+import { crowd } from './half/cats.js';
 import { createRaft, raftBot, RAFT } from './game/raft-rules.js';
 import { buildRaftScene, placeRaftCam } from './raft-scene.js';
 import { clayMaterial } from './clay-look.js';
@@ -162,6 +163,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.07, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; raftG.add(mark); }
     cats[k] = { ...c, ring, mark, ghosted: false };
   }
+  crowd(kinds.map((k) => cats[k].object));      // 닿으면 몸이 밀림(보이는 몸만)
   let CS = 1;
   { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = c.tall || new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; CS = 0.4 / h; }
   function toGhost(c) {
@@ -175,9 +177,9 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       });
       o.userData.mat0 = o.material; o.material = Array.isArray(o.material) ? ms : ms[0]; o.castShadow = false;
     });
-    c.ghosted = true;
+    c.ghosted = c.object.ghost = true;
   }
-  function unGhost(c) { c.object.traverse((o) => { if (o.userData.mat0) { o.material = o.userData.mat0; o.userData.mat0 = null; o.castShadow = true; } }); c.ghosted = false; }
+  function unGhost(c) { c.object.traverse((o) => { if (o.userData.mat0) { o.material = o.userData.mat0; o.userData.mat0 = null; o.castShadow = true; } }); c.ghosted = c.object.ghost = false; }
   // ---------- 효과 ----------
   const fx = [];
   const sphereG = new THREE.SphereGeometry(1, 8, 6);
