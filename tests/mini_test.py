@@ -274,6 +274,7 @@ async def kit(game):
         # 끊겼다 다시 들어와도 같은 조작판
         await ph[1].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(1)", timeout=60000); await ph[1].goto(url); await ph[1].wait_for_function(f"document.querySelector('{sel}')?.offsetParent", timeout=60000); check("다시 들어오면 같은 조작판", True, True)
         await tv.evaluate(f"(() => {{ clearInterval(window.__iv); const S = {S}; if ('{game}' === 'dye') {{ S.round = 2; S.phase = 'score'; S.t0 = S.t - 9; for (const p of S.players) while (p.got.length < 3) p.got.push(0); }} S.dur = S.t + 0.2; if ('{game}' === 'grill') {{ S.swap = 0; S.t = 59.8; }} }})()"); await tv.wait_for_function(f"{T}.phase === 'end'", timeout=90000); await tv.wait_for_timeout(1500); await tv.screenshot(path=str(OUT / f"{game}_end.png"))
+        check("끝나면 게임의 깔리는 소리가 꺼짐", await tv.evaluate("window.__sfx.loops.filter((n) => n !== 'loop-island').join()"), "")
         await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); st = await tv.evaluate("window.__board.g.S.players.map((p) => p.stam)")
         check("체력", sorted(st) in {"catnip": [[7, 7, 10]], "grill": [[7, 10], [7, 9]], "yarn": [[7, 10], [7, 9]]}.get(game, [[9, 10]]), True); print("   ", st); await ph[0].wait_for_function("!document.querySelector('.mn')?.offsetParent", timeout=30000)
         print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}", flush=True); await b.close(); return not bad and not errs
