@@ -73,11 +73,12 @@ export function openTitleRoom(on, { min = 2 } = {}) {
     });
   }
   setInterval(() => { if (stage !== 'play' || boss() >= 0) alone = Date.now(); else if (Date.now() - alone > 60000) on.empty(); }, 1000);
-  setInterval(() => seats.forEach((s, i) => {
-    if (!s) return;
+  let beat = Date.now();
+  setInterval(() => { const late = Date.now() - beat - 1000; beat = Date.now(); seats.forEach((s, i) => {
+    if (!s) return; if (late > 1000) s.seen += late;      // TV가 게임을 불러오느라 멎어 있던 시간은 휴대폰 탓이 아님
     if (s.conn && Date.now() - s.seen > SILENT) unlink(i);
     else if (!s.conn && stage !== 'play' && Date.now() - s.lost > HOLD) { seats[i] = null; on.leave(i); sync(); }
-  }), 1000);
+  }); }, 1000);
   if (BACKUP) loadBackup().catch(() => {}).then(open); else open();   // 예비 서버: 목록을 못 받아도 방은 엶(휴대폰이 안내함)
   /** 다시 고르기로(다음 화면이 생기면 게임이 끝난 뒤 돌아올 때 씀) */
   const arrive = () => { if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
