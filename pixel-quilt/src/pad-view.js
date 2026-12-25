@@ -5,7 +5,7 @@
 // 흔들기 화면 = {…, shake: 단추 글, need(이만큼 흔들면 끝, 없으면 시간이 끝날 때까지)}: 흔들거나 누른 횟수를 {t:'shk', id, n} 으로 보냄
 // 고를 것이 없는 화면(남의 차례)에는 리액션 얼굴 넷: 누르면 {t:'re', v:0~3} → TV 내 고양이 위 말풍선(2026-12-24)
 // 가로 화면(2026-12-23): 왼쪽 = 무슨 일인지, 오른쪽 = 단추. land.js 의 틀 안에 그림
-import './senses.js';
+import { sense } from './senses.js';
 import { en } from './en-glyph.js';
 import { svg, HEART, CROWN } from './hp-bar.js';
 import { face } from './faces.js';
@@ -50,7 +50,7 @@ if (typeof addEventListener === 'function') addEventListener('devicemotion', (e)
 });
 function drawShake(el, v, send) {
   const b = document.createElement('button'), bar = document.createElement('i'), txt = document.createElement('span'); let n = 0, sent = 0, timer = 0;
-  b.className = 'shake by-shake'; txt.innerHTML = mix(v.shake); b.append(bar, txt); el.append(b);
+  b.className = 'shake by-shake'; txt.innerHTML = sense(mix(v.shake)); b.append(bar, txt); el.append(b);
   const flush = () => { timer = 0; if (n !== sent) { sent = n; send({ t: 'shk', id: v.id, n }); } };
   const hit = () => { if (!b.isConnected) return false; n++; if (v.need) bar.style.height = `${Math.min(100, n / v.need * 100)}%`; navigator.vibrate?.(15); if (!timer) timer = setTimeout(flush, 80); return true; };
   shakes(hit); b.onpointerdown = (e) => { e.preventDefault(); hit(); }; b.onkeydown = (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) hit(); };

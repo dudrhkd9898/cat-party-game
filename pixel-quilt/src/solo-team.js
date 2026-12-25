@@ -17,5 +17,6 @@ export const watching = (on) => { document.body.classList.toggle('watch', on); d
 /** game = INFO 의 이름, kinds = 고양이 넷(앞에서부터 1P~4P), teams = 2대2, king = 왕 사냥의 왕 */
 export function soloTeam(game, { kinds, teams = null, king = null }) {
   const look = Object.fromEntries(kinds.map((k, i) => [k, { kind: k, name: NAME[k], color: COLOR[k], slot: i }])), who = (k) => `${look[k].slot + 1}P ${look[k].name}`, none = () => {}; let result = null; music(INFO[game].song || null);
-  return { game, look, teams, king, who, speed: 1, demo: 0, scenes: false, stop: false, ready: () => [0, 0], open: none, begin: () => ({}), read: () => null, button: none, calibrate: none, live: () => false, map: none, sync: none, buzz: none, result: (r) => (result ||= verdict({ info: INFO[game], team: !!teams, teams, king, look, human: () => true, who }, r)) };
+  const DEMO = new URLSearchParams(location.search).has('demo');      // ?watch=1&demo=1 = 말판에서 처음 나올 때의 시연부터
+  return { game, look, teams, king, who, speed: 1, demo: DEMO ? 90 : 0, scenes: DEMO, stop: false, ready: () => (DEMO ? [0, 1] : [0, 0]), open: none, begin: () => ({}), read: () => null, button: none, own: none, calibrate: none, live: () => false, map: none, sync: none, buzz: none, result: (r) => (result ||= verdict({ info: INFO[game], team: !!teams, teams, king, look, human: () => true, who }, r)) };
 }

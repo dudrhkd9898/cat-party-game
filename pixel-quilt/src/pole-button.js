@@ -10,9 +10,9 @@ const CSS = `
 .pole svg.arr { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; fill: none; stroke: #5a3427; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; filter: none; }
 .pole svg.arr .w { stroke: #fff6e6; stroke-width: 11; }`;
 const A = 'M9 63A43 43 0 0 1 9 37M4 44 9 35 17 41M91 37A43 43 0 0 1 91 63M96 56 91 65 83 59';
-/** 버튼 안을 채움. set(극 1 = N · -1 = S) */
-export function createPole(b) {
+/** 버튼 안을 채움. box = 크기를 잴 버튼(b 가 그 안의 칸일 때). set(극 1 = N · -1 = S) */
+export function createPole(b, box = b) {
   addCss('pole', CSS); b.innerHTML = `<span class="pole"><span class="disc"><b class="n">${en('N')}</b><b class="s">${en('S')}</b></span><svg class="arr" viewBox="0 0 100 100" aria-hidden="true"><path class="w" d="${A}"/><path d="${A}"/></svg></span>`;
   const e = b.firstChild; let was = 0, turn = 0;
-  return { set(pole) { e.style.setProperty('--px', `${b.clientWidth || 120}px`); if (pole === was) return; turn = was ? turn + 180 : pole > 0 ? 0 : 180; was = pole; e.style.setProperty('--turn', `${turn}deg`); e.classList.toggle('south', pole < 0); } };
+  return { set(pole) { e.style.setProperty('--px', `${box.clientWidth || 120}px`); if (pole === was) return; turn = was ? turn + 180 : pole > 0 ? 0 : 180; was = pole; e.style.setProperty('--turn', `${turn}deg`); e.classList.toggle('south', pole < 0); } };
 }

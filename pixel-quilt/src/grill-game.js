@@ -7,20 +7,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { createGrill, grillBot, GRILL as R } from './game/grill-rules.js';
 import { loadProps, propMaterial, prop } from './props.js';
 import { makeFlame, makeGlow } from './clay-look.js';
 import { createBoatSky } from './boat-sky.js';
 import { softRock } from './mini-land.js';
 import { tinted } from './fish-scene.js';
-import { createMotion } from './game/motion.js';
-import { createMic } from './mic.js';
-import { setBlow } from './senses.js';
-import { inside } from './land.js';
 import { icon } from './mini-icons.js';
 import { INFO } from './mini-hud.js';
 import { addCss } from './ui-look.js';
-import { performance } from './pause.js';
 import { clamp, clamp01, lerp, smooth, TAU, rng } from './game/mini-util.js';
 
 const SIZE = 0.62, SX = 2.15, SPIT = 0.74, RACK_Y = 0.86, RACK_H = 1.13, SLOTS = 10, SLOT_W = 0.176, STEP = 0.249, GS = 0.42, SEA = -0.10, HAZE = '#ffd9b0';
@@ -29,42 +25,7 @@ const AT = { blow: [-0.98, -0.14, 0, -0.16], turn: [1.13, -0.10, STEP, Math.PI +
 const CSS = `
 .gr { position: absolute; inset: 0; pointer-events: none; } .mk.intro .gr { display: none; }
 .gr .tm { position: absolute; top: 3cqh; transform: translateX(-50%); display: flex; align-items: center; gap: .5cqw; padding: .5cqw 1.7cqw .45cqw 1.3cqw; border: .32cqw solid #fff; border-radius: 9cqw; background: linear-gradient(#fff5, #fff0 60%), var(--c); box-shadow: 0 0 0 .18cqw color-mix(in srgb, var(--c) 55%, #3a1a50), 0 .5cqw 0 .18cqw color-mix(in srgb, var(--c) 55%, #3a1a50); color: #fff; font: 400 max(22px, 3.3cqw)/1 'Kedu', 'Jua', sans-serif; } .gr .tm .ic { width: max(20px, 3cqw); height: max(20px, 3cqw); color: #ffd23f; stroke-width: 0; } @container (min-width: 0) { .gr .bar { position: absolute; left: 0; right: 0; top: 50%; height: .7cqw; margin-top: -.35cqw; background: #fff6df; box-shadow: 0 0 0 max(1px, .13cqw) #a8794f; transform: scaleX(var(--u, 0)); } }
-.mk.grs .mh .top { top: 50cqh; transform: translate(-50%, -50%); } .gr .tm u { text-decoration: none; min-width: 1.4em; text-align: center; } .gr .tm small { font-size: .72em; margin-right: .25em; white-space: nowrap; } .gr .tm em { font-size: .56em; font-style: normal; padding: .32em .7em .26em; border-radius: 9em; background: #fff6df; color: #5a3427; white-space: nowrap; }
-/* 조작판: 부는 쪽 = 큰 불기 버튼(누르고 있기, 또는 마이크) + 물 / 돌리는 쪽 = 위아래로 문지르는 굴림대 + 올리기. 갈매기가 오면 큰 흔들기 버튼 */
-.gpad { height: 100%; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: center; justify-items: center; } .gpad [hidden] { display: none !important; }
-#pad .gpad button { position: relative; aspect-ratio: 1; width: 100%; max-width: 170px; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; touch-action: none; overflow: hidden; color: #5a3427; --k: #ffe0ad; --d: #c98f5a; background: radial-gradient(58% 42% at 34% 20%, #fffc 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, color-mix(in srgb, var(--k) 70%, #fff) 30%, var(--k) 100%); box-shadow: inset 0 -.3em .5em color-mix(in srgb, var(--d) 50%, #0000), inset 0 .2em .3em #fffa, 0 5px 0 var(--d), 0 9px 12px #0003; font: 24px/1 'Kedu', 'Jua', sans-serif; }
-#pad .gpad button.dn, #pad .gpad button:active { transform: translateY(4px) scale(1.05, .93); box-shadow: inset 0 -.2em .4em color-mix(in srgb, var(--d) 50%, #0000), 0 1px 0 var(--d); } .gpad button .tx { position: relative; z-index: 1; display: block; line-height: 1.12; word-break: keep-all; } #pad .gpad .mc { font-size: 14px; } #pad .gpad .wt { font-size: 20px; } .gpad button .ic { width: 52%; height: 52%; stroke-width: 0; position: relative; z-index: 1; }
-#pad .gpad .bl::after, #pad .gpad .wt::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#0000 calc(var(--p, 1) * 360deg), #5a342766 0); } #pad .gpad .wt { max-width: 120px; } #pad .gpad .shk { grid-column: 1 / -1; max-width: 210px; color: #fff; --k: #ff9d43; --d: #b8501a; animation: gshk .16s infinite alternate; } @keyframes gshk { from { rotate: -5deg; } to { rotate: 5deg; } }
-#pad .gpad .mc { position: absolute; right: 10px; top: 10px; width: 58px; opacity: .85; } #pad .gpad .mc.on { --k: #8fe0a0; --d: #3f9a58; } .gpad .two { display: contents; }
-.gpad .rl { position: relative; width: 100%; max-width: 190px; height: min(100%, 250px); border-radius: 32px; touch-action: none; overflow: hidden; background: color-mix(in srgb, var(--me) 45%, #3a2a50); box-shadow: inset 0 0 0 5px #fff, 0 6px 0 color-mix(in srgb, var(--me) 45%, #3a1a50), 0 11px 14px #0003; cursor: grab; }
-.gpad .rl i { position: absolute; left: 14px; right: 14px; height: 22%; margin-top: -11%; border-radius: 14px; background: linear-gradient(#fff9, #fff0 45%), color-mix(in srgb, var(--me) 72%, #fff); box-shadow: 0 4px 0 color-mix(in srgb, var(--me) 55%, #3a1a50); } .gpad .rl::after { content: ''; position: absolute; inset: 0; border-radius: 32px; background: linear-gradient(#2a1a40b0, #2a1a4000 32%, #2a1a4000 68%, #2a1a40b0); } .gpad .rl .ic { position: absolute; z-index: 1; left: 50%; width: 34px; height: 34px; margin-left: -17px; color: #fff; stroke-width: 0; } .gpad .rl .ic:nth-of-type(1) { top: 9px; } .gpad .rl .ic:nth-of-type(2) { bottom: 9px; }
-body.phone #view:has(~ #pad .gpad) { margin: 0 17cqw; } body.phone #pad:has(.gpad) { position: absolute; inset: 0; width: auto; padding: 0; background: none; pointer-events: none; overflow: visible; } body.phone #wrap:has(.gpad)::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #b0607a, #e59a7a 22%, #e59a7a 78%, #b0607a); }
-body.phone #pad .gpad { display: block; } body.phone #pad .gpad > *, body.phone #pad .gpad .two > * { position: absolute; margin: 0; pointer-events: auto; max-width: none; max-height: none; }
-body.phone #pad .gpad .lft { left: calc(1cqw + env(safe-area-inset-left)); bottom: 7cqh; width: 15cqw; } body.phone #pad .gpad .rgt { right: calc(1cqw + env(safe-area-inset-right)); bottom: 9cqh; width: 15cqw; } body.phone #pad .gpad .rl { width: 14.6cqw; height: 80cqh; bottom: 9cqh; } body.phone #pad .gpad .wt { width: 12.5cqw; left: calc(2.2cqw + env(safe-area-inset-left)); } body.phone #pad .gpad .mc { left: calc(1.4cqw + env(safe-area-inset-left)); right: auto; top: 6cqh; width: 7.5cqw; } body.phone #pad .gpad .shk { right: calc(1cqw + env(safe-area-inset-right)); bottom: 9cqh; width: 15cqw; }`;
-
-/** 이 게임만의 조작판. 불기: 누르고 있기 또는 마이크 · 돌리기: 위아래로 문지르기 · 갈매기: 흔들기(버튼을 톡톡 쳐도 됨) · 물: 버튼 또는 휴대폰 기울이기 */
-function grillPad(pad, color, K) {
-  addCss('grcss', CSS); const S = K.S, me = S.players.find((p) => p.kind === K.human), st = { blow: false, water: false, take: false, shakes: 0, spin: 0 }, keys = new Set(), off = [], on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, old = pad?.innerHTML, mic = createMic(); let el = null, was = '', bars = [], roll = 0, drag = null, dead = false, t0 = performance.now();
-  if (pad) {
-    pad.innerHTML = `<div class="gpad" style="--me:${color}"><div class="two" data-r="blow"><button class="wt lft" aria-label="물 붓기" style="--k:#a9dcf2;--d:#4f8fb5"><span class="tx">물 붓기</span></button><button class="bl rgt by-blow" aria-label="불기" style="--k:#ffc27a;--d:#c06a2a"><span class="tx">불기</span></button><button class="mc" aria-label="마이크로 불기"><span class="tx">마이크</span></button></div><div class="two" data-r="turn"><div class="rl lft" role="slider" aria-label="문질러 돌리기">${'<i></i>'.repeat(5)}${icon('up')}${icon('down')}</div><button class="tk rgt" aria-label="올리기" style="--k:#ffd45e;--d:#c07a1e"><span class="tx">올리기</span></button></div><button class="shk by-shake" aria-label="흔들기" hidden><span class="tx">흔들기</span></button></div>`; el = pad.firstChild; bars = [...el.querySelectorAll('.rl i')];
-    const bind = (c, dn, up) => { const b = el.querySelector(c); on(b, 'pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } b.classList.add('dn'); dn(); }); for (const n of ['pointerup', 'pointercancel']) on(b, n, () => { b.classList.remove('dn'); up?.(); }); };
-    bind('.bl', () => { st.blow = true; }, () => { st.blow = false; }); bind('.wt', () => { st.water = true; }); bind('.tk', () => { st.take = true; }); bind('.shk', () => { st.shakes++; });
-    const mc = el.querySelector('.mc'); const ask = async () => { const ok = await mic.start(); if (dead) { mic.stop(); return; } if (ok) st.blow = false; mc.classList.toggle('on', ok); was = ''; setBlow(ok && K.touch); }; on(mc, 'click', () => { if (mic.on) { mic.stop(); mc.classList.remove('on'); setBlow(false); } else ask(); }); if (K.touch) ask();      // 휴대폰: 마이크를 켤 수 있으면 진짜로 불고, 못 켜는 폰에서만 버튼을 누름
-    const rl = el.querySelector('.rl'); on(rl, 'pointerdown', (e) => { drag = [e.pointerId, inside(rl, e.clientX, e.clientY)[1]]; try { rl.setPointerCapture(e.pointerId); } catch { /* 시험 */ } e.preventDefault(); }); on(rl, 'pointermove', (e) => { if (drag?.[0] !== e.pointerId) return; const [, y, , h] = inside(rl, e.clientX, e.clientY), d = (y - drag[1]) / (h || rl.clientHeight) * 2.6; drag[1] = y; st.spin += d; }); for (const n of ['pointerup', 'pointercancel']) on(rl, n, () => { drag = null; });
-  }
-  const key = (e) => ({ ' ': 'act', enter: 'take', arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', f: 'shake', shift: 'shake', e: 'water', q: 'water' })[e.key?.toLowerCase()];
-  on(window, 'keydown', (e) => { const k = key(e); if (!k) return; e.preventDefault(); if (e.repeat) return; keys.add(k); if (k === 'act' && me.role === 'turn') st.take = true; if (k === 'take') st.take = true; if (k === 'water') st.water = true; if (k === 'shake') st.shakes++; }); on(window, 'keyup', (e) => keys.delete(key(e)));
-  // 흔들기는 세게 꺾일 때마다 한 번, 물은 휴대폰을 50도 넘게 기울였을 때
-  const M = createMotion(); let hi = false, last = 0, g = null, base = null, poured = false;
-  on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const n = performance.now(); if (r.mag > 9 && !hi && n - last > 90) { last = n; st.shakes++; } hi = r.mag > 9; const a = e.accelerationIncludingGravity; if (a?.x == null) return; g = g ? g.map((v, i) => v * 0.8 + [a.x, a.y, a.z][i] * 0.2) : [a.x, a.y, a.z]; const L = Math.hypot(...g); if (L < 4 || r.mag > 6) return; const u = g.map((v) => v / L); if (!base) { base = u; return; } const c = Math.acos(clamp(u[0] * base[0] + u[1] * base[1] + u[2] * base[2], -1, 1)); if (c < 0.35) { poured = false; base = base.map((v, i) => v * 0.98 + u[i] * 0.02); } else if (c > 0.87 && !poured) { poured = true; st.water = true; } });
-  const pull = () => { const U = S.gull; return U.to === me.team && (U.at === 'sit' || U.at === 'come'); };
-  return {
-    take() { const n = performance.now(), dt = Math.min(0.1, (n - t0) / 1000); t0 = n; if (me.role === 'turn') { if (keys.has('d')) st.spin += 2.6 * dt; if (keys.has('u')) st.spin -= 2.6 * dt; } const q = { blow: Math.max(st.blow || (keys.has('act') && me.role === 'blow') ? 0.9 : 0, mic.on ? clamp01((mic.level - 0.42) / 0.4) : 0), water: st.water, take: st.take, spin: st.spin, shakes: pull() ? st.shakes : 0 }; roll += st.spin; Object.assign(st, { water: false, take: false, spin: 0, shakes: 0 }); return q; },
-    show() { if (!el) return; const g2 = S.teams[me.team], shake = pull(), k = `${me.role}${shake}${S.swap > 0}`; if (k !== was) { if (!was.startsWith(me.role)) { base = null; st.blow = false; drag = null; } was = k; for (const q of el.querySelectorAll('[data-r]')) for (const c of q.children) c.hidden = q.dataset.r !== me.role || (shake && c.matches('.bl, .tk')) || (c.matches('.mc') && (!navigator.mediaDevices?.getUserMedia || (K.touch && mic.on))); el.querySelector('.shk').hidden = !shake; el.style.opacity = S.swap > 0 ? 0.35 : 1; }
-      el.querySelector('.bl').style.setProperty('--p', g2.air.toFixed(3)); el.querySelector('.wt').style.setProperty('--p', clamp01((S.t - g2.waterT) / R.WATER_CD).toFixed(3)); if (me.role === 'turn') { const f = g2.fish, r = (f ? f.a : roll) / TAU * 4; bars.forEach((b, i) => { const u = (((i + r) % 5) + 5) % 5; b.style.top = `${(50 + 50 * Math.sin((u - 2.5) / 5 * Math.PI)).toFixed(1)}%`; b.style.transform = `scaleY(${Math.max(0.15, Math.cos((u - 2.5) / 5 * Math.PI)).toFixed(2)})`; }); } },
-    close() { dead = true; off.forEach((f) => f()); mic.stop(); setBlow(false); if (pad) pad.innerHTML = old; },
-  };
-}
+.mk.grs .mh .top { top: 50cqh; transform: translate(-50%, -50%); } .gr .tm u { text-decoration: none; min-width: 1.4em; text-align: center; }`;
 
 /** 구워지는 생선의 재질: 여덟 쪽의 익힘 값 → 날것(점 색) · 옅은 분홍 · 노릇 · 숯 */
 const RAMP = { pale: ['#f3cdbd', '#ffdf8c'], gold: ['#dba057', '#e29a40'], deep: ['#86502a', '#94521f'], char: ['#352b2c', '#3a2c24'] };
@@ -187,7 +148,16 @@ void main() { float n = n3(vP * 17.0 + vec3(0.0, -uT * 0.35, 0.0)), g = smoothst
     else if (e.type === 'flee') { for (const k of S.teams[e.team].kinds) K.feel(k, 'smug', 1.2); K.bits.add(gull.position.clone().add(V(0, 0.25, 0.05)), 7, { c: '#ffffff', v: 0.9, up: 0.9, s: 0.035, d: 0.9, g: 1 }); } else if (e.type === 'steal') { stolen = S.gull.fish; if (stolen) { const u = loot.body.material.userData.cook; loot.body.geometry = stolen.king ? P.Tuna : P.Fish; for (let j = 0; j < R.N; j++) u.uCook.value[j] = stolen.c[j]; } K.pop(gull.position.clone().add(V(0, 0.4, 0)), K.num(`-${e.pts}`), '#ff8a78'); for (const k of S.teams[e.team].kinds) K.feel(k, 'sad', 1.8); }
     else if (e.type === 'swap') K.flash('swap');
   }
-  return { draw, on, views, screen, left: () => S.dur - S.t, close() { sky.group.clear(); } };
+  // 말판의 시연 장면(mini-scenes.js): 첫 팀(위 화면)이 주인공
+  const g0 = S.teams[0], b0 = G.who(g0, 'blow'), r0 = G.who(g0, 'turn'); let t0 = 0; const stage = (c = 0.1, fire = 0.5) => { S.t = 8; t0 = S.t; S.swap = 0; S.swapped = false; for (const g of S.teams) { Object.assign(g, { fire: g === g0 ? fire : 0.45, air: 1, gasp: false, hot: 0, waterT: -9, wait: 0 }); g.fish = { n: 1, king: false, a: 0, v: 0, c: Array(R.N).fill(g === g0 ? c : 0.4), spots: [], t0: -9 }; } S.gull = { at: 'away', t0: 0, to: null, from: null, next: 999, shake: 0, hops: 0, fish: null }; }, both = (f, g) => (k) => (k === b0.kind ? f() : k === r0.kind ? g() : {}), nil = () => ({}), u = () => S.t - t0;
+  const scenes = (at) => [
+    { s: '한 명은 후 불어서 불을 키워요', set: () => stage(0.25, 0.15), now: (t) => t > 1.5 && g0.fire > 0.55 && at(V(T[0].x0, 0.4, 0)), input: both(() => ({ blow: u() > 0.3 && u() < 1.2 ? 0.9 : 0 }), () => ({ spin: 0.02 })) },
+    { s: '한 명은 문질러서 골고루 돌려요', set: () => { stage(0.45, 0.8); g0.fish.c = g0.fish.c.map((v, i) => 0.2 + 0.09 * i); }, now: (t) => t > 2.2 && at(V(T[0].x0, SPIT, 0)), input: both(nil, () => ({ spin: 0.05 })) },
+    { s: '골고루 노릇할 때 올려야 점수가 높아요', set: () => stage(0.95, 0.5), see: (e) => { if (e.type === 'take') t0 = S.t + 90; return false; }, now: () => S.t < t0 && t0 - S.t < 89.4 && t0 > 20 && at(() => { const h = g0.hung.at(-1); return V(T[0].x0 + (h ? slotX(slotOf(T[0], h.id)) : 0), RACK_H - 0.22, -RACK_Y); }), input: both(nil, () => ({ spin: 0.03, take: u() > 0.8 && u() < 1 })) },
+    { s: '갈매기가 오면 흔들어서 옆 팀으로 쫓아요', set: () => { stage(0.4); for (const g of S.teams) if (!g.hung.length) g.hung.push({ id: `${g.i}-d`, q: 3, pts: 3, king: false, c: Array(R.N).fill(1), a: 0, spots: [], t: S.t - 3 }); Object.assign(S.gull, { at: 'sit', t0: S.t, to: 0, wait: 9 }); on({ type: 'gull', team: 0 }); }, see: (e) => e.type === 'flee' && at(perch(0)), input: both(() => ({ shakes: u() > 0.8 && Math.floor(S.t * 60) % 14 === 0 ? 1 : 0 }), nil) },
+    { s: '반이 지나면 둘이 자리를 바꿔요', set: () => { stage(0.4); S.t = S.dur / 2 - 0.5; }, now: () => S.swap > 0 && S.swap < R.SWAP_T * 0.5 && at(V(T[0].x0, 0.6, 0)), input: both(nil, nil) },
+  ];
+  return { scenes, draw, on, views, screen, left: () => S.dur - S.t, close() { sky.group.clear(); } };
 }
 
-export const runGrillGame = (o) => runMini(o, { game: 'grill', size: SIZE, rules: (kinds, c) => createGrill(kinds, c), bot: grillBot, input: grillPad, hud: { names: false }, buttons: () => [], result: (G) => G.result(), build });
+export const runGrillGame = (o) => runMini(o, { game: 'grill', size: SIZE, rules: (kinds, c) => createGrill(kinds, c), bot: grillBot, own: { name: 'grill', role: (p) => (p.role === 'blow' ? '불기' : '돌리기'), state: (p, S) => { const g = S.teams[p.team], U = S.gull; return { role: p.role, shake: U.to === p.team && (U.at === 'sit' || U.at === 'come'), swap: S.swap > 0, air: +g.air.toFixed(2), wt: +clamp01((S.t - g.waterT) / R.WATER_CD).toFixed(2) }; } }, hud: { names: false }, result: (G) => G.result(), build });

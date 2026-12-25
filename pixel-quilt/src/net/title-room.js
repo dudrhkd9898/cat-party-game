@@ -66,7 +66,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
         else if (m.t === 'len' && me && stage === 'len' && i === boss() && (m.v === 20 || m.v === 30)) { if (len !== m.v) { len = m.v; on.len(len); sync(); } }
         else if (m.t === 'start' && me && stage === 'len' && i === boss()) { stage = 'play'; views = {}; sync(); on.start(len); }
         else if (m.t === 'menu' && me && stage === 'play') on.menu?.(i, m);
-        else if (['act', 'sel', 'shk', 'in', 'hit', 'cal', 're'].includes(m.t) && me && stage === 'play') on.act(i, m);
+        else if (['act', 'sel', 'shk', 'in', 'hit', 'own', 'cal', 're'].includes(m.t) && me && stage === 'play') on.act(i, m);
         else if (m.t === 'ping') { if (seats[i] && seats[i].conn === conn) seats[i].seen = Date.now(); conn.send({ t: 'pong', ts: m.ts }); }
       });
       conn.on('close', () => { if (seats[i] && seats[i].conn === conn) unlink(i); });

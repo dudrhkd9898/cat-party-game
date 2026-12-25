@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { runMini } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { createYarn, yarnBot, YARN as R } from './game/yarn-rules.js';
 import { loadProps, propMaterial, prop } from './props.js';
 import { createBoatSky } from './boat-sky.js';
@@ -12,7 +13,6 @@ import { tinted } from './fish-scene.js';
 import { icon } from './mini-icons.js';
 import { INFO } from './mini-hud.js';
 import { addCss } from './ui-look.js';
-import { performance } from './pause.js';
 import { clamp, clamp01, lerp, smooth, TAU, rng } from './game/mini-util.js';
 
 const SIZE = 0.62, GAP = 240, HAZE = '#f6e3da', WAIST = 0.21, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), LANE = [0.13, -0.13], VIEW = { H: 2.95, y: 0.86, eye: 2.0, z: 11.5 };
@@ -21,20 +21,8 @@ const CSS = `
 .yn .trk { position: absolute; left: 14cqw; right: 14cqw; top: 50%; height: 2.3cqw; margin-top: -1.15cqw; border: .36cqw solid #fff; border-radius: 9cqw; background: linear-gradient(#fff5, #fff0 60%), #8a6fb8; box-shadow: 0 0 0 .18cqw #5b3f86, 0 .45cqw 0 .18cqw #5b3f86; box-sizing: border-box; }
 .yn .trk s { position: absolute; top: 50%; width: .9cqw; height: .9cqw; margin: -.45cqw; border-radius: 50%; background: #fff9; } .yn .trk .end { position: absolute; right: -1.7cqw; top: 50%; width: 4cqw; height: 4cqw; margin-top: -2cqw; display: grid; place-items: center; border: .32cqw solid #fff; border-radius: 50%; background: linear-gradient(#fff7, #fff0 60%), #ffb52e; box-shadow: 0 0 0 .18cqw #8a4a12, 0 .4cqw 0 .18cqw #8a4a12; color: #fff; box-sizing: border-box; } .yn .end .ic { width: 2.2cqw; height: 2.2cqw; stroke-width: 0; }
 .yn .me { position: absolute; top: 50%; width: 3.3cqw; height: 3.3cqw; margin: -1.65cqw 0 0 -1.65cqw; display: grid; place-items: center; border: .32cqw solid #fff; border-radius: 50%; background: linear-gradient(#fff6, #fff0 60%), var(--c); box-shadow: 0 0 0 .18cqw color-mix(in srgb, var(--c) 55%, #3a1a50); color: #fff; box-sizing: border-box; } .yn .me .ic { width: 2cqw; height: 2cqw; stroke-width: 0; } .yn .me:nth-of-type(1) { translate: 0 -1.5cqw; } .yn .me:nth-of-type(2) { translate: 0 1.5cqw; }
-.mk.yns .mh .top { top: 3cqh; }
-/* 조작판: 점프 버튼 하나. 내 차례면 색이 켜지고 누르는 동안 둘레가 차오름 */
-.ypad { height: 100%; display: grid; place-items: center; } #pad .ypad button { position: relative; aspect-ratio: 1; width: min(100%, 250px); height: auto; min-height: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; touch-action: none; overflow: hidden; color: #fff; --k: #8f86a8; --d: #5c5375; background: radial-gradient(58% 42% at 34% 20%, #fff9 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, color-mix(in srgb, var(--k) 75%, #fff) 20%, var(--k) 90%); box-shadow: inset 0 -.3em .5em color-mix(in srgb, var(--d) 50%, #0000), 0 7px 0 var(--d), 0 12px 14px #0003; opacity: .62; font: 24px/1 'Kedu', 'Jua', sans-serif; }
-#pad .ypad button.on { --k: var(--me); --d: color-mix(in srgb, var(--me) 55%, #3a1a50); opacity: 1; animation: yon .5s infinite alternate cubic-bezier(.4, 0, .4, 1); } @keyframes yon { to { scale: 1.05; } } #pad .ypad button.dn { transform: translateY(6px) scale(1.06, .92); animation: none; box-shadow: inset 0 -.2em .4em color-mix(in srgb, var(--d) 50%, #0000), 0 1px 0 var(--d); }
-.ypad button .ic { width: 46%; height: 46%; stroke-width: 0; position: relative; z-index: 2; } .ypad button::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#ffe27a calc(var(--p, 0) * 360deg), #0000 0); -webkit-mask: radial-gradient(#0000 60%, #000 61%); mask: radial-gradient(#0000 60%, #000 61%); }
-body.phone #pad:has(.ypad) { position: absolute; inset: 0; width: auto; padding: 0; background: none; pointer-events: none; overflow: visible; } body.phone #view:has(~ #pad .ypad) { margin-right: 23cqw; } body.phone #wrap:has(.ypad)::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #8a6fb8 70%, #6d5394); } body.phone #pad .ypad { display: block; } body.phone #pad .ypad button { position: absolute; right: calc(1.6cqw + env(safe-area-inset-right)); top: 50%; translate: 0 -38%; width: 19.5cqw; pointer-events: auto; } body.phone #pad .ypad button.on { opacity: .92; }`;
+.mk.yns .mh .top { top: 3cqh; }`;
 
-/** 이 게임만의 조작판: 점프 하나(화면 버튼, 스페이스, 마우스 왼쪽) */
-function yarnPad(pad, color, K) {
-  addCss('yncss', CSS); const S = K.S, me = S.players.find((p) => p.kind === K.human), st = { act: false, hold: false }, off = [], on = (t, n, f) => { t.addEventListener(n, f); off.push(() => t.removeEventListener(n, f)); }, old = pad?.innerHTML; let b = null; const dn = () => { st.act = st.hold = true; b?.classList.add('dn'); }, up = () => { st.hold = false; b?.classList.remove('dn'); };
-  if (pad) { pad.innerHTML = `<div class="ypad" style="--me:${color}"><button aria-label="점프">${icon('up')}</button></div>`; b = pad.querySelector('button'); on(b, 'pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } dn(); }); for (const n of ['pointerup', 'pointercancel']) on(b, n, up); }
-  const key = (e) => [' ', 'enter', 'arrowup', 'arrowright', 'k'].includes(e.key?.toLowerCase()); on(window, 'keydown', (e) => { if (!key(e)) return; e.preventDefault(); if (!e.repeat) dn(); }); on(window, 'keyup', (e) => { if (key(e)) up(); }); on(window, 'blur', up);
-  return { take() { const q = { ...st }; st.act = false; return q; }, show() { if (!b) return; b.classList.toggle('on', can(S, me)); b.style.setProperty('--p', me.charge.toFixed(3)); }, close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; } };
-}
 const can = (S, p) => { const g = S.teams[p.team]; return g.turn === p.n && p.st !== 'swim' && !g.wash && !g.done; };
 
 /** 땅 옆면의 지층 줄: 말판 섬처럼 휘어진 가는 줄과 띠마다 조금 다른 밝기, 아래로 갈수록 분홍 */
@@ -160,7 +148,18 @@ async function build(K) {
     else if (e.type === 'back') for (const k of S.teams[e.team].kinds) { K.feel(k, 'none', 0); K.fx.pop(V(ox + S.players.find((q) => q.kind === k).x, G.at(S.teams[e.team], S.teams[e.team].cp).h + 0.2, 0.1), 9, 0.8, { c: ['#ffffff', '#ffe9b0'], s: 0.04, up: 1.2 }); }
     else if (e.type === 'finish') { for (const k of S.teams[e.team].kinds) K.feel(k, 'joy', 6, true); K.fx.pop(V(ox + gx, last.h + 1.6, -0.2), 26, 1.6, { c: ['#ffd23f', '#ff9db0', '#8fd8ef', '#b9e08a'], s: 0.05, up: 2.4 }); for (const k of S.teams[e.team].kinds) K.buzz(k, 250); }
   }
-  return { draw, on, views, screen, left: () => (S.dur - S.t < 20 && S.first == null ? S.dur - S.t : null), over: (kind) => { const p = S.players.find((q) => q.kind === kind); return S.teams[p.team].turn === p.n ? 0.44 : 0; }, close() { sky.group.clear(); } };
+  // 말판의 시연 장면(mini-scenes.js): 첫 팀(위 화면)의 둘이 주인공. a = 뒤, b = 앞
+  const g0 = S.teams[0], [pa, pb] = G.pair[0], put = (p, i, off) => { const a = G.at(g0, i); Object.assign(p, { st: 'stand', on: i, off, x: a.x + off, h: a.h, vx: 0, vh: 0, charge: 0, press: false, stun: 0, safe: 9, t0: S.t - 1 }); }; let t0 = 0;
+  const stage = (i, j, turn) => { S.t = 20; t0 = S.t; Object.assign(g0, { turn, wash: 0, done: 0, cp: 0 }); g0.st.forEach((q) => { q.load = 0; q.mode = 'up'; q.t = 0; }); put(pa, i, i === j ? -0.3 : 0); put(pb, j, i === j ? 0.3 : 0); phase0 = true; }, hop = (p, i) => { let best = 0, m = 9; for (let c = 0; c <= 1; c += 0.05) { const f = G.predict(p, c, c * R.CHARGE), d = f.on === i ? Math.abs(f.x - G.at(g0, i).x) : 9; if (d < m) { m = d; best = c; } } return best; }; let pow = 0;
+  const jump = (at = 0.6) => () => { const u = S.t - t0 - at; return { hold: u > 0 && u < pow * R.CHARGE, act: u >= pow * R.CHARGE && u < pow * R.CHARGE + 0.05 }; }, on0 = (p) => () => V(OX[0] + p.x, p.h + 0.4, 0);
+  const scenes = (at) => [
+    { s: '화살표가 있는 고양이만 뛸 수 있어요', set: () => { stage(1, 2, 0); pow = hop(pa, 2); }, see: (e) => e.type === 'land' && e.who === pa.kind && at(() => T[0].arrow.position), input: only(pa.kind, jump()) },
+    { s: '꾹 누를수록 멀리 뛰어요', set: () => { stage(1, 2, 0); pow = 1; }, now: () => pa.charge > 0.93 && at(on0(pa)), input: only(pa.kind, jump()) },
+    { s: '짝이 빠지면 한 번 뛰어서 끌어올려요', set: () => { stage(2, 2, 1); Object.assign(pa, { st: 'swim', x: pb.x - 1.6, h: 0 }); pow = hop(pb, 3); }, see: (e) => e.type === 'fling' && at(on0(pa)), input: only(pb.kind, jump(0.9)) },
+    { s: '거북이는 오래 타면 화나서 잠수해요', set: () => { stage(2, 3, 0); g0.st[3].load = R.TURTLE.MAD - 0.2; }, see: (e) => e.type === 'dive' && at(on0(pb)), input: () => ({}) },
+    { s: '둘 다 깃발에 먼저 닿는 팀이 이겨요', set: () => { const n = G.C.goal; stage(n - 1, n, 0); put(pb, n, -1.2); pow = hop(pa, n); let c = 1; for (; c > 0; c -= 0.05) if (G.predict(pa, c, c * R.CHARGE).on === n) break; pow = Math.max(0.1, c); }, see: (e) => e.type === 'finish' && at(V(OX[0] + gx, last.h + 1.2, 0)), input: only(pa.kind, jump()) },
+  ];
+  return { scenes, draw, on, views, screen, left: () => (S.dur - S.t < 20 && S.first == null ? S.dur - S.t : null), over: (kind) => { const p = S.players.find((q) => q.kind === kind); return S.teams[p.team].turn === p.n ? 0.44 : 0; }, close() { sky.group.clear(); } };
 }
 
-export const runYarnGame = (o) => runMini(o, { game: 'yarn', size: SIZE, rules: (kinds, c) => createYarn(kinds, c), bot: yarnBot, input: yarnPad, hud: { names: false }, buttons: (p, S) => [{ mode: 'jump', i: 'up', hot: can(S, p) }], result: (G) => G.result(), build });
+export const runYarnGame = (o) => runMini(o, { game: 'yarn', size: SIZE, rules: (kinds, c) => createYarn(kinds, c), bot: yarnBot, own: { name: 'yarn', state: (p, S) => ({ on: can(S, p) }) }, hud: { names: false }, result: (G) => G.result(), build });

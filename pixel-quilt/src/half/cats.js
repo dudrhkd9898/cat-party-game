@@ -15,3 +15,5 @@ const OLD = { cheese: 'orange', mack: 'fold_gray', berry: 'fold_white', black: '
 export const idOf = (kind) => (MODELS[kind] ? kind : OLD[kind] || 'orange');
 /** 모델의 키(귀 끝까지, 기본 고양이 기준). 귀 모양이 달라도 몸 크기는 같게 보이도록 화면에서의 크기는 늘 이 값으로 정함 */
 export const TALL = 1.24;
+/** 같은 판의 고양이들(doll.object)이 서로 닿으면 몸이 밀리게 함(half/doll.js touch, 2026-12-25 사용자가 세기 1.9 로 정함). 보이는 몸만 건드리고 자리는 읽기만 하므로 규칙은 그대로. 주소에 nocrowd 가 있으면 끔(비교용). 예전 고양이는 건너뜀 */
+export function crowd(objects, k = 1.9) { if (new URLSearchParams(location.search).has('nocrowd')) return; const list = objects.filter((o) => o.touch); for (const o of list) o.crowd = { list, k }; }

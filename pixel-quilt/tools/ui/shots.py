@@ -5,7 +5,7 @@ import base64, io, pathlib, sys, time
 from PIL import Image, ImageEnhance
 from playwright.sync_api import sync_playwright
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'public' / 'mini'; TMP = pathlib.Path('/tmp/shots'); TMP.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
-GAMES = ['potato', 'raft', 'bell', 'fish', 'boat', 'fog', 'hide', 'dog']; PICK = {'fish': 0, 'boat': 0, 'fog': 2, 'hide': 3, 'potato': 0}
+GAMES = ['potato', 'raft', 'bell', 'fish', 'boat', 'fog', 'hide', 'dog', 'pull', 'mugung', 'dye', 'catnip', 'grill', 'yarn']; PICK = {'fish': 0, 'boat': 0, 'fog': 2, 'hide': 3, 'potato': 0, 'mugung': 1, 'dye': 0, 'catnip': 1, 'grill': 3, 'yarn': 3}
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 # 방울 훔치기는 소리가 나야 보이는 게임이라 그냥 찍으면 까맣다: 14초쯤 굴린 판에서 첫째 고양이가 대포를 쏘게 하고, 빛이 배 끝까지 닿은 0.9초 뒤를 찍음
 CANNON = """() => { const B = __bell, S = B.G.S, q = {}, p = S.players[0]; B.skip(14); Object.assign(p, { x: 0.42, y: 2, net: null, stun: 0, hole: 0, meowT: -9 }); for (const o of S.players) q[o.kind] = { x: 0, y: 0, act: o === p }; B.G.step(1 / 60, q); for (let i = 0; i < 54; i++) { B.tick(1 / 60); if (i % 3 === 0) B.draw(1 / 20); } B.draw(1 / 60); }"""

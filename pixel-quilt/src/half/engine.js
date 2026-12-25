@@ -11,7 +11,7 @@ export const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 막대로 바꾸는 값 */
-export const S = { waddle: 1.6, loose: 60, arm: 65, squash: 1.8, speed: 1, prep: .1, power: 1, ko: 1.5 };   // 사용자가 맞춘 값 (2026-12-24, 직접 조작하며 마지막으로 맞춘 것)
+export const S = { waddle: 1.7, loose: 70, arm: 65, squash: 1.9, speed: 1, prep: .1, power: 1, ko: 1.5 };   // 사용자가 맞춘 값 (2026-12-24, 직접 조작하며 마지막으로 맞춘 것. 2026-12-25 뒤뚱거림·휘청임·말랑함을 10%씩 늘림)
 
 // 물리 덩어리: 어느 뼈에서 시작하는지. f 는 자세로 돌아오는 빠르기(1초에 출렁이는 횟수), d 는 출렁임이 잦아드는 정도. kp·z 는 쓰러졌다 일어날 때만 쓴다
 const PARTS = {

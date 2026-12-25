@@ -2,22 +2,22 @@
 // 넷이 똑같은 자리(기준 그림 art/reference/dye-station-gemini-2026-12-25.png)를 하나씩: 통·선반·유리병 넷·옷걸이·디딤대 = props/dye.glb(tools/props/make_dye.py).
 // 네 자리는 한 바닥 위에 2×2 로 멀찍이 놓고 평행 카메라 하나로 봄 → 넷으로 나눈 화면이 되고, 던진 물감이 칸을 넘어 날아감.
 // 가운데 말풍선 = 어부가 바라는 색. 통의 물과 말풍선의 옷은 빛을 받지 않는 색 그대로라 눈으로 견줄 수 있음.
-import './senses.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { createDye, dyeBot, mixHex, mixRGB, DYE as D, PAINT, CLOTH } from './game/dye-rules.js';
 import { loadProps } from './props.js';
 import { loadBoss, BOSS_TALL } from './boss.js';
 import { tinted } from './fish-scene.js';
-import { createMotion } from './game/motion.js';
 import { photo } from './mugs.js';
 import { sfx } from './sfx.js';
 import { icon } from './mini-icons.js';
+import { sense } from './senses.js';
 import { addCss } from './ui-look.js';
-import { performance, setTimeout } from './pause.js';
-import SHAPE from './dye-cloth.json';
+import { setTimeout } from './pause.js';
+import { clothSvg } from './own-pads.js';
 import { clamp01, lerp, smooth, TAU, rng } from './game/mini-util.js';
 
 const SIZE = 0.66, PITCH = 32, V0 = -0.46, PH = 1.86, SN = Math.sin(PITCH * Math.PI / 180), CS = Math.cos(PITCH * Math.PI / 180), ROW = PH / SN, WALL_Y = 0.68, WALL_H = (V0 + PH - WALL_Y * SN) / CS;
@@ -25,15 +25,10 @@ const JX = [-0.405, -0.135, 0.135, 0.405], JAR_H = 0.655, JAR_Y = 0.42, SPOUT = 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), CREAM = '#f3e7d4', NAME = { hat: 'Hat', vest: 'Vest', apron: 'Apron' };
 
 // ───────── 옷 그림(말풍선·점수판·휴대폰 버튼): 3D 옷과 같은 선 ─────────
-let uid = 0;
-/** fill 한 색, 또는 [왼쪽 색, 오른쪽 색] */
-export function clothSvg(k, fill) {
-  const s = SHAPE[k], two = Array.isArray(fill), id = `dc${uid++}`, strap = (c, w) => (s.straps || []).map((d, i) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${(i ? 4 : 7) + w}" stroke-linecap="round"/>`).join(''), body = (c) => `<g fill="${c}">${strap(c, 0)}${s.back ? `<path d="${s.back}"/>` : ''}<path d="${s.main}"/></g>`, dark = '#3c1e4626';
-  return `<svg class="cl" viewBox="-4 -4 108 108" aria-hidden="true">${strap('#5a3427', 7)}<path d="${s.main}" fill="none" stroke="#5a3427" stroke-width="7" stroke-linejoin="round"/>${s.back ? `<path d="${s.back}" fill="none" stroke="#5a3427" stroke-width="7" stroke-linejoin="round"/>` : ''}${two ? `<clipPath id="${id}"><rect x="-4" y="-4" width="54" height="108"/></clipPath>${body(fill[1])}<g clip-path="url(#${id})">${body(fill[0])}</g>` : body(fill)}${[s.back, s.dark].filter(Boolean).map((d) => `<path d="${d}" fill="${dark}"/>`).join('')}<g fill="none" stroke="#3c1e463c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${[...s.parts, ...s.lines].map((d) => `<path d="${d}"/>`).join('')}${(s.dots || []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2"/>`).join('')}</g>${two ? '<path d="M50 -2V102" stroke="#fff" stroke-width="2.4" stroke-dasharray="6 5"/>' : ''}</svg>`;
-}
 const CSS = `
 .dy { position: absolute; inset: 0; pointer-events: none; font-family: 'Kedu', 'Jua', sans-serif; color: #5a3427; } .mk.intro .dy > :not(.dtalk) { display: none; } .dy .cl { display: block; width: 100%; height: 100%; overflow: visible; }
 .dy .bx, .dy .by { position: absolute; background: #fff6df; box-shadow: 0 0 0 max(1px, .13cqw) #a8794f; } .dy .bx { left: 0; right: 0; top: 50%; height: .7cqw; margin-top: -.35cqw; } .dy .by { top: 0; bottom: 0; left: 50%; width: .7cqw; margin-left: -.35cqw; }
+.dy.bye .card, .dy.bye .want { opacity: 0 !important; transition: opacity .25s; }
 .dy .want { position: absolute; left: 50%; top: 50%; width: 32cqh; height: 32cqh; margin: -16cqh; box-sizing: border-box; border: 1.1cqh solid #fff; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #fffdf6 40%, #ffeecb 100%); box-shadow: 0 0 0 .45cqh #a8794f, 0 1.2cqh 0 .45cqh #a8794f, 0 2.6cqh 3cqh #3b1d5e40; transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
 .dy .want .cl { position: absolute; left: 14%; top: 11%; width: 72%; height: 72%; } .dy .want img { position: absolute; right: -6.5cqh; bottom: -5.5cqh; width: 15cqh; height: 15cqh; box-sizing: border-box; border: .8cqh solid #fff; border-radius: 50%; background: linear-gradient(180deg, #ffd9b8, #ffb98f); box-shadow: 0 0 0 .4cqh #a8794f, 0 .9cqh 0 .4cqh #a8794f; transition: transform .3s cubic-bezier(.3, 1.8, .5, 1); } .dy .want.show { transform: scale(1.75); } .dy .want.hop img { transform: translateY(-1.6cqh) rotate(-5deg) scale(1.08); }
 .dy .pn { position: absolute; width: 50%; height: 50%; } .dy .mine { position: absolute; top: 3cqh; display: flex; gap: .9cqh; } .dy .mine i { width: 6.6cqh; height: 6.6cqh; opacity: .38; } .dy .mine i.on { opacity: 1; animation: dypop .5s cubic-bezier(.3, 1.7, .5, 1) both; } .dy .mine b { display: flex; align-items: center; gap: .5cqh; height: 5.4cqh; margin-top: .6cqh; padding: 0 1.8cqh; border: .5cqh solid #fff; border-radius: 9cqh; box-sizing: border-box; background: var(--c); box-shadow: 0 0 0 .3cqh color-mix(in srgb, var(--c) 55%, #3a1a50), 0 .8cqh 0 .3cqh color-mix(in srgb, var(--c) 55%, #3a1a50); color: #fff; font: 400 3.6cqh/1 'Kedu', 'Jua', sans-serif; } .dy .mine b .ic { width: 3.6cqh; height: 3.6cqh; color: #ffd23f; stroke-width: 0; } .dy .mine u { text-decoration: none; min-width: 2.2cqh; text-align: right; } .dy .pn.R .mine { flex-direction: row-reverse; }
@@ -41,33 +36,7 @@ const CSS = `
 .dy .card { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 1cqw; padding: .8cqh 2cqh .8cqh 1.6cqh; border: .7cqh solid #fff; border-radius: 4cqh; background: linear-gradient(180deg, #fffffa, #fff3d2 46%, #ffe6b4); box-shadow: 0 0 0 .4cqh var(--c), 0 1.1cqh 0 .4cqh var(--c), 0 2.4cqh 3cqh #3b1d5e40; animation: dycard .5s cubic-bezier(.3, 1.6, .5, 1) both; } .dy .card span { width: 15cqh; height: 15cqh; } .dy .card b { min-width: 13cqh; text-align: center; font: 400 11.5cqh/1 'Kedu', 'Jua', sans-serif; color: var(--c); }
 .dy .card.best { border-color: #ffd23e; } .dy .card .ic { position: absolute; right: -3cqh; top: -4cqh; width: 9cqh; height: 9cqh; color: #ffc21f; stroke: #fff; stroke-width: 1.4; opacity: 0; } .dy .card.best .ic { opacity: 1; animation: dypop .5s cubic-bezier(.3, 1.7, .5, 1) both; }
 @keyframes dycard { from { scale: .2; opacity: 0; } } @keyframes dypop { 0% { transform: scale(.2) rotate(-30deg); } }
-.dy .dtalk { position: absolute; width: 62cqh; height: 24cqh; display: flex; gap: 2cqh; padding: 2.4cqh 3.4cqh; box-sizing: border-box; border-radius: 9cqh; background: #fffdf6; box-shadow: 0 0 0 .6cqh #a8794f, 0 1.6cqh 0 .6cqh #a8794f; transform-origin: 12% 110%; } .dy .dtalk::after { content: ''; position: absolute; left: 7cqh; bottom: -4.6cqh; width: 6cqh; height: 6cqh; background: #fffdf6; clip-path: polygon(0 0, 100% 0, 10% 100%); } .dy .dtalk[hidden] { display: none; }
-/* 조작판: 물감 넷(누르고 있기) · 주걱 · 옷 담그기 / 끝낸 뒤에는 던질 고양이 셋 */
-.dpad { height: 100%; min-height: 0; display: grid; grid-template-rows: auto auto; align-content: center; justify-items: center; gap: 16px; } .dpad .pt, .dpad .rt, .dpad .fl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 280px; } .dpad [hidden] { display: none !important; }
-#pad .dpad button { position: relative; aspect-ratio: 1; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; touch-action: none; color: #5a3427; --k: #ffe9c2; --d: #c98f5a; background: radial-gradient(58% 42% at 34% 20%, #fffc 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, color-mix(in srgb, var(--k) 78%, #fff) 30%, var(--k) 100%); box-shadow: inset 0 -.3em .5em color-mix(in srgb, var(--d) 50%, #0000), inset 0 .2em .3em #fffa, 0 5px 0 var(--d), 0 9px 12px #0003; font: 24px/1 'Kedu', 'Jua', sans-serif; }
-#pad .dpad button.dn, #pad .dpad button:active { transform: translateY(4px) scale(1.05, .93); box-shadow: inset 0 -.2em .4em color-mix(in srgb, var(--d) 50%, #0000), 0 1px 0 var(--d); } #pad .dpad button[disabled] { opacity: .4; } .dpad button .ic { width: 52%; height: 52%; stroke-width: 0; } .dpad .pt .ic { color: #fffd; } .dpad .pt [data-i="3"] .ic { color: #58b4dd; } .dpad .tx { display: block; line-height: 1.1; word-break: keep-all; } #pad .dpad .fl button { color: #fff; } #pad .dpad .fl .tx { font-size: 15px; } body.phone #pad .dpad .dip { font-size: 18px; }
-.dpad .fl { grid-template-columns: repeat(3, 1fr); } #pad .dpad .fl button { align-content: center; gap: 3px; }
-body.phone #view:has(~ #pad .dpad) { margin: 0 20cqw; } body.phone #pad:has(.dpad) { position: absolute; inset: 0; width: auto; padding: 0; background: none; pointer-events: none; overflow: visible; }
-body.phone #pad .dpad { display: block; } body.phone #pad .dpad .pt, body.phone #pad .dpad .rt, body.phone #pad .dpad .fl { position: absolute; bottom: 6cqh; width: 17.4cqw; max-width: none; gap: 1.2cqw; pointer-events: auto; } body.phone #pad .dpad .pt { left: calc(1.2cqw + env(safe-area-inset-left)); } body.phone #pad .dpad .rt, body.phone #pad .dpad .fl { right: calc(1.2cqw + env(safe-area-inset-right)); } body.phone #pad .dpad .rt { grid-template-columns: 1fr; justify-items: center; } body.phone #pad .dpad .rt .dip { width: 62%; order: -1; } body.phone #pad .dpad .rt .stir { width: 94%; } body.phone #pad .dpad .fl { grid-template-columns: 1fr; justify-items: center; } body.phone #pad .dpad .fl button { width: 25cqh; } #view:has(.mk.intro) ~ #pad .dpad { visibility: hidden; }
-body.phone #wrap:has(.dpad)::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #6b5aa8, #8a78c4 20%, #8a78c4 80%, #6b5aa8); }`;
-
-/** 이 게임만의 조작판 */
-function dyePad(pad, color, K) {
-  addCss('dycss', CSS); const S = K.S, me = S.players.find((p) => p.kind === K.human), others = S.players.filter((p) => p !== me), st = { pour: -1, stir: 0, done: false, fling: null }, off = [], on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, old = pad?.innerHTML; let el = null, was = '';
-  if (pad) {
-    pad.innerHTML = `<div class="dpad"><div class="pt">${PAINT.map((c, i) => `<button data-i="${i}" style="--k:${c};--d:color-mix(in srgb, ${c} 62%, #5a2a50)" aria-label="${['빨강', '노랑', '파랑', '물'][i]}">${icon('drop')}</button>`).join('')}</div><div class="rt"><button class="stir by-shake" aria-label="젓기"><span class="tx">젓기</span></button><button class="dip" aria-label="옷 담그기" style="--k:#ffc94d;--d:#c07a1e"><span class="tx">담그기</span></button></div><div class="fl" hidden>${others.map((p) => `<button data-k="${p.kind}" style="--k:${K.LOOK[p.kind].color};--d:color-mix(in srgb, ${K.LOOK[p.kind].color} 60%, #3a1a50)"><span>${K.num(`${K.LOOK[p.kind].slot + 1}P`)}</span><span class="tx">던지기</span></button>`).join('')}</div></div>`; el = pad.firstChild;
-    const bind = (b, dn, up) => { on(b, 'pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } b.classList.add('dn'); dn(); }); for (const n of ['pointerup', 'pointercancel']) on(b, n, () => { b.classList.remove('dn'); up?.(); }); };
-    for (const b of el.querySelectorAll('[data-i]')) bind(b, () => { st.pour = +b.dataset.i; }, () => { if (st.pour === +b.dataset.i) st.pour = -1; }); bind(el.querySelector('.stir'), () => { st.stir++; }); bind(el.querySelector('.dip'), () => { st.done = true; }); for (const b of el.querySelectorAll('[data-k]')) bind(b, () => { st.fling = b.dataset.k; });
-  }
-  on(window, 'keydown', (e) => { const n = +e.key; if (n >= 1 && n <= 4) { if (me.done) { if (!e.repeat && others[n - 1]) st.fling = others[n - 1].kind; } else st.pour = n - 1; } else if (e.key === ' ') { e.preventDefault(); if (!e.repeat) st.stir++; } else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) st.done = true; } }); on(window, 'keyup', (e) => { if (+e.key - 1 === st.pour) st.pour = -1; });
-  // 흔들면 저어짐: 세게 꺾일 때마다 한 번
-  const M = createMotion(); let last = 0, hi = false; on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const n = performance.now(); if (r.mag > 9 && !hi && n - last > 90) { last = n; st.stir++; } hi = r.mag > 9; });
-  return {
-    take() { const q = { pour: st.pour, stir: st.stir, done: st.done, fling: st.fling }; st.stir = 0; st.done = false; st.fling = null; return q; },
-    show() { if (!el) return; const fl = me.done && !me.flung && S.phase === 'mix' && others.some((o) => !o.done), key = `${me.done}${fl}`; if (key !== was) { was = key; el.querySelector('.rt').hidden = me.done; el.querySelector('.pt').style.opacity = me.done ? 0.35 : 1; el.querySelector('.fl').hidden = !fl; } el.querySelector('.dip').disabled = me.a.reduce((a, b) => a + b, 0) < D.MIN; for (const b of el.querySelectorAll('[data-k]')) b.disabled = S.players.find((p) => p.kind === b.dataset.k).done; },
-    close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; },
-  };
-}
+.dy .dtalk { position: absolute; width: 62cqh; height: 24cqh; display: flex; gap: 2cqh; padding: 2.4cqh 3.4cqh; box-sizing: border-box; border-radius: 9cqh; background: #fffdf6; box-shadow: 0 0 0 .6cqh #a8794f, 0 1.6cqh 0 .6cqh #a8794f; transform-origin: 12% 110%; } .dy .dtalk::after { content: ''; position: absolute; left: 7cqh; bottom: -4.6cqh; width: 6cqh; height: 6cqh; background: #fffdf6; clip-path: polygon(0 0, 100% 0, 10% 100%); } .dy .dtalk[hidden] { display: none; }`;
 
 /** 통의 물: 섞기 전에는 넣은 만큼씩 얼룩덜룩, 저을수록 한 색으로. 빛을 받지 않음 */
 const liquidMat = () => new THREE.ShaderMaterial({ uniforms: { uC: { value: [C('#f3fafb'), ...PAINT.map(C)] }, uA: { value: [1, 0, 0, 0, 0] }, uF: { value: C('#f3fafb') }, uM: { value: 1 }, uT: { value: 0 }, uP: { value: V(0, 0, 0) }, uPC: { value: C('#fff') }, uS: { value: 0 } },
@@ -103,7 +72,8 @@ async function build(K) {
     for (const x of all) { x.a.stop(); x.w = x.to = 0; } const i = boss.act.idle[0]; i.a.reset().play(); i.w = i.to = 1; scene.remove(man);
   }
   // ───────── 화면 글상자 ─────────
-  const el = document.createElement('div'); el.className = 'dy'; el.hidden = !!K.o.attract; el.innerHTML = `<div class="bx"></div><div class="by"></div>${S.players.map((p, i) => `<div class="pn ${i % 2 ? 'R' : 'L'} ${i > 1 ? 'B' : 'T'}" style="--c:${K.LOOK[p.kind].color};left:${i % 2 ? 50 : 0}%;top:${i > 1 ? 50 : 0}%"><div class="mine"><b>${K.num(`${K.LOOK[p.kind].slot + 1}P`)}${icon('star')}<u></u></b></div><div class="mine low">${CLOTH.map((k) => `<i>${clothSvg(k, '#fffdf6')}</i>`).join('')}</div></div>`).join('')}<div class="want"><span></span><img alt="" src="${face.calm || ''}"></div><div class="dtalk" hidden>${CLOTH.map((k, i) => `<i style="flex:1">${clothSvg(k, ['#f58a33', '#3cb062', '#8d52bd'][i])}</i>`).join('')}</div>`; if (!K.o.attract) K.wrap.append(el);
+  const el = document.createElement('div'); el.className = 'dy'; el.hidden = !!K.o.attract; el.innerHTML = `<div class="bx"></div><div class="by"></div>${S.players.map((p, i) => `<div class="pn ${i % 2 ? 'R' : 'L'} ${i > 1 ? 'B' : 'T'}" style="--c:${K.LOOK[p.kind].color};left:${i % 2 ? 50 : 0}%;top:${i > 1 ? 50 : 0}%"><div class="mine"><b>${K.LOOK[p.kind].slot == null ? icon('paw') : K.num(`${K.LOOK[p.kind].slot + 1}P`)}${icon('star')}<u></u></b></div><div class="mine low">${CLOTH.map((k) => `<i>${clothSvg(k, '#fffdf6')}</i>`).join('')}</div></div>`).join('')}<div class="want"><span></span><img alt="" src="${face.calm || ''}"></div><div class="dtalk" hidden>${CLOTH.map((k, i) => `<i style="flex:1">${clothSvg(k, ['#f58a33', '#3cb062', '#8d52bd'][i])}</i>`).join('')}</div>`; if (!K.o.attract) K.wrap.append(el);
+  let bye = false;
   const pn = [...el.querySelectorAll('.pn')], nums = pn.map((e) => e.querySelector('.mine u')), want = el.querySelector('.want'), mug = want.querySelector('img'), talk = el.querySelector('.dtalk'), setMug = (k) => { if (face[k]) mug.src = face[k]; want.classList.remove('hop'); void want.offsetWidth; if (k !== 'calm') want.classList.add('hop'); };
   let scoreAt = -9, shown = 0, best = 0; const at = (i) => T[i].g.position, hand = V(0.60, 0.80, 0.10), up = V(0, 1, 0), dir = V(), dq = new THREE.Quaternion(), camDir = V(0, SN, CS);
   const place = () => { const w = K.frame({ w: 0, h: PH * 2, cy: (V0 + PH) / SN, pitch: PITCH }).W; T.forEach((s, i) => s.g.position.set((i % 2 ? 1 : -1) * w / 4, 0, i > 1 ? 0 : -ROW)); };
@@ -131,6 +101,7 @@ async function build(K) {
     drops.forEach((m, i) => { const d = S.drops[i]; m.visible = !!d; if (!d) return; const u = clamp01((t - d.t0 - 0.12) / (D.FLY - 0.12)), a = at(S.players.findIndex((p) => p.kind === d.from)), b = at(S.players.findIndex((p) => p.kind === d.to)); m.position.set(lerp(a.x + 0.8, b.x, u), lerp(0.75, 0.4, u) + 0.75 * Math.sin(u * Math.PI), lerp(a.z, b.z, u)).addScaledVector(camDir, 6 * Math.sin(u * Math.PI)); m.material.color.set(PAINT[d.i]); m.material.emissive.set(PAINT[d.i]); const w = 0.18 * Math.sin(now * 22); m.scale.set(1 + w, 1 - w, 1 + w); if (dt) K.bits.add(m.position, 1, { c: PAINT[d.i], v: 0.1, up: 0, s: 0.03, d: 0.3, g: 1 }); });
     if (!K.o.attract) S.players.forEach((p, i) => { const v = S.phase === 'score' && now - scoreAt < 1.25 ? p.score - p.got[S.round] : p.score, q = nums[i]; if (q.dataset.v !== `${v}`) { if (q.dataset.v) q.parentNode.animate([{ scale: 1 }, { scale: 1.25, offset: 0.3 }, { scale: 1 }], 420); q.dataset.v = `${v}`; q.innerHTML = K.num(v); } });
     // 점수판: 하나씩
+    if (S.over && !bye) { bye = true; el.classList.add('bye'); }      // 결과 글자와 겹치지 않게 점수 카드와 말풍선을 치움
     if (S.phase === 'score' && !K.o.attract) { while (shown < S.players.length && now - scoreAt > 0.15 + shown * 0.25) { const p = S.players[shown], e = document.createElement('div'); e.className = 'card'; e.innerHTML = `<span>${clothSvg(ck, [S.wantHex, p.hex[S.round]])}</span><b>${K.num(p.got[S.round])}</b>${icon('star')}`; pn[shown].append(e); shown++; } if (shown === S.players.length && now - scoreAt > 1.25) { shown++; S.players.forEach((p, i) => { if (p.got[S.round] === best && best > 0) pn[i].querySelector('.card').classList.add('best'); if (p.got[S.round] === best && best >= 40) K.feel(p.kind, 'joy', 2); else if (p.got[S.round] < 40) K.feel(p.kind, 'sad', 2); }); setMug(best >= 60 ? 'good' : 'bad'); } }
   }
 
@@ -157,8 +128,17 @@ async function build(K) {
     boss.update(dt); return u > 7.3;
   }
   place();
+  // 말판의 시연 장면(mini-scenes.js): 첫 자리가 주인공. 앞 장면에 이어서 한 벌을 끝까지
+  const me = S.players[0], tub = (p, h = 0.5) => () => V(at(S.players.indexOf(p)).x, h, at(S.players.indexOf(p)).z), ready = () => { S.t = 3; S.t0 = 0.5; S.phase = 'mix'; S.drops.length = 0; for (const p of S.players) Object.assign(p, { done: false, flung: false, pour: -1 }); }, want0 = S.recipe.map((v) => v / S.recipe.reduce((a, b) => a + b, 0) * 3), foe = S.players[1]; let t1 = 0;
+  const scenes = (on) => [
+    { s: '가운데 옷과 같은 색이 되게 물감을 부어요', now: () => me.a.some((v) => v > 0.9) && on(tub(me, 0.7)), input: only(me.kind, () => ({ pour: S.recipe.indexOf(Math.max(...S.recipe)) })) },
+    { s: '흔들어 섞어야 진짜 색이 보여요', set: () => { ready(); me.a = want0.slice(); me.m = 0; foe.a = want0.map((v, i) => v + (i === 0 ? 1.4 : 0)); foe.m = 0.4; }, now: () => me.m >= 1 && on(tub(me)), input: only(me.kind, () => ({ stir: Math.floor(S.t * 60) % 14 ? 0 : 1 })) },
+    { s: '다 됐으면 옷을 담가요', set: () => { ready(); me.m = 1; t1 = S.t; }, now: () => me.done && S.t - me.doneT > 1.7 && on(() => V(at(0).x + HX, 0.6, at(0).z)), input: only(me.kind, () => ({ done: S.t - t1 > 0.4 })) },
+    { s: '먼저 끝내면 물감 한 방울을 던질 수 있어요', set: () => { me.flung = false; }, see: (e) => e.type === 'plop' && on(tub(foe)), input: only(me.kind, () => ({ fling: foe.kind })) },
+    { s: '색이 비슷할수록 점수가 높아요', set: () => { for (const p of S.players) if (!p.done && p !== foe) p.a = want0.map((v, i) => v + (i === p.i % 3 ? 0.35 * p.i : 0)); }, now: () => S.phase === 'score' && S.t - S.t0 > 1.5 && (() => [0.5, 0.5]), input: () => ({ done: true }) },
+  ];
   return {
-    draw, left: () => S.left, hud: (p) => ({ num: p.score }), intro: pail ? intro : null, introEnd() { stage.visible = false; play.visible = true; talk.hidden = true; },
+    scenes, draw, left: () => S.left, hud: (p) => ({ num: p.score }), intro: pail ? intro : null, introEnd() { stage.visible = false; play.visible = true; talk.hidden = true; },
     on(e) {
       const i = e.who ? S.players.findIndex((p) => p.kind === e.who) : -1, o = i >= 0 ? at(i) : null;
       if (e.type === 'want') { want.querySelector('span').innerHTML = clothSvg(CLOTH[e.round], e.hex); want.classList.add('show'); setMug('calm'); el.querySelectorAll('.card').forEach((c) => c.remove()); }
@@ -171,4 +151,4 @@ async function build(K) {
     tick() { if (S.phase === 'mix') want.classList.remove('show'); },
   };
 }
-export const runDyeGame = (o) => runMini(o, { game: 'dye', size: SIZE, rules: createDye, bot: dyeBot, input: dyePad, hud: { names: false }, build: async (K) => { const v = await build(K), d = v.draw; v.draw = (dt) => { d(dt); v.tick(); }; return v; }, buttons: () => [] });
+export const runDyeGame = (o) => runMini(o, { game: 'dye', size: SIZE, rules: createDye, bot: dyeBot, own: { name: 'dye', state: (p, S, L) => ({ done: p.done, dip: S.phase === 'mix' && p.a.reduce((a, b) => a + b, 0) >= D.MIN, fl: p.done && !p.flung && S.phase === 'mix' && S.players.some((o) => !o.done) ? S.players.filter((o) => o !== p).map((o) => [o.kind, L[o.kind].color, L[o.kind].slot, o.done]) : null }) }, hud: { names: false }, build: async (K) => { const v = await build(K), d = v.draw; v.draw = (dt) => { d(dt); v.tick(); }; return v; } });

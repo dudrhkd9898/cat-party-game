@@ -217,7 +217,7 @@ async function start(length, net, back) {
   if ((await B.done)?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
 }
 /** 휴대폰에서 온 것. 멈춘 동안에는 조이스틱을 놓은 것 같은 '지금 상태'만 받음 */
-const hear = (i, m) => { if (!paused() || m.t === 'in' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
+const hear = (i, m) => { if (!paused() || m.t === 'in' || m.t === 'own' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 /** 말판이 느리게 그려지면(1초에 30장보다 적게 2초쯤) 그림 점 수를 한 단계씩 낮춤 */
 function pace() {

@@ -136,7 +136,7 @@ class HalfDoll extends THREE.Group {
   touch(dt) {
     const c = this.c, s = this.s, code = c.mode === 'code', k = this.crowd.k; this.met ??= new Map();
     for (const o of this.crowd.list) {
-      if (o === this || !o.c || !o.shownNow) continue; const gap = Math.hypot(o.wp.x - this.wp.x, o.wp.z - this.wp.z) / s, was = this.met.get(o) || { gap, k: 0, t: 0 }; this.met.set(o, was); was.t -= dt;
+      if (o === this || !o.c || !o.shownNow || o.ghost || this.ghost || Math.abs(o.wp.y - this.wp.y) > 1.1 * s) continue; const gap = Math.hypot(o.wp.x - this.wp.x, o.wp.z - this.wp.z) / s, was = this.met.get(o) || { gap, k: 0, t: 0 }; this.met.set(o, was); was.t -= dt;
       const close = clamp((was.gap - gap) / dt, 0, 6); was.v = lerp(was.v || 0, close, 1 - Math.exp(-dt * 20)); was.gap = gap; if (gap > 1.7) { was.k = 0; continue; }
       let dir = V(this.wp.x - o.wp.x, 0, this.wp.z - o.wp.z); if (dir.length() < 1e-3) dir.set(this.idx > o.idx ? 1 : -1, 0, 0); dir.normalize();
       if (code && gap < NEAR && was.v > 1.1 && was.t <= 0) { was.t = .6; const p = Math.min(1.25, clamp(was.v / 3.2, .3, 1) * k); c.stagger(dir, .75 * p); c.kick(-1.1 * p); }      // 달려와 부딪히는 순간 한 번
