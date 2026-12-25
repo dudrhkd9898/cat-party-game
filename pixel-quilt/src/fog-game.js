@@ -79,6 +79,8 @@ export async function runFogGame(o) {
 
   const cams = [new THREE.PerspectiveCamera(70, 1, 0.03, 80), new THREE.PerspectiveCamera(70, 1, 0.05, 80)];
   if (RM) cams[1].fov = 46;      // 휴대폰은 옆으로 넓어서, 유령의 동그란 시야가 화면 높이에 꽉 차게 당겨 봄
+  /** 유령 눈(시야와 잡기)을 맡은 사람의 화면은 유령 뒤에서 보는 3인칭(2026-12-25 사용자). 유령을 움직이는 사람의 휴대폰과 TV 는 위에서 보기 그대로 */
+  const EYE = (RM ? RM.role : human ? role || o.roles?.[human] : o.roles?.[team?.me]) === 'mlook';
   const camS = [null, null], pitchS = [0, 0], tilt = [0, 0];      // tilt: 휴대폰을 든 고개(여러 명이 할 때)
   const myLookTeam = me && (me.role === 'look' || me.role === 'mlook') ? me.team : -1;
   const inSolid = (x, y) => G.blocked(x, y, 0.14);
@@ -88,6 +90,11 @@ export async function runFogGame(o) {
     // 시점 담당이 휴대폰을 위아래로 든 만큼 고개를 듦(사람이 맡은 팀만, 규칙에는 영향 없음)
     pitchS[ti] += ((team || RM ? tilt[ti] : myLookTeam === ti ? input.pitch : 0) - pitchS[ti]) * (snap ? 1 : 0.3);
     const ahead = 3.2;
+    if (ti === 1 && EYE) {   // 3인칭: 뒤 2.9m, 높이 2.0m. 길이 1.2m 라 옆으로 비키지 않고, 벽에 걸리면 앞으로 당기면서 더 높이 올라가 내려다봄(유령이 화면에서 사라지지 않게)
+      const back = 2.9, hgt = 2.0; let k = 1; for (const f of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18]) { k = f; if (![1, 0.75, 0.5].some((q) => inSolid(b.x - fx * back * f * q, b.y - fy * back * f * q))) break; }
+      const want = { x: b.x - fx * back * k, y: b.y - fy * back * k, h: hgt + (1 - k) * 0.5, l: ahead - (1 - k) * 2.5 }, c = camS[1] || (camS[1] = { ...want }), a = snap ? 1 : 0.3; c.x += (want.x - c.x) * a; c.y += (want.y - c.y) * a; c.h += (want.h - c.h) * a; c.l += (want.l - c.l) * a;
+      cams[1].position.copy(W(c.x, c.y, c.h)); cams[1].lookAt(W(b.x + fx * c.l, b.y + fy * c.l, 0.5 + Math.tan(pitchS[1]) * c.l)); return;
+    }
     if (ti === 1) {   // 2026-12-22 사용자: 유령 시점은 위에서 내려다보기(탑 뷰). 유령이 보는 쪽이 화면 위쪽(조이스틱 기준 그대로)
       const want = { x: b.x - fx * 2.6, y: b.y - fy * 2.6, h: 12 };   // 시야 원(반지름 4.4m)이 화면 폭에 들어오게 높이 12m
       const c = camS[1] || (camS[1] = { ...want });
@@ -216,10 +223,10 @@ export async function runFogGame(o) {
     const q = { yawD: -r.ax, center: r.act2 }; if (r.act) p.role === 'look' ? (q.light = !S.light) : (q.grab = true); return q;
   }
   /** 휴대폰이 같은 미로를 만들 재료 */
-  const SC = (ti) => ({ team: ti, seed, teams, roles: o.roles, look: Object.fromEntries(K.map((k) => [k, { color: COLOR[k], kind: LOOK?.[k].kind || k, slot: null, name: '' }])) });
+  const SC = (ti, r) => ({ team: ti, role: r, seed, teams, roles: o.roles, look: Object.fromEntries(K.map((k) => [k, { color: COLOR[k], kind: LOOK?.[k].kind || k, slot: null, name: '' }])) });
   function padOf(k) {
-    const p = S.players.find((q) => q.kind === k); if (p.role === 'run' || p.role === 'mon') { team.button(k, [], { role: '움직이기', scene: SC(p.team) }); return; }
-    const low = !S.light && S.bat < F.BAT_MIN; team.button(k, [p.role === 'look' ? { mode: S.light ? 'off' : low ? 'charge' : 'on' } : { mode: 'grab', hot: S.grabOK, left: Math.max(0, S.mon.stunT || 0), of: F.STUN_T }, { mode: 'center' }], { ctl: 'aim', role: p.role === 'look' ? '손전등' : '유령 눈', scene: SC(p.team) });
+    const p = S.players.find((q) => q.kind === k); if (p.role === 'run' || p.role === 'mon') { team.button(k, [], { role: '움직이기', scene: SC(p.team, p.role) }); return; }
+    const low = !S.light && S.bat < F.BAT_MIN; team.button(k, [p.role === 'look' ? { mode: S.light ? 'off' : low ? 'charge' : 'on' } : { mode: 'grab', hot: S.grabOK, left: Math.max(0, S.mon.stunT || 0), of: F.STUN_T }, { mode: 'center' }], { ctl: 'aim', role: p.role === 'look' ? '손전등' : '유령 눈', scene: SC(p.team, p.role) });
   }
   const evq = [];      // 휴대폰 화면에도 보낼 사건
   function onEvent(e) {
@@ -308,7 +315,8 @@ export async function runFogGame(o) {
       if (!top) {
         // 2026-12-22 사용자: 유령 화면 전체를 동그랗게 제한(반지름 = 시야 거리의 2배). 탑 뷰라 화면에서는 타원
         const mo = S.mon, [fx, fy] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), Rv = F.MON_SEE * 2;
-        const px = (x, y) => { proj.copy(W(x, y, 0)).project(cams[1]); return [(proj.x * 0.5 + 0.5) * hw2, (0.5 - proj.y * 0.5) * h]; };
+        // 3인칭: 화면 테두리를 시야 원으로 보고, 유령이 보는 쪽 = 위
+        const px = (x, y) => { if (EYE) { const dx = (x - mo.x) / Rv, dy = (y - mo.y) / Rv; return [hw2 * (0.5 + 0.52 * (dx * rx + dy * ry)), h * (0.5 - 0.52 * (dx * fx + dy * fy))]; } proj.copy(W(x, y, 0)).project(cams[1]); return [(proj.x * 0.5 + 0.5) * hw2, (0.5 - proj.y * 0.5) * h]; };
         const [ax, ay] = px(mo.x + fx * Rv, mo.y + fy * Rv), [bx, by] = px(mo.x - fx * Rv, mo.y - fy * Rv), [sx, sy] = px(mo.x + rx * Rv, mo.y + ry * Rv), [tx, ty] = px(mo.x - rx * Rv, mo.y - ry * Rv);
         const cx = (ax + bx) / 2, cy = (ay + by) / 2, ex = Math.hypot(sx - tx, sy - ty) / 2, ey = Math.hypot(ax - bx, ay - by) / 2;
         // 시야 원의 테두리 중 (x, y) 쪽 일부를 빛나게(2026-12-22 사용자: 빛·소리 모두 테두리로)
@@ -382,7 +390,7 @@ export async function runFogGame(o) {
     for (const ti of RM ? [RM.team] : [0, 1]) {
       const cam = cams[ti], monPass = ti === 1;
       if (S.t - shakeT[ti] < 0.4) { const k = (1 - (S.t - shakeT[ti]) / 0.4) * 0.06; cam.position.x += Math.sin(nowMs / 23) * k; cam.position.y += Math.sin(nowMs / 17) * k; }
-      LK.pass(ti, cam); beam.material.uniforms.uK.value = (monPass ? 0.34 : 0.42) + 0.03 * Math.sin(nowMs / 130); nightEye.visible = monPass; selfLamp.visible = !monPass;
+      LK.pass(ti, cam, false, EYE); beam.material.uniforms.uK.value = (monPass ? 0.34 : 0.42) + 0.03 * Math.sin(nowMs / 130); nightEye.visible = monPass; selfLamp.visible = !monPass;
       // 유령 화면의 고양이: 가까이에서 움직일 때(또는 아주 가까울 때), 또는 손전등을 켜고 있을 때만
       catG.visible = monPass ? (!c.hidden && (S.sees || S.light)) : (c.safeT <= 0 || Math.floor(nowMs / 120) % 2 === 0);   // 덤불 안이면 유령 화면에서 사라짐
       lampG.visible = catG.visible; monG.visible = monPass || S.seesMon;   // 탈출 팀 화면: 손전등을 켰거나 가까우면
@@ -398,7 +406,7 @@ export async function runFogGame(o) {
         continue;
       }
       cam.aspect = hw2 / h; cam.updateProjectionMatrix();
-      if (monPass) {      // 둥근 시야(반지름 = 시야 거리의 2배) 밖은 도는 안개로 덮음(fog-scene.js veil)
+      if (monPass && !EYE) {      // 둥근 시야(반지름 = 시야 거리의 2배) 밖은 도는 안개로 덮음(fog-scene.js veil)
         const Rv = F.MON_SEE * 2, [ax, ay] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), at = (x, y) => { proj.copy(W(mo.x + x * Rv, mo.y + y * Rv, 0)).project(cam); return [proj.x, proj.y]; }, [a, b2] = at(ax, ay), [a2, b3] = at(-ax, -ay), [s1, s2] = at(rx, ry), [s3, s4] = at(-rx, -ry);
         LK.veil.aim((a + a2) / 2, (b2 + b3) / 2, Math.hypot((s1 - s3) / 2, (s2 - s4) / 2 * h / hw2), Math.hypot((a - a2) / 2 * hw2 / h, (b2 - b3) / 2));
       }
