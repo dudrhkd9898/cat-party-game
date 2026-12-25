@@ -30,7 +30,7 @@ const { COLS, ROWS, CELL } = RAFT;
 /**
  * 미니게임 한 판.
  * @param {object} o host, pad, kinds(고양이 이름들), human(내 고양이, null이면 관전), rig·fabrics, seed
- * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌, 모양은 potato-game.js 와 같음). read(이름) 의 act = 점프, act2 = 밀치기, swing = 위로 휘두르기(점프)
+ * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌, 모양은 potato-game.js 와 같음). read(이름) 의 act = 점프, act2 = 때리기, swing = 위로 휘두르기(점프)
  * @returns {Promise<string[]>} 등수(1등부터) 고양이 이름
  */
 export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, team = null }) {
@@ -259,7 +259,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   const mo = createMotion({ onJump: () => { input.jump = true; } });
   const onMotion = (ev) => mo.read(ev);
   if (!team || human) addEventListener('devicemotion', onMotion);
-  /** 휴대폰 버튼 둘이 지금 하는 일(점프, 밀치기). 물귀신은 하나(폴짝) */
+  /** 휴대폰 버튼 둘이 지금 하는 일(점프, 때리기). 물귀신은 하나(폴짝) */
   function buttonsOf(k) {
     const p = P(k); if (p.ghost) return [{ mode: 'ghost', left: p.ghostCd, of: RAFT.GHOST_CD }]; if (p.sinkT >= 0) return [{ mode: 'sink', left: RAFT.SINK_T - p.sinkT, of: RAFT.SINK_T }];
     return [{ mode: 'jump', left: 0, of: 1 }, { mode: 'push', left: p.pushCD, of: RAFT.PUSH_CD }];

@@ -2,29 +2,30 @@
 // 미니게임마다 INFO 에 이름과 안내, 휴대폰 버튼 이름만 더하면 됨(btn = 버튼이 하는 일 → 글, pad = 시연 때 보여 줄 버튼, hot = 지금 눌러야 하는 일, up: 위로 휘두르기만 버튼으로 침). draw({phase: demo·count·go·end, t, left 남은 초(없어도 됨), count, players:[{kind, alive, hidden}], holder, ranking, at(고양이) → 화면 자리})
 import { setTimeout } from './pause.js';
 import { sfx, duck } from './sfx.js';
-import { HUD_SKIN } from './ui-look.js';
+import { HUD_SKIN, paints } from './ui-look.js';
 import { mix } from './pad-view.js';
 import { icon, row } from './mini-icons.js';
 import { bigText } from './big-text.js';
 import { face } from './faces.js';
 // song = 음악(sfx.js music). 방울 훔치기는 휴대폰 마이크로 소리를 재는 게임이라 없음
+// goal = 이기는 방법 한 줄(TV 설명과 혼자 하기 메뉴의 첫 줄, 2026-12-25 사용자)
 // 팀 게임: teams·tints 팀 이름과 색, roles[팀] = 맡을 일 [왼쪽, 오른쪽] {v, b 이름, s 하는 일, i 그림}. 왕 사냥: asKing·asHunter = 휴대폰 안내. drag = 조준판을 끄는 빠르기
 const BLUE = ['#3f7fc4', '#c9573f'], LEVER = [{ v: 'x', b: '좌우', s: '쟁반을 왼쪽과 오른쪽으로', i: 'lr' }, { v: 'y', b: '앞뒤', s: '쟁반을 앞과 뒤로', i: 'ud' }], ROAST = [{ v: 'blow', b: '불기', s: '후 불어 불 키우기', i: 'wind' }, { v: 'turn', b: '돌리기', s: '문질러 생선 돌리기', i: 'fish' }], CREW = [{ v: 'drive', b: '운전', s: '두 엄지로 쓸어 노 젓기', i: 'oar' }, { v: 'gun', b: '사수', s: '겨눠서 워터볼 쏘기', i: 'drop' }];
 export const INFO = {
   potato: { song: 'potato', name: '뜨거운 군고구마', btn: { throw: '던지기', wait: '아직 못 던져요', stuck: '못 던져요', doom: '빗나갔어요', dash: '돌진', pallet: '판자 넘기기', ghost: '붙잡기' }, pad: ['던지기, 돌진'], hot: 'throw', how: ['고구마는 언제 터질지 몰라요', '들고 있으면 버튼을 누르거나 휴대폰을 휘둘러 던져요', '못 맞히면 나에게 돌아와 터져요', '끝까지 남으면 1등'] },
-  raft: { song: 'fun', name: '바다 뗏목', btn: { jump: '점프', push: '밀치기', ghost: '폴짝', sink: '풍덩' }, pad: ['점프', '밀치기'], up: true, how: ['뗏목에서 끝까지 버티면 1등', '빨간 칸은 상어가, 주황 칸은 물고기가 부숴요', '파도가 오면 점프하거나 휴대폰을 위로 휘둘러요', '빠지면 물귀신이 되어 물결로 밀어요'] },
+  raft: { song: 'fun', name: '바다 뗏목', btn: { jump: '점프', push: '때리기', ghost: '폴짝', sink: '풍덩' }, pad: ['점프', '때리기'], up: true, how: ['뗏목에서 끝까지 버티면 1등', '빨간 칸은 상어가, 주황 칸은 물고기가 부숴요', '파도가 오면 점프하거나 휴대폰을 위로 휘둘러요', '빠지면 물귀신이 되어 물결로 밀어요'] },
   bell: { name: '방울 훔치기', btn: { wave: '냥', rope: '대포 쏘기', shake: '흔들기' }, pad: ['냥'], mic: true, sneak: true, how: ['소리를 내야 앞이 보여요', '방울을 주워 내 색 바구니에 넣어요', '유령은 소리를 듣고 와요. 잡히면 방울을 다 쏟아요', '조이스틱을 살짝 밀면 살금살금 걸어요'] },
   fish: { song: 'fun', name: '물고기 선별 기계', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [LEVER, LEVER], btn: { hop: '톡', hopnow: '같이 톡' }, how: ['둘이 레버를 하나씩 잡고 쟁반을 기울여요', '물고기를 흰 테 구멍에 넣으면 한 마리', '검은 구멍에 빠지면 바다로 가요', '둘이 같이 톡을 누르면 물고기가 튀어올라요'] },
   boat: { song: 'fun', name: '종이배 개울 경주', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [CREW, CREW], drag: [0.0054, 0.005], btn: { fire: '발사', dry: '물이 없어요', center: '가운데로' }, how: ['한 명은 노를 젓고 한 명은 워터볼을 쏴요', '두 엄지를 같이 아래로 쓸면 더 빨라요', '노란 물방울이 뜬 것은 쏴서 부숴요', '결승선에 먼저 닿는 팀이 이겨요'] },
   fog: { song: 'sneak', name: '안개 미로', teams: ['탈출 팀', '유령 팀'], tints: ['#4a8f5c', '#7a5a8c'], roles: [[{ v: 'run', b: '움직이기', s: '고양이를 움직여 물건 찾기', i: 'paw' }, { v: 'look', b: '손전등', s: '휴대폰을 돌려 비추기', i: 'torch' }], [{ v: 'mon', b: '움직이기', s: '유령을 움직여 쫓기', i: 'paw' }, { v: 'mlook', b: '유령 눈', s: '휴대폰을 돌려 찾고 잡기', i: 'eye' }]], drag: [0.012, 0.006],
     btn: { on: '불 켜기', off: '불 끄기', charge: '충전 중', grab: '잡기', center: '짝 쪽 보기' }, how: ['탈출 팀은 물건 3개를 비춰 찾고 출구로 나가요', '유령 팀은 고양이를 두 번 잡으면 이겨요', '멈추면 화면이 어두워지는 대신 잘 안 들켜요', '유령 눈을 1초 비추면 눈이 부셔 멈춰요'] },
-  catnip: { song: 'fun', unit: 'leaf', name: '캣닙 밭 물풍선', btn: { throw: '던지기', big: '대왕 물풍선', dig: '캐기', hit: '때리기' }, asKing: ['조이스틱으로 과녁을 옮겨 던져요', '세 개를 다 던지면 폭포에서 다시 채워요', '대왕 물풍선은 다 차면 한 번 던져요'], asHunter: ['캣닙 앞에서 캐기를 세 번 눌러요', '캔 캣닙은 바구니에 넣어요. 맞으면 쏟아요', '떨어지는 물풍선은 때리면 왕에게 날아가요'], how: ['왕은 과녁을 옮겨 물풍선을 던져요', '사냥꾼은 캣닙 앞에서 캐기를 세 번 눌러요', '캔 캣닙은 바구니에 넣어야 해요. 맞으면 쏟아요', '셋이 모아 목표만큼 넣으면 사냥꾼 승리'] },
-  dog: { song: 'sneak', unit: 'sausage', name: '잠든 강아지의 간식', btn: { hit: '때리기' }, pad: ['때리기'], sneak: true, how: ['소시지를 가장 많이 모으면 이겨요', '때리면 소시지를 떨어뜨려요', '꾹 눌렀다 떼면 세게 때려요', '시끄러우면 강아지가 깨서 밟아요'] },
-  mugung: { song: 'sneak', name: '생선가게 무궁화꽃', btn: { hit: '때리기', run: '달리기' }, own: true, hand: ['휴대폰을 흔들면 달리고 멈추면 서요', '화살표로 줄을 옮겨요', '때리면 옆 고양이가 휘청여요'], how: ['휴대폰을 흔들면 달리고 멈추면 서요', '칼질이 멈추면 주인이 돌아봐요', '돌아볼 때 움직이면 걸려요', '빈 상자를 쓰면 한 번은 안 걸려요'] },
-  dye: { song: 'fun', unit: 'star', name: '어부 옷 염색하기', btn: { stir: '젓기', dip: '옷 담그기', fling: '물감 던지기' }, own: true, hand: ['물감 버튼을 누르는 동안 쏟아져요', '휴대폰을 흔들면 섞여요', '다 됐으면 옷을 담가요'], how: ['가운데 옷과 같은 색을 만들어요', '물감 버튼을 누르는 동안 쏟아져요', '저어야 진짜 색이 보여요', '다 됐으면 옷을 담가요. 비슷할수록 점수가 높아요'] },
-  grill: { song: 'potato', name: '생선 꼬치 굽기', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [ROAST, ROAST], unit: 'star', btn: { blow: '불기', water: '물 붓기', take: '올리기', shake: '흔들기' }, own: true, how: ['한 명은 불고 한 명은 문질러 돌려요', '골고루 노릇하면 3점, 한쪽이 타면 1점', '반이 지나면 서로 자리를 바꿔요', '갈매기는 흔들어서 옆 팀으로 쫓아요'] },
-  yarn: { song: 'fun', name: '털실 한 줄 등반', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, btn: { jump: '점프' }, own: true, hand: ['내 차례면 버튼이 켜져요', '톡 누르면 짧게, 꾹 누르면 멀리 뛰어요'], how: ['화살표가 있는 고양이만 뛸 수 있어요', '꾹 누를수록 멀리 뛰어요', '짝이 빠지면 한 번 뛰어서 끌어올려요', '먼저 깃발에 닿는 팀이 이겨요'] },
-  pull: { song: 'fun', unit: 'fish', name: '밀당 낚시터', btn: { flip: '극 바꾸기' }, pad: ['극 바꾸기'], how: ['그 자리에 있으면 1초마다 낚여요', '버튼을 누르면 내 자석의 극이 바뀌어요', '같은 극은 밀어내고 다른 극은 당겨요', '바다에 빠지면 물고기 절반을 쏟아요'] },
+  catnip: { song: 'fun', unit: 'leaf', name: '캣닙 밭 물풍선', btn: { throw: '던지기', big: '대왕 물풍선', dig: '캐기', hit: '때리기' }, asKing: ['조이스틱으로 과녁을 옮겨 던져요', '세 개를 다 던지면 폭포에서 다시 채워요', '대왕 물풍선은 다 차면 한 번 던져요'], asHunter: ['캣닙 앞에서 캐기를 세 번 눌러요', '캔 캣닙은 바구니에 넣어요. 맞으면 쏟아요', '떨어지는 물풍선은 때리면 왕에게 날아가요'], goal: '사냥꾼은 캣닙을 목표만큼 모으면, 왕은 60초를 버티면 이겨요', how: ['왕은 과녁을 옮겨 물풍선을 던져요', '사냥꾼은 캣닙 앞에서 캐기를 세 번 눌러요', '캔 캣닙은 바구니에 넣어야 해요. 맞으면 쏟아요'] },
+  dog: { song: 'sneak', unit: 'sausage', name: '잠든 강아지의 간식', btn: { hit: '때리기' }, pad: ['때리기'], sneak: true, goal: '소시지를 가장 많이 모으면 이겨요', how: ['때리면 소시지를 떨어뜨려요', '꾹 눌렀다 떼면 세게 때려요', '시끄러우면 강아지가 깨서 밟아요'] },
+  mugung: { song: 'sneak', name: '생선가게 무궁화꽃', btn: { hit: '때리기', run: '달리기' }, own: true, hand: ['휴대폰을 흔들면 달리고 멈추면 서요', '화살표로 줄을 옮겨요', '때리면 옆 고양이가 휘청여요'], goal: '생선가게에 먼저 도착하면 이겨요', how: ['휴대폰을 흔들면 달리고 멈추면 서요', '칼질이 멈추고 주인이 돌아볼 때 움직이면 걸려요', '빈 상자를 쓰면 한 번은 안 걸려요'] },
+  dye: { song: 'fun', unit: 'star', name: '어부 옷 염색하기', btn: { stir: '젓기', dip: '옷 담그기', fling: '물감 던지기' }, own: true, hand: ['물감 버튼을 누르는 동안 쏟아져요', '휴대폰을 흔들면 섞여요', '다 됐으면 옷을 담가요'], goal: '옷 세 벌의 색을 가장 비슷하게 맞추면 이겨요', how: ['물감 버튼을 누르는 동안 쏟아져요', '저어야 진짜 색이 보여요', '다 됐으면 옷을 담가요'] },
+  grill: { song: 'potato', name: '생선 꼬치 굽기', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, roles: [ROAST, ROAST], unit: 'star', btn: { blow: '불기', water: '물 붓기', take: '올리기', shake: '흔들기' }, own: true, goal: '생선을 잘 구워 점수가 높은 팀이 이겨요', how: ['한 명은 불고 한 명은 문질러 돌려요', '골고루 노릇하면 3점, 한쪽이 타면 1점', '반이 지나면 서로 자리를 바꿔요', '갈매기는 흔들어서 옆 팀으로 쫓아요'] },
+  yarn: { song: 'fun', name: '털실 한 줄 등반', teams: ['파랑 팀', '빨강 팀'], tints: BLUE, btn: { jump: '점프' }, own: true, hand: ['내 차례면 버튼이 켜져요', '톡 누르면 짧게, 꾹 누르면 멀리 뛰어요'], goal: '먼저 깃발에 닿는 팀이 이겨요', how: ['화살표가 있는 고양이만 뛸 수 있어요', '꾹 누를수록 멀리 뛰어요', '짝이 빠지면 한 번 뛰어서 끌어올려요'] },
+  pull: { song: 'fun', unit: 'fish', name: '밀당 낚시터', btn: { flip: '극 바꾸기' }, pad: ['극 바꾸기'], goal: '물고기를 가장 많이 모으면 이겨요', how: ['그 자리에 있으면 1초마다 낚여요', '같은 극은 밀어내고 다른 극은 당겨요', '바다에 빠지면 물고기 절반을 쏟아요'] },
   hide: { song: 'sneak', name: '덤불 숨바꼭질', btn: { ham: '뿅망치', tired: '지쳤어요' }, how: ['왕은 생쥐가 되어 덤불에 숨어요', '왕이 움직이면 그 덤불이 꿈틀대요', '사냥꾼이 뿅망치로 3번 맞히면 이겨요', '60초를 버티면 왕이 이겨요'], asKing: ['덤불에 숨어서 60초를 버텨요', '내 자리는 이 휴대폰에만 보여요', '움직이면 덤불이 꿈틀대요'], asHunter: ['꿈틀대는 덤불을 뿅망치로 내려쳐요', '가까울수록 휴대폰이 자주 떨려요', '셋이 모두 3번 맞히면 이겨요'] },
 };
 const CSS = `
@@ -44,6 +45,10 @@ const CSS = `
 .mh .note .ic { width: 1.9cqw; height: 1.9cqw; color: #d9852e; }
 .mh .flash { position: absolute; left: 50%; top: 27%; width: 9cqw; height: 9cqw; margin: -4.5cqw; display: grid; place-items: center; border-radius: 50%; background: var(--cream); box-shadow: 0 .5cqw 0 #d9a765; color: #d9852e; animation: flash 1.5s both; } .mh .flash .ic { width: 5.6cqw; height: 5.6cqw; }
 @keyframes flash { 0% { transform: scale(0) rotate(-40deg); } 14% { transform: scale(1.2) rotate(8deg); } 22% { transform: scale(.94) rotate(-5deg); } 30%, 82% { transform: none; opacity: 1; } 100% { transform: scale(.3); opacity: 0; } }
+/* 처음 나오는 것을 알리는 그림과 짧은 글(2026-12-25 사용자). 게임마다 한 가지에 한 번만 */
+.mh .tip { position: absolute; left: 50%; top: 13.5cqh; display: flex; align-items: center; gap: .9cqw; padding: .7cqw 1.9cqw .7cqw .9cqw; border-radius: 9cqw; background: var(--cream); color: #5a3427; font-size: max(15px, 2.2cqw); line-height: 1.15; white-space: nowrap; transform: translateX(-50%); animation: tip 3.2s both; } .mh .tip span { display: grid; place-items: center; flex: none; width: max(28px, 4cqw); height: max(28px, 4cqw); border-radius: 50%; background: var(--t, #ffb23e); color: #fff; } .mh .tip .ic { width: 66%; height: 66%; stroke-width: 0; }
+@keyframes tip { 0% { transform: translateX(-50%) translateY(-1.5cqw) scale(.7); opacity: 0; } 9% { transform: translateX(-50%) scale(1.05); opacity: 1; } 15%, 90% { transform: translateX(-50%); opacity: 1; } 100% { transform: translateX(-50%) translateY(-.8cqw); opacity: 0; } }
+.mh .row .got { display: inline-flex; align-items: center; justify-content: flex-end; gap: .4cqw; } .mh .row .got .ic { width: 2.8cqw; height: 2.8cqw; color: #ffd23f; stroke-width: 0; }
 .mh .card.end { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); display: grid; gap: 1.5cqw; white-space: nowrap; }
 .mh .row .hp { display: inline-flex; align-items: center; gap: .4cqw; } .mh .row .hp svg.h { width: 2.4cqw; height: 2.4cqw; fill: #ee5d78; }
 .mh .row { display: grid; align-items: center; }
@@ -91,7 +96,7 @@ const CSS = `
 /** 진행 표시(HTML)에서 그림 문자와 느낌표를 뺌 */
 export const tidy = (h) => h.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/!+|…/g, '');
 /** 휴대폰에서 게임 장면을 그릴 때도 같은 모양 */
-export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS + HUD_SKIN })); }
+export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS + HUD_SKIN })); paints(); }      // paints = 하트 색(없으면 하트 속이 비어 보임)
 /** 시연 창을 걷음(진짜 판이 시작되거나 그만둘 때) */
 export function closeDemo(box) { box.classList.remove('demo'); box.querySelectorAll(':scope > .mpanel').forEach((e) => e.remove()); }
 const HEARTS = '<svg class="h" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4C5.2 16.4 1.6 12.6 1.6 8.2 1.6 4.9 4.1 2.6 7 2.6c2 0 3.900 1.100 5 3 1.100-1.900 3-3 5-3 2.900 0 5.400 2.300 5.400 5.600 0 4.400-3.600 8.200-10.400 13.200Z"/></svg>';
@@ -100,15 +105,18 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
   useHudCss(); const info = INFO[team.game], L = team.look, el = document.createElement('div'), box = host.parentElement; el.className = 'mh'; closeDemo(box);
   el.innerHTML = `<div class="pins">${kinds.filter(() => PIN).map((k) => `<div class="pin" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</div>`).join('')}</div><div class="top">${kinds.filter(() => names).map((k) => `<span class="cat" style="--c:${L[k].color}">${L[k].slot != null ? mix(`${L[k].slot + 1}P`) : ''}</span>`).join('')}<b></b><div class="note"></div></div><div class="look" hidden></div>`; host.append(el);
   let panel = null; if (demo) { box.classList.add('demo'); host.classList.add('win'); panel = document.createElement('div'); panel.className = 'mpanel'; panel.innerHTML = `<h3>${info.name}</h3><div class="beat"></div><div class="dots"></div><div class="rdy"></div>`; box.append(panel); }
-  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); const label = tops.map((e) => e.innerHTML), nums = []; let was = '', beat = '', readyK = '';
+  const pins = [...el.querySelector('.pins').children], tops = [...el.querySelectorAll('.top .cat')], clock = el.querySelector('.top b'), noteEl = el.querySelector('.note'), ring = el.querySelector('.look'); const label = tops.map((e) => e.innerHTML), nums = []; let was = '', beat = '', readyK = '', tips = [], tipOn = null;
   const once = (key, f) => { if (was !== key) { was = key; f(); } }, canvas = () => host.querySelector('canvas');
   function demoView(scene) {
     const at = scene?.at, [n, all] = (team.dots || team.ready)(), b = scene ? scene.s : 'all', k = `${n}/${all}`;
     ring.hidden = !at; const cv = canvas(); if (at) { ring.style.left = `${(at[0] * 100).toFixed(1)}%`; ring.style.top = `${(at[1] * 100).toFixed(1)}%`; if (cv && zoom !== 1 && !cv.dataset.z) { cv.dataset.z = 1; cv.style.transformOrigin = `${(at[0] * 100).toFixed(1)}% ${(at[1] * 100).toFixed(1)}%`; cv.style.transform = `scale(${zoom})`; } } else if (cv?.dataset.z) { delete cv.dataset.z; cv.style.transform = ''; }
-    if (b !== beat) { beat = b; panel.querySelector('.beat').innerHTML = scene ? `<span>${mix(scene.s)}</span>` : `<ul>${info.how.map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; panel.querySelector('.dots').innerHTML = scene ? Array.from({ length: scene.n }, (_, i) => `<i class="${i === scene.i ? 'on' : ''}"></i>`).join('') : ''; }
+    if (b !== beat) { beat = b; panel.querySelector('.beat').innerHTML = scene ? `<span>${mix(scene.s)}</span>` : `<ul>${[info.goal, ...info.how].filter(Boolean).map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; panel.querySelector('.dots').innerHTML = scene ? Array.from({ length: scene.n }, (_, i) => `<i class="${i === scene.i ? 'on' : ''}"></i>`).join('') : ''; }
     if (k !== readyK) { readyK = k; panel.querySelector('.rdy').innerHTML = Array.from({ length: all }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); panel.querySelector('.rdy').setAttribute('aria-label', `준비 ${n} / ${all}`); }
   }
+  const nextTip = () => { tipOn?.remove(); tipOn = null; const q = tips.shift(); if (!q || !el.isConnected) return; tipOn = document.createElement('div'); tipOn.className = 'tip'; if (q[2]) tipOn.style.setProperty('--t', q[2]); tipOn.style.animationDuration = `${3.2 / team.speed}s`; tipOn.innerHTML = `<span>${icon(q[0])}</span><div>${mix(q[1])}</div>`; el.append(tipOn); setTimeout(nextTip, 3200 / team.speed); };
   return {
+    /** 처음 나오는 것을 그림과 짧은 글로(겹치면 차례로). color = 그림 바탕색 */
+    tip(name, text, color) { if (demo) return; tips.push([name, text, color]); if (!tipOn) nextTip(); },
     /** 단독 시험 때만 나오던 글. 여러 명이 할 때는 글을 띄우지 않음 */
     pop() {},
     /** 꼭 알아야 하는 일은 그림으로 잠깐 */
@@ -121,8 +129,8 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
       players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (names && p.num != null && nums[i] !== p.num) { const q = tops[i]; q.innerHTML = `${label[i]}<em>${icon(info.unit || 'bell')}<u>${mix(p.num)}</u></em>`; if (nums[i] != null) q.animate([{ scale: 1 }, { scale: 1.3, offset: 0.3 }, { scale: 0.95, offset: 0.65 }, { scale: 1 }], 480); nums[i] = p.num; } if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
       if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
       else if (phase === 'end') once('end', () => {
-        const R = team.result(ranking); bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed }); duck(6 / team.speed);
-        setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = 'card end'; el.classList.add('fin'); c.innerHTML = R.rows.map((r, i) => `<div class="row${i ? '' : ' first'}" style="--c:${r.color};--n:${R.rows.length - 1 - i}"><b>${mix(r.label)}</b><i>${r.mug ? `<img alt="" src="${r.mug}">` : face(0, r.color)}</i><span>${mix(r.who)}</span><span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
+        tips = []; tipOn?.remove(); const R = team.result(ranking), got = info.teams ? {} : Object.fromEntries((players || []).filter((p) => p.num != null).map((p) => [p.kind, p.num])), scored = Object.keys(got).length > 0;      // got = 모은 개수나 점수: 등수 옆에 bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed }); duck(6 / team.speed);
+        setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = `card end${scored ? ' scored' : ''}`; el.classList.add('fin'); c.innerHTML = R.rows.map((r, i) => `<div class="row${i ? '' : ' first'}" style="--c:${r.color};--n:${R.rows.length - 1 - i}"><b>${mix(r.label)}</b><i>${r.mug ? `<img alt="" src="${r.mug}">` : face(0, r.color)}</i><span>${mix(r.who)}</span>${scored ? `<span class="got">${got[r.k] == null ? '' : `${icon(info.unit || 'bell')}${mix(got[r.k])}`}</span>` : ''}<span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
       }); else if (was !== 'go' && phase === 'go') once('go', () => bigText(el, '시작', { size: 22, ms: 850 / team.speed }));
     },
   };

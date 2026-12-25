@@ -59,6 +59,7 @@ async function build(K) {
   const G = S.dog, who = (k) => S.players.find((p) => p.kind === k), at = (p, h = SIZE * 1.1) => W(p.x, p.y, h); let bub = 0;
 
   function draw(dt) {
+    if (S.t > 2) K.tip('ground', 'speaker', '풀숲은 조용하고 자갈은 시끄러워요', '#6fae5a');
     const t = S.t, T = K.t, wide = K.asp > 1.15; if (wide) K.frame({ w: 7.4, h: 5.0, cy: 1.25, z: 0.25, pitch: 44 }); else K.frame({ w: 6.4, h: 5.2, cy: 0.62, z: 0.3, pitch: 48 });
     // 소음 게이지
     const N = G.mode === 'sleep' ? S.noise : 1, hot = N > 0.75; bar.set(N, N < 0.5 ? '#7fce7a' : N < 0.75 ? '#ffc94a' : '#ff6a52', { hot, dim: S.snore });

@@ -11,7 +11,7 @@ export const DOG = {
   DUR: 75, X: 3.0, Y0: -1.7, Y1: 1.62, BODY: 0.17, HEAD: { x: 0, y: 2.18, a: 1.12, b: 0.98 }, PAWS: [[-1.5, 1.46], [1.5, 1.46]], PAW_R: 0.42,
   V: 1.3, SNEAK: 0.62, WIND: 0.6, ACC: 9,
   LINK: 0.16, NODES: 16, PICK: 0.24, SNACKS: 12, POUR: 5, TRICKLE: 3.4,
-  HIT_AT: 0.15, HIT: 0.35, CD: 0.6, REACH: 0.52, CHARGE: 0.45, FULL: 0.95, STAG: 0.45, FLY: 0.5, LIE: 0.8, RISE: 1.1, SAFE: 1.5, SAFE1: 0.7, FLING: 0.75,
+  HIT_AT: 0.15, HIT: 0.35, CD: 0.6, REACH: 0.52, CHARGE: 0.45, FULL: 0.95, STAG: 0.45, FLY: 0.5, LIE: 0.8, RISE: 1.1, SAFE: 1.5, SAFE1: 0.7, KNOCK: 1.8, FLING: 0.9,
   RUN_N: 0.016, PICK_N: 0.009, HIT_N: 0.11, BUMP_N: 0.025, CAN_N: 0.12, CALM: 0.014, GRASS: 0.25, GRAVEL: 2.6, KEEP: 1 / 3,
   SNORE: 1.8, QUIET: [2.6, 3.8], WAKE: 1.5, HUNT: [1.8, 2.6], AIM: 0.5, STOMP_R: 0.52, BACK: 0.9, FLAT: 2.2, LOSE: 1 / 3, TWO: 15,
 };
@@ -41,7 +41,7 @@ export function createDog(kinds, { seed = 1, dur = D.DUR } = {}) {
   function smack(p, o) {
     const n = Math.min(o.links, p.pw), big = p.pw > 1; o.links -= n; for (let i = 0; i < n; i++) { const a = p.face + (i - (n - 1) / 2) * 0.9 + rand.range(-0.25, 0.25) + (n === 1 ? (rand() < 0.5 ? 0.8 : -0.8) : 0), d = rand.range(0.55, 0.85); drop(o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, 1, o.x, o.y); }
     const loud = D.HIT_N * (big ? 0.8 : 0.4); sound(p, loud); sound(o, loud); ev('slap', { who: p.kind, to: o.kind, x: o.x, y: o.y, pw: p.pw, n });
-    if (big) down(o, p.face, D.FLING * (p.pw > 2 ? 1.45 : 1), D.HIT_N * 0.4, p.kind); else { Object.assign(o, { st: 'stag', ch: null, t0: S.t, until: S.t + D.STAG, vx: Math.cos(p.face) * 1.5, vy: Math.sin(p.face) * 1.5, by: p.kind }); }
+    if (big) down(o, p.face, D.FLING * (p.pw > 2 ? 1.45 : 1), D.HIT_N * 0.4, p.kind); else { Object.assign(o, { st: 'stag', ch: null, t0: S.t, until: S.t + D.STAG, vx: Math.cos(p.face) * D.KNOCK, vy: Math.sin(p.face) * D.KNOCK, by: p.kind }); }
   }
   function scatter(p, n) { let left = n; for (let i = 0; left > 0; i++) { const v = Math.min(left, left > 6 ? 3 : 2), a = rand() * TAU, r = rand.range(0.45, 0.85); left -= v; drop(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.8, v, p.x, p.y); } p.links -= n; }
 

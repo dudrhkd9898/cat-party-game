@@ -114,6 +114,7 @@ async function build(K) {
         if (run.tube) { tb.g.position.set(x, run.top, -y); tb.g.rotation.set(0.05 * Math.sin(T * 3), T * 0.5, 0.06 * Math.sin(T * 2.4)); if (!tb.wet) { tb.wet = true; if (!K.o.attract) sfx('splash', { v: 0.7 }); K.splash(x, y, 0.6); K.bits.add(W(x, y, SEA), 12, { v: 1, up: 1.7, s: 0.04, d: 0.6 }); K.buzz(p.kind, 60); } if (dt && Math.random() < dt * 9) K.bits.add(W(x + 0.4, y, SEA + 0.05), 1, { v: 0.4, up: 0.7, s: 0.03, d: 0.4 }); } c.g.userData.wet = !!run.tube;
       }
       const r = rings[p.kind]; r.position.copy(W(x, y, 0.016)); r.visible = p.st !== 'down' && !(run && h !== 0); const g = worn[p.kind]; g.visible = p.box; if (p.box) { headTop(c.head, SIZE * 0.42, tmp); g.position.set(tmp.x, tmp.y - 0.33 + 0.012 * Math.abs(Math.sin(T * 9)) * (p.v > 0.05 ? 1 : 0), tmp.z); g.rotation.set(0, c.yaw + 0.12 * Math.sin(T * 9) * (p.v > 0.05 ? 1 : 0), 0); }
+      if (p.st === 'run' && p.wet && p.v > 0.15) K.tip('wet', 'drop', '젖은 판자는 빠르지만 잘 안 멈춰요', '#4fb3e8');
       if (dt && p.st === 'run' && p.wet && p.v > 0.15 && Math.random() < dt * 14) K.bits.add(W(x - 0.1, y, 0.04), 1, { c: '#dff6ff', v: 0.35, up: 0.8, s: 0.022, d: 0.35 });
     }
     // 던진 것: 주인 손 → 고양이. 맞으면 튕겨 나감
@@ -140,6 +141,7 @@ async function build(K) {
     scenes, draw, hud: () => ({ num: null }), over: (k) => (carry[k] ? 0.42 : S.players.find((p) => p.kind === k).box ? 0.12 : 0),
     on(e) {
       const p = e.who && S.players.find((v) => v.kind === e.who), P3 = p && W(p.x, LY(p.ly), SIZE);
+      if (e.type === 'laser') K.tip('laser', 'dot', '빨간 점에 닿으면 저절로 쫓아가요', '#ff4a3a'); if (e.type === 'squeak') K.tip('squeak', 'note', '삐걱 판자를 밟으면 주인이 빨리 돌아봐요', '#b9794a'); if (e.type === 'boat') K.tip('boat', 'ship', '주인이 배를 보는 동안에는 안 걸려요', '#3f8fc4');
       if (e.type === 'chop') { A.cut = S.t; K.bits.add(V(BX + 0.62, 0.68, 0.04), 2, { c: '#ffd9d0', v: 0.5, up: 0.9, s: 0.02, d: 0.35 }); }
       if (e.type === 'look') { K.shake(0.35); for (const o of S.players) if (o.st === 'run') K.feel(o.kind, 'fluster', 0.7); }
       if (e.type === 'punch') { K.dash(e.who, { k: 0.55, wind: 0.04 }); const o = S.players.filter((v) => v !== p && v.st !== 'done' && Math.abs(v.x - p.x) < M.REACH + 0.2 && Math.abs(v.ly - p.ly) < 1.3).sort((a, b) => hyp(a.x - p.x, a.ly - p.ly) - hyp(b.x - p.x, b.ly - p.ly))[0]; face[e.who] = o ? Math.atan2(LY(o.ly) - LY(p.ly), o.x - p.x) : 0; }

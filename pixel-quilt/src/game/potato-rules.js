@@ -27,7 +27,7 @@ export const POTATO = {
   CATCH_R: 0.08,
   MISS_T: 2.0, MISS_HOP: 0.35,                                  // 빗나감: 2초 동안 던진 고양이에게 돌아가 도착하자마자 펑 (처음 0.35초는 제자리에서 통 튐)
   DASH_T: 0.35, DASH_CD: 2.0, DASH_SPEED: 2.7,
-  PUSH_V: 1.8, PUSH_STUN: 0.35,
+  PUSH_V: 2.16, PUSH_STUN: 0.35,          // 돌진에 맞으면 밀림(2026-12-25 사용자: 조금 더, 1.8 → 2.16)
   PASS_V: 2.6, PASS_R: 1.0,                                    // 건네받을 때 튕김: 1m 안이면 서로 밀려남
   GHOST_SPEED: 1.1, GHOST_R: 0.45, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
   TENT_WAIT: 1.0, TENT_R: 0.25, TENT_GO: 0.35, TENT_OUT: 0.3,
