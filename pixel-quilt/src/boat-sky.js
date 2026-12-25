@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import { loadClouds, createClouds, CLOUD_PAL } from './cloud.js';
 export const HAZE = '#f1e2da';      // 먼 곳이 녹아드는 색 = 지평선 색
+CLOUD_PAL.dusk = ['#ffc9b4', '#ffe6c8', '#e79ab4', '#b98ac6', '#d6a3cf', '#ffe9b8'];      // 노을(생선 꼬치 굽기)
 CLOUD_PAL.day = ['#fff6f1', '#ffffff', '#f7dfe0', '#d9d3f2', '#eae4fa', '#fffef8'];
-/** az = 냥봉섬이 있는 쪽, size = 섬 그림의 크기 배수, low = 하늘을 이만큼(m) 내려 가까운 수평선에 맞춤 */
-export async function createBoatSky(az = 0.10, size = 1, low = 0) {
+/** az = 냥봉섬이 있는 쪽, size = 섬 그림의 크기 배수, low = 하늘을 이만큼(m) 내려 가까운 수평선에 맞춤. pal = 하늘 색 {low, mid, top, peach, cloud 구름 색 이름}, isle false = 섬 그림 없이 */
+export async function createBoatSky(az = 0.10, size = 1, low = 0, { pal = {}, isle: withIsle = true } = {}) {
   const group = new THREE.Group(), [geos, isle] = await Promise.all([loadClouds(), new THREE.TextureLoader().loadAsync(window.BOAT_ISLE || './boat/isle.webp')]); isle.colorSpace = THREE.SRGBColorSpace; isle.anisotropy = 4;
-  const C = (h) => ({ value: new THREE.Color(h) }), dome = new THREE.Mesh(new THREE.SphereGeometry(40, 40, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { uIsle: { value: isle }, uAz: { value: az }, uSize: { value: size }, uLow: C(HAZE), uMid: C('#cfe6f3'), uTop: C('#7fb9ee'), uPeach: C('#ffd3b8') },
+  const C = (h) => ({ value: new THREE.Color(h) }), dome = new THREE.Mesh(new THREE.SphereGeometry(40, 40, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { uIsle: { value: isle }, uAz: { value: withIsle ? az : 99 }, uSize: { value: size }, uLow: C(pal.low || HAZE), uMid: C(pal.mid || '#cfe6f3'), uTop: C(pal.top || '#7fb9ee'), uPeach: C(pal.peach || '#ffd3b8') },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec3 vD; uniform sampler2D uIsle; uniform float uAz, uSize; uniform vec3 uLow, uMid, uTop, uPeach;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -18,7 +19,7 @@ void main(){ vec3 d = normalize(vD); float y = d.y, a = atan(d.x, -d.z); vec3 c 
   #include <colorspace_fragment>
 }` })); dome.frustumCulled = false; dome.renderOrder = -1000; group.add(dome);
   // 뭉게구름: 가는 쪽(앞)에 많이, 섬 앞은 비움
-  const L = [[-0.62, 9, 5.6], [-0.86, 6, 4.2], [-0.42, 15, 3.4], [0.60, 8, 5.2], [0.84, 11, 6.4], [0.47, 17, 3.0], [1.25, 7, 6.0], [-1.30, 9, 6.6], [1.75, 10, 6.0], [-1.85, 7, 5.4], [2.5, 9, 7.0], [-2.6, 8, 6.4], [3.1, 11, 6.0], [-0.10, 25, 3.2], [0.20, 3.0, 3.6], [-0.20, 2.6, 4.0], [0.02, 1.6, 3.2]].map(([a, e, r], i) => ({ kind: i % 4, a: a + az, e: e * Math.PI / 180, r })), cl = createClouds(geos, L, { pal: 'day', halo: 0, sun: new THREE.Vector3(-0.42, 0.75, 0.5) });
+  const L = [[-0.62, 9, 5.6], [-0.86, 6, 4.2], [-0.42, 15, 3.4], [0.60, 8, 5.2], [0.84, 11, 6.4], [0.47, 17, 3.0], [1.25, 7, 6.0], [-1.30, 9, 6.6], [1.75, 10, 6.0], [-1.85, 7, 5.4], [2.5, 9, 7.0], [-2.6, 8, 6.4], [3.1, 11, 6.0], [-0.10, 25, 3.2], [0.20, 3.0, 3.6], [-0.20, 2.6, 4.0], [0.02, 1.6, 3.2]].map(([a, e, r], i) => ({ kind: i % 4, a: a + az, e: e * Math.PI / 180, r })), cl = createClouds(geos, L, { pal: pal.cloud || 'day', halo: 0, sun: new THREE.Vector3(-0.42, 0.75, 0.5) });
   const put = (t) => { L.forEach((q, i) => { const a = q.a + Math.sin(t * 0.02 + i) * 0.02, R = 56; cl.set(i, Math.sin(a) * Math.cos(q.e) * R, Math.sin(q.e) * R, -Math.cos(a) * Math.cos(q.e) * R, q.r, i * 1.7, 0.2); }); cl.flush(); }; put(0);
   cl.group.children.forEach((m, i, A) => { m.castShadow = false; m.renderOrder = -900 + i; if (i === A.length - 1) m.onAfterRender = (r) => r.clearDepth(); }); group.add(cl.group);
   return { group, put, follow(cam) { group.position.copy(cam.position); group.position.y -= low; group.updateMatrixWorld(true); } };

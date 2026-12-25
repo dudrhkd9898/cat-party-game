@@ -4,7 +4,7 @@
 //   o = 페이지(나중에는 말판)가 주는 것 {host, pad, kinds, human 내가 움직일 고양이, rig, fabrics, seed, dur, manual 한 장씩 찍기, team, extra 규칙에 더 넘길 것}
 //   D = {game INFO 이름, size 고양이 키 m, rules(kinds, 설정) → {S, step, rank}, bot(G, 고양이, 기억) → 입력, pad 'stick' | 'lanes', hud 화면 글상자 설정(mini-hud.js createMiniHud), buttons(p, S) → [{mode, i 그림, left, of, hot, pole 자석 버튼이면 지금 극}],
 //        input(pad, 색, K) → {take, show, close} 이 게임만의 조작판(없으면 pad 방식),
-//        build(K) → {draw(dt), on(사건), hud?(p) → {num, alive, hidden}, left?() 시계에 보일 남은 초(null = 비움), intro?(초) → 끝났나 = 맨 처음에 한 번 보여 주는 컷신(누르면 넘어감)}, result?(G)}
+//        build(K) → {draw(dt), on(사건), hud?(p) → {num, alive, hidden}, views?() → 화면을 나눠 그릴 때 [{cam, y 위에서부터 0~1, h, pre()}](바다가 있는 게임만, null = 한 화면), screen?(자리) 그때의 화면 자리, left?() 시계에 보일 남은 초(null = 비움), intro?(초) → 끝났나 = 맨 처음에 한 번 보여 주는 컷신(누르면 넘어감)}, result?(G) → 고양이 차례 [..], 왕 사냥 {kingWin, hunters}, 팀 게임 {winnerTeam, win, lose, mvp}}
 // 좌표: 규칙의 (x, y) → three (x, 높이, -y)
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import * as THREE from 'three';
@@ -153,21 +153,23 @@ export async function runMini(o, D) {
     /** 캔버스에 숫자: 가운데 (x, y), 높이 s */
     drawNum(c, n, x, y, s, fill, line) { const L = [...String(n)].map((ch) => { const g = en(ch); return [new Path2D(/ d="([^"]+)"/.exec(g)[1]), +/viewBox="0 0 ([\d.]+)/.exec(g)[1]]; }), k = s / 72, all = L.reduce((a, q) => a + q[1], 0); let at = x - all * k / 2; for (const [p, w] of L) { c.save(); c.translate(at, y - 46 * k); c.scale(k, k); if (line) { c.strokeStyle = line; c.lineWidth = 14; c.lineJoin = 'round'; c.stroke(p); } c.fillStyle = fill; c.fill(p); c.restore(); at += w * k; } },
     /** 세계의 자리에서 글(숫자와 그림)이 톡 튀어나와 사라짐 */
-    pop(at, html, color = '#fff') { const v = tmp.copy(at).project(cam), e = document.createElement('div'); e.className = 'kpop'; e.style.cssText = `left:${(v.x * 50 + 50).toFixed(1)}%;top:${(50 - v.y * 50).toFixed(1)}%;--c:${color}`; e.innerHTML = html; wrap.append(e); setTimeout(() => e.remove(), 950); },
+    pop(at, html, color = '#fff') { const v = K.screen(at), e = document.createElement('div'); e.className = 'kpop'; e.style.cssText = `left:${(v.x * 50 + 50).toFixed(1)}%;top:${(50 - v.y * 50).toFixed(1)}%;--c:${color}`; e.innerHTML = html; wrap.append(e); setTimeout(() => e.remove(), 950); },
     num, icon,
+    /** 세계의 자리 → 화면 자리(-1~1). 화면을 나눠 그리는 게임은 view.screen 이 정함 */
+    screen(at) { return view?.screen ? view.screen(tmp.copy(at)) : tmp.copy(at).project(cam); },
     /** 물속을 비추는 그림에서 뺄 것(물에 안 닿는 것: 두 번 그리지 않게). 고양이는 g.userData.wet 이면 그대로 */
     dry(L) { unseen.length = 0; for (const c of Object.values(K.cats)) if (c.g.visible && !c.g.userData.wet) unseen.push(c.g); for (const x of L) if (x.visible) unseen.push(x); },
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
-  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud }), flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
+  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud }); K.flash = (n) => mh?.flash(n); const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
   let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
   const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && team.read(k)) || D.bot(G, k, mem[k] ??= {}); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); } S.events.length = 0; };
-  const draw = (dt) => { clock += dt; U.uT.value = clock; if (phase === 'intro') { introT += dt; if (view.intro(introT, dt) || skip) { phase = 'count'; t0 = performance.now(); wrap.classList.remove('intro'); off.forEach((f) => f()); view.introEnd?.(); view.draw(0); } } else view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
+  const draw = (dt) => { clock += dt; U.uT.value = clock; if (phase === 'intro') { introT += dt; if (view.intro(introT, dt) || skip) { phase = 'count'; t0 = performance.now(); wrap.classList.remove('intro'); off.forEach((f) => f()); view.introEnd?.(); view.draw(0); } } else view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; const V = view.views?.(); if (V) { const w = wrap.clientWidth, h = wrap.clientHeight; for (const q of V) { q.pre?.(); ocean.render(renderer, scene, q.cam, { x: 0, y: Math.round((1 - q.y - q.h) * h), w, h: Math.round(q.h * h) }); } renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h); } else ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
   const hud = () => { if (attract || phase === 'intro') return;
     const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = view.left ? view.left() : S.dur - S.t; flow(phase, { count, left });
-    mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z).project(cam); } });
+    mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z), view.screen ? view.screen(tmp) : tmp.project(cam); } });
     if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })));
   };
   return new Promise((ok) => {
@@ -176,7 +178,7 @@ export async function runMini(o, D) {
     function frame() {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }
       if (phase === 'count' && (attract || (now - t0) * team.speed > 2400)) { phase = 'go'; input?.take(); }
-      if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
+      if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.win ? result.win : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
       draw(dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
     }
     // 한 장씩 찍기(시험용): skip(초) = 그만큼 돌리고 마지막 4초는 그리며 감
