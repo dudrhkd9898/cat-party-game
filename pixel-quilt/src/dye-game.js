@@ -2,7 +2,6 @@
 // 넷이 똑같은 자리(기준 그림 art/reference/dye-station-gemini-2026-12-25.png)를 하나씩: 통·선반·유리병 넷·옷걸이·디딤대 = props/dye.glb(tools/props/make_dye.py).
 // 네 자리는 한 바닥 위에 2×2 로 멀찍이 놓고 평행 카메라 하나로 봄 → 넷으로 나눈 화면이 되고, 던진 물감이 칸을 넘어 날아감.
 // 가운데 말풍선 = 어부가 바라는 색. 통의 물과 말풍선의 옷은 빛을 받지 않는 색 그대로라 눈으로 견줄 수 있음.
-import './senses.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -15,6 +14,7 @@ import { tinted } from './fish-scene.js';
 import { photo } from './mugs.js';
 import { sfx } from './sfx.js';
 import { icon } from './mini-icons.js';
+import { sense } from './senses.js';
 import { addCss } from './ui-look.js';
 import { setTimeout } from './pause.js';
 import { clothSvg } from './own-pads.js';

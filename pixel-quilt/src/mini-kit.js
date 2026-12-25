@@ -26,7 +26,7 @@ import { mix as num } from './pad-view.js';
 import { en } from './en-glyph.js';
 import { PADS } from './own-pads.js';
 import { fxOf, juiceLook, createStop, HIT } from './juice.js';
-import './senses.js';
+import { sense } from './senses.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), rad = THREE.MathUtils.degToRad;
