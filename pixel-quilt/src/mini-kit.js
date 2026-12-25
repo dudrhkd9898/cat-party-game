@@ -95,6 +95,7 @@ function createBits(scene, max = 240) {
   };
 }
 
+const c0 = (d) => !!d.touch;
 const TOLD = new Set(), SEEN = new Set();      // 컷신은 게임마다 처음 한 번만
 export async function runMini(o, D) {
   const { host, pad = null, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, dur, manual = false, attract = false, team } = o, LOOK = team.look, info = INFO[D.game], DEMO = !!team.demo && !o.again && !attract;      // DEMO = 말판에서 할 때의 시연(다 보면 같은 게임을 again 으로 다시 부름)
@@ -173,6 +174,7 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
+  if (D.crowd && !new URLSearchParams(location.search).has('nocrowd')) { const list = Object.values(K.cats).map((c) => c.doll.object); for (const d of list) if (c0(d)) d.crowd = { list, k: D.crowd }; }      // 고양이끼리 닿으면 몸이 밀림(half/doll.js touch). 보이는 몸만
   view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); hint = mh?.tip; const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
   let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : DEMO ? 'demo' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
