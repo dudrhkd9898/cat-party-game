@@ -2,7 +2,7 @@
 // 좌표는 바위섬 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
 // - 고양이마다 극이 하나(N 빨강 / S 파랑). 버튼으로 뒤집고, 뒤집은 뒤 1초는 못 뒤집음. 시작은 무작위로 N 둘·S 둘.
 // - 같은 극은 세게 밀어냄(가까이에서 뒤집으면 확 튕김), 다른 극은 약하게 끌어당김(걸으면 떼어 낼 수 있음). 둘 다 가까울수록 셈.
-// - 멈춰 서서 1초가 지나면 한 마리씩 낚음. 걷거나 밀리는 동안에는 못 낚음.
+// - 그 자리에 있기만 하면 1초마다 낚음. 걷거나 밀리는 동안에도 됨(2026-12-25 사용자: 멈추면 얻는 것이 아니라 그 영역에 있으면).
 //   가운데 웅덩이 1점 / 그 바깥 2점 / 바깥 둘레에서 물고기 떼 앞 4점(떼가 없으면 2점) / 곶 끝 6점.
 // - 물고기 떼 둘: 8초쯤마다 다른 자리로 헤엄쳐 감.
 // - 바다에 빠지는 것은 밀릴 때만(제 발로는 안 빠짐). 빠지면 가진 점수의 절반이 섬 가장자리에 쏟아지고 먼저 닿은 고양이가 가짐. 2초 뒤 가운데로 돌아오고 2초 동안 안 밀림.
@@ -15,7 +15,7 @@ export const PULL = {
   DUR: 75, BODY: 0.17, SPEED: 1.3, ACC: 11,
   R: 2.5, IN: 0.9, MID: 1.72, R2: 1.85, IN2: 0.62, MID2: 1.18,          // 섬 반지름, 안쪽, 가운데 (밀물 전 → 뒤)
   CAPE: 3.45, CAPE_W: 0.27, CAPE_TIP: 0.6,                              // 곶 끝까지의 거리, 반폭, 끝에서 이만큼이 6점
-  RANGE: 1.35, PUSH: 18, PUSH_E: 1.3, DRAW: 5.6, BURST: 2.5, REST: 2.0, DRY: 3.0, DRAG: 2.2,      // 자석: 미치는 거리, 미는 힘, 당기는 힘, 뒤집는 순간의 튕김, 이만큼은 버팀, 마찰
+  RANGE: 1.6, PUSH: 32, PUSH_E: 1.3, DRAW: 7, BURST: 4.2, REST: 2.0, DRY: 3.0, DRAG: 2.2,      // 자석: 미치는 거리, 미는 힘, 당기는 힘, 뒤집는 순간의 튕김, 이만큼은 버팀, 마찰
   FLIP_CD: 1.0, STILL_V: 0.14, FISH_T: 1.0,
   SHOAL_T: 8, SHOAL_GO: 1.4, SHOAL_ARC: 0.40,
   FALL_T: 2.0, SAFE_T: 2.0, SPILL_LIFE: 8, SPILL_R: 0.3,
@@ -29,7 +29,7 @@ export function createPull(kinds, { seed = 1, dur = P.DUR } = {}) {
   const rand = rng(seed), capeA = [rand.range(-0.32, 0.32), Math.PI + rand.range(-0.32, 0.32)], poles = rand.mix([1, 1, -1, -1]);
   const S = { t: 0, dur, over: false, events: [], R: P.R, IN: P.IN, MID: P.MID, tide: 0, capes: capeA, players: [], shoals: [], spills: [], crab: null, king: null, tideWarn: false };
   const ev = (type, o = {}) => S.events.push({ type, ...o });
-  kinds.forEach((kind, i) => { const a = Math.PI / 4 + i * Math.PI / 2 + 0.2; S.players.push({ kind, i, x: Math.cos(a) * 1.2, y: Math.sin(a) * 1.2, wx: 0, wy: 0, ex: 0, ey: 0, face: a + Math.PI, pole: poles[i], flipT: -9, score: 0, still: 0, off: 0, safe: 0, zone: 0, falls: 0, shove: 0 }); });
+  kinds.forEach((kind, i) => { const a = Math.PI / 4 + i * Math.PI / 2 + 0.2; S.players.push({ kind, i, x: Math.cos(a) * 1.2, y: Math.sin(a) * 1.2, wx: 0, wy: 0, ex: 0, ey: 0, face: a + Math.PI, pole: poles[i], flipT: -9, score: 0, still: 0, fish: 0, off: 0, safe: 0, zone: 0, falls: 0, shove: 0 }); });
   // ── 땅 ──
   /** 곶 위인지: 끝까지 남은 거리(m). 곶이 아니면 -1 */
   function onCape(x, y) { for (const a of S.capes) { const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a); if (u < 0.5) continue; const e = P.CAPE - P.CAPE_W; if (Math.abs(v) < P.CAPE_W && u <= e) return P.CAPE - u; if (u > e && hyp(u - e, v) < P.CAPE_W) return P.CAPE - u; } return -1; }
@@ -49,7 +49,7 @@ export function createPull(kinds, { seed = 1, dur = P.DUR } = {}) {
     if (!magnet(p)) return; for (const q of S.players) { if (q === p || !magnet(q)) continue; const d = hyp(q.x - p.x, q.y - p.y) || 0.01; if (d > P.RANGE || q.pole !== p.pole) continue; const v = P.BURST * (1 - d / P.RANGE), ux = (q.x - p.x) / d, uy = (q.y - p.y) / d; q.ex += ux * v; q.ey += uy * v; p.ex -= ux * v; p.ey -= uy * v; q.by = p.kind; q.byT = S.t; if (d < 0.9) ev('burst', { a: p.kind, b: q.kind, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, k: v / P.BURST }); }
   }
   function fall(p) {
-    const lost = Math.floor(p.score / 2); p.score -= lost; p.off = P.FALL_T; p.still = 0; p.falls++; const a = Math.atan2(p.y, p.x), n = Math.min(6, lost), items = [];
+    const lost = Math.floor(p.score / 2); p.score -= lost; p.off = P.FALL_T; p.still = p.fish = 0; p.falls++; const a = Math.atan2(p.y, p.x), n = Math.min(6, lost), items = [];
     for (let i = 0; i < n; i++) { const v = Math.floor(lost / n) + (i < lost % n ? 1 : 0), b = a + (i - (n - 1) / 2) * 0.17 + rand.range(-0.05, 0.05), r = Math.min(S.R - 0.18, S.R * 0.86 + rand.range(-0.1, 0.1)); const s = { x: Math.cos(b) * r, y: Math.sin(b) * r, v, t: S.t, ox: p.x, oy: p.y }; S.spills.push(s); items.push(s); }
     ev('fall', { who: p.kind, x: p.x, y: p.y, lost, items, by: S.t - (p.byT ?? -9) < 2.5 ? p.by : null }); p.wx = p.wy = p.ex = p.ey = 0;
   }
@@ -81,7 +81,7 @@ export function createPull(kinds, { seed = 1, dur = P.DUR } = {}) {
     if (c) for (const p of S.players) if (alive(p)) { const d = hyp(p.x - c.x, p.y - c.y) || 0.01, o = P.BODY + P.CRAB_R - d; if (o > 0) { p.x += (p.x - c.x) / d * o; p.y += (p.y - c.y) / d * o; } }
     for (const p of S.players) if (alive(p)) { if (!land(p.x, p.y, 0.05)) { p.edge = (p.edge || 0) + dt; if (p.edge > 0.07) { p.edge = 0; fall(p); continue; } } else p.edge = 0; }
     // 낚기
-    for (const p of S.players) { if (!alive(p)) continue; p.zone = worth(p.x, p.y); if (p.still >= P.FISH_T && p.zone) { p.still = 0.0001; p.score += p.zone; ev('catch', { who: p.kind, v: p.zone, x: p.x, y: p.y }); } }
+    for (const p of S.players) { if (!alive(p)) continue; p.zone = worth(p.x, p.y); p.fish = p.zone ? p.fish + dt : 0; if (p.fish >= P.FISH_T) { p.fish -= P.FISH_T; p.score += p.zone; ev('catch', { who: p.kind, v: p.zone, x: p.x, y: p.y }); } }
     // 쏟아진 물고기
     for (let i = S.spills.length - 1; i >= 0; i--) { const s = S.spills[i]; if (t - s.t > P.SPILL_LIFE || hyp(s.x, s.y) > S.R) { S.spills.splice(i, 1); ev('gone', { x: s.x, y: s.y }); continue; } if (t - s.t < 0.45) continue; const q = S.players.find((p) => alive(p) && hyp(p.x - s.x, p.y - s.y) < P.SPILL_R); if (q) { q.score += s.v; S.spills.splice(i, 1); ev('pick', { who: q.kind, v: s.v, x: s.x, y: s.y }); } }
     // 대왕 물고기

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
+import { sfx } from './sfx.js';
 import { createMugung, mugungBot, MUG as M } from './game/mugung-rules.js';
 import { loadProps, prop } from './props.js';
 import { loadBoss, BOSS_TALL } from './boss.js';
@@ -48,7 +49,8 @@ async function build(K) {
     if (O.mode === 'look') { goal = -B; ear = 1; R = [0.26, 0.5, 1.02 + 0.03 * Math.sin(K.t * 5)]; Lh = [0.1, -0.44, 0.66]; lean = 0.2; head = 0.42 * Math.sin(u * 3.1); const e = S.thrown.length ? S.players.find((p) => p.kind === S.thrown[0].who) : null; if (e) head = turn(-B, Math.atan2(-(man.position.x - e.x), 0 - (-LY(e.ly)))) * 0; A.yaw = -B; }
     if (O.mode === 'back') { A.yaw = -B + Math.PI * smooth(u / M.BACK); R = [0.42, 0.3, 0.9]; }
     if (O.mode === 'away') { const w = clamp01(u / 0.45), z = clamp01((u - M.AWAY + 0.4) / 0.4); A.yaw = lerp(lerp(B, Math.PI * 0.92, smooth(w)), B, smooth(z)); R = [0.4, 0.34, 0.8]; Lh = [0.35, -0.2, 1.22 + 0.06 * Math.sin(u * 9)]; ear = 0.6; lean = 0; }
-    if (O.mode === 'chop') A.yaw = B; const th = K.t - A.thr; if (th < 0.62) { const w = th / 0.62; Lh = w < 0.4 ? [-0.18, -0.4, 1.35] : [0.62, -0.05, 1.15 - 0.6 * (w - 0.4)]; k = 26; lean = w < 0.4 ? -0.15 : 0.4; }
+    if (S.over) { goal = -2.3; head = 0; R = [0.2, 0.5, 1.25 + 0.16 * Math.sin(K.t * 13)]; Lh = [0.2, -0.5, 1.25 - 0.16 * Math.sin(K.t * 13)]; ear = 1; lean = 0.15; k = 40; A.yaw += turn(A.yaw, goal) * (1 - Math.exp(-dt * 9)); }      // 끝: 달아나는 고양이들을 보고 팔을 휘두름
+    if (O.mode === 'chop' && !S.over) A.yaw = B; const th = K.t - A.thr; if (th < 0.62) { const w = th / 0.62; Lh = w < 0.4 ? [-0.18, -0.4, 1.35] : [0.62, -0.05, 1.15 - 0.6 * (w - 0.4)]; k = 26; lean = w < 0.4 ? -0.15 : 0.4; }
     const e = 1 - Math.exp(-dt * k); for (let i = 0; i < 3; i++) { hand.r[i] += (R[i] - hand.r[i]) * e; hand.l[i] += (Lh[i] - hand.l[i]) * e; } A.head += (head - A.head) * (1 - Math.exp(-dt * 22)); A.ear += (ear - A.ear) * (1 - Math.exp(-dt * 16)); A.lean += (lean - A.lean) * (1 - Math.exp(-dt * 12));
     for (const [b, p, r, s] of rest) { b.position.copy(p); b.quaternion.copy(r); b.scale.copy(s); } man.rotation.set(0, A.yaw, 0); man.updateMatrixWorld(true); for (const n of ['spine_01', 'spine_02', 'spine_03']) { q.setFromAxisAngle(tmp.set(1, 0, 0), A.lean / 3); Bn[n].quaternion.multiply(q); } q.setFromAxisAngle(ax, A.head); Bn.Head.quaternion.premultiply(q); ears.forEach((o) => { o.b.scale.copy(o.s).multiplyScalar(1 + 0.22 * A.ear); }); man.updateMatrixWorld(true);
     reach(Bn, 'r', at(...hand.r, tmp)); reach(Bn, 'l', at(...hand.l, tmp)); const hp = V(0, 0, 0).setFromMatrixPosition(Bn.hand_r.matrixWorld); knife.position.copy(hp); const tilt = O.mode === 'chop' ? 0.5 * clamp01((hand.r[2] - 0.75) / 0.34) : O.mode === 'look' ? 0.9 : 0.6; knife.rotation.set(0, A.yaw - Math.PI / 2, 0); knife.rotateZ(tilt);
@@ -60,12 +62,24 @@ async function build(K) {
   const dot = K.decal(0.42, 0.42, (c, w) => { const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, '#ffffff'); g.addColorStop(0.16, '#ff5a4a'); g.addColorStop(0.42, '#ff2418'); g.addColorStop(0.5, '#ff24187a'); g.addColorStop(1, '#ff241800'); c.fillStyle = g; c.fillRect(0, 0, w, w); }, 260); dot.renderOrder = 9;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.016, 1, 6, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.34, depthWrite: false })); beam.renderOrder = 8; scene.add(beam); const LAMP = V(M.LEN + 2.4, 2.15, 0.9);
   const ship = new THREE.Group(); { const h = prop(F, 'Dinghy', K.mat); h.scale.set(3.4, 2.6, 3.2); ship.add(h); const c = K.mesh(new RoundedBoxGeometry(0.75, 0.62, 0.85, 3, 0.1), '#f6e6c8'); c.position.set(0.55, 0.98, 0); const r = K.mesh(new RoundedBoxGeometry(0.95, 0.12, 1.05, 3, 0.05), '#ef7f6d'); r.position.set(0.55, 1.33, 0); const p = K.mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 10), '#a87653'); p.position.set(-0.35, 1.3, 0); ship.add(c, r, p); for (const [x, z, y] of [[-0.75, 0.15, 0.62], [-0.8, -0.25, 0.62], [-0.72, -0.05, 1.0]]) { const b = prop(F, 'Crate', K.mat); b.scale.setScalar(1.15); b.position.set(x, y, z); ship.add(b); } } ship.visible = false; scene.add(ship);
+  // ───────── 도착: 매대에서 생선을 집어(등수가 높을수록 큼) 튜브를 타고 바다로 달아남(2026-12-25 사용자) ─────────
+  const PRIZE = [[4.3, 1.02], [2.9, -1.02], [1.8, 0.62]].map(([k, z]) => { const m = prop(F, 'Fish1', K.mat); m.scale.setScalar(k); m.position.set(M.LEN + 1.72, 0.80, z); m.rotation.set(1.15, 0.5, 0.35); scene.add(m); return { m, k, a: m.position.clone(), q: m.quaternion.clone() }; });
+  const TUBE = [[0.5, '#ff8f7a'], [1.32, '#ffd35c'], [-0.34, '#7fc8ef']].map(([dx, hex]) => { const g = new THREE.Group(), L = []; for (let i = 0; i < 8; i++) L.push(tinted(new THREE.TorusGeometry(0.33, 0.125, 14, 7, Math.PI / 4).rotateZ(i * Math.PI / 4).rotateX(Math.PI / 2), i % 2 ? '#fffaf0' : hex)); const m = new THREE.Mesh(one(L), K.mat); m.castShadow = m.receiveShadow = true; g.add(m); g.position.set(M.LEN + dx, SEA + 0.05, -2.5); scene.add(g); return { g, x: M.LEN + dx, y: 2.5 }; });
+  /** 도착한 뒤 u 초의 모습: 매대로 → 집기 → 부두 끝 → 폴짝 → 튜브로 떠나감 */
+  function escape(p, u) {
+    const z = PRIZE[p.rank - 1], tb = TUBE[p.rank - 1], y0 = LY(p.ly), gx = M.LEN + 0.98, gy = p.rank === 1 ? -1.1 : p.rank === 2 ? 1.1 : -0.85, ex = Math.max(tb.x, M.LEN + 0.45), ey = 1.8, a = 0.75, b = a + 0.45, c = b + (p.rank === 2 ? 0.6 : 1.1), d = c + 0.5, go = (x0, y0, x1, y1, w) => ({ x: lerp(x0, x1, w), y: lerp(y0, y1, w), f: Math.atan2(y1 - y0, x1 - x0) });
+    if (u < a) return { ...go(p.x, y0, gx, gy, smooth(u / a)), h: 0, mix: null, has: 0 };
+    if (u < b) return { x: gx, y: gy, f: 0, h: 0, mix: [['Scoop', (u - a) / 0.45, 1]], has: clamp01((u - a) / 0.4) };
+    if (u < c) return { ...go(gx, gy, ex, ey, (u - b) / (c - b)), h: 0, mix: null, has: 1 };
+    if (u < d) { const w = (u - c) / (d - c); return { ...go(ex, ey, tb.x, tb.y, w), h: lerp(0, SEA - 0.1, w) + 0.55 * Math.sin(w * Math.PI), mix: [['Jump_Loop', 0.4, 1]], has: 1 }; }
+    const w = u - d, s = 1.25 * w - 0.75 * (1 - Math.exp(-w / 0.6)), bob = 0.03 * Math.sin(K.t * 3 + p.i); return { x: tb.x - s, y: tb.y + 0.42 * s, f: 2.74 + 0.12 * Math.sin(K.t * 5), top: SEA + 0.05 + bob, h: SEA - 0.1 + bob - 0.1 * Math.exp(-w * 5) * Math.cos(w * 14), mix: [['Sitting_Idle_Loop', K.t, 1]], has: 1, tube: true };
+  }
   // 고양이마다 발밑 고리(누구인지)
-  const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.2, 0.25, K.LOOK[p.kind].color, 0.95)])), face = Object.fromEntries(S.players.map((p) => [p.kind, 0])), hitAt = {}, view = { l: -0.9, k: 0 }; let looked = null;
+  const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.2, 0.25, K.LOOK[p.kind].color, 0.95)])), face = Object.fromEntries(S.players.map((p) => [p.kind, 0])), hitAt = {}, carry = {}, view = { l: -0.9, k: 0 }; let looked = null;
   /** 보이는 자리: 맨 뒤 고양이부터 가게까지 다 보이게. 앞으로 갈수록 저절로 다가감 */
   const right = V(0, 0, 0), up = V(0, 0, 0), dir = V(0, 0, 0), pt = V(0, 0, 0);
   function camera(dt) {
-    const wide = K.asp > 1.15, l = Math.min(...S.players.map((p) => p.x)) - (K.cover ? 2.3 : wide ? 0.95 : 0.6); view.l = view.k ? view.l + (l - view.l) * (1 - Math.exp(-dt * 0.9)) : l; view.k = 1; const pitch = wide ? 39 : 47, yaw = wide ? -17 : -66, a = pitch / 57.2958, b = yaw / 57.2958; dir.set(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a)); right.set(Math.cos(b), 0, -Math.sin(b)); up.crossVectors(dir, right).normalize();
+    const wide = K.asp > 1.15, l = Math.min(...S.players.map((p) => p.x)) - (K.cover ? 2.8 : wide ? 0.95 : 0.6); view.l = view.k ? view.l + (l - view.l) * (1 - Math.exp(-dt * 0.9)) : l; view.k = 1; const pitch = wide ? 39 : 47, yaw = wide ? -17 : -66, a = pitch / 57.2958, b = yaw / 57.2958; dir.set(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a)); right.set(Math.cos(b), 0, -Math.sin(b)); up.crossVectors(dir, right).normalize();
     let x0 = 9e9, x1 = -9e9, y0 = 9e9, y1 = -9e9; const add = (x, h, z) => { pt.set(x, h, z); const u = pt.dot(right), v = pt.dot(up); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }; for (const z of [-1.35, 1.35]) { add(view.l, 0, z); add(view.l + 0.4, 0.8, z); } for (const z of [-1.5, 1.5]) { add(M.LEN + 2.5, 0, z); add(M.LEN + 2.4, 1.8, z * 0.6); }
     const w = x1 - x0 + 0.3, h = (y1 - y0) * 1.0 + 0.5, H1 = Math.max(h / 0.9, w / K.asp), cu = (x0 + x1) / 2, cv = (y0 + y1) / 2 + H1 * 0.035; pt.set(0, 0, 0).addScaledVector(right, cu).addScaledVector(up, cv); K.frame({ w, h: h / 0.9, cx: pt.x, z: pt.y, cy: -pt.z, pitch, yaw });
   }
@@ -79,13 +93,17 @@ async function build(K) {
     for (const p of S.players) {
       let x = p.x, y = LY(p.ly), h = 0, mix = null, f = 0, fast = 0.34; const c = cats[p.kind], u = t - p.t0, cr = (p.ly % 1 + 1) % 1; if (cr > 0.02 && cr < 0.98) h = 0.1 * Math.sin(cr * Math.PI);
       if (p.st === 'punch' || p.st === 'miss') f = face[p.kind]; if (p.st === 'punch') mix = [['Punch_Cross', Math.min(u, 0.34), 1]]; if (p.st === 'miss' || p.st === 'stagger') { mix = [['Wobble', u, 1]]; h = 0; }
-      if (p.st === 'shock') { mix = [['Idle_Loop', 0, 1]]; h = 0.16 * Math.sin(clamp01(u / 0.22) * Math.PI); c.doll.arms?.(clamp01(u / 0.1)); } else c.doll.arms?.(p.st === 'done' ? 1 : 0);
+      if (p.st === 'shock') { mix = [['Idle_Loop', 0, 1]]; h = 0.16 * Math.sin(clamp01(u / 0.22) * Math.PI); c.doll.arms?.(clamp01(u / 0.1)); } else c.doll.arms?.(carry[p.kind] ? 1 : 0);
       if (p.st === 'down') { mix = [['Hit_Knockback', Math.min(u, 0.5), 1]]; h = 0.42 * Math.sin(clamp01(u / 0.5) * Math.PI); } if (p.st === 'rise') mix = [['LayToIdle', u, 1]];
       if (p.st === 'chase') { h = 0.09 * Math.abs(Math.sin(u * 11)); f = 0.5 * Math.sin(u * 7); mix = [['Jog_Fwd_Loop', T * 1.4, 1]]; }
-      if (p.st === 'done') { const w = clamp01((t - hitAt[p.kind]) / 0.8), sp = [[0.36, 1.35], [0.32, -1.3], [0.86, 1.62]][p.rank - 1] || [0.3, 0]; x = lerp(p.x, M.LEN + sp[0], smooth(w)); y = lerp(LY(p.ly), sp[1], smooth(w)); f = w < 1 ? Math.atan2(sp[1] - LY(p.ly), sp[0]) : -1.9; if (w >= 1) mix = [['Dance_Loop', T, 1]]; }
+      const run = p.st === 'done' && p.rank <= 3 ? escape(p, T - hitAt[p.kind]) : null; if (run) { ({ x, y, h, f, mix } = run); fast = 1; }
       if (p.st === 'run' && O.mode === 'look' && p.v < 0.05) mix = [['Idle_Loop', 0, 1]];
       const F0 = c.yaw ?? 0; K.pose(p.kind, x, y, h, F0 + turn(F0, f) * Math.min(1, dt * 14), dt, mix, fast); if (p.st === 'miss' || p.st === 'stagger') K.dizzy(p.kind, 0.25); else K.dizzy(p.kind, p.st === 'rise' ? 1 - u / M.RISE : p.st === 'down' && u > 0.55 ? 0.8 : 0);
-      const r = rings[p.kind]; r.position.copy(W(x, y, 0.016)); r.visible = p.st !== 'down'; const g = worn[p.kind]; g.visible = p.box; if (p.box) { headTop(c.head, SIZE * 0.42, tmp); g.position.set(tmp.x, tmp.y - 0.33 + 0.012 * Math.abs(Math.sin(T * 9)) * (p.v > 0.05 ? 1 : 0), tmp.z); g.rotation.set(0, c.yaw + 0.12 * Math.sin(T * 9) * (p.v > 0.05 ? 1 : 0), 0); }
+      if (run) {      // 생선을 머리 위로 치켜들고, 튜브가 같이 떠감
+        const z = PRIZE[p.rank - 1], tb = TUBE[p.rank - 1]; carry[p.kind] = run.has > 0.5; if (run.has > 0) { headTop(c.head, SIZE * 0.42, tmp); tmp.y += 0.05 + z.k * 0.018; z.m.position.lerpVectors(z.a, tmp, smooth(run.has)); z.m.position.y += 0.25 * Math.sin(run.has * Math.PI); z.m.quaternion.copy(z.q).slerp(q.setFromEuler(new THREE.Euler(0, -0.3, 0.1 * Math.sin(T * 9))), smooth(run.has)); }
+        if (run.tube) { tb.g.position.set(x, run.top, -y); tb.g.rotation.set(0.05 * Math.sin(T * 3), T * 0.5, 0.06 * Math.sin(T * 2.4)); if (!tb.wet) { tb.wet = true; if (!K.o.attract) sfx('splash', { v: 0.7 }); K.splash(x, y, 0.6); K.bits.add(W(x, y, SEA), 12, { v: 1, up: 1.7, s: 0.04, d: 0.6 }); K.buzz(p.kind, 60); } if (dt && Math.random() < dt * 9) K.bits.add(W(x + 0.4, y, SEA + 0.05), 1, { v: 0.4, up: 0.7, s: 0.03, d: 0.4 }); } c.g.userData.wet = !!run.tube;
+      }
+      const r = rings[p.kind]; r.position.copy(W(x, y, 0.016)); r.visible = p.st !== 'down' && !(run && h !== 0); const g = worn[p.kind]; g.visible = p.box; if (p.box) { headTop(c.head, SIZE * 0.42, tmp); g.position.set(tmp.x, tmp.y - 0.33 + 0.012 * Math.abs(Math.sin(T * 9)) * (p.v > 0.05 ? 1 : 0), tmp.z); g.rotation.set(0, c.yaw + 0.12 * Math.sin(T * 9) * (p.v > 0.05 ? 1 : 0), 0); }
       if (dt && p.st === 'run' && p.wet && p.v > 0.15 && Math.random() < dt * 14) K.bits.add(W(x - 0.1, y, 0.04), 1, { c: '#dff6ff', v: 0.35, up: 0.8, s: 0.022, d: 0.35 });
     }
     // 던진 것: 주인 손 → 고양이. 맞으면 튕겨 나감
@@ -94,11 +112,11 @@ async function build(K) {
     // 레이저 점: 닿은 고양이 앞에서 춤을 춤
     const Z = S.laser, c = S.players.find((p) => p.st === 'chase'); dot.visible = beam.visible = !!(Z || c); if (Z) dot.position.copy(W(Z.x + 0.05 * Math.sin(T * 9), LY(Z.lane) + 0.09 * Math.sin(T * 6), 0.02)); else if (c) { const u = t - c.t0; dot.position.copy(W(c.x + 0.3 + 0.13 * Math.sin(u * 9), LY(c.ly) + 0.2 * Math.sin(u * 7), 0.02)); K.look(c.kind, dot.position); looked = c.kind; } if (looked && looked !== c?.kind) { K.look(looked, null); looked = null; } if (dot.visible) { const s = Z && t - Z.born < 0.6 ? 1 + 0.7 * Math.abs(Math.sin(T * 14)) : 1 + 0.12 * Math.sin(T * 20); dot.scale.setScalar(s); beam.position.copy(dot.position); beam.scale.set(1, beam.position.distanceTo(LAMP), 1); beam.quaternion.setFromUnitVectors(ax, tmp.subVectors(LAMP, beam.position).normalize()); }
     // 어선
-    ship.visible = S.boat > 0 && t - S.boat < 9; if (ship.visible) { const u = t - S.boat, w = u < 1.4 ? smooth(u / 1.4) : u < 4.6 ? 1 : 1 + smooth((u - 4.6) / 3.6), x = w <= 1 ? lerp(M.LEN + 5, M.LEN - 0.9, w) : lerp(M.LEN - 0.9, M.LEN - 9, w - 1); ship.position.set(x, SEA - 0.05 + 0.04 * Math.sin(T * 2.2), -3.1); ship.rotation.set(0.03 * Math.sin(T * 1.7), Math.PI, 0.03 * Math.sin(T * 2.3)); }
-    K.dry([...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...ground, ...Object.values(worn)]);
+    ship.visible = S.boat > 0 && t - S.boat < 9; if (ship.visible) { const u = t - S.boat, w = u < 1.4 ? smooth(u / 1.4) : u < 4.6 ? 1 : 1 + smooth((u - 4.6) / 3.6), x = w <= 1 ? lerp(M.LEN + 5, M.LEN - 0.9, w) : lerp(M.LEN - 0.9, M.LEN - 9, w - 1); ship.position.set(x, SEA - 0.05 + 0.04 * Math.sin(T * 2.2), -4.1); ship.rotation.set(0.03 * Math.sin(T * 1.7), Math.PI, 0.03 * Math.sin(T * 2.3)); }
+    K.dry([...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...PRIZE.map((z) => z.m), ...ground, ...Object.values(worn)]);
   }
   return {
-    draw, hud: () => ({ num: null }), over: (k) => (S.players.find((p) => p.kind === k).box ? 0.12 : 0),
+    draw, hud: () => ({ num: null }), over: (k) => (carry[k] ? 0.42 : S.players.find((p) => p.kind === k).box ? 0.12 : 0),
     on(e) {
       const p = e.who && S.players.find((v) => v.kind === e.who), P3 = p && W(p.x, LY(p.ly), SIZE);
       if (e.type === 'chop') { A.cut = S.t; K.bits.add(V(BX + 0.62, 0.68, 0.04), 2, { c: '#ffd9d0', v: 0.5, up: 0.9, s: 0.02, d: 0.35 }); }
@@ -110,7 +128,7 @@ async function build(K) {
       if (e.type === 'box') { K.bits.add(W(e.x, LY(e.lane), 0.3), 6, { c: '#e6c79a', v: 0.6, up: 0.8, s: 0.03 }); K.feel(e.who, 'smug', 1.2); K.buzz(e.who, 25); }
       if (e.type === 'boxOff') { const g = box(); g.position.copy(P3); fly.push({ m: g, p: P3.clone(), v: V(-0.8, 3.1, 1.1), w: 8, t: 0 }); K.bits.add(P3, 7, { c: '#e6c79a', v: 0.9, up: 1.1, s: 0.035 }); K.feel(e.who, 'wow', 0.9); K.buzz(e.who, 70); }
       if (e.type === 'chase') { K.feel(e.who, 'joy', 1.6); K.buzz(e.who, 40); } if (e.type === 'squeak') { K.pop(W(e.x, LY(e.lane), 0.35), K.icon('note'), '#ffd76b'); K.buzz(e.who, 30); }
-      if (e.type === 'goal') { hitAt[e.who] = S.t; K.pop(P3.clone().setY(1.2), `${K.num(e.n)}${K.icon('fish')}`, '#ffe27a'); K.bits.add(P3, 16, { c: '#ffd23f', v: 1.3, up: 2, s: 0.05, d: 0.8, star: true }); K.feel(e.who, 'joy', 9, true); K.buzz(e.who, 100); }
+      if (e.type === 'goal') { hitAt[e.who] = K.t; K.pop(P3.clone().setY(1.2), `${K.num(e.n)}${K.icon('fish')}`, '#ffe27a'); K.bits.add(P3, 16, { c: '#ffd23f', v: 1.3, up: 2, s: 0.05, d: 0.8, star: true }); K.feel(e.who, 'joy', 9, true); K.buzz(e.who, 100); }
     },
   };
 }

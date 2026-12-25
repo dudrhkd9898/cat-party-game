@@ -1,6 +1,6 @@
 // 개인전 미니게임 "밀당 낚시터" 화면(2026-12-25 첫 판). 규칙 game/pull-rules.js, 뼈대 mini-kit.js.
 // 섬·곶·자석·게는 코드로 빚은 단순한 모양(꾸미기는 재미를 본 뒤). 바다 = 바다 부품, 물고기·바구니 = props/fish.glb.
-// 낚기(기획서): 서 있으면 앞발로 물을 휘저어 1초마다 낚아채고, 등에 진 바구니에 쌓임. 물 = 가운데 조수 웅덩이 / 바위 틈 물길 / 바깥 바다
+// 낚기: 그 자리에 있기만 하면 1초마다 물고기가 등에 진 바구니로 뛰어듦(서 있으면 앞발로 물을 휘저음). 물 = 가운데 조수 웅덩이 / 바위 틈 물길 / 바깥 바다
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { runMini, W } from './mini-kit.js';
@@ -83,17 +83,18 @@ async function build(K) {
         const D = o.dive, u = D ? T - D.t : 9; if (D && u < 0.62) { x = D.x + D.vx * u; y = D.y + D.vy * u; h = 0.55 * u - 2.9 * u * u; mix = [['Hit_Knockback', 0.3, 1]]; if (h < SEA - 0.1 && !D.wet) { D.wet = true; K.splash(x, y, 0.75); K.bits.add(W(x, y, SEA), 14, { v: 1.1, up: 2.1, s: 0.04, d: 0.7 }); } } else { show = p.off < 0.4; x = y = 0; if (show) { h = 2.4 * (p.off / 0.4) ** 2 + 0.05; mix = [['Jump_Loop', 0.4, 1]]; } }
       } else o.dive = null;
       // 낚기: 가까운 물을 보고 앞발로 휘저음
-      const fishing = p.off <= 0 && p.still > 0.0 && (p.still > 0.14 || o.k > 0.4) && p.zone > 0; o.k += ((fishing ? 1 : 0) - o.k) * Math.min(1, dt * (fishing ? 9 : 14)); const r = hyp(x, y), at = Math.atan2(y, x), on = S.capes.find((a) => { const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a); return u > S.R - 0.2 && Math.abs(v) < P.CAPE_W + 0.05; }), rc = rcOf(at), out = on ?? at, sr = p.zone === 1 ? Math.max(0.12, r - 0.3) : on == null && r < S.MID ? rc : on != null ? P.CAPE + 0.22 : S.R + 0.24;
-      if (fishing) { face = p.zone === 1 ? (r < 0.2 ? p.face : at + Math.PI) : on == null && r < S.MID ? (r < rc ? at : at + Math.PI) : out; const far = p.zone === 1 && r < 0.2; o.src.copy(far ? W(x + Math.cos(face) * 0.3, y + Math.sin(face) * 0.3, -0.03) : W(Math.cos(out) * sr, Math.sin(out) * sr, p.zone === 1 || (on == null && r < S.MID) ? -0.03 : SEA)); if (dt && Math.random() < dt * 9 * o.k) K.bits.add(W(x + Math.cos(face) * 0.27, y + Math.sin(face) * 0.27, 0.04), 1, { c: '#e9fffb', v: 0.4, up: 0.9, s: 0.02, d: 0.35 }); }
+      const near = p.off <= 0 && p.zone > 0, fishing = near && p.still > 0 && (p.still > 0.14 || o.k > 0.4); o.k += ((fishing ? 1 : 0) - o.k) * Math.min(1, dt * (fishing ? 9 : 14)); const r = hyp(x, y), at = Math.atan2(y, x), on = S.capes.find((a) => { const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a); return u > S.R - 0.2 && Math.abs(v) < P.CAPE_W + 0.05; }), rc = rcOf(at), out = on ?? at, sr = p.zone === 1 ? Math.max(0.12, r - 0.3) : on == null && r < S.MID ? rc : on != null ? P.CAPE + 0.22 : S.R + 0.24;
+      if (near) { const far = p.zone === 1 && r < 0.2; if (fishing) face = p.zone === 1 ? (r < 0.2 ? p.face : at + Math.PI) : on == null && r < S.MID ? (r < rc ? at : at + Math.PI) : out; o.src.copy(far ? W(x + Math.cos(face) * 0.3, y + Math.sin(face) * 0.3, -0.03) : W(Math.cos(out) * sr, Math.sin(out) * sr, p.zone === 1 || (on == null && r < S.MID) ? -0.03 : SEA)); }
+      if (fishing) { if (dt && Math.random() < dt * 9 * o.k) K.bits.add(W(x + Math.cos(face) * 0.27, y + Math.sin(face) * 0.27, 0.04), 1, { c: '#e9fffb', v: 0.4, up: 0.9, s: 0.02, d: 0.35 }); }
       o.face += turn(o.face, face) * Math.min(1, dt * 12);
-      if (!mix) mix = p.shove > 0.75 ? [['Swim_Idle_Loop', T * 3, 1]] : o.k > 0.3 ? [['Scoop', p.still, o.k], ['Idle_Loop', T + p.i, 1 - o.k]] : null; c.g.visible = show; K.pose(p.kind, x, y, h, o.face, dt, mix); c.g.userData.wet = p.off > 0;
+      if (!mix) mix = p.shove > 0.75 ? [['Swim_Idle_Loop', T * 3, 1]] : o.k > 0.3 ? [['Scoop', p.fish, o.k], ['Idle_Loop', T + p.i, 1 - o.k]] : null; c.g.visible = show; K.pose(p.kind, x, y, h, o.face, dt, mix); c.g.userData.wet = p.off > 0;
       const safe = p.safe > 0 && p.off <= 0; if (safe && Math.sin(T * 26) > 0.35) c.g.visible = false;
       // 자석 모자: 뒤집으면 휘리릭 돌며 색이 바뀜
       if (o.pole !== p.pole) { o.pole = p.pole; o.spin = T; o.m.geometry = magG[p.pole]; o.ring.material.map = ringT[p.pole].material.map; }
       const sp = clamp01((T - o.spin) / 0.32); o.hat.visible = o.ring.visible = show && p.off <= 0; o.hat.position.copy(W(x, y, h + SIZE * 1.0 + 0.03 + (c.doll.lift?.() || 0) * 0.6)); o.hat.rotation.set(0, (1 - (1 - (1 - sp) ** 3)) * TAU, 0); o.hat.scale.setScalar(0.095 * (1 + 0.9 * Math.sin(sp * Math.PI)) * (p.safe > 0 ? 0.55 : 1)); o.ring.position.copy(W(x, y, h + 0.011)); o.ring.scale.setScalar(1 + 0.35 * Math.sin(sp * Math.PI)); o.ring.material.opacity = p.safe > 0 ? 0.3 : 0.95;
       // 바구니: 점수만큼 쌓이고, 담길 때마다 출렁
-      o.back.visible = p.off <= 0 || p.off < 0.4; const jig = clamp01(1 - (T - o.full) / 0.35); o.back.scale.set(1 + 0.18 * jig * Math.sin(jig * 9), 1 - 0.2 * jig * Math.sin(jig * 9), 1 + 0.18 * jig * Math.sin(jig * 9)); const have = p.score <= 0 ? 0 : Math.min(6, 1 + Math.floor(p.score / 9)); o.heap.forEach((m, i) => { m.visible = i < have; });
-      const g = o.gauge; g.visible = o.k > 0.1 && p.off <= 0; if (g.visible) { g.position.copy(W(x, y, h + 0.02)); g.geometry.setDrawRange(0, Math.round(clamp01(p.still / P.FISH_T) * 40) * 6); g.material.opacity = o.k; }
+      o.back.visible = p.off <= 0 || p.off < 0.4; const jig = clamp01(1 - (T - o.full) / 0.35); o.back.scale.set(1 + 0.18 * jig * Math.sin(jig * 9), 1 - 0.2 * jig * Math.sin(jig * 9), 1 + 0.18 * jig * Math.sin(jig * 9)); const have = p.score <= 0 ? 0 : Math.min(6, 1 + Math.floor(p.score / 28)); o.heap.forEach((m, i) => { m.visible = i < have; });
+      const g = o.gauge; g.visible = near; if (g.visible) { g.position.copy(W(x, y, h + 0.02)); g.geometry.setDrawRange(0, Math.round(clamp01(p.fish / P.FISH_T) * 40) * 6); }
     }
     // 밀고 당기는 화살표
     let n = 0; const L = S.players.filter((p) => p.off <= 0 && p.safe <= 0).map((p) => ({ x: p.x, y: p.y, pole: p.pole, R: P.RANGE })); if (S.crab) L.push({ x: S.crab.x, y: S.crab.y, pole: S.crab.pole, R: P.CRAB_RANGE }); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], d = hyp(b.x - a.x, b.y - a.y), R = Math.min(a.R, b.R); if (d > R || d < 0.2) continue; const u = 1 - d / R, same = a.pole === b.pole, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; for (const q of [a, b]) for (let e = 0; e < 2 && n < arrows.length; e++) { const f = (T * (1.3 + 2 * u) + e / 2) % 1, w = same ? f : 1 - f, m = arrows[n++], to = Math.atan2(q.y - my, q.x - mx), s = 0.6 + u * 0.75; m.visible = true; m.position.copy(W(lerp(mx, q.x, 0.12 + w * 0.6), lerp(my, q.y, 0.12 + w * 0.6), 0.03)); m.rotation.y = same ? to : to + Math.PI; m.scale.set(s, 1, s); m.material.opacity = Math.min(1, Math.sin(f * Math.PI) * (0.55 + 0.9 * u)); m.material.map = chev[same ? 0 : 1].material.map; } } for (; n < arrows.length; n++) arrows[n].visible = false;
@@ -122,4 +123,4 @@ async function build(K) {
     },
   };
 }
-export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, rules: createPull, bot: pullBot, pad: 'stick', build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });
+export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, rules: createPull, bot: pullBot, pad: 'stick', build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', pole: p.pole, left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });

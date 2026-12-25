@@ -2,7 +2,7 @@
 // 게임마다 규칙(game/<이름>-rules.js)과 그리기만 따로 둠: runMini(o, D)
 //   attract = 고르는 화면 뒤에서 소리와 글 없이 저절로 도는 판(team.stop 으로 끔)
 //   o = 페이지(나중에는 말판)가 주는 것 {host, pad, kinds, human 내가 움직일 고양이, rig, fabrics, seed, dur, manual 한 장씩 찍기, team, extra 규칙에 더 넘길 것}
-//   D = {game INFO 이름, size 고양이 키 m, rules(kinds, 설정) → {S, step, rank}, bot(G, 고양이, 기억) → 입력, pad 'stick' | 'lanes', buttons(p, S) → [{mode, i 그림, left, of, hot}],
+//   D = {game INFO 이름, size 고양이 키 m, rules(kinds, 설정) → {S, step, rank}, bot(G, 고양이, 기억) → 입력, pad 'stick' | 'lanes', buttons(p, S) → [{mode, i 그림, left, of, hot, pole 자석 버튼이면 지금 극}],
 //        build(K) → {draw(dt), on(사건), hud?(p) → {num, alive, hidden}}, result?(G)}
 // 좌표: 규칙의 (x, y) → three (x, 높이, -y)
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
@@ -23,6 +23,8 @@ import { icon, iconPath } from './mini-icons.js';
 import { mix as num } from './pad-view.js';
 import { en } from './en-glyph.js';
 import { createMotion } from './game/motion.js';
+import { inside } from './land.js';
+import { createPole } from './pole-button.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), rad = THREE.MathUtils.degToRad;
@@ -54,11 +56,11 @@ function createInput(pad, kind, color) {
   on(window, 'keyup', (e) => { const k = key(e); keys.delete(k); if (k === 'act') st.hold = false; if (k === 'act2') st.hold2 = false; });
   // 흔들기: 세기는 0.22초 동안의 가장 큰 값, 번 수는 세게 꺾일 때마다
   const M = createMotion(); on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const v = clamp01((r.mag - 2) / 18), n = performance.now() / 1000; if (v >= peak || n - peakT > 0.22) { peak = v; peakT = n; } if (r.mag > 9 && was <= 9 && n - last > 0.09) { last = n; st.shakes++; } was = r.mag; });
-  const old = pad?.innerHTML; let el = null, B = [];
+  const old = pad?.innerHTML, poles = []; let el = null, B = [];
   if (pad) {
     pad.innerHTML = lanes ? `<div class="kpad lanes"><div class="ud"><button data-b="up" aria-label="위 줄로">${icon('up')}</button><button data-b="down" aria-label="아래 줄로">${icon('down')}</button></div><div class="bs two"><button data-b="act"></button><button data-b="act2"></button></div></div>` : `<div class="kpad"><div class="stick"><div class="knob"></div></div><div class="bs"><button data-b="act"></button><button data-b="act2" hidden></button></div></div>`; el = pad.firstChild; el.style.setProperty('--me', color); B = [...el.querySelectorAll('.bs button')];
     const s = el.querySelector('.stick'), knob = el.querySelector('.knob'); if (s) {
-      const mv = (e) => { const r = s.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R / 0.72, y = (e.clientY - r.top - R) / R / 0.72; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } sx = x; sy = -y; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; }, up = (e) => { if (e.pointerId === id) { id = null; sx = sy = 0; knob.style.transform = ''; } };
+      const mv = (e) => { const [px, py, w] = inside(s, e.clientX, e.clientY), R = w / 2; let x = (px - R) / R / 0.72, y = (py - R) / R / 0.72; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } sx = x; sy = -y; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; }, up = (e) => { if (e.pointerId === id) { id = null; sx = sy = 0; knob.style.transform = ''; } };
       on(s, 'pointerdown', (e) => { id = e.pointerId; try { s.setPointerCapture(id); } catch { /* 시험 */ } mv(e); e.preventDefault(); }); on(s, 'pointermove', (e) => { if (e.pointerId === id) mv(e); }); on(s, 'pointerup', up); on(s, 'pointercancel', up); }
     for (const b of el.querySelectorAll('button')) { const n = b.dataset.b, h = { act: 'hold', act2: 'hold2' }[n], up = () => { if (h) st[h] = false; }; on(b, 'pointerdown', (e) => { st[n] = true; if (h) st[h] = true; if (n === 'act' || n === 'act2') st.shakes++; if (lanes && n === 'act2') st.tap = Math.min(1, st.tap + 0.42); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } e.preventDefault(); }); for (const q of ['pointerup', 'pointercancel']) on(b, q, up); }
   }
@@ -70,7 +72,7 @@ function createInput(pad, kind, color) {
       const run = Math.max(n / 1000 - peakT < 0.24 ? peak : 0, st.tap, lanes && keys.has('r') ? 0.9 : 0), q = { x, y, act: st.act, act2: st.act2, up: st.up, down: st.down, hold: st.hold, hold2: st.hold2, shakes: st.shakes, run: run > 0.08 ? run : 0 }; st.act = st.act2 = st.up = st.down = false; st.shakes = 0; return q;
     },
     /** 버튼 그림과 다시 쓸 때까지 남은 만큼. side = 화면이 돌아가 줄이 좌우로 놓였는지 */
-    show(L, side) { if (lanes && el && side !== last2) { last2 = side; el.classList.toggle('lr', side); el.querySelector('[data-b=up]').innerHTML = icon(side ? 'left' : 'up'); el.querySelector('[data-b=down]').innerHTML = icon(side ? 'right' : 'down'); } B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.i) { b.dataset.m = q.i; b.innerHTML = icon(q.i); b.setAttribute('aria-label', q.t || ''); } b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
+    show(L, side) { if (lanes && el && side !== last2) { last2 = side; el.classList.toggle('lr', side); el.querySelector('[data-b=up]').innerHTML = icon(side ? 'left' : 'up'); el.querySelector('[data-b=down]').innerHTML = icon(side ? 'right' : 'down'); } B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.i) { b.dataset.m = q.i; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = icon(q.i); } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
     close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; },
   };
 }
@@ -95,7 +97,7 @@ export async function runMini(o, D) {
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
-    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && innerWidth > innerHeight && innerHeight <= 520; }, cam: ortho, get t() { return clock; }, get ocean() { return ocean; },
+    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, cam: ortho, get t() { return clock; }, get ocean() { return ocean; },
     /** 색 하나로 칠한 모양(소품과 같은 재질) */
     mesh(g, hex, ao = 1) { const m = new THREE.Mesh(tinted(g, hex, ao), mat); m.castShadow = m.receiveShadow = true; return m; },
     prop: (set, name) => prop(set, name, mat),

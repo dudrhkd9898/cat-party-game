@@ -7,6 +7,7 @@ import { loadDollRig } from './felt-doll.js';
 import { soloTeam, watching } from './solo-team.js';
 import { CATS } from './title-cats.js';
 import { mix } from './pad-view.js';
+import { createLand, LAND_CSS } from './land.js';
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const CSS = `
 html, body { margin: 0; height: 100%; background: #2a2348; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -15,24 +16,34 @@ html, body { margin: 0; height: 100%; background: #2a2348; overflow: hidden; -we
 @media (min-aspect-ratio: 4/3) { #wrap { flex-direction: row; } #pad { width: clamp(230px, 27vw, 320px); height: auto; } }
 #pad .menu { display: grid; gap: 10px; align-content: center; min-height: 100%; font: 17px/1.45 'Jua', sans-serif; color: #fff4da; word-break: keep-all; } #pad .menu p { margin: 0; } #pad .menu .res { color: #ffd44c; font-size: 19px; }
 #pad .menu button { font: 19px/1.2 'Kedu', 'Jua', sans-serif; border: 0; border-radius: 16px; min-height: 50px; color: #fff; cursor: pointer; box-shadow: inset 0 .16em .2em #fff6, 0 .22em 0 #0005; } #pad .menu button:active { transform: translateY(3px); box-shadow: inset 0 .1em .2em #fff4, 0 .06em 0 #0005; }
-/* 가로로 든 휴대폰: 게임을 화면 가득, 조이스틱과 버튼은 양쪽 아래에 겹쳐서 */
-@media (orientation: landscape) and (max-height: 520px) {
-  #pad:has(.kpad) { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 64vh; padding: 0 max(18px, env(safe-area-inset-right)) 14px max(18px, env(safe-area-inset-left)); background: none; pointer-events: none; overflow: visible; } #pad .kpad, #pad .kpad.lanes, #pad .kpad.lanes.lr { min-height: 0; grid-template-columns: 1fr 1fr; align-items: end; opacity: .82; } #pad .kpad .stick, #pad .kpad button { pointer-events: auto; }
-  #pad .kpad .stick { justify-self: start; width: 42vh; max-height: none; } #pad .kpad .bs { height: auto; justify-self: end; gap: 2.5vh; } #pad .kpad .bs.two { display: flex; flex-direction: column-reverse; } #pad .kpad.lanes .bs.two { flex-direction: row; align-items: end; } #pad .kpad .bs button { width: 27vh; } #pad .kpad .bs.two button:nth-child(2) { margin: 0; } #pad .kpad .ud { justify-self: start; grid-template-columns: none; gap: 2vh; } #pad .kpad.lr .ud { grid-auto-flow: column; } #pad .kpad .ud button { width: 24vh; }
-}
+/* 휴대폰: 늘 가로(세로로 들고 있으면 돌려 그림, land.js). 게임을 화면 가득 그리고 조이스틱과 버튼은 두 엄지가 닿는 양쪽 아래에 겹침. 크기 단위는 #wrap */
+body.phone { touch-action: none; } body.phone #wrap { position: absolute; flex-direction: row; container-type: size; --side: calc(2.4cqw + max(env(safe-area-inset-left), env(safe-area-inset-right), env(safe-area-inset-top), env(safe-area-inset-bottom))); --low: 6cqh; }
+body.phone #pad { width: clamp(240px, 40cqw, 360px); height: auto; } body.phone.watch #view { position: absolute; inset: 0; width: auto; aspect-ratio: auto; }
+body.phone #pad:has(.kpad) { position: absolute; inset: 0; width: auto; padding: 0; background: none; pointer-events: none; overflow: visible; }
+body.phone #pad .kpad { display: block; height: 100%; min-height: 0; } body.phone #pad .kpad .bs, body.phone #pad .kpad .ud { display: contents; }
+body.phone #pad .kpad .stick, body.phone #pad .kpad button { position: absolute; bottom: var(--low); margin: 0; pointer-events: auto; opacity: .8; max-height: none; } body.phone #pad .kpad button:active { opacity: 1; }
+body.phone #pad .kpad .stick { left: var(--side); width: 47cqh; } body.phone #pad .kpad button { right: var(--side); width: 37cqh; }
+/* 둘째 버튼: 엄지를 조금 굽히면 닿는 왼쪽 위 */
+body.phone #pad .kpad .bs button:nth-child(2) { width: 28cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); margin: 0; }
+/* 줄 옮기는 게임: 왼손 = 위·아래 줄, 오른손 = 큰 버튼 달리기 + 옆에 때리기 */
+body.phone #pad .kpad .ud button { right: auto; left: var(--side); width: 33cqh; } body.phone #pad .kpad .ud button:first-child { bottom: calc(var(--low) + 36cqh); }
+body.phone #pad .kpad.lanes .bs button:nth-child(1) { width: 30cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); } body.phone #pad .kpad.lanes .bs button:nth-child(2) { width: 37cqh; right: var(--side); bottom: var(--low); }
 #pad .menu .g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #pad .menu .sub { background: #5d5390; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #2a2348; color: #fff4da; font: 20px 'Jua', sans-serif; z-index: 10; }`;
-document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+document.head.append(Object.assign(document.createElement('style'), { textContent: LAND_CSS + CSS }));
+const phone = Q.has('phone') || matchMedia('(pointer: coarse)').matches; if (phone) { document.body.classList.add('phone'); createLand(document.body).append($('wrap')); }
+/** 안드로이드: 누를 때 전체 화면 + 가로 고정. 아이폰은 막혀 있어 돌려 그린 화면을 옆으로 쥐면 됨 */
+function full() { const E = document.documentElement, turn = () => window.screen.orientation?.lock?.('landscape').catch(() => {}); if (!phone) return; if (document.fullscreenElement) turn(); else E.requestFullscreen?.({ navigationUI: 'hide' }).then(turn).catch(() => {}); }
 /** o = {game INFO 이름, run 게임 함수, how 짧은 안내 [글…], keys 컴퓨터 조작 글, roles 고양이 대신 맡을 역할을 고르는 게임 [{v, b, c}], king 왕 사냥} */
 export async function soloPage({ game, run, how, keys, roles = null, king = false }) {
   const K = CATS.slice(0, 4), kinds = K.map((c) => c[0]), pad = $('pad'), fabrics = createFabrics(), rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true, kinds }); $('loading').remove(); window.__ready = true;
   const team = () => soloTeam(game, { kinds, king: king ? kinds[0] : null }), base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
   if (Q.has('watch') || Q.has('still')) { if (!Q.has('pad')) watching(true); for (;;) await run({ ...base, human: Q.get('me') ? kinds[+Q.get('me')] : null, team: team() }); }
-  const touch = navigator.maxTouchPoints > 0; let last = '';
+  let last = '';
   for (;;) {
     const back = team(); (async () => { for (;;) await run({ ...base, human: null, pad: null, attract: true, team: back }); })();      // 고르는 동안 뒤에서 저절로 도는 판(소리 없음)
-    pad.innerHTML = `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${touch ? '' : `<p>${keys}</p>`}</div>`;
-    const a = await new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; ok(b.dataset.a); } }; }); try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch { /* 센서 없음 */ }
+    pad.innerHTML = `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`;
+    const a = await new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; full(); ok(b.dataset.a); } }; }); try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch { /* 센서 없음 */ }
     back.stop = true; await new Promise((ok) => setTimeout(ok, 60)); watching(a === 'watch'); const me = a === 'watch' ? null : roles ? kinds[roles.find((r) => r.v === a).i] : a, r = await run({ ...base, human: me, team: team() }); watching(false);
     last = Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.text || '';
   }
