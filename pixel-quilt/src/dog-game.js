@@ -1,18 +1,19 @@
 // 개인전 미니게임 "잠든 강아지의 간식" 화면(2026-12-25 첫 판). 규칙 game/dog-rules.js, 뼈대 mini-kit.js.
-// 강아지 = 만들어 두고 안 쓰던 불독의 머리(props/bulldog.glb, 네 배) + 여기서 붙인 눈꺼풀과 앞발. 굴·소시지·깡통·뼈다귀는 코드로 빚은 단순한 모양(꾸미기는 재미를 본 뒤)
+// 강아지 = 사용자 그림대로 빚은 불독(dozy-dog.js, props/dozy-dog.glb). 굴·소시지·깡통·뼈다귀는 코드로 빚은 단순한 모양(꾸미기는 재미를 본 뒤)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { runMini, W } from './mini-kit.js';
 import { createDog, dogBot, DOG as D } from './game/dog-rules.js';
 import { loadProps, prop } from './props.js';
+import { createDozyDog, loadDozyDog } from './dozy-dog.js';
 import { tinted } from './fish-scene.js';
 import { clamp01, lerp, smooth, turn, hyp, TAU, rng } from './game/mini-util.js';
 
-const SIZE = 0.52, SC = 4, HY = 2.30, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), FUR = '#ebd8bc', PATCH = '#aa8e88';
+const SIZE = 0.52, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), NOSE = V(0, 0, 0);
 const one = (L) => mergeGeometries(L.map((g) => (g.index ? g.toNonIndexed() : g)));
 
 async function build(K) {
-  const { S, scene, cats } = K, [F, P, B, dog] = await Promise.all([loadProps('fish'), loadProps('plants'), loadProps('board'), loadProps('bulldog')]), rand = rng(17);
+  const { S, scene, cats } = K, [F, P, B, dog] = await Promise.all([loadProps('fish'), loadProps('plants'), loadProps('board'), loadDozyDog()]), rand = rng(17);
   K.light({ at: [-4.6, 7.2, 4.4], area: 5.4, sun: 2.6, sky: 1.3, warm: '#ffe6b8' }); scene.background = C('#bfd98a');
   // ───────── 땅: 마당은 흙, 둘레는 풀. 점마다 색 ─────────
   { const g = new THREE.PlaneGeometry(26, 20, 130, 100).rotateX(-Math.PI / 2), q = g.attributes.position, col = new Float32Array(q.count * 4), DIRT = C('#eed7b4'), WARM = C('#e6c79c'), GRASS = C('#c3dc84'), DEEP = C('#a9cb78'), k = new THREE.Color();
@@ -27,13 +28,10 @@ async function build(K) {
   const tufts = S.grass.map((z) => { K.decal(z.a * 2.3, z.b * 2.5, (c, w, h) => { const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, '#8fbf5e'); g.addColorStop(0.74, '#8fbf5eee'); g.addColorStop(1, '#8fbf5e00'); c.save(); c.translate(0, h / 2); c.scale(1, h / w); c.translate(0, -w / 2); c.fillStyle = g.constructor && c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); c.fillStyle.addColorStop(0, '#8fbf5e'); c.fillStyle.addColorStop(0.76, '#8fbf5ee0'); c.fillStyle.addColorStop(1, '#8fbf5e00'); c.fillRect(0, 0, w, w); c.restore(); }, 100).position.copy(W(z.x, z.y, 0.006)); const L = inside(z, Math.round(z.a * z.b * 95)); return { L, m: inst(P.TuftB, L, (o, q) => { o.position.copy(W(q[0], q[1], 0)); o.rotation.y = rand() * 6; o.scale.setScalar(1.25 + rand() * 0.55); }) }; });
   for (const z of S.gravel) { const L = inside(z, Math.round(z.a * z.b * 260)); const g = tinted(new THREE.SphereGeometry(0.052, 10, 7).scale(1, 0.62, 0.85), '#ffffff'), cols = ['#b9b0cf', '#d6cfe2', '#a79bc0', '#c9bfd8']; inst(g, L, (o, q, c) => { o.position.copy(W(q[0], q[1], 0.008)); o.rotation.set(rand(), rand() * 6, rand()); o.scale.setScalar(0.7 + rand() * 0.75); c.set(cols[Math.floor(rand() * 4)]); }); }
   // ───────── 강아지 ─────────
-  const head = new THREE.Group(), hm = prop(dog, 'Dog_Head_all', K.mat); hm.scale.setScalar(SC); hm.position.y = -0.555 * SC; head.add(hm); head.position.copy(W(0, HY)); scene.add(head);
-  const lids = [-1, 1].map((s) => { const g = new THREE.Group(), r = 0.053 * SC; g.position.set(s * 0.114 * SC, (0.8035 - 0.555) * SC, 0.166 * SC); const lid = K.mesh(new THREE.SphereGeometry(r, 26, 12, 0, TAU, 0, Math.PI / 2), s < 0 ? FUR : PATCH); lid.material = K.mat.clone(); lid.material.side = THREE.DoubleSide; lid.material.onBeforeCompile = K.mat.onBeforeCompile; g.add(lid); const line = K.mesh(new THREE.TorusGeometry(r * 0.86, 0.018, 8, 24, Math.PI * 0.8).rotateZ(Math.PI * 1.1), '#6b4640'); line.position.set(0, 0.03, r * 0.62); g.add(line); head.add(g); return { g, lid, line, s }; });
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshPhongMaterial({ color: '#d9f3ff', transparent: true, opacity: 0.55, shininess: 120, specular: '#ffffff', emissive: '#7fb6d8', emissiveIntensity: 0.25, depthWrite: false })); scene.add(bubble); const NOSE = V(0.2, (0.765 - 0.555) * SC, 0.262 * SC);
-  // 앞발: 큰 발 + 발가락 셋, 팔은 두 마디
-  const pawG = one([[0, 0.24, 0, 0.45, 0.28, 0.44], [-0.23, 0.16, 0.27, 0.19, 0.17, 0.21], [0, 0.17, 0.34, 0.2, 0.18, 0.21], [0.23, 0.16, 0.27, 0.19, 0.17, 0.21]].map(([x, y, z, a, b, c]) => tinted(new THREE.SphereGeometry(1, 26, 18).scale(a, b, c).translate(x, y, z), FUR))), armG = tinted(new THREE.CapsuleGeometry(1, 1, 8, 18).rotateX(Math.PI / 2), FUR);
-  const paws = [-1, 1].map((s, k) => { const g = new THREE.Mesh(pawG, K.mat), a = [0, 1].map(() => { const m = new THREE.Mesh(armG, K.mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }), spot = K.decal(D.STOMP_R * 2.2, D.STOMP_R * 2.2, (c, w) => { c.fillStyle = '#5b2f52'; c.globalAlpha = 0.5; c.beginPath(); c.arc(w / 2, w / 2, w * 0.45, 0, 7); c.fill(); }, 120), ring = K.ring(D.STOMP_R - 0.05, D.STOMP_R, '#ff5a4a', 0.95); g.castShadow = g.receiveShadow = true; scene.add(g); return { s, k, g, a, spot, ring, x: D.PAWS[k][0], y: D.PAWS[k][1], h: 0, sq: 0 }; });
-  const seg = (m, a, b, r) => { const d = a.distanceTo(b) || 0.01; m.position.lerpVectors(a, b, 0.5); m.lookAt(b); m.scale.set(r, r, Math.max(0.001, d / 3 * 1.0)); };
+  const dozy = createDozyDog(scene, K.U, dog, { rest: D.PAWS });
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshPhongMaterial({ color: '#d9f3ff', transparent: true, opacity: 0.55, shininess: 120, specular: '#ffffff', emissive: '#7fb6d8', emissiveIntensity: 0.25, depthWrite: false })); scene.add(bubble);
+  // 밟을 자리: 앞발마다 그늘과 빨간 고리
+  const paws = [0, 1].map((k) => ({ k, spot: K.decal(D.STOMP_R * 2.2, D.STOMP_R * 2.2, (c, w) => { c.fillStyle = '#5b2f52'; c.globalAlpha = 0.5; c.beginPath(); c.arc(w / 2, w / 2, w * 0.45, 0, 7); c.fill(); }, 120), ring: K.ring(D.STOMP_R - 0.05, D.STOMP_R, '#ff5a4a', 0.95) }));
   // ───────── 소시지·깡통 ─────────
   const link = one([tinted(new THREE.CapsuleGeometry(0.05, 0.085, 8, 14).rotateZ(Math.PI / 2), '#e2644c'), tinted(new THREE.CapsuleGeometry(0.02, 0.09, 4, 10).rotateZ(Math.PI / 2).translate(0, 0.036, 0.012), '#f59a7c'), ...[-1, 1].map((s) => tinted(new THREE.SphereGeometry(0.016, 8, 6).translate(s * 0.097, 0, 0), '#b8432f'))]), MAX = 260, saus = new THREE.InstancedMesh(link, K.mat, MAX), so = new THREE.Object3D(); saus.castShadow = saus.receiveShadow = true; saus.frustumCulled = false; scene.add(saus);
   const canG = one([tinted(new THREE.CylinderGeometry(0.088, 0.088, 0.19, 20), '#e8eef2'), tinted(new THREE.CylinderGeometry(0.0905, 0.0905, 0.12, 20), '#ef6a56'), tinted(new THREE.CylinderGeometry(0.07, 0.07, 0.196, 20), '#c6d2da')]), cans = S.cans.map(() => { const g = new THREE.Group(), m = new THREE.Mesh(canG, K.mat); m.castShadow = true; g.add(m); scene.add(g); return { g, m }; });
@@ -41,25 +39,16 @@ async function build(K) {
   const waves = Array.from({ length: 18 }, () => ({ m: K.ring(0.86, 1, '#ffffff', 0), t: 9, k: 0 })); let wn = 0; const wave = (x, y, k, c = '#ffffff') => { const w = waves[wn = (wn + 1) % waves.length]; w.t = 0; w.k = k; w.m.position.copy(W(x, y, 0.02)); w.m.material.color.set(c); }; const step = {}, tug = {};
   const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.15, 0.19, K.LOOK[p.kind].color, 0.95)])); for (const p of S.players) { const m = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 36, 1, Math.PI / 2, -TAU), new THREE.MeshBasicMaterial({ color: '#ff8a5a', transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 7; scene.add(m); tug[p.kind] = m; }
   const bar = K.gauge('speaker');
-  const G = S.dog, who = (k) => S.players.find((p) => p.kind === k), at = (p, h = SIZE * 1.1) => W(p.x, p.y, h); let eye = 0, bub = 0, nod = 0, yaw = 0, popT = -9, slam = -9;
+  const G = S.dog, who = (k) => S.players.find((p) => p.kind === k), at = (p, h = SIZE * 1.1) => W(p.x, p.y, h); let bub = 0;
 
   function draw(dt) {
-    const t = S.t, T = K.t, wide = K.asp > 1.15; if (wide) K.frame({ w: 7.4, h: 4.5, cy: 0.98, z: 0.25, pitch: 44 }); else K.frame({ w: 6.4, h: 5.2, cy: 0.62, z: 0.3, pitch: 48 });
+    const t = S.t, T = K.t, wide = K.asp > 1.15; if (wide) K.frame({ w: 7.4, h: 5.0, cy: 1.25, z: 0.25, pitch: 44 }); else K.frame({ w: 6.4, h: 5.2, cy: 0.62, z: 0.3, pitch: 48 });
     // 소음 게이지
     const N = G.mode === 'sleep' ? S.noise : 1, hot = N > 0.75; bar.set(N, N < 0.5 ? '#7fce7a' : N < 0.75 ? '#ffc94a' : '#ff6a52', { hot, dim: S.snore });
-    // 강아지: 숨쉬기, 콧방울, 눈
-    const hunt = G.mode === 'hunt' || G.mode === 'aim', E = G.mode === 'wake' ? smooth((t - G.t0) / D.WAKE * 1.3) * 0.62 + 0.06 * Math.sin(T * 30) * (t - G.t0 < 0.3 ? 1 : 0) : hunt ? 1 : G.mode === 'back' ? 1 - smooth((t - G.t0) / D.BACK) : 0; eye += (E - eye) * Math.min(1, dt * 14); const br = Math.sin(T * 1.9);
-    const tgt = S.paws[0] ? Math.atan2(S.paws[0].x, HY - S.paws[0].y) : 0; yaw += ((hunt || G.mode === 'back' ? tgt * 0.45 : 0.10) - yaw) * Math.min(1, dt * 5); nod += ((G.mode === 'wake' ? 0.13 : hunt ? 0.2 : 0) - nod) * Math.min(1, dt * 6); head.position.y = nod * 1.1 + (eye < 0.3 ? 0.022 * br : 0) + (t - slam < 0.35 ? 0.08 * Math.sin((t - slam) * 40) * (1 - (t - slam) / 0.35) : 0); head.rotation.set(-nod * 0.55 + 0.012 * br, yaw, eye < 0.3 ? 0.05 : 0); head.scale.set(1 + 0.008 * br, 1 + 0.018 * br * (1 - eye), 1);
-    for (const l of lids) { l.lid.rotation.set(lerp(1.72, -0.28, eye), 0, 0); l.g.rotation.z = l.s * -0.32 * eye; l.line.visible = eye < 0.35; }
-    bub += (((S.snore ? 0.13 + 0.30 * smooth(1 - S.snT / D.SNORE) : G.mode === 'sleep' ? 0.07 : 0)) - bub) * Math.min(1, dt * (S.snore ? 9 : 16)); bubble.visible = bub > 0.02; bubble.scale.set(bub, bub * (1 + 0.05 * Math.sin(T * 9)), bub); head.updateMatrixWorld(true); bubble.position.copy(NOSE).applyMatrix4(head.matrixWorld).add(V(0.10 + bub * 0.5, bub * 0.55, bub * 0.7));
-    // 앞발
-    for (const w of paws) {
-      const q = S.paws.find((o) => o.k === w.k), rest = D.PAWS[w.k], u = t - G.t0; let x = rest[0], y = rest[1], h = 0, on = 0, aim = 0;
-      if (q) { x = q.x; y = q.y; on = 1; if (G.mode === 'hunt') h = 1.35 * smooth(u / 0.35) + 0.07 * Math.sin(T * 8); if (G.mode === 'aim') { aim = 1; const z = u / D.AIM; h = z < 0.78 ? 1.35 + 0.45 * smooth(z / 0.5) : 1.8 * (1 - ((z - 0.78) / 0.22) ** 2); x += 0.02 * Math.sin(T * 60); } if (G.mode === 'back') { const z = clamp01((u - 0.34) / 0.5); x = lerp(q.x, rest[0], smooth(z)); y = lerp(q.y, rest[1], smooth(z)); h = 0.55 * Math.sin(z * Math.PI); on = 1 - z; } }
-      w.sq += (((G.mode === 'back' && u < 0.16 && q ? 1 : 0)) - w.sq) * Math.min(1, dt * 24); w.g.position.copy(W(x, y, h)); w.g.rotation.set(h > 0.3 ? -0.25 : 0, w.s * -0.12, 0); w.g.scale.set(1 + 0.22 * w.sq, 1 - 0.38 * w.sq, 1 + 0.22 * w.sq);
-      const sh = V(w.s * 1.0, 0.75 + head.position.y, -3.0), pw = V(x, h + 0.3, -y), mid = sh.clone().lerp(pw, 0.5); mid.y += 0.22 + 0.4 * clamp01(h); seg(w.a[0], sh, mid, 0.27); seg(w.a[1], mid, pw, 0.245);
-      w.spot.visible = w.ring.visible = on > 0.02 && !!q && G.mode !== 'back'; if (w.spot.visible) { const s = G.mode === 'aim' ? 1 : 0.62 + 0.38 * smooth(u / 0.6); w.spot.position.copy(W(x, y, 0.014)); w.spot.scale.setScalar(s); w.ring.position.copy(W(x, y, 0.018)); w.ring.scale.setScalar(s); w.ring.material.opacity = aim ? (Math.sin(T * 40) > 0 ? 1 : 0.25) : 0.75; }
-    }
+    // 강아지: 움직임은 dozy-dog.js. 여기서는 콧방울과 밟을 자리
+    const awake = G.mode === 'hunt' || G.mode === 'aim', gu = t - G.t0; dozy.update(dt, T, { mode: G.mode, u: gu, snore: S.snore ? clamp01(1 - S.snT / D.SNORE) : -1, paws: S.paws, D });
+    bub += (((S.snore ? 0.13 + 0.30 * smooth(1 - S.snT / D.SNORE) : G.mode === 'sleep' ? 0.07 : 0)) - bub) * Math.min(1, dt * (S.snore ? 9 : 16)); bubble.visible = bub > 0.02; bubble.scale.set(bub, bub * (1 + 0.05 * Math.sin(T * 3)), bub); dozy.nose.getWorldPosition(bubble.position); bubble.position.add(NOSE.set(0.05 + bub * 0.5, bub * 0.35, bub * 0.7));
+    for (const w of paws) { const q = S.paws.find((o) => o.k === w.k); w.spot.visible = w.ring.visible = !!q && awake; if (!w.spot.visible) continue; const aim = G.mode === 'aim', s = aim ? 1 : 0.62 + 0.38 * smooth(gu / 0.6); w.spot.position.copy(W(q.x, q.y, 0.014)); w.spot.scale.setScalar(s); w.ring.position.copy(W(q.x, q.y, 0.018)); w.ring.scale.setScalar(s); w.ring.material.opacity = aim ? 0.6 + 0.4 * Math.sin(gu / D.AIM * TAU * 2) : 0.75; }
     // 소시지: 땅에 놓인 것 + 꼬리 뒤에 끌려오는 줄
     let n = 0; const put = (x, y, h, a, tilt = 0, s = 1) => { if (n >= MAX) return; so.position.copy(W(x, y, h)); so.rotation.set(0, a, tilt, 'YXZ'); so.scale.setScalar(s); so.updateMatrix(); saus.setMatrixAt(n++, so.matrix); };
     for (const s of S.snacks) { const u = clamp01((t - s.t) / 0.4); if (t < s.t) continue; const x = lerp(s.ox, s.x, u), y = lerp(s.oy, s.y, u), h = 0.05 + (u < 1 ? 0.75 * Math.sin(u * Math.PI) : 0.018 * Math.max(0, Math.sin(T * 4 + s.id))), a = s.id * 2.4 + u * 6; for (let i = 0; i < s.v; i++) { const o = (i - (s.v - 1) / 2) * 0.115; put(x - Math.sin(a) * o, y + Math.cos(a) * o, h + (i % 2) * 0.012, a, 0, 1.12); } }
@@ -93,7 +82,7 @@ async function build(K) {
       if (e.type === 'kick') { K.bits.add(W(e.x, e.y, 0.1), 5, { c: '#ffffff', v: 0.9, up: 0.7, s: 0.03 }); } if (e.type === 'clang') { wave(e.x, e.y, 1.05, '#ffd25a'); K.bits.add(W(e.x, e.y, 0.2), 8, { c: '#fff3b0', v: 1.1, up: 1.2, s: 0.04, star: true }); if (e.who) K.feel(e.who, 'fluster', 1); }
       if (e.type === 'bump') { wave(e.x, e.y, 0.32); K.bits.add(W(e.x, e.y, 0.25), 3, { c: '#ffffff', v: 0.6, up: 0.6, s: 0.025, d: 0.3 }); }
       if (e.type === 'hush') { K.bits.add(bubble.position.clone(), 6, { c: '#d9f3ff', v: 0.6, up: 0.5, s: 0.03, d: 0.35 }); } if (e.type === 'wake') { K.pop(V(0, 2.0, -1.6), K.icon('eye'), '#ff9a86'); for (const o of S.players) K.feel(o.kind, 'fluster', 1.4); K.shake(0.5); }
-      if (e.type === 'stomp') { slam = S.t; K.shake(2.4); K.bits.add(W(e.x, e.y, 0.08), 26, { c: '#e9d2a8', v: 2.3, up: 1.5, s: 0.07, d: 0.7 }); wave(e.x, e.y, 1.5); for (const o of S.players) K.buzz(o.kind, e.hit.includes(o.kind) ? 300 : 60); }
+      if (e.type === 'stomp') { K.shake(2.4); K.bits.add(W(e.x, e.y, 0.08), 26, { c: '#e9d2a8', v: 2.3, up: 1.5, s: 0.07, d: 0.7 }); wave(e.x, e.y, 1.5); for (const o of S.players) K.buzz(o.kind, e.hit.includes(o.kind) ? 300 : 60); }
       if (e.type === 'flat' && e.lost) K.pop(at(p, 0.6), `-${e.lost}${K.icon('sausage')}`, '#ffb3a8'); if (e.type === 'pop') { K.bits.add(at(p, 0.1), 8, { c: '#ffffff', v: 0.7, up: 1.2, s: 0.035 }); K.feel(e.who, 'fluster', 1); }
     },
   };
