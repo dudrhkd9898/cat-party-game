@@ -1,0 +1,6 @@
+// 룰렛 기계 glb 의 점 값을 짧게 적어 public/props/slot.glb 로. export.py 가 부름
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { dedup, prune, quantize, weld } from '@gltf-transform/functions';
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../public/props/slot.glb'), io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(process.argv[2]);
+// 움직이는 물체는 축(자리)을 담은 빈 마디로 한 번 감쌈: 점 값을 짧게 적을 때 마디의 자리·크기가 바뀌기 때문
+for (const n of d.getRoot().listNodes()) { if (!n.getMesh()) continue; const p = n.listParents().find((q) => q.propertyType === 'Node' || q.propertyType === 'Scene'), g = d.createNode(n.getName()).setTranslation(n.getTranslation()); n.setName(n.getName() + '_').setTranslation([0, 0, 0]); p.addChild(g); g.addChild(n); }
+await d.transform(dedup(), weld(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeColor: 8 })); await io.write(out, d); console.log(Math.round(fs.statSync(out).size / 1024) + 'KB', d.getRoot().listNodes().map((n) => n.getName()).join());

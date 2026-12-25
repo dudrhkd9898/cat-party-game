@@ -8,6 +8,7 @@ import { CATS } from './title-cats.js';
 import { plain } from './half/cats.js';
 import { createRolePick } from './role-pick.js';
 import { INFO, closeDemo } from './mini-hud.js';
+import { loadSlot } from './slot-machine.js';
 
 export const GAMES = [
   { v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) },
@@ -27,13 +28,16 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
 export function createMinis(ctx) {
   const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId } = ctx;
-  let now = null, last = null; const seen = new Set();
+  let now = null, last = null; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
   /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
   async function choose(only) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
     const { noTeam } = g.minigameInfo(), K = g.kingCheck(noTeam), hunt = K && (!noTeam || Math.random() < 0.5);      // 제단 앞에 고양이가 있는 라운드는 개인전과 왕 사냥이 반반, 2대2 없음
     if (hunt) { say(`${pn(K.king)} 혼자 앞서가요`); await wait(1.6); say(''); card('왕 사냥', '셋이 힘을 모아 왕을 잡아요', '', { mid: true, img: shot('hide') }); await wait(2.4); card(null); return { game: GAMES.find((m) => m.king), king: K.king }; }
     const team = !noTeam && Math.random() < 0.5, fresh = (L) => (L.length > 1 ? L.filter((m) => m.v !== last) : L), game = pick1(fresh(GAMES.filter((m) => !m.king && !!m.team === team)));
+    try {      // 룰렛 기계(slot-machine.js). 못 읽으면 아래의 카드 룰렛
+      const slot = await loadSlot(); await slot.spin(tv.querySelector('#board'), { list: GAMES.filter((m) => !m.king && !(m.team && noTeam)), game, form: FORM, shot: (m) => shot(m.v), speed, before: tv.querySelector('#bsay') }); slot.hide(); return { game };
+    } catch (e) { console.warn('룰렛 기계', e); }
     const all = GAMES.filter((m) => !m.king && !(m.team && noTeam)); all.forEach((m) => { new Image().src = shot(m.v); }); const stop = all.indexOf(game) + all.length * 2;
     for (let i = 0; i <= stop; i++) { const m = all[i % all.length]; sfx(i === stop ? 'wheel-stop' : 'wheel-tick'); card(m.b, FORM(m), '', { mid: true, img: shot(m.v) }); await wait(0.06 + 0.2 * (i / stop) ** 3); }
     await wait(1.1); card(null); return { game };

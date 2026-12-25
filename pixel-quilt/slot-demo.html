@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>룰렛 기계만 돌려 보기</title>
+<!-- 바로 보기: slot-demo.html?game=dog&n=3 (n = 셋이면 2대2 없음). __slotStill 을 넣으면 멈춘 채 __slot.step(초) 으로 한 장씩 -->
+<style>@font-face { font-family: 'Kedu'; src: url('./fonts/KerisKeduB.woff2'); } html, body { margin: 0; height: 100%; background: linear-gradient(#9fd8f2, #bfe5a0 45%, #8fcb74); } #tv { position: fixed; inset: 0; container-type: size; overflow: hidden; } #board { position: absolute; inset: 0; }</style></head>
+<body><main id="tv"><section id="board"><div id="bsay"></div></section></main>
+<script type="module">
+import { GAMES, FORM, shot } from './src/board-mini.js'; import { loadSlot } from './src/slot-machine.js'; import { startSfx } from './src/sfx.js';
+const q = new URLSearchParams(location.search), list = GAMES.filter((m) => !m.king && !(m.team && q.get('n') === '3')); if (q.has('still')) window.__slotStill = 1; startSfx('tv');
+const s = await loadSlot(), host = document.getElementById('board'), pick = () => list.find((m) => m.v === q.get('game')) || list[Math.floor(Math.random() * list.length)]; window.__ready = 1;
+for (;;) { await s.spin(host, { list, game: pick(), form: FORM, shot: (m) => shot(m.v), speed: +q.get('speed') || 1 }); s.hide(); await new Promise((r) => setTimeout(r, 900)); }
+</script></body></html>
