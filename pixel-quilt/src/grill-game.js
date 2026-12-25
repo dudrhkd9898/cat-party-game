@@ -15,7 +15,7 @@ import { softRock } from './mini-land.js';
 import { tinted } from './fish-scene.js';
 import { createMotion } from './game/motion.js';
 import { createMic } from './mic.js';
-import { setBlow } from './senses.js';
+import { setBlow, sense } from './senses.js';
 import { inside } from './land.js';
 import { icon } from './mini-icons.js';
 import { INFO } from './mini-hud.js';
@@ -46,7 +46,7 @@ body.phone #pad .gpad .lft { left: calc(1cqw + env(safe-area-inset-left)); botto
 function grillPad(pad, color, K) {
   addCss('grcss', CSS); const S = K.S, me = S.players.find((p) => p.kind === K.human), st = { blow: false, water: false, take: false, shakes: 0, spin: 0 }, keys = new Set(), off = [], on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, old = pad?.innerHTML, mic = createMic(); let el = null, was = '', bars = [], roll = 0, drag = null, dead = false, t0 = performance.now();
   if (pad) {
-    pad.innerHTML = `<div class="gpad" style="--me:${color}"><div class="two" data-r="blow"><button class="wt lft" aria-label="물 붓기" style="--k:#a9dcf2;--d:#4f8fb5"><span class="tx">물 붓기</span></button><button class="bl rgt by-blow" aria-label="불기" style="--k:#ffc27a;--d:#c06a2a"><span class="tx">불기</span></button><button class="mc" aria-label="마이크로 불기"><span class="tx">마이크</span></button></div><div class="two" data-r="turn"><div class="rl lft" role="slider" aria-label="문질러 돌리기">${'<i></i>'.repeat(5)}${icon('up')}${icon('down')}</div><button class="tk rgt" aria-label="올리기" style="--k:#ffd45e;--d:#c07a1e"><span class="tx">올리기</span></button></div><button class="shk by-shake" aria-label="흔들기" hidden><span class="tx">흔들기</span></button></div>`; el = pad.firstChild; bars = [...el.querySelectorAll('.rl i')];
+    pad.innerHTML = `<div class="gpad" style="--me:${color}"><div class="two" data-r="blow"><button class="wt lft" aria-label="물 붓기" style="--k:#a9dcf2;--d:#4f8fb5"><span class="tx">물 붓기</span></button><button class="bl rgt by-blow" aria-label="불기" style="--k:#ffc27a;--d:#c06a2a">${sense('불기', 'wind')}</button><button class="mc" aria-label="마이크로 불기"><span class="tx">마이크</span></button></div><div class="two" data-r="turn"><div class="rl lft" role="slider" aria-label="문질러 돌리기">${'<i></i>'.repeat(5)}${icon('up')}${icon('down')}</div><button class="tk rgt" aria-label="올리기" style="--k:#ffd45e;--d:#c07a1e"><span class="tx">올리기</span></button></div><button class="shk by-shake" aria-label="흔들기" hidden>${sense('흔들기')}</button></div>`; el = pad.firstChild; bars = [...el.querySelectorAll('.rl i')];
     const bind = (c, dn, up) => { const b = el.querySelector(c); on(b, 'pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } b.classList.add('dn'); dn(); }); for (const n of ['pointerup', 'pointercancel']) on(b, n, () => { b.classList.remove('dn'); up?.(); }); };
     bind('.bl', () => { st.blow = true; }, () => { st.blow = false; }); bind('.wt', () => { st.water = true; }); bind('.tk', () => { st.take = true; }); bind('.shk', () => { st.shakes++; });
     const mc = el.querySelector('.mc'); const ask = async () => { const ok = await mic.start(); if (dead) { mic.stop(); return; } if (ok) st.blow = false; mc.classList.toggle('on', ok); was = ''; setBlow(ok && K.touch); }; on(mc, 'click', () => { if (mic.on) { mic.stop(); mc.classList.remove('on'); setBlow(false); } else ask(); }); if (K.touch) ask();      // 휴대폰: 마이크를 켤 수 있으면 진짜로 불고, 못 켜는 폰에서만 버튼을 누름

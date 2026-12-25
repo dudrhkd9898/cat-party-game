@@ -28,7 +28,7 @@ import { createMotion } from './game/motion.js';
 import { inside } from './land.js';
 import { createPole } from './pole-button.js';
 import { fxOf, juiceLook, createStop, HIT } from './juice.js';
-import './senses.js';
+import { sense } from './senses.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), rad = THREE.MathUtils.degToRad;
@@ -77,7 +77,7 @@ function createInput(pad, kind, color) {
       const run = Math.max(n / 1000 - peakT < 0.24 ? peak : 0, st.tap, lanes && keys.has('u') ? 0.9 : 0), q = { x, y, act: st.act, act2: st.act2, up: st.up, down: st.down, hold: st.hold, hold2: st.hold2, shakes: st.shakes, run: run > 0.08 ? run : 0 }; st.act = st.act2 = st.up = st.down = false; st.shakes = 0; return q;
     },
     /** 버튼 글자(2026-12-25 사용자: 버튼은 글자로. 자석의 극과 줄 옮기기 화살표만 그림)와 다시 쓸 때까지 남은 만큼. side = 화면이 돌아가 줄이 좌우로 놓였는지 */
-    show(L) { B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.mode) { b.dataset.m = q.mode; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = `<span class="tx">${q.t}</span>`; } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
+    show(L) { B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.mode) { b.dataset.m = q.mode; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = b.classList.contains('by-shake') ? sense(q.t) : `<span class="tx">${q.t}</span>`; } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
     close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; },
   };
 }

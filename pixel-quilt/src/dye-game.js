@@ -2,7 +2,6 @@
 // 넷이 똑같은 자리(기준 그림 art/reference/dye-station-gemini-2026-12-25.png)를 하나씩: 통·선반·유리병 넷·옷걸이·디딤대 = props/dye.glb(tools/props/make_dye.py).
 // 네 자리는 한 바닥 위에 2×2 로 멀찍이 놓고 평행 카메라 하나로 봄 → 넷으로 나눈 화면이 되고, 던진 물감이 칸을 넘어 날아감.
 // 가운데 말풍선 = 어부가 바라는 색. 통의 물과 말풍선의 옷은 빛을 받지 않는 색 그대로라 눈으로 견줄 수 있음.
-import './senses.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -15,6 +14,7 @@ import { createMotion } from './game/motion.js';
 import { photo } from './mugs.js';
 import { sfx } from './sfx.js';
 import { icon } from './mini-icons.js';
+import { sense } from './senses.js';
 import { addCss } from './ui-look.js';
 import { performance, setTimeout } from './pause.js';
 import SHAPE from './dye-cloth.json';
@@ -55,7 +55,7 @@ body.phone #wrap:has(.dpad)::before { content: ''; position: absolute; inset: 0;
 function dyePad(pad, color, K) {
   addCss('dycss', CSS); const S = K.S, me = S.players.find((p) => p.kind === K.human), others = S.players.filter((p) => p !== me), st = { pour: -1, stir: 0, done: false, fling: null }, off = [], on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, old = pad?.innerHTML; let el = null, was = '';
   if (pad) {
-    pad.innerHTML = `<div class="dpad"><div class="pt">${PAINT.map((c, i) => `<button data-i="${i}" style="--k:${c};--d:color-mix(in srgb, ${c} 62%, #5a2a50)" aria-label="${['빨강', '노랑', '파랑', '물'][i]}">${icon('drop')}</button>`).join('')}</div><div class="rt"><button class="stir by-shake" aria-label="젓기"><span class="tx">젓기</span></button><button class="dip" aria-label="옷 담그기" style="--k:#ffc94d;--d:#c07a1e"><span class="tx">담그기</span></button></div><div class="fl" hidden>${others.map((p) => `<button data-k="${p.kind}" style="--k:${K.LOOK[p.kind].color};--d:color-mix(in srgb, ${K.LOOK[p.kind].color} 60%, #3a1a50)"><span>${K.num(`${K.LOOK[p.kind].slot + 1}P`)}</span><span class="tx">던지기</span></button>`).join('')}</div></div>`; el = pad.firstChild;
+    pad.innerHTML = `<div class="dpad"><div class="pt">${PAINT.map((c, i) => `<button data-i="${i}" style="--k:${c};--d:color-mix(in srgb, ${c} 62%, #5a2a50)" aria-label="${['빨강', '노랑', '파랑', '물'][i]}">${icon('drop')}</button>`).join('')}</div><div class="rt"><button class="stir by-shake" aria-label="젓기">${sense('젓기')}</button><button class="dip" aria-label="옷 담그기" style="--k:#ffc94d;--d:#c07a1e"><span class="tx">담그기</span></button></div><div class="fl" hidden>${others.map((p) => `<button data-k="${p.kind}" style="--k:${K.LOOK[p.kind].color};--d:color-mix(in srgb, ${K.LOOK[p.kind].color} 60%, #3a1a50)"><span>${K.num(`${K.LOOK[p.kind].slot + 1}P`)}</span><span class="tx">던지기</span></button>`).join('')}</div></div>`; el = pad.firstChild;
     const bind = (b, dn, up) => { on(b, 'pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 시험 */ } b.classList.add('dn'); dn(); }); for (const n of ['pointerup', 'pointercancel']) on(b, n, () => { b.classList.remove('dn'); up?.(); }); };
     for (const b of el.querySelectorAll('[data-i]')) bind(b, () => { st.pour = +b.dataset.i; }, () => { if (st.pour === +b.dataset.i) st.pour = -1; }); bind(el.querySelector('.stir'), () => { st.stir++; }); bind(el.querySelector('.dip'), () => { st.done = true; }); for (const b of el.querySelectorAll('[data-k]')) bind(b, () => { st.fling = b.dataset.k; });
   }

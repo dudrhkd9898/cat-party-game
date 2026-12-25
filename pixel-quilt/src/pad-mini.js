@@ -8,7 +8,7 @@ import { mix } from './pad-view.js';
 import { inside } from './land.js';
 import { createMotion } from './game/motion.js';
 import { createMic } from './mic.js';
-import './senses.js';
+import { sense } from './senses.js';
 import { icon } from './mini-icons.js';
 import { pointDir, fitPoints, guess, toScreen, recenter } from './pointing.js';
 export const MINI_CSS = `
@@ -146,7 +146,7 @@ export function createMini(el, send) {
       if (m.s === 'how' && m.fog) import('./fog-game.js').catch(() => {}); openScene(m.s === 'play' ? m.scene : null);      // 시연을 보는 동안 미리 받아 둠
       if (fresh || m.s === 'how' || m.s === 'pick') drawTalk(m);
       if (m.s === 'pick') { ok.disabled = !m.pick; ok.textContent = m.ready ? '준비 취소' : '준비'; } else { ok.disabled = !!m.ready; ok.textContent = m.ready ? '기다리는 중' : m.go || '준비'; }
-      [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar1 = act.children[0]; act.hidden = !b; if (!b) return; act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); act.classList.toggle('by-shake', !i && !!m.shake); if (m.map && !fresh) return; bar1.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar1.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
+      [m.btn, m.btn2].forEach((b, i) => { const act = B[i], bar1 = act.children[0]; act.hidden = !b; if (!b) return; if (!i && m.shake) act.children[1].innerHTML = sense(b.t); else act.children[1].textContent = b.t; act.classList.toggle('hot', !!b.hot); act.classList.toggle('by-shake', !i && !!m.shake); if (m.map && !fresh) return; bar1.getAnimations().forEach((a) => a.cancel()); if (b.cd > 0) bar1.animate([{ height: `${(b.cd / b.of) * 100}%` }, { height: '0%' }], { duration: b.cd * 1000 }); });      // 다시 쓸 때까지 남은 만큼 가려져 있다가 걷힘
       if (m.bz && m.bz[0] !== bz) { bz = m.bz[0]; navigator.vibrate?.(m.bz[1]); }
     },
     sync(d) { take?.(d); },
