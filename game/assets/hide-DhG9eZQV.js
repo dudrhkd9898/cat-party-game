@@ -1,1 +1,0 @@
-import"./modulepreload-polyfill-P2Xu9kJm.js";import{t as e}from"./solo-page-jLdInETq.js";import{t}from"./hide-game-HyH-B4TC.js";e({game:`hide`,run:t,classic:!0,king:!0,roles:[{v:`king`,b:`생쥐 왕`,c:`#d99a2b`,i:0},{v:`hunter`,b:`사냥꾼`,c:`#5f83b8`,i:1}],how:[`왕은 덤불에 숨어 60초를 버텨요. 움직이면 덤불이 꿈틀대요.`,`왕의 자리는 아래 작은 지도에만 보여요.`,`사냥꾼이 뿅망치로 3번 맞히면 이겨요.`],keys:`방향키로 움직이고 스페이스로 내려쳐요`});

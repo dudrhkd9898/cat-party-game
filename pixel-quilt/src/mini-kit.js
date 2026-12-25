@@ -49,7 +49,7 @@ const CSS = `
 .kpad .bs.two { grid-template-columns: 1fr 1fr; align-items: center; } #pad .kpad .bs.two button:nth-child(2) { margin-bottom: 34%; }
 #pad .kpad button { position: relative; font-size: 24px; aspect-ratio: 1; width: min(100%, 150px); height: auto; min-height: 0; padding: 0; border-radius: 50%; color: #5a3427; touch-action: none; overflow: hidden; }
 #pad .kpad button:active { transform: translateY(4px) scale(1.04, .94); } #pad .kpad button.hot { color: #fff; background: radial-gradient(58% 42% at 34% 20%, #fff 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, #ff9d43 46%, #d8641d 100%); }
-.kpad button .ic { width: 50%; height: 50%; stroke-width: 0; position: relative; z-index: 1; } .kpad button::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #5a34277a 0); } .kpad button[hidden] { display: none; }
+.kpad button .tx { position: relative; z-index: 1; display: block; padding: 0 .3em; font: max(17px, 1em)/1.15 'Kedu', 'Jua', sans-serif; word-break: keep-all; } .kpad button .ic { width: 50%; height: 50%; stroke-width: 0; position: relative; z-index: 1; } .kpad button::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #5a34277a 0); } .kpad button[hidden] { display: none; }
 .mk .mh .pin { font-size: max(11px, 1.35cqw); } .mk .mh .top span, .mk .mh .top b { font-size: max(12px, 1.5cqw); } .mk .mh .top em { font-size: max(14px, 1.9cqw); } .mk .mh .top em .ic { width: max(13px, 1.9cqw); height: max(13px, 1.9cqw); }
 .kpad .ud { grid-template-columns: 1fr 1fr; display: grid; gap: 14px; justify-items: center; } #pad .kpad .ud button { width: min(100%, 112px); }`;
 
@@ -76,8 +76,8 @@ function createInput(pad, kind, color) {
       const n = performance.now(), dt = Math.min(0.1, (n - t0) / 1000); t0 = n; st.tap = Math.max(0, st.tap - dt * 1.7); let x = sx, y = sy; if (keys.has('l')) x = -1; if (keys.has('r')) x = 1; if (keys.has('u')) y = 1; if (keys.has('d')) y = -1;
       const run = Math.max(n / 1000 - peakT < 0.24 ? peak : 0, st.tap, lanes && keys.has('u') ? 0.9 : 0), q = { x, y, act: st.act, act2: st.act2, up: st.up, down: st.down, hold: st.hold, hold2: st.hold2, shakes: st.shakes, run: run > 0.08 ? run : 0 }; st.act = st.act2 = st.up = st.down = false; st.shakes = 0; return q;
     },
-    /** 버튼 그림과 다시 쓸 때까지 남은 만큼. side = 화면이 돌아가 줄이 좌우로 놓였는지 */
-    show(L) { B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.i) { b.dataset.m = q.i; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = icon(q.i); } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
+    /** 버튼 글자(2026-12-25 사용자: 버튼은 글자로. 자석의 극과 줄 옮기기 화살표만 그림)와 다시 쓸 때까지 남은 만큼. side = 화면이 돌아가 줄이 좌우로 놓였는지 */
+    show(L) { B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.mode) { b.dataset.m = q.mode; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = `<span class="tx">${q.t}</span>`; } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
     close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; },
   };
 }

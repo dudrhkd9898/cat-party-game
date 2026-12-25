@@ -10,7 +10,7 @@ if (root) {
   addEventListener('devicemotion', see);
   document.head.append(Object.assign(document.createElement('style'), { id: 'sensecss', textContent: `
 .can-shake .by-shake, .can-blow .by-blow { pointer-events: none !important; background: #0002 !important; box-shadow: inset 0 0 0 3px #fff7 !important; }
-.can-shake .by-shake .ic { animation: byshake .5s ease-in-out infinite alternate; } .can-blow .by-blow .ic { animation: byblow .7s ease-in-out infinite alternate; }
+.can-shake .by-shake :is(.ic, .tx) { animation: byshake .5s ease-in-out infinite alternate; } .can-blow .by-blow :is(.ic, .tx) { animation: byblow .7s ease-in-out infinite alternate; }
 @keyframes byshake { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } } @keyframes byblow { from { transform: translateX(-9%); } to { transform: translateX(12%) scale(1.08); } }` }));
 }
 export function setBlow(on) { senses.blow = on; root?.classList.toggle('can-blow', on); }
