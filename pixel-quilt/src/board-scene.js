@@ -17,6 +17,7 @@ import { createSet, HEAR, DROP_T, UNFOLD_T } from './board-set.js';
 import { createBrawl } from './brawl-cloud.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
 import { mugshots } from './mugs.js';
+import { fxOf } from './juice.js';
 import { crowd } from './half/cats.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -179,20 +180,43 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     await run(1.05, (_, r) => { const slide = smooth(r / 0.32), climb = smooth((r - 0.4) / 0.6); c.pos.copy(at(0.04 + 0.035 * slide - 0.10 * climb, 0.075 - 0.045 * slide + 0.06 * climb)); c.pos.y += 0.012 * Math.sin((r - 0.4) * 14) * climb; kick(smooth((r - 0.22) / 0.15) * (1 - 0.4 * climb), r); h.nod = -0.3 * climb; h.look = -s * 0.3 * climb; c.dizzy = 0; });
     stepOn(c, null); await mount(c, to, 0.34); c.arms = 0; c.pos.copy(stand(to)); c.yaw = yaw * 0.5; await arrive(c, to); c.doll.hang(null, null); return true;
   }
-  /** 매달릴 높이가 없는 낮은 발판·쉼터·왕좌 앞(2026-12-25 사용자): 앞 끝에 배로 턱 걸쳐 버둥거리다 주르륵 미끄러져 내려옴 */
-  async function slip(c, at) {
+  /** 매달릴 높이가 없는 낮은 발판·쉼터·왕좌 앞(2026-12-25 사용자): 배로 턱 걸쳐 버둥거리다 → 쭈룩 미끄러져 바닥에 머리를 쿵 → 그 반동으로 뒤로 넘어가 데굴데굴(tumble). b = 굴러가 멈출 자리(null 이면 뒤로 한 바퀴만) */
+  async function slip(c, at, b) {
     const o = set.F[at], from = c.pos.clone(), v = stand(at).sub(from).setY(0), open = (e) => !e || [[0.1, 0], [0.1, 0.1], [0.1, -0.1], [-0.12, 0]].every(([a, b]) => T.high(e.p.x + e.n.x * a + e.n.z * b, e.p.z + e.n.z * a - e.n.x * b) < e.p.y + 0.06), e0 = set.rim(at, stand(at), v.x, v.z), e = open(e0) ? e0 : set.rim(at, stand(at), 0, -1), n = e ? e.n : v.normalize().negate().clone(), p = e ? e.p : stand(at).addScaledVector(n, 0.25), PEL = CAT_H * 0.295;      // n = 뛰어온 쪽(바깥)
     const h = { lay: 0, legs: [0, 0], back: 0, nod: 0, look: 0, free: 0, pull: 0 }, floor = (q) => T.high(q.x, q.z), pos = (out, y) => { const q = p.clone().addScaledVector(n, out); q.y = Math.max(p.y + y, floor(q) + 0.07) - PEL; h.back = Math.acos(cl((q.y + PEL - floor(q)) / 0.17)); return q; };
     const a = pos(0.03, 0.07), yaw = Math.atan2(-n.x, -n.z), grip = { l: V(), r: V(), k: 0, to: V(0, -1, 0).addScaledVector(n, -0.4).normalize() };      // 가는 쪽을 봄: 뒤로 가면 뒷모습, 옆으로 가면 옆모습(2026-12-25 사용자)
     await leap(c, from, a, 0.25, { up: true, fast: 0.85, face: yaw }); const y0 = c.yaw; c.arms = 0; c.mix = [['Drape_Loop', 0, 1]]; c.doll.hang(h, null, true); sfx('flop', { v: 0.8 }); land(c, 0.4); puff(p, 7, 0.3); if (o) { set.load(at, true); set.load(at, false); }
     const w = V(Math.sin(yaw), 0, Math.cos(yaw)), u = V(Math.cos(yaw), 0, -Math.sin(yaw)); let said = false;
-    // 턱(0.25초) → 배를 깔고 두 다리를 번갈아 크게 바둥바둥(0.9초, 2026-12-25 사용자) → 힘이 빠지며 주르륵(0.45초). 바둥거리는 동안은 다리가 뒤로 들려 땅에 닿지 않음
-    const K0 = 0.22, K1 = 1.15, END = 1.6;
+    // 턱(0.25초) → 배를 깔고 두 다리를 번갈아 크게 바둥바둥(0.9초) → 쭈룩: 턱이 발판 끝에 걸렸다가 빠지며 앞으로 엎어짐(0.47초) → 쿵
+    const K0 = 0.22, K1 = 1.15, END = 1.62;
     await run(END, (_, s) => {
-      const q = smooth((s - K1) / (END - K1)), k = bump(s, K0, K1 + 0.08, 0.16), b = Math.sin((s - K0) * 15.5); h.lay = smooth(s / 0.12); c.yaw = lerp(y0, yaw, smooth(s / 0.14)); c.pos.copy(pos(0.03 - 0.035 * k + 0.20 * q * q, 0.07 - 0.02 * smooth(s / 0.2) + 0.02 * k - 0.4 * q * q)); c.pos.y += 0.008 * k * Math.abs(b);
-      h.flat = 0.32 * k; h.back = lerp(h.back, Math.max(h.back, 1.35), k); h.legs = [k * 0.85 * b, -k * 0.85 * b]; h.nod = -0.3 * k; h.look = 0;
-      grip.k = smooth((s - 0.2) / 0.15) * (1 - smooth((s - END + 0.12) / 0.1)); for (const [m, x] of [['l', 1], ['r', -1]]) grip[m].copy(p).addScaledVector(w, 0.12).addScaledVector(u, 0.06 * x).addScaledVector(n, -0.03 + 0.05 * q).y += 0.03; c.doll.hang(h, grip, true);
+      const q = cl((s - K1) / (END - K1)), k = bump(s, K0, K1 + 0.08, 0.16), b = Math.sin((s - K0) * 15.5), dn = smooth(q / 0.7), slap = q ** 4; h.lay = smooth(s / 0.12); c.yaw = lerp(y0, yaw, smooth(s / 0.14));
+      const o1 = lerp(0.03 - 0.035 * k, 0.43, q ** 1.5); c.pos.copy(pos(o1, 0.07 - 0.02 * smooth(s / 0.2) + 0.02 * k - 0.45 * dn)); c.pos.y += 0.008 * k * Math.abs(b);
+      h.flat = 0.32 * k - 0.3 * dn * (1 - slap) + 0.62 * slap; h.back = lerp(lerp(h.back, Math.max(h.back, 0.95 + 0.4 * k), k), 1.3, dn); h.legs = [k * 0.85 * b, -k * 0.85 * b]; h.nod = -0.3 * k + 1.05 * slap; h.look = 0;
+      grip.k = smooth((s - 0.2) / 0.15) * (1 - smooth((q - 0.55) / 0.15)); for (const [m, x] of [['l', 1], ['r', -1]]) grip[m].copy(p).addScaledVector(w, 0.12).addScaledVector(u, 0.06 * x).addScaledVector(n, -0.03 + 0.05 * dn).y += 0.03; c.doll.hang(h, grip, true);
       if (!said && s > K1 - 0.08) { said = true; sfx('stretch'); feel(c, 'wow', 9, true); }
+    });
+    const hd = V().setFromMatrixPosition(c.doll.B.Head.matrixWorld); hd.y = Math.max(floor(hd), hd.y - 0.12); fxOf(scene).impact(hd, CAT_H, 0.6); sfx('hit-hard'); puff(hd, 4, 0.3); shakeT = t; shakeK = 0.9; feel(c, 'hurt', 9, true);
+    await run(0.14, (u) => { c.doll.setHeadSquash(1.6 * (1 - u * 0.5)); });
+    await tumble(c, h, b, n, yaw, 0.25 + 0.85 + h.flat);
+  }
+  /** 뒤로 데굴데굴: 바닥에서 튕겨 올라 뒤로 넘어간 다음, 몸을 말고 땅을 따라 b 까지. f0 = 지금 앞으로 엎어진 각 */
+  async function tumble(c, h, b, n, yaw, f0) {
+    const PEL = CAT_H * 0.295, ARM = 0.13, R = 0.17, ax = (f, y) => V(Math.sin(y) * Math.sin(f), Math.cos(f), Math.cos(y) * Math.sin(f)), C0 = c.pos.clone().add(V(0, PEL, 0)).addScaledVector(ax(f0, yaw), ARM), to = b ? b.clone() : C0.clone().addScaledVector(n, 0.5), dh = Math.hypot(to.x - C0.x, to.z - C0.z), Th = b ? Math.min(1.9, 0.6 + 0.34 * dh) : 0.55, up = b && b.y > C0.y + 0.05;
+    const mid = C0.clone().addScaledVector(n, Math.min(0.6, 0.25 + dh * 0.25)), way = (u, o) => { const e = u * (1.3 - 0.3 * u), k = 1 - e; return [k * k * C0.x + 2 * k * e * mid.x + e * e * to.x, k * k * C0.z + 2 * k * e * mid.z + e * e * to.z + o * Math.sin(Math.PI * e)]; };
+    let out = 0; if (b) for (let o = 0; o < 1.8; o += 0.2) { let ok = true; for (let u = 0.1; u < 0.92 && ok; u += 0.04) { const [x, z] = way(u, o); ok = T.high(x, z) < Math.max(C0.y, b.y) + 0.12; } if (ok) { out = o; break; } }      // 벽을 뚫지 않는 길
+    // 높이를 미리 셈: 튕겨 오른 뒤 떨어지고, 땅에 닿으면 땅을 따라감
+    const ys = []; let y = C0.y, vy = 1.05;
+    for (let k = 1; k < 260; k++) {
+      const u = Math.min(1, k / 60 / Th), [x, z] = way(u, out); if (up) { ys.push(lerp(C0.y, b.y + R, u) + 1.5 * u * (1 - u)); if (u >= 1) break; continue; }
+      vy -= 9.5 / 60; y += vy / 60; const g = T.high(x, z), d = Math.hypot(to.x - x, to.z - z); let fl = g < y + 0.15 ? g : -99; if (b && y > b.y) fl = Math.max(fl, d < 0.02 || fl < -9 ? (d < 0.3 ? b.y : fl) : lerp(fl, Math.max(fl, b.y), smooth((0.5 - d) / 0.25))); if (y < fl + R) { y = fl + R; vy = vy < -2.2 ? -vy * 0.22 : 0; } ys.push(y); if (u >= 1 && (!b || y <= b.y + R + 0.01 || vy === 0)) break;
+    }
+    const D = ys.length / 60, turns = b ? Math.max(1, Math.round(D * 1.2)) : 1, f1 = b ? -1.4 - 6.2832 * turns : -6.2832, yaw1 = b && dh > 0.15 ? Math.atan2(C0.x - to.x, C0.z - to.z) : yaw, dy = Math.atan2(Math.sin(yaw1 - yaw), Math.cos(yaw1 - yaw)); let dust = 0.3;
+    c.mix = [['Tumble_Loop', 0, 1]]; h.tuck = 0; h.pitch = f0; sfx('swish'); if (b && D > 0.9) sfx('rock', { d: 0.3, v: 0.5 });
+    await run(D, (u, s) => {
+      const k = Math.min(ys.length - 1, s * 60), i = Math.floor(k), yy = lerp(ys[i], ys[Math.min(ys.length - 1, i + 1)], k - i), [x, z] = way(Math.min(1, s / Th), out); h.pitch = lerp(f0, f1, u * (1.25 - 0.25 * u)); h.tuck = smooth(s / 0.28) * (1 - smooth((u - 0.88) / 0.12)); c.yaw = yaw + dy * smooth(s / 0.45); c.dizzy = b ? smooth((s - 0.1) / 0.2) : 0;
+      c.pos.set(x, yy + 0.085 * Math.abs(Math.cos(h.pitch)) * smooth(s / 0.15), z).addScaledVector(ax(h.pitch, c.yaw), -ARM); c.pos.y -= PEL; if (b) c.pos.lerp(b, smooth((u - 0.85) / 0.15)); c.doll.hang(h, null, true); c.doll.setHeadSquash(0.8 * Math.max(0, 1 - s / 0.15));
+      if (b && s > dust && yy - T.high(x, z) < R + 0.05) { dust = s + 0.16; puff(V(x, yy - R, z), 2, 0.12); }
     });
     c.doll.hang(null, null, true);
   }
@@ -202,7 +226,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (hang) {
       if (trap) { c.y0 = c.pos.y; set.sink(at); sfx(o.wall ? 'appear-down' : 'appear-up'); await startle(c); await wait(0.12); } const G = c.doll.half && gripOf(c, at, trap);
       if (G) { await hangOn(c, G); if (trap) wait(0.35).then(() => set.out(at)); if (set.F[to]?.wall) { stepOn(c, null); if (await drape(c, to)) return; } }
-      else if (c.doll.half) { low = true; await slip(c, at); if (trap) wait(0.35).then(() => set.out(at)); if (set.F[to]?.wall) { stepOn(c, null); if (await drape(c, to)) return; } }
+      else if (c.doll.half) { low = !set.F[to]?.wall; stepOn(c, null); c.node = to; await slip(c, at, low ? spot(c, to) : null); if (trap) wait(0.35).then(() => set.out(at)); if (!low && await drape(c, to)) return; }
       else {      // 예전 고양이는 전과 같음
       const p = g || hangAt(at, !!trap);
       await leap(c, c.pos.clone(), p, 0.25, { up: true, fast: 0.85 });
@@ -211,8 +235,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     if (hang === 0) { if (how === 'fling') { c.pos.y += 0.14; await fly(c, to, 0.8, 3); } else await launch(c, to); }
     stepOn(c, null); c.tilt = 0;
     c.node = to; const s0 = c.pos.clone(), b = spot(c, to);
-    let out = 0.5; if (low) for (let o = 0.1; o < 1.8; o += 0.2) { let ok = true; for (let u = 0.1; u < 0.95 && ok; u += 0.05) ok = T.high(lerp(s0.x, b.x, u), lerp(s0.z, b.z, u) + o * Math.sin(Math.PI * u)) < lerp(s0.y, b.y, u * u) + 0.06; if (ok) { out = o; break; } }      // 땅에서 굴러떨어질 때는 땅에 걸리지 않는 길로
-    if (hang !== 0) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + out * Math.sin(Math.PI * u)); if (low) c.pos.y = Math.max(c.pos.y, Math.min(T.high(c.pos.x, c.pos.z), Math.max(s0.y, b.y) + 0.3)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
+    if (hang !== 0 && !low) { sfx('fall'); feel(c, 'wow', 9, true); } if (hang !== 0 && !low) await run(0.4 + 0.09 * s0.distanceTo(b), (u) => { c.pos.set(lerp(s0.x, b.x, u), lerp(s0.y, b.y, u * u), lerp(s0.z, b.z, u) + 0.5 * Math.sin(Math.PI * u)); c.mix = [['Hit_Knockback', lerp(0.05, 0.3, u), 1]]; c.arms = 1 - u; c.tilt = -0.7 * Math.sin(Math.PI * u); });
     c.arms = c.tilt = 0; if (c.doll.half) c.yaw = 0; feel(c, null); land(c, 0.5); sfx('flop'); puff(c.pos, 10, 0.5); shakeT = t; stepOn(c, to); settle();
     await run(c.doll.half ? 1.5 : 1.0, (u) => { c.dizzy = 1; c.mix = [['Hit_Knockback', lerp(0.3, 0.82, smooth(u * 2.5)), 1]]; });
     await run(1.2, (u, s) => { c.dizzy = 1 - u; c.mix = [['Hit_Knockback', 0.82, cl(1 - s / 0.2)], ['LayToIdle', s * 1.25, cl(s / 0.2)]]; });

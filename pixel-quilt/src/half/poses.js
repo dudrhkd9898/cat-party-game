@@ -36,6 +36,12 @@ function drape(c, h) {
   const P = idle(0), T = c.world.T, k = h.lay, a = Math.sin(T * 11), lp = (x, y) => x.map((v, i) => lerp(v, y[i], k)); P.ground = false; P.pelvis = eul(.25 + (.85 + (h.flat || 0)) * k, .22 * (h.legs[0] - h.legs[1]) * k, .06 * a * (1 - k)); P.chest = eul(.3 + (.7 + (h.flat || 0)) * k, 0, 0); P.head = eul(-.1 + .35 * k + h.nod, h.look, 0); P.legL = eul((h.back || 0) * k - h.legs[0], 0, .1); P.legR = eul((h.back || 0) * k - h.legs[1], 0, -.1);
   for (const s of [1, -1]) arm(P, s, lp([.75, .7 + .3 * a * s, .35], [.45, -.12, 1]), lp([.5, .8 - .3 * a * s, .45], [.3, -.35, 1])); P.t1 = eul(.5 + .5 * k, Math.sin(T * 4) * .3, 0); P.t2 = eul(.8 + .5 * k, Math.sin(T * 4 - .7) * .4, 0); P.t3 = eul(1 + .5 * k, Math.sin(T * 4 - 1.4) * .5, 0); return P;
 }
+/** 몸을 말고 구름(말판, 2026-12-25). pitch = 앞으로 넘어간 각(뒤로 구르면 줄어듦), tuck = 몸을 만 정도 0~1 */
+function tumble(c, h) {
+  const P = idle(0), k = h.tuck, a = h.pitch, lp = (x, y) => x.map((v, i) => lerp(v, y[i], k)); P.ground = false; P.pelvis = eul(-.1 * k, 0, 0); P.chest = eul(.4 * k, 0, 0); P.head = eul(.75 * k, 0, 0); P.legL = eul(-1.15 * k, 0, .15); P.legR = eul(-1.15 * k, 0, -.15);
+  for (const s of [1, -1]) arm(P, s, lp([.8, .3, .4], [.45, -.35, .8]), lp([.6, .6, .5], [.05, -.45, .9])); P.t1 = eul(.1, 0, 0); P.t2 = eul(-.2 * k, 0, 0); P.t3 = eul(-.5 * k, 0, 0);
+  const q = eul(a, 0, 0); for (const n of KEYS) P[n].premultiply(q); return P;
+}
 // 높이 .12 = 말판의 sit() 이 엉덩이를 0.14m 내리는 것에 맞춤
 function sit(c) { const T = c.world.T, P = idle(T); P.ground = false; P.off.y = .12; P.pelvis = eul(-.12, 0, 0); P.chest = eul(-.05 + Math.sin(T * 2.1) * .012, 0, 0); P.legL = eul(-1.42 + .06 * Math.sin(T * 2.3), .16, .1); P.legR = eul(-1.42 - .06 * Math.sin(T * 2.3), -.16, -.1); for (const s of [1, -1]) armC(P, s, [.42, -.9, .16], [.2, -.75, .62]); P.t1 = eul(.3, Math.sin(T * 1.3) * .3, 0); return P; }
 function push(t) { const P = idle(0), l = .22 + clamp(t - .35, -.15, .15) * 1.6; P.pelvis = eul(l * .6, 0, 0); P.chest = eul(l, 0, 0); P.head = eul(-.1, 0, 0); P.legL = eul(-.25, 0, 0); P.legR = eul(.3, 0, 0); for (const s of [1, -1]) arm(P, s, [.3, -.12, 1], [0, .05, 1]); return P; }
@@ -51,7 +57,7 @@ function blow(k) { const P = crouch(.22 + .3 * k); P.chest.multiply(eul(-.16 + .
 /** 손잡이 돌리기: a = 손잡이가 돈 각 */
 function crank(a) { const P = idle(0), u = Math.sin(a), f = Math.cos(a); P.pelvis = eul(.10 + .05 * f, 0, 0); P.chest = eul(.20 + .10 * f, .06 * u, 0); P.head = eul(-.08, 0, 0); P.legL = eul(-.22, 0, .05); P.legR = eul(.26, 0, -.05); for (const s of [1, -1]) arm(P, s, [.26, -.05 + .42 * u, 1], [-.06, .16 + .55 * u, 1]); P.t1 = eul(.1, .2 * u, 0); return P; }
 
-const HUNG = { lay: 1, legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0 };
+const HUNG = { pitch: 0, tuck: 1, lay: 1, legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0 };
 /** 동작 이름 → 자세. v 는 고양이가 진짜로 움직이는 빠르기(고양이 키 1.24 기준), t 는 그 동작의 시각 */
 const MAP = {
   Walk_Loop: (c, t, m) => gait(c, m.v > .2 ? m.v : .8, false),
@@ -60,12 +66,12 @@ const MAP = {
   Jump_Loop: (c, t, m) => flying(m.air, m.side),
   Jump_Land: (c, t) => crouch(.55 * (1 - clamp(t / .29, 0, 1))),
   Punch_Jab: (c, t) => punch(t), Punch_Cross: (c, t) => punch(t),
-  Hang_Loop: (c) => hang(c, c.hang || HUNG), Drape_Loop: (c) => drape(c, c.hang || HUNG),
+  Hang_Loop: (c) => hang(c, c.hang || HUNG), Drape_Loop: (c) => drape(c, c.hang || HUNG), Tumble_Loop: (c) => tumble(c, c.hang || HUNG),
   Dance_Loop: (c) => win(c), Swim_Idle_Loop: (c, t) => dangle(c, t), Sitting_Idle_Loop: (c) => sit(c), Push_Loop: (c, t) => push(t),
   Scoop: (c, t) => scoop(t % 1), Wobble: (c, t) => wobble(t), Blow: (c, t) => blow(clamp(t, 0, 1)), Crank: (c, t) => crank(t),
 };
 export const poseOf = (name, c, t, m) => (MAP[name] ? MAP[name](c, t, m) : idle(c.world.T));
-export const HOLD = { Punch_Jab: 2, Punch_Cross: 2, Swim_Idle_Loop: 6, Hang_Loop: 3, Drape_Loop: 3, Push_Loop: 4, Dance_Loop: 1.6, Sitting_Idle_Loop: 1.5, Wobble: 2, Blow: 2, Crank: 3 };   // 그 동작을 하는 동안 팔 힘 배율
+export const HOLD = { Punch_Jab: 2, Punch_Cross: 2, Swim_Idle_Loop: 6, Hang_Loop: 3, Drape_Loop: 3, Tumble_Loop: 3, Push_Loop: 4, Dance_Loop: 1.6, Sitting_Idle_Loop: 1.5, Wobble: 2, Blow: 2, Crank: 3 };   // 그 동작을 하는 동안 팔 힘 배율
 
 const KEYS = ['pelvis', 'chest', 'head', 'uaL', 'faL', 'uaR', 'faR', 'legL', 'legR', 't1', 't2', 't3'];
 /** 자세 섞기: a 를 b 쪽으로 k 만큼 */
