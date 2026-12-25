@@ -39,6 +39,10 @@ const T = {
     chop: 'mugung-chop', twitch: v('swish', 0.5), turn: 'mugung-turn', look: v('drum', 0.0), back: v('swish', 0.4), punch: v('swish', 0.5), miss: v('stretch', 0.35), slap: 'hit-soft', lane: v('jump', 0.3),
     caught: v('fail', 0.7), hit: () => { sfx('hit-hard'); sfx('flop', { d: 0.42 }); }, box: v('hole', 0.6), boxOff: () => { sfx('hit-soft', { v: 0.7 }); sfx('appear-up', { v: 0.6, d: 0.05 }); }, squeak: 'floor', laser: v('flash', 0.35), chase: v('mouse', 0.5), boat: () => { sfx('turn', { v: 0.8 }); sfx('splash', { v: 0.5, d: 0.3 }); }, goal: (e) => { sfx('get'); sfx(`crown${Math.min(3, e.n)}`, { v: 0.6, d: 0.1 }); },
   },
+  course: {
+    jump: v('jump', 0.6), land: (e) => sfx('land', { v: Math.min(0.6, 0.2 + e.v * 0.08) }), boing: () => { sfx('stretch', { v: 0.6, r: 1.3 }); sfx('appear-up', { v: 0.8, d: 0.04 }); }, punch: v('swish', 0.45), slap: 'hit-soft', splash: 'splash', swept: v('fall', 0.6), launch: () => { sfx('lever', { v: 0.8 }); sfx('swish', { d: 0.06 }); }, drop: v('flop', 0.45),
+    nip: () => { sfx('get', { v: 0.7 }); sfx('appear-up', { v: 0.5, d: 0.08 }); }, warn: v('wave', 0.22), drench: () => { sfx('splash', { v: 0.7 }); sfx('hit-soft', { v: 0.6 }); }, rain: () => { sfx('wave', { v: 0.7 }); loop('water', 0.8); }, goal: (e) => { sfx('get'); sfx(`crown${Math.max(1, 4 - e.n)}`, { v: 0.7, d: 0.1 }); }, end: () => loop('water', 0),
+  },
   dye: {
     want: v('turn', 0.7), pour: v('water-shot', 0.3), drip: v('land', 0.22), stir: 'stir', full: v('fail', 0.25), dip: () => { sfx('stretch', { v: 0.4 }); sfx('splash', { v: 0.6, d: 0.35 }); sfx('appear-up', { v: 0.5, d: 1.05 }); }, fling: v('swish', 0.6), plop: (e) => sfx(e.hit ? 'splash' : 'land', { v: e.hit ? 0.6 : 0.4 }), score: () => { for (let i = 0; i < 4; i++) sfx('get', { v: 0.45, d: 0.15 + i * 0.25, r: 0.9 + i * 0.08 }); sfx('crown2', { v: 0.6, d: 1.25 }); },
   },
