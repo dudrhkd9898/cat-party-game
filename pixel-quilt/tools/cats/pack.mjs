@@ -8,7 +8,7 @@ const short = (v) => (typeof v === 'number' ? +v.toPrecision(6) : Array.isArray(
 for (const f of fs.readdirSync(from).filter((n) => n.endsWith('.glb'))) {
   const id = f.slice(0, -4), d = await io.read(path.join(from, f)), root = d.getRoot();
   if (!root.listExtensionsUsed().some((e) => e.extensionName === 'KHR_mesh_quantization')) await d.transform(dedup(), weld(), prune(), quantize({ quantizePosition: 14, quantizeNormal: 12, quantizeTexcoord: 13, quantizeWeight: 8 }));
-  for (const t of root.listTextures()) t.setImage(new Uint8Array(await sharp(t.getImage()).resize(+size, +size, { kernel: 'lanczos3' }).jpeg({ quality: 90, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer())).setMimeType('image/jpeg');
+  for (const t of root.listTextures()) if (!t.getName().startsWith('dummy')) t.setImage(new Uint8Array(await sharp(t.getImage()).resize(+size, +size, { kernel: 'lanczos3' }).jpeg({ quality: 90, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer())).setMimeType('image/jpeg');
   for (const m of root.listMaterials()) m.setExtension('KHR_materials_specular', null);
   root.listScenes()[0].setExtras({ face: short(JSON.parse(fs.readFileSync(path.join(from, `${id}.json`), 'utf8'))) }); await d.transform(prune()); root.listExtensionsUsed().find((e) => e.extensionName === 'KHR_materials_specular')?.dispose();
   const out = path.join(OUT, f); await io.write(out, d); console.log(id, Math.round(fs.statSync(out).size / 1024) + 'KB', root.listTextures().map((t) => `${t.getName()} ${t.getSize()[0]} ${Math.round(t.getImage().length / 1024)}KB`).join(', '));

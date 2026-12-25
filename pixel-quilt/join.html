@@ -28,6 +28,11 @@
       @keyframes pop { from { transform: scale(.6); } }
       body.in #prev, body.in #next { display: grid; place-items: center; flex: none; width: 58px; height: 58px; border-radius: 50%; background: var(--me); color: #fff; box-shadow: 0 4px 0 #0003; }
       #prev svg, #next svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+      #face { display: none; }
+      body.in #face:not([hidden]) { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 4px; padding: 7px; border-radius: 30px; background: #0001; }
+      #face button { min-width: 104px; min-height: 48px; padding: 4px 16px; border-radius: 24px; background: #fff0; color: #5a3427; font-size: 23px; }
+      #face button.on { background: var(--me); color: #fff; }
+      body.ready #face, body.go #face, body.play #face { display: none !important; }
       body.in #ready { display: block; }
       body.ready #prev, body.ready #next { visibility: hidden; }
       body.ready #ready { background: #ead9b4; color: #5a3427; font-size: 22px; }
@@ -55,6 +60,7 @@
     <main aria-live="polite">
       <div id="p"></div>
       <div id="row"><button id="prev" aria-label="이전 고양이"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><h1 id="big"></h1><button id="next" aria-label="다음 고양이"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
+      <div id="face" role="group" aria-label="얼굴 고르기" hidden><button id="f3">3D</button><button id="f2">그림</button></div>
       <p id="msg"></p><button id="ready">준비</button><p id="net" hidden>예비 서버로 연결됨</p>
       <div id="lens"><button id="l20"></button><button id="l30"></button><button id="start">이 길로 가기</button></div>
       <div id="pad"></div>

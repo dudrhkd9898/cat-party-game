@@ -36,7 +36,7 @@ export function cutParts(doll) {
       if (!tri.length) continue;
       const h = new THREE.BufferGeometry(), M = L.clone().multiply(m.bindMatrix), N3 = new THREE.Matrix3().getNormalMatrix(M);
       for (const k of ['position', 'normal', 'color', 'uv']) { const A = g.attributes[k]; if (!A) continue; const s = A.itemSize, d = new Float32Array(from.length * s); from.forEach((j, i) => { for (let c = 0; c < s; c++) d[i * s + c] = A.getComponent(j, c); }); if (mug && k === 'position') from.forEach((j, i) => { for (let c = 0; c < 3; c++) d[i * 3 + c] = mug[skins.indexOf(m)][j * 3 + c]; }); h.setAttribute(k, new THREE.BufferAttribute(d, s)); }
-      h.setIndex(tri); h.attributes.position.applyMatrix4(M); h.attributes.normal?.applyNormalMatrix(N3); const o = new THREE.Mesh(h, m.material); o.castShadow = o.receiveShadow = true; obj.add(o); box.expandByObject(o);
+      h.setIndex(tri); h.attributes.position.applyMatrix4(M); h.attributes.normal?.applyNormalMatrix(N3); const o = new THREE.Mesh(h, (mug && doll.mugMat?.(m.material)) || m.material); o.castShadow = o.receiveShadow = true; if (m.renderOrder) { o.renderOrder = m.renderOrder; o.castShadow = false; } obj.add(o); box.expandByObject(o);
     }
     if (name === 'head') for (const c of doll.B.Head.children) {      // 뼈에 매단 부품(귀·눈·코)
       let has = false; c.traverse((o) => { has ||= o.isMesh && !o.isSkinnedMesh; }); if (!has || c.isBone) continue;

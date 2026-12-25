@@ -23,5 +23,18 @@ cat > $OUT/backup.html <<'H'
 <script>const q = new URLSearchParams(location.search); q.set('net', '2'); location.replace('title.html?' + q)</script>
 <a href="title.html?net=2">예비 서버로 열기</a>
 H
-tools/build-cats.sh   # 새 고양이 시험 주소 cats.html (새 고양이가 기본이 되면 이 줄을 지움)
+mkdir -p $OUT/figure/cats && cp public/figure/cats/*.glb public/figure/cats/drawn.bin $OUT/figure/cats/   # 새 고양이 아홉 마리(2026-12-25부터 기본): <이름>.glb = 3D 얼굴, <이름>-pic.glb + drawn.bin = 그림 얼굴
+# 예전 고양이(펠트 인형)로 여는 주소: game/old.html. 새 고양이가 느리거나 이상할 때 돌아갈 곳
+cat > $OUT/old.html <<'H'
+<!doctype html><meta charset="utf-8"><title>냥봉섬 (예전 고양이)</title>
+<script>const q = new URLSearchParams(location.search); q.set('cat', 'old'); location.replace('title.html?' + q)</script>
+<a href="title.html?cat=old">예전 고양이로 열기</a>
+H
+# 새 고양이 시험 주소였던 곳: 이제 평소 주소와 같으므로 그리로 보냄
+for p in cats:title cats-join:join; do cat > $OUT/${p%%:*}.html <<H
+<!doctype html><meta charset="utf-8"><title>냥봉섬</title>
+<script>const q = new URLSearchParams(location.search); q.delete('cat'); location.replace('${p##*:}.html?' + q)</script>
+<a href="${p##*:}.html">열기</a>
+H
+done
 du -sh $OUT
