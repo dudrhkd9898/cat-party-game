@@ -14,7 +14,7 @@ import { rng, clamp, clamp01, hyp } from './mini-util.js';
 export const MUG = {
   DUR: 60, LEN: 8.6, LANES: 4, GAP: 0.66, BODY: 0.46,
   V: 0.45, GO: 2.6, STOP: 3.6, LANE_V: 4.2, WET_V: 1.35, STOP_WET: 1.2,
-  CHOP: [1.4, 3.8], BEAT: [0.19, 0.4], TURN: 0.5, LOOK: [1.1, 1.9], BACK: 0.35, TWITCH: 0.38,
+  CHOP: [1.4, 3.8], BEAT: [0.19, 0.4], TURN: 0.8, LOOK: [1.1, 1.9], BACK: 0.35, TWITCH: 0.38,
   THROW: 0.4, DOWN: 1.1, RISE: 0.8, OFF: 0.75, PASS: 0.7,
   HIT_AT: 0.15, HIT: 0.35, STAGGER: 0.8, MISS: 1.0, CD: 1.2, REACH: 0.62,
   BOXES: 3, SQUEAKS: 2, WETS: 3, WET_L: 1.5, BOAT_T: 28, AWAY: 3,
@@ -85,11 +85,11 @@ export function createMugung(kinds, { seed = 1, dur = M.DUR } = {}) {
 }
 
 // ───────── 컴퓨터 고양이 ─────────
-export const MUG_BOT = { REACT: [0.16, 0.4], RUN: [0.72, 1], FOOL: 0.5, SLAP: 0.32, SPITE: 0.16, SLIP: 0.07 };
+export const MUG_BOT = { REACT: [0.28, 0.68], RUN: [0.72, 1], FOOL: 0.5, SLAP: 0.32, SPITE: 0.16, SLIP: 0.07 };
 export function mugungBot(G, kind, m) {
   const { S } = G, O = S.owner, p = S.players.find((q) => q.kind === kind), t = S.t, B = MUG_BOT, q = { run: 0, up: false, down: false, act: false }; if (p.st !== 'run') return q;
   m.r ??= rng((p.i + 1) * 7919 + Math.round(O.end * 1e4)); const R = m.r; m.fast ??= R.range(...B.RUN);
-  if (O.mode === 'turn' && m.seen !== O.t0) { m.seen = O.t0; m.stop = O.t0 + R.range(...B.REACT) + (R() < B.SLIP ? 0.3 : 0) - (p.wet ? 0.08 : 0); m.spite = R() < B.SPITE ? O.t0 + R.range(0, 0.12) : 0; }
+  if (O.mode === 'turn' && m.seen !== O.t0) { m.seen = O.t0; m.stop = O.t0 + R.range(...B.REACT) + (R() < B.SLIP ? 0.3 : 0) - (p.wet ? 0.08 : 0); m.spite = R() < B.SPITE ? O.t0 + R.range(0.05, 0.38) : 0; }
   if (O.twT > (m.tw || -9)) { m.tw = O.twT; m.fooled = R() < B.FOOL ? O.twT + R.range(...B.REACT) : 0; }
   const danger = (O.mode === 'turn' && t >= m.stop) || O.mode === 'look' || (m.fooled && t > m.fooled && t < m.fooled + 0.35); if (O.mode === 'back' && m.go !== O.t0) { m.go = O.t0; m.start = t + R.range(0.05, 0.3); }
   if (m.spite && t >= m.spite && t < m.spite + 0.1 && S.players.some((o) => o !== p && o.st === 'run' && Math.abs(o.x - p.x) < M.REACH - 0.08 && Math.abs(o.ly - p.ly) < 1.2)) { q.act = true; m.spite = 0; return q; }

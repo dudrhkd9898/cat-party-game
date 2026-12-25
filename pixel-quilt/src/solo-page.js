@@ -25,8 +25,8 @@ body.phone #pad .kpad .stick, body.phone #pad .kpad button { position: absolute;
 body.phone #pad .kpad .stick { left: var(--side); width: 47cqh; } body.phone #pad .kpad button { right: var(--side); width: 37cqh; }
 /* 둘째 버튼: 엄지를 조금 굽히면 닿는 왼쪽 위 */
 body.phone #pad .kpad .bs button:nth-child(2) { width: 28cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); margin: 0; }
-/* 줄 옮기는 게임: 왼손 = 위·아래 줄, 오른손 = 큰 버튼 달리기 + 옆에 때리기 */
-body.phone #pad .kpad .ud button { right: auto; left: var(--side); width: 33cqh; } body.phone #pad .kpad .ud button:first-child { bottom: calc(var(--low) + 36cqh); }
+/* 줄 옮기는 게임: 왼손 = 왼쪽·오른쪽 줄, 오른손 = 큰 버튼 달리기 + 옆에 때리기 */
+body.phone #pad .kpad .ud button { right: auto; left: calc(var(--side) + 33cqh); width: 31cqh; } body.phone #pad .kpad .ud button:first-child { left: var(--side); }
 body.phone #pad .kpad.lanes .bs button:nth-child(1) { width: 30cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); } body.phone #pad .kpad.lanes .bs button:nth-child(2) { width: 37cqh; right: var(--side); bottom: var(--low); }
 #pad .menu .g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #pad .menu .sub { background: #5d5390; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #2a2348; color: #fff4da; font: 20px 'Jua', sans-serif; z-index: 10; }`;

@@ -46,19 +46,19 @@ const CSS = `
 #pad .kpad button:active { transform: translateY(4px) scale(1.04, .94); } #pad .kpad button.hot { color: #fff; background: radial-gradient(58% 42% at 34% 20%, #fff 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, #ff9d43 46%, #d8641d 100%); }
 .kpad button .ic { width: 50%; height: 50%; stroke-width: 0; position: relative; z-index: 1; } .kpad button::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #5a34277a 0); } .kpad button[hidden] { display: none; }
 .mk .mh .pin { font-size: max(11px, 1.35cqw); } .mk .mh .top span, .mk .mh .top b { font-size: max(12px, 1.5cqw); } .mk .mh .top em { font-size: max(14px, 1.9cqw); } .mk .mh .top em .ic { width: max(13px, 1.9cqw); height: max(13px, 1.9cqw); }
-.kpad.lanes.lr { grid-template-columns: 1fr 1fr; } .kpad.lanes.lr .ud { grid-template-columns: 1fr 1fr; } .kpad.lanes { grid-template-columns: 1fr 1.5fr; } .kpad .ud { display: grid; gap: 14px; justify-items: center; } #pad .kpad .ud button { width: min(100%, 112px); }`;
+.kpad .ud { grid-template-columns: 1fr 1fr; display: grid; gap: 14px; justify-items: center; } #pad .kpad .ud button { width: min(100%, 112px); }`;
 
 /** 내가 누르는 것: 화면 조이스틱·버튼, 키보드(방향키·WASD, 스페이스·K = 첫 버튼, L·쉬프트 = 둘째 버튼), 휴대폰 흔들기 */
 function createInput(pad, kind, color) {
-  const lanes = kind === 'lanes', st = { act: false, act2: false, up: false, down: false, hold: false, hold2: false, shakes: 0, tap: 0 }, keys = new Set(), off = []; let last2 = null, sx = 0, sy = 0, id = null, peak = 0, peakT = -9, last = 0, was = 0;
+  const lanes = kind === 'lanes', st = { act: false, act2: false, up: false, down: false, hold: false, hold2: false, shakes: 0, tap: 0 }, keys = new Set(), off = []; let sx = 0, sy = 0, id = null, peak = 0, peakT = -9, last = 0, was = 0;
   const on = (t, n, f, o) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); }, key = (e) => ({ arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r', arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', ' ': 'act', k: 'act', enter: 'act', l: 'act2', shift: 'act2' })[e.key?.toLowerCase()];
-  on(window, 'keydown', (e) => { const k = key(e); if (!k) return; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(k); if (k === 'act') { st.act = st.hold = true; st.shakes++; } if (k === 'act2') { st.act2 = st.hold2 = true; st.shakes++; } if (k === 'u') st.up = true; if (k === 'd') st.down = true; });
+  on(window, 'keydown', (e) => { const k = key(e); if (!k) return; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(k); if (k === 'act') { st.act = st.hold = true; st.shakes++; } if (k === 'act2') { st.act2 = st.hold2 = true; st.shakes++; } if (lanes && k === 'l') st.up = true; if (lanes && k === 'r') st.down = true; });
   on(window, 'keyup', (e) => { const k = key(e); keys.delete(k); if (k === 'act') st.hold = false; if (k === 'act2') st.hold2 = false; });
   // 흔들기: 세기는 0.22초 동안의 가장 큰 값, 번 수는 세게 꺾일 때마다
   const M = createMotion(); on(window, 'devicemotion', (e) => { const r = M.read(e); if (!r) return; const v = clamp01((r.mag - 2) / 18), n = performance.now() / 1000; if (v >= peak || n - peakT > 0.22) { peak = v; peakT = n; } if (r.mag > 9 && was <= 9 && n - last > 0.09) { last = n; st.shakes++; } was = r.mag; });
   const old = pad?.innerHTML, poles = []; let el = null, B = [];
   if (pad) {
-    pad.innerHTML = lanes ? `<div class="kpad lanes"><div class="ud"><button data-b="up" aria-label="위 줄로">${icon('up')}</button><button data-b="down" aria-label="아래 줄로">${icon('down')}</button></div><div class="bs two"><button data-b="act"></button><button data-b="act2"></button></div></div>` : `<div class="kpad"><div class="stick"><div class="knob"></div></div><div class="bs"><button data-b="act"></button><button data-b="act2" hidden></button></div></div>`; el = pad.firstChild; el.style.setProperty('--me', color); B = [...el.querySelectorAll('.bs button')];
+    pad.innerHTML = lanes ? `<div class="kpad lanes"><div class="ud"><button data-b="up" aria-label="왼쪽 줄로">${icon('left')}</button><button data-b="down" aria-label="오른쪽 줄로">${icon('right')}</button></div><div class="bs two"><button data-b="act"></button><button data-b="act2"></button></div></div>` : `<div class="kpad"><div class="stick"><div class="knob"></div></div><div class="bs"><button data-b="act"></button><button data-b="act2" hidden></button></div></div>`; el = pad.firstChild; el.style.setProperty('--me', color); B = [...el.querySelectorAll('.bs button')];
     const s = el.querySelector('.stick'), knob = el.querySelector('.knob'); if (s) {
       const mv = (e) => { const [px, py, w] = inside(s, e.clientX, e.clientY), R = w / 2; let x = (px - R) / R / 0.72, y = (py - R) / R / 0.72; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } sx = x; sy = -y; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; }, up = (e) => { if (e.pointerId === id) { id = null; sx = sy = 0; knob.style.transform = ''; } };
       on(s, 'pointerdown', (e) => { id = e.pointerId; try { s.setPointerCapture(id); } catch { /* 시험 */ } mv(e); e.preventDefault(); }); on(s, 'pointermove', (e) => { if (e.pointerId === id) mv(e); }); on(s, 'pointerup', up); on(s, 'pointercancel', up); }
@@ -69,13 +69,16 @@ function createInput(pad, kind, color) {
     /** 규칙에 넘길 입력 하나(누른 것은 한 번만) */
     take() {
       const n = performance.now(), dt = Math.min(0.1, (n - t0) / 1000); t0 = n; st.tap = Math.max(0, st.tap - dt * 1.7); let x = sx, y = sy; if (keys.has('l')) x = -1; if (keys.has('r')) x = 1; if (keys.has('u')) y = 1; if (keys.has('d')) y = -1;
-      const run = Math.max(n / 1000 - peakT < 0.24 ? peak : 0, st.tap, lanes && keys.has('r') ? 0.9 : 0), q = { x, y, act: st.act, act2: st.act2, up: st.up, down: st.down, hold: st.hold, hold2: st.hold2, shakes: st.shakes, run: run > 0.08 ? run : 0 }; st.act = st.act2 = st.up = st.down = false; st.shakes = 0; return q;
+      const run = Math.max(n / 1000 - peakT < 0.24 ? peak : 0, st.tap, lanes && keys.has('u') ? 0.9 : 0), q = { x, y, act: st.act, act2: st.act2, up: st.up, down: st.down, hold: st.hold, hold2: st.hold2, shakes: st.shakes, run: run > 0.08 ? run : 0 }; st.act = st.act2 = st.up = st.down = false; st.shakes = 0; return q;
     },
     /** 버튼 그림과 다시 쓸 때까지 남은 만큼. side = 화면이 돌아가 줄이 좌우로 놓였는지 */
-    show(L, side) { if (lanes && el && side !== last2) { last2 = side; el.classList.toggle('lr', side); el.querySelector('[data-b=up]').innerHTML = icon(side ? 'left' : 'up'); el.querySelector('[data-b=down]').innerHTML = icon(side ? 'right' : 'down'); } B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.i) { b.dataset.m = q.i; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = icon(q.i); } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
+    show(L) { B.forEach((b, i) => { const q = L[i]; b.hidden = !q; if (!q) return; if (b.dataset.m !== q.i) { b.dataset.m = q.i; b.setAttribute('aria-label', q.t || ''); poles[i] = null; if (q.pole) poles[i] = createPole(b); else b.innerHTML = icon(q.i); } poles[i]?.set(q.pole); b.classList.toggle('hot', !!q.hot); b.style.setProperty('--p', q.left > 0.02 ? (q.left / (q.of || 1)).toFixed(3) : 0); }); if (!lanes && B.length) B[0].parentNode.classList.toggle('two', L.length > 1); },
     close() { off.forEach((f) => f()); if (pad) pad.innerHTML = old; },
   };
 }
+
+/** 먼 바다가 하늘 아래 색으로 녹아듦 */
+const farFinish = (hex) => ({ uniforms: { uHaze: { value: new THREE.Color(hex) } }, head: 'uniform vec3 uHaze;', body: 'lit = mix(lit, uHaze, smoothstep(9.0, 70.0, distance(vWorld, cameraPosition)) * 0.94);' });
 
 /** 작은 알갱이(먼지·물방울·별): 한꺼번에 그림 */
 function createBits(scene, max = 240) {
@@ -92,22 +95,22 @@ export async function runMini(o, D) {
   if (!document.getElementById('mkcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mkcss', textContent: CSS }));
   const G = D.rules(kinds, { seed, dur, human, ...o.extra }), S = G.S, mem = {}, wrap = document.createElement('div'); wrap.className = 'mk'; host.append(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; wrap.append(renderer.domElement);
-  const scene = new THREE.Scene(), U = makeUniforms(), mat = propMaterial(U), pace = createPace(() => fit()), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), bits = createBits(scene), dizzy = createDizzy(scene, S.players.length), tmp = new THREE.Vector3(); plainAO(U); dayColors(U); U.uHorizon.value = 3;
-  let asp = 1, view = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [];
+  const scene = new THREE.Scene(), U = makeUniforms(), mat = propMaterial(U), pace = createPace(() => fit()), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), lens = new THREE.PerspectiveCamera(46, 1, 0.1, 400), bits = createBits(scene), dizzy = createDizzy(scene, S.players.length), tmp = new THREE.Vector3(); plainAO(U); dayColors(U); U.uHorizon.value = 3;
+  let cam = ortho, asp = 1, view = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [];
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
-    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, cam: ortho, get t() { return clock; }, get ocean() { return ocean; },
+    o, G, S, THREE, scene, renderer, U, mat, bits, human, LOOK, manual, wrap, W, unseen, get asp() { return asp; }, /** 가로로 든 휴대폰: 조이스틱과 버튼이 화면 양쪽 아래를 가림 */ get cover() { return !!human && document.body.classList.contains('phone'); }, get cam() { return cam; }, get t() { return clock; }, get ocean() { return ocean; },
     /** 색 하나로 칠한 모양(소품과 같은 재질) */
     mesh(g, hex, ao = 1) { const m = new THREE.Mesh(tinted(g, hex, ao), mat); m.castShadow = m.receiveShadow = true; return m; },
     prop: (set, name) => prop(set, name, mat),
     put(set, name, x, y, { h = 0, r = 0, s = 1, to = scene } = {}) { const m = prop(set, name, mat); m.position.copy(W(x, y, h)); m.rotation.y = r; m.scale.setScalar(s); to.add(m); return m; },
     /** 해·하늘빛·보조빛. area = 그림자가 덮는 반쪽 m */
     light({ at = [-3.6, 8, 3.4], sun = 2.5, sky = 1.35, fill = 0.4, area = 5, warm = '#fff3d2' } = {}) { const L = new THREE.DirectionalLight(warm, sun), H = new THREE.HemisphereLight('#e9f1ff', '#f0d6b8', sky), F = new THREE.DirectionalLight('#cfe0f4', fill); L.position.set(...at); F.position.set(4, 5, 5); L.castShadow = true; L.shadow.mapSize.setScalar(navigator.maxTouchPoints > 0 ? 2048 : 4096); L.shadow.radius = 4; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.014; Object.assign(L.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 0.5, far: 30 }); scene.add(L, L.target, H, F); return { sun: L, hemi: H, fill: F }; },
-    /** 바다(바다 부품). y 물 높이, size [가로, 세로], center [x, z] */
-    sea({ y = -0.2, size = [24, 20], center = [0, 0], step = 0.08, sun = [-3.6, 8, 3.4], waves, look = {} } = {}) {
-      const FAR = [1e4, 2e4], sheet = new THREE.PlaneGeometry(size[0], size[1], Math.round(size[0] / step), Math.round(size[1] / step)); sheet.rotateX(-Math.PI / 2);
-      ocean = createOcean({ geometry: sheet, center, y, scale: 0.125, sea: waves || [[30, 20, 0.3, 0.3], [75, 12, 0.17, 0.28], [-15, 7, 0.1, 0.24], [125, 4.5, 0.06, 0.18], [50, 3, 0.03, 0.12]], ...SEA_LOOK, scattered: 0, softFoam: 13, waveShading: 1, contactSize: 0.22, contactFlat: 0.2, shoreFoam: 0.45, shoreWash: 0.05, under: { color: new THREE.Color('#58c0c4'), hide: unseen }, detailFade: FAR, dark: FAR, scatterFade: FAR, sparkleDist: 1e4, marks: 16, ...look }); ocean.setMarks([]);
+    /** 바다(바다 부품). y 물 높이, size [가로, 세로], center [x, z], far = 먼 바다가 녹아드는 색(원근 카메라에서 수평선까지 보일 때) */
+    sea({ y = -0.2, size = [24, 20], center = [0, 0], step = 0.08, sun = [-3.6, 8, 3.4], waves, look = {}, far = null } = {}) {
+      const FAR = [1e4, 2e4], sheet = new THREE.PlaneGeometry(size[0], size[1], Math.round(size[0] / step), Math.round(size[1] / step)); sheet.rotateX(-Math.PI / 2); if (far) { const q = sheet.attributes.position, wide = (v, h) => { const u = Math.max(0, Math.abs(v) - h * 0.72); return Math.sign(v) * (Math.abs(v) + u * u * 2.4); }; for (let i = 0; i < q.count; i++) q.setXYZ(i, wide(q.getX(i), size[0] / 2), 0, wide(q.getZ(i), size[1] / 2)); }      // 가장자리를 멀리 늘려 수평선까지
+      ocean = createOcean({ geometry: sheet, center, y, scale: 0.125, sea: waves || [[30, 20, 0.3, 0.3], [75, 12, 0.17, 0.28], [-15, 7, 0.1, 0.24], [125, 4.5, 0.06, 0.18], [50, 3, 0.03, 0.12]], ...SEA_LOOK, finish: far && farFinish(far), scattered: 0, softFoam: 13, waveShading: 1, contactSize: 0.22, contactFlat: 0.2, shoreFoam: 0.45, shoreWash: 0.05, under: { color: new THREE.Color('#58c0c4'), hide: unseen }, detailFade: FAR, dark: FAR, scatterFade: FAR, sparkleDist: 1e4, marks: 16, ...look }); ocean.setMarks([]);
       ocean.setSun(new THREE.Vector3(...sun).normalize(), new THREE.Color('#fff3dc')); scene.add(ocean.mesh); scene.background = new THREE.Color('#4fb4ba'); sp = createSplasher(ocean, scene); return ocean;
     },
     splash(x, y, k = 0.6) { sp?.splash(x, -y, k); },
@@ -115,8 +118,12 @@ export async function runMini(o, D) {
     yaw: 0,
     /** 위에서 비스듬히 보는 평행 카메라. w = 적어도 보일 가로 m, h = 적어도 보일 세로(화면의 m) */
     frame({ w = 7.6, h = 0, cx = 0, cy = 0, z = 0, pitch = 40, yaw = 0 } = {}) {
-      K.yaw = yaw; const H = Math.max(h, w / asp), Wd = H * asp, a = rad(pitch), b = rad(yaw), s = clock - shakeT, k = s < 0.5 ? (1 - s / 0.5) ** 2 * 0.06 * shakeK : 0, tgt = new THREE.Vector3(cx + Math.sin(s * 70) * k, z + Math.sin(s * 53) * k, -cy), dir = new THREE.Vector3(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a));
+      cam = ortho; K.yaw = yaw; const H = Math.max(h, w / asp), Wd = H * asp, a = rad(pitch), b = rad(yaw), s = clock - shakeT, k = s < 0.5 ? (1 - s / 0.5) ** 2 * 0.06 * shakeK : 0, tgt = new THREE.Vector3(cx + Math.sin(s * 70) * k, z + Math.sin(s * 53) * k, -cy), dir = new THREE.Vector3(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a));
       Object.assign(ortho, { left: -Wd / 2, right: Wd / 2, top: H / 2, bottom: -H / 2 }); ortho.updateProjectionMatrix(); ortho.position.copy(tgt).addScaledVector(dir, 40); ortho.up.set(0, 1, 0); ortho.lookAt(tgt); U.uOrtho.value = 1; U.uCamDir.value.copy(dir).negate(); return { W: Wd, H };
+    },
+    /** 뒤에서 앞을 보는 원근 카메라. eye·at = 세계 자리 [x, 높이, z], fov = 16:9 에서의 세로 시야각(화면이 좁으면 그만큼 넓힘) */
+    chase({ eye, at, fov = 46 }) {
+      cam = lens; const s = clock - shakeT, k = s < 0.5 ? (1 - s / 0.5) ** 2 * 0.05 * shakeK : 0; lens.fov = 2 / rad(1) * Math.atan(Math.tan(rad(fov) / 2) * Math.max(1, 1.6 / asp)); lens.aspect = asp; lens.updateProjectionMatrix(); lens.position.set(eye[0], eye[1] + Math.sin(s * 53) * k, eye[2] + Math.sin(s * 70) * k); lens.lookAt(at[0], at[1], at[2]); lens.updateMatrixWorld(true); U.uOrtho.value = 0; lens.getWorldDirection(U.uCamDir.value); return lens;
     },
     shake(k = 1) { shakeT = clock; shakeK = k; },
     /** 고양이마다 {g 묶음, doll, sp 빠르기} */
@@ -129,7 +136,7 @@ export async function runMini(o, D) {
     feel(kind, name, sec, over) { K.cats[kind].doll.feel?.(name, sec, over); },
     look(kind, at) { K.cats[kind].doll.look?.(at); },
     /** 어질어질 별 */
-    dizzy(kind, k) { const c = K.cats[kind]; dizzy.set(c.i, headTop(c.head, (D.size ?? 0.5) * 0.42, tmp), k, clock, ortho, 0.17, 0.032); },
+    dizzy(kind, k) { const c = K.cats[kind]; dizzy.set(c.i, headTop(c.head, (D.size ?? 0.5) * 0.42, tmp), k, clock, cam, 0.17, 0.032); },
     /** 땅에 붙는 고리(고양이 이름표 색) */
     ring(r0, r1, hex, op = 0.85) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; scene.add(m); return m; },
     /** 캔버스에 그린 그림을 땅에 눕힘. draw(c, 크기) */
@@ -143,7 +150,7 @@ export async function runMini(o, D) {
     /** 캔버스에 숫자: 가운데 (x, y), 높이 s */
     drawNum(c, n, x, y, s, fill, line) { const L = [...String(n)].map((ch) => { const g = en(ch); return [new Path2D(/ d="([^"]+)"/.exec(g)[1]), +/viewBox="0 0 ([\d.]+)/.exec(g)[1]]; }), k = s / 72, all = L.reduce((a, q) => a + q[1], 0); let at = x - all * k / 2; for (const [p, w] of L) { c.save(); c.translate(at, y - 46 * k); c.scale(k, k); if (line) { c.strokeStyle = line; c.lineWidth = 14; c.lineJoin = 'round'; c.stroke(p); } c.fillStyle = fill; c.fill(p); c.restore(); at += w * k; } },
     /** 세계의 자리에서 글(숫자와 그림)이 톡 튀어나와 사라짐 */
-    pop(at, html, color = '#fff') { const v = tmp.copy(at).project(ortho), e = document.createElement('div'); e.className = 'kpop'; e.style.cssText = `left:${(v.x * 50 + 50).toFixed(1)}%;top:${(50 - v.y * 50).toFixed(1)}%;--c:${color}`; e.innerHTML = html; wrap.append(e); setTimeout(() => e.remove(), 950); },
+    pop(at, html, color = '#fff') { const v = tmp.copy(at).project(cam), e = document.createElement('div'); e.className = 'kpop'; e.style.cssText = `left:${(v.x * 50 + 50).toFixed(1)}%;top:${(50 - v.y * 50).toFixed(1)}%;--c:${color}`; e.innerHTML = html; wrap.append(e); setTimeout(() => e.remove(), 950); },
     num, icon,
     /** 물속을 비추는 그림에서 뺄 것(물에 안 닿는 것: 두 번 그리지 않게). 고양이는 g.userData.wet 이면 그대로 */
     dry(L) { unseen.length = 0; for (const c of Object.values(K.cats)) if (c.g.visible && !c.g.userData.wet) unseen.push(c.g); for (const x of L) if (x.visible) unseen.push(x); },
@@ -154,11 +161,11 @@ export async function runMini(o, D) {
   let phase = 'count', now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
   const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && team.read(k)) || D.bot(G, k, mem[k] ??= {}); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); } S.events.length = 0; };
-  const draw = (dt) => { clock += dt; U.uT.value = clock; view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, ortho, new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, ortho); } else renderer.render(scene, ortho); };
+  const draw = (dt) => { clock += dt; U.uT.value = clock; view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; ocean.render(renderer, scene, cam); } else renderer.render(scene, cam); };
   const hud = () => { if (attract) return;
     const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = S.dur - S.t; flow(phase, { count, left });
-    mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z).project(ortho); } });
-    if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })), Math.abs(K.yaw) > 45);
+    mh.draw({ phase, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z).project(cam); } });
+    if (input) input.show(D.buttons(S.players.find((p) => p.kind === human), S).map((b) => ({ t: info.btn[b.mode], ...b })));
   };
   return new Promise((ok) => {
     let raf = 0; const close = () => { if (!attract) miniLoop(D.game, false); cancelAnimationFrame(raf); removeEventListener('resize', fit); size.disconnect(); input?.close(); view.close?.(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove(); };

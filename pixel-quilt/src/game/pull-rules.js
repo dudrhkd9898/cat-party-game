@@ -14,7 +14,7 @@ import { rng, clamp, clamp01, lerp, hyp, turn, TAU, stick } from './mini-util.js
 export const PULL = {
   DUR: 75, BODY: 0.17, SPEED: 1.3, ACC: 11,
   R: 2.5, IN: 0.9, MID: 1.72, R2: 1.85, IN2: 0.62, MID2: 1.18,          // 섬 반지름, 안쪽, 가운데 (밀물 전 → 뒤)
-  CAPE: 3.45, CAPE_W: 0.27, CAPE_TIP: 0.6,                              // 곶 끝까지의 거리, 반폭, 끝에서 이만큼이 6점
+  CAPE: 3.1, CAPE_W: 0.27, CAPE_TIP: 0.6,                              // 곶 끝까지의 거리, 반폭, 끝에서 이만큼이 6점
   RANGE: 1.6, PUSH: 32, PUSH_E: 1.3, DRAW: 7, BURST: 4.2, REST: 2.0, DRY: 3.0, DRAG: 2.2,      // 자석: 미치는 거리, 미는 힘, 당기는 힘, 뒤집는 순간의 튕김, 이만큼은 버팀, 마찰
   FLIP_CD: 1.0, STILL_V: 0.14, FISH_T: 1.0,
   SHOAL_T: 8, SHOAL_GO: 1.4, SHOAL_ARC: 0.40,

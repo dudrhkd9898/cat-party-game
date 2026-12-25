@@ -9,5 +9,5 @@ for (let g = 0; g < N; g++) {
 }
 const med = (a, q = 0.5) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)] ?? 0;
 console.log(`판 ${N} · 오류 ${errs} · 목표 ${NIP.GOAL}개: 왕 승리 ${Math.round(king / N * 100)}% · 판 길이 가운데 ${med(len).toFixed(0)}초`);
-console.log(`목표 없이 60초 동안 캔 개수: 가운데 ${med(open)} (${med(open, 0.1)}~${med(open, 0.9)})`);
+console.log(`목표 없이 60초 동안 바구니에 넣은 개수: 가운데 ${med(open)} (${med(open, 0.1)}~${med(open, 0.9)})`);
 console.log('판마다:', Object.entries(tot).map(([k, v]) => `${k} ${(v / N).toFixed(1)}`).join(' · '));

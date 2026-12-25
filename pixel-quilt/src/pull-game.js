@@ -9,7 +9,7 @@ import { loadProps } from './props.js';
 import { tinted } from './fish-scene.js';
 import { clamp01, lerp, smooth, turn, TAU, hyp } from './game/mini-util.js';
 
-const SEA = -0.16, POLE = { 1: '#f2544b', [-1]: '#3d86ee' }, C = (h) => new THREE.Color(h), SIZE = 0.52;
+const SEA = -0.16, POLE = { 1: '#f2544b', [-1]: '#3d86ee' }, C = (h) => new THREE.Color(h), SIZE = 0.6;
 /** 말굽자석: 반지름 1 크기. 끝은 흰색 */
 function magnetGeo(hex) { const a = tinted(new THREE.TorusGeometry(0.62, 0.26, 10, 20, Math.PI).rotateZ(Math.PI), hex), L = [a]; for (const s of [-1, 1]) L.push(tinted(new THREE.CylinderGeometry(0.26, 0.26, 0.55, 12).translate(s * 0.62, 0.27, 0), hex), tinted(new THREE.CylinderGeometry(0.265, 0.265, 0.3, 12).translate(s * 0.62, 0.69, 0), '#fff6e6')); return mergeGeometries(L.map((g) => (g.index ? g.toNonIndexed() : g))); }
 
@@ -43,7 +43,7 @@ async function build(K) {
   const one = tagOf(1, 0.72), twos = [0, 1, 2].map(() => tagOf(2, 0.72));
   // 물고기 떼: 섬 밖에서 헤엄치고 뛰어오름. 떼 앞의 땅은 노랗게
   const shoals = S.shoals.map((s, i) => { const patch = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ffd95c', transparent: true, opacity: 0.6, depthWrite: false })); patch.rotation.x = -Math.PI / 2; patch.position.y = 0.012; patch.renderOrder = 4; scene.add(patch); return { patch, tag: tagOf(4, 0.95), key: '', fish: Array.from({ length: 6 }, (_, j) => { const m = K.prop(F, ['Fish1', 'Fish0', 'Fish2'][(i + j) % 3]); m.scale.setScalar(1.25); scene.add(m); return { m, a: j / 6, up: false }; }) }; });
-  const LAND = [['IsleA', -5.1, 3.7, 0.3, 1.1], ['IsleB', 5.0, 3.6, -0.3, 1.1]]; for (const [n, x, y, r, s] of LAND) K.put(F, n, x, y, { h: SEA, r, s }); for (const [n, x, y, s] of [['RockCream', -3.6, -2.7, 0.55], ['RockSmall', -3.0, -3.05, 0.8], ['RockCream', 3.9, -2.4, 0.5], ['RockSmall', 3.1, 2.9, 0.9], ['RockSmall', -2.9, 3.0, 0.7]]) K.put(B, n, x, y, { h: SEA - 0.02, r: x * 3, s });
+  const LAND = [['IsleA', -2.82, 2.25, 0.3, 0.42], ['IsleB', 2.86, 2.2, -0.3, 0.42]]; for (const [n, x, y, r, s] of LAND) K.put(F, n, x, y, { h: SEA, r, s }); for (const [n, x, y, s] of [['RockCream', -2.95, -2.05, 0.42], ['RockSmall', -2.5, -2.5, 0.6], ['RockCream', 3.0, -2.0, 0.4], ['RockSmall', 2.55, -2.5, 0.55]]) K.put(B, n, x, y, { h: SEA - 0.02, r: x * 3, s });
   // ───────── 고양이마다: 자석 모자, 발밑 고리, 등에 진 바구니, 차오르는 고리 ─────────
   const magG = { 1: magnetGeo(POLE[1]), [-1]: magnetGeo(POLE[-1]) }, ringT = Object.fromEntries([1, -1].map((q) => [q, K.decal(0.78, 0.78, (c, w) => { c.lineWidth = w * 0.085; c.strokeStyle = POLE[q]; c.beginPath(); c.arc(w / 2, w / 2, w * 0.40, 0, 7); c.stroke(); for (const u of [0.25, 0.75]) { const x = w / 2 + Math.cos(u * TAU) * w * 0.40, y = w / 2 + Math.sin(u * TAU) * w * 0.40; c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, w * 0.093, 0, 7); c.fill(); K.drawNum(c, q > 0 ? 'N' : 'S', x, y, w * 0.12, POLE[q]); } }, 256)])); for (const q of [1, -1]) scene.remove(ringT[q]);
   const own = Object.fromEntries(S.players.map((p) => {
@@ -63,11 +63,11 @@ async function build(K) {
   const pool = [], fishAt = (i) => { while (pool.length <= i) { const m = K.prop(F, ['Fish1', 'Fish0', 'Fish2'][pool.length % 3]); scene.add(m); pool.push(m); } return pool[i]; }, fly = []; let tideWas = -1;
   /** 물고기가 a 에서 b 로 포물선을 그리며 날아감 */
   const toss = (a, b, d = 0.38, s = 1, end = null) => { const m = K.prop(F, ['Fish1', 'Fish0', 'Fish2'][fly.length % 3]); m.scale.setScalar(s); scene.add(m); fly.push({ m, a, b, d, t: 0, end }); };
-  const headAt = (p) => W(p.x, p.y, 0.62);
+  const headAt = (p) => W(p.x, p.y, 0.7);
   const dry = [one, ...twos, ...arrows, water, lap, kRing, kFill, kTag, crab, crabRing, ...shoals.flatMap((s) => [s.patch, s.tag]), ...Object.values(own).flatMap((o) => [o.hat, o.ring, o.gauge])];
 
   function draw(dt) {
-    const t = S.t, T = K.t; if (K.asp > 1.15) K.frame({ w: 8.0, h: 4.4, cx: K.cover ? -0.75 : 0, cy: 0.12 }); else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
+    const t = S.t, T = K.t; if (K.asp > 1.15) { const w = lerp(6.75, 6.35, S.tide); K.frame({ w, h: w / 1.778, cy: 0.1 }); } else K.frame({ w: 5.75, h: 6.2, cx: -0.1, pitch: 46, yaw: 90 });      // 세로 휴대폰에서는 곶이 위아래로 가게 돌려 크게
     if (S.tide !== tideWas) { tideWas = S.tide; shape(); water.scale.setScalar(S.IN - 0.01); const r2 = (S.IN + S.MID) / 2 + 0.02; twos.forEach((m, i) => { const a = Math.PI * (0.5 + (i - 1) * 0.68) + Math.PI; m.position.copy(W(Math.cos(a) * r2, Math.sin(a) * r2, 0.014)); }); one.position.set(0, 0.004, 0); shoals.forEach((s) => { s.key = ''; }); }
     const warn = S.tideWarn && S.tide < 1; lap.visible = warn; if (warn) lap.material.opacity = (0.28 + 0.22 * Math.sin(t * 5)) * (1 - S.tide);
     // 물고기 떼

@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
 import { sfx } from './sfx.js';
+import { createBoatSky, HAZE } from './boat-sky.js';
+import { softRock } from './mini-land.js';
 import { createMugung, mugungBot, MUG as M } from './game/mugung-rules.js';
 import { loadProps, prop } from './props.js';
 import { loadBoss, BOSS_TALL } from './boss.js';
@@ -13,14 +15,23 @@ import { headTop } from './dizzy.js';
 import { tinted } from './fish-scene.js';
 import { clamp01, lerp, smooth, turn, hyp } from './game/mini-util.js';
 
-const SIZE = 0.8, SEA = -0.5, V = (x, y, z) => new THREE.Vector3(x, y, z), LY = (l) => (l - 1.5) * M.GAP, BX = M.LEN + 1.18, TALL = 1.5, WOOD = ['#dcb68a', '#d2a77a', '#e2c096', '#cda074'];
+const SMALL = 0.67, SIZE = 0.8, SEA = -0.5, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), LY = (l) => (l - 1.5) * M.GAP, BX = M.LEN + 1.18, TALL = 1.5, WOOD = ['#dcb68a', '#d2a77a', '#e2c096', '#cda074'];
 const one = (L) => mergeGeometries(L.map((g) => (g.index ? g.toNonIndexed() : g)));
 
 async function build(K) {
-  const { S, scene, cats } = K, O = S.owner, [F, H, boss] = await Promise.all([loadProps('fish'), loadProps('shop'), loadBoss(K.U)]);
+  const { S, scene, cats } = K, O = S.owner, [F, H, boss, sky] = await Promise.all([loadProps('fish'), loadProps('shop'), loadBoss(K.U), createBoatSky(-Math.PI / 2, 0.45, 2.0)]); scene.add(sky.group);      // 하늘은 종이배의 것(냥봉섬 그림은 카메라 뒤쪽 = 부두가 뻗어 나온 섬)
   K.light({ at: [-4.5, 8.5, 5], area: 7.6, sun: 2.45, sky: 1.4 }); K.lamp = scene.children.find((o) => o.isDirectionalLight && o.castShadow); K.lamp.position.set(M.LEN / 2 - 4.5, 8.5, 5); K.lamp.target.position.set(M.LEN / 2 + 1, 0, 0);
-  K.sea({ y: SEA, size: [46, 34], center: [M.LEN / 2, -3], step: 0.13, sun: [-4.5, 8.5, 5] });
-  for (const [n, x, y, r, s] of [['IsleA', -0.6, 7.0, 0.3, 0.95], ['IsleB', 4.4, 8.6, -0.4, 0.9]]) K.put(F, n, x, y, { h: SEA, r, s });
+  K.sea({ y: SEA, size: [40, 34], center: [M.LEN / 2 + 1, 0], step: 0.13, sun: [-4.5, 8.5, 5], far: HAZE });
+  // 부두가 시작되는 섬(카메라 뒤쪽): 출발선 뒤의 모래톱
+  { const g = new THREE.PlaneGeometry(9, 26, 90, 200).rotateX(-Math.PI / 2).translate(-4.2, 0, 0), q = g.attributes.position, col = new Float32Array(q.count * 4), SAND = C('#f6dfb4'), WETS = C('#dcbf98'), GRASS = C('#c4de88'), k = new THREE.Color();
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = -q.getZ(i), e = 1.05 + 0.16 * Math.sin(y * 1.5 + 0.8) + 0.07 * Math.sin(y * 3.7) + 0.05 * y * y - x, h = smooth(clamp01((e + 0.5) / 1.3)); q.setY(i, SEA - 0.35 + 0.73 * h + 0.012 * Math.sin(x * 6 + y * 4)); k.copy(WETS).lerp(SAND, smooth(clamp01((e - 0.12) / 0.22))).lerp(GRASS, smooth(clamp01((e - 0.95 + 0.08 * Math.sin(y * 5)) / 0.1))); col.set([k.r, k.g, k.b, 1], i * 4); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.computeVertexNormals(); const m = new THREE.Mesh(g, K.mat); m.receiveShadow = true; scene.add(m); }
+  // 먼바다의 다른 섬 둘: 낮은 바위 언덕과 나무. 멀어서 하늘 색이 조금 섞임
+  const B = await loadProps('board'), PL = await loadProps('plants'), pale = (g, u) => { const q = g.clone(), c = q.attributes.color, k = new THREE.Color(), hz = C(HAZE); for (let i = 0; i < c.count; i++) { k.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(hz, u); c.setXYZ(i, k.r, k.g, k.b); } const m = new THREE.Mesh(q, K.mat); m.castShadow = true; return m; };
+  for (const [ix, iy, z, u, rocks, trees] of [[27, -10, 1.0, 0.22, [[0, 0, 8, 1.7, 6, 3], [1.6, -1.2, 4.2, 3.4, 3.6, 7], [-1.9, -2.2, 2.6, 2.4, 2.6, 5]], [['PalmA', 2.8, 0.6, 1.7, 1.7], ['PalmB', -2.4, 1.3, 1.7, 1.5], ['TreeMint', 0.8, -1.4, 3.3, 1.2], ['TreeLemon', -1.9, -2.2, 2.3, 1.0], ['BushRose', 0.2, 1.6, 1.65, 1.6]]], [40, 17, 1.2, 0.42, [[0, 0, 9, 1.5, 6, 9], [-1.2, -1, 4.5, 3.0, 3.6, 11]], [['TreeMint', -1.4, -1, 2.9, 1.3], ['PalmA', 2.6, 0.8, 1.4, 1.8], ['TreeRose', 1.2, -1, 1.4, 1.3]]]]) {
+    const g = new THREE.Group(); for (const [x, y, w, h, d, seed] of rocks) g.add(pale(softRock({ x, z: -y, w, h: h + 0.6, d, p: 4, lid: 0.35, wob: 0.1, seed }), u)); for (const [n, x, y, h, s] of trees) { const m = pale(prop(n.startsWith('Palm') ? PL : B, n, K.mat).geometry, u); m.position.set(x, h + 0.45, -y); m.scale.setScalar(s); g.add(m); } g.position.copy(W(ix, iy, SEA - 0.6)); g.rotation.y = 1.35; g.scale.setScalar(z); scene.add(g); }
+  for (const [n, x, y, r, s] of [['RockCream', 0.75, 2.35, 1, 0.42], ['TuftS1', 0.0, 1.95, 0, 1.4], ['TuftS2', 0.05, -1.95, 2, 1.4], ['FlowerS1', -0.2, -2.2, 1, 1.3], ['BushMint', -0.2, -2.75, 0, 0.6], ['RockSmall', 0.8, -2.2, 0, 0.7]]) K.put(B, n, x, y, { h: SEA + 0.33, r, s });
+  for (const [n, x, y, r, s] of [['IsleA', 11.5, 7.6, 0.3, 1.0], ['IsleB', 25, 12, -0.4, 1.1]]) K.put(F, n, x, y, { h: SEA, r, s });
   // ───────── 부두: 줄마다 긴 널 한 줄(널 사이의 틈이 곧 줄의 경계) ─────────
   { const L = []; let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const board = (x0, x1, y, w) => { const g = new RoundedBoxGeometry(x1 - x0 - 0.03, 0.1, w, 2, 0.025); g.translate((x0 + x1) / 2, -0.05 + (r() - 0.5) * 0.008, -y); L.push(tinted(g, WOOD[Math.floor(r() * 4)])); };
     for (let l = 0; l < M.LANES; l++) for (let x = -1.25; x < M.LEN + 0.3;) { const n = Math.min(M.LEN + 0.3, x + 1.1 + r() * 0.7); board(x, n < M.LEN + 0.3 && M.LEN + 0.3 - n < 0.5 ? (x = M.LEN + 0.3) : n, LY(l), M.GAP - 0.055); x = Math.max(n, x); }
@@ -75,19 +86,17 @@ async function build(K) {
     const w = u - d, s = 1.25 * w - 0.75 * (1 - Math.exp(-w / 0.6)), bob = 0.03 * Math.sin(K.t * 3 + p.i); return { x: tb.x - s, y: tb.y + 0.42 * s, f: 2.74 + 0.12 * Math.sin(K.t * 5), top: SEA + 0.05 + bob, h: SEA - 0.1 + bob - 0.1 * Math.exp(-w * 5) * Math.cos(w * 14), mix: [['Sitting_Idle_Loop', K.t, 1]], has: 1, tube: true };
   }
   // 고양이마다 발밑 고리(누구인지)
-  const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.2, 0.25, K.LOOK[p.kind].color, 0.95)])), face = Object.fromEntries(S.players.map((p) => [p.kind, 0])), hitAt = {}, carry = {}, view = { l: -0.9, k: 0 }; let looked = null;
-  /** 보이는 자리: 맨 뒤 고양이부터 가게까지 다 보이게. 앞으로 갈수록 저절로 다가감 */
-  const right = V(0, 0, 0), up = V(0, 0, 0), dir = V(0, 0, 0), pt = V(0, 0, 0);
+  const rings = Object.fromEntries(S.players.map((p) => [p.kind, K.ring(0.2, 0.25, K.LOOK[p.kind].color, 0.95)])), face = Object.fromEntries(S.players.map((p) => [p.kind, 0])), hitAt = {}, carry = {}, view = { l: 0, u: 0, k: 0 }; let looked = null;
+  /** 뒤에서 보는 한 화면(2026-12-25 사용자): 카메라가 늘 꼴찌 바로 뒤를 따라가고, 앞뒤로 벌어질수록 물러나며 올라감. 도착한 고양이는 셈하지 않음 */
   function camera(dt) {
-    const wide = K.asp > 1.15, l = Math.min(...S.players.map((p) => p.x)) - (K.cover ? 2.8 : wide ? 0.95 : 0.6); view.l = view.k ? view.l + (l - view.l) * (1 - Math.exp(-dt * 0.9)) : l; view.k = 1; const pitch = wide ? 39 : 47, yaw = wide ? -17 : -66, a = pitch / 57.2958, b = yaw / 57.2958; dir.set(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a)); right.set(Math.cos(b), 0, -Math.sin(b)); up.crossVectors(dir, right).normalize();
-    let x0 = 9e9, x1 = -9e9, y0 = 9e9, y1 = -9e9; const add = (x, h, z) => { pt.set(x, h, z); const u = pt.dot(right), v = pt.dot(up); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }; for (const z of [-1.35, 1.35]) { add(view.l, 0, z); add(view.l + 0.4, 0.8, z); } for (const z of [-1.5, 1.5]) { add(M.LEN + 2.5, 0, z); add(M.LEN + 2.4, 1.8, z * 0.6); }
-    const w = x1 - x0 + 0.3, h = (y1 - y0) * 1.0 + 0.5, H1 = Math.max(h / 0.9, w / K.asp), cu = (x0 + x1) / 2, cv = (y0 + y1) / 2 + H1 * 0.035; pt.set(0, 0, 0).addScaledVector(right, cu).addScaledVector(up, cv); K.frame({ w, h: h / 0.9, cx: pt.x, z: pt.y, cy: -pt.z, pitch, yaw });
+    const L = S.players.filter((p) => p.st !== 'done').map((p) => p.x), l = L.length ? Math.min(...L) : view.l, u = L.length ? clamp01((Math.max(...L) - l - 1) / 5) : 0, e = view.k ? 1 - Math.exp(-dt * 1.6) : 1; view.k = 1; view.l += (l - view.l) * e; view.u += (u - view.u) * e;
+    const back = K.cover ? 1.0 : 0; K.chase({ eye: [view.l - 3.2 - 0.95 * view.u - back, 2.15 + 0.95 * view.u + back * 0.3, 0], at: [view.l + 3.2 + 0.6 * view.u, 0.3, 0], fov: 46 }); sky.follow(K.cam); sky.put(K.t);
   }
 
   function draw(dt) {
     const t = S.t, T = K.t; camera(dt); owner(dt);
     // 땅에 놓인 상자
-    while (ground.length < S.boxes.length) ground.push(box()); ground.forEach((g, i) => { const b = S.boxes[i]; g.visible = !!b; if (!b) return; const u = clamp01((t - b.t) / 0.5), h = b.t > 1 ? (1 - u) * (1 - u) * 2.2 : 0; g.position.copy(W(b.x, LY(b.lane), h + 0.015 * Math.max(0, Math.sin(T * 5 + i * 2)))); g.rotation.set(0, i * 0.7 + b.x, 0); g.scale.setScalar(1); });
+    while (ground.length < S.boxes.length) ground.push(box()); ground.forEach((g, i) => { const b = S.boxes[i]; g.visible = !!b; if (!b) return; const u = clamp01((t - b.t) / 0.5), h = b.t > 1 ? (1 - u) * (1 - u) * 2.2 : 0; g.position.copy(W(b.x, LY(b.lane), h + 0.015 * Math.max(0, Math.sin(T * 5 + i * 2)))); g.rotation.set(0, i * 0.7 + b.x, 0); g.scale.setScalar(SMALL); });
     for (const s of squeaks) { const u = t - s.z.t; s.g.rotation.z = 0.05 + (u < 0.5 ? 0.22 * Math.sin(u * 28) * (1 - u / 0.5) : 0); s.g.position.y = u < 0.5 ? 0.02 * Math.sin(u * 40) : 0; }
     // 고양이
     for (const p of S.players) {
@@ -100,7 +109,7 @@ async function build(K) {
       if (p.st === 'run' && O.mode === 'look' && p.v < 0.05) mix = [['Idle_Loop', 0, 1]];
       const F0 = c.yaw ?? 0; K.pose(p.kind, x, y, h, F0 + turn(F0, f) * Math.min(1, dt * 14), dt, mix, fast); if (p.st === 'miss' || p.st === 'stagger') K.dizzy(p.kind, 0.25); else K.dizzy(p.kind, p.st === 'rise' ? 1 - u / M.RISE : p.st === 'down' && u > 0.55 ? 0.8 : 0);
       if (run) {      // 생선을 머리 위로 치켜들고, 튜브가 같이 떠감
-        const z = PRIZE[p.rank - 1], tb = TUBE[p.rank - 1]; carry[p.kind] = run.has > 0.5; if (run.has > 0) { headTop(c.head, SIZE * 0.42, tmp); tmp.y += 0.05 + z.k * 0.018; z.m.position.lerpVectors(z.a, tmp, smooth(run.has)); z.m.position.y += 0.25 * Math.sin(run.has * Math.PI); z.m.quaternion.copy(z.q).slerp(q.setFromEuler(new THREE.Euler(0, -0.3, 0.1 * Math.sin(T * 9))), smooth(run.has)); }
+        const z = PRIZE[p.rank - 1], tb = TUBE[p.rank - 1]; carry[p.kind] = run.has > 0.5; if (run.has > 0) { headTop(c.head, SIZE * 0.42, tmp); tmp.y += 0.05 + z.k * 0.018; z.m.position.lerpVectors(z.a, tmp, smooth(run.has)); z.m.position.y += 0.25 * Math.sin(run.has * Math.PI); z.m.quaternion.copy(z.q).slerp(q.setFromEuler(new THREE.Euler(0, Math.PI / 2, 0.1 * Math.sin(T * 9))), smooth(run.has)); }
         if (run.tube) { tb.g.position.set(x, run.top, -y); tb.g.rotation.set(0.05 * Math.sin(T * 3), T * 0.5, 0.06 * Math.sin(T * 2.4)); if (!tb.wet) { tb.wet = true; if (!K.o.attract) sfx('splash', { v: 0.7 }); K.splash(x, y, 0.6); K.bits.add(W(x, y, SEA), 12, { v: 1, up: 1.7, s: 0.04, d: 0.6 }); K.buzz(p.kind, 60); } if (dt && Math.random() < dt * 9) K.bits.add(W(x + 0.4, y, SEA + 0.05), 1, { v: 0.4, up: 0.7, s: 0.03, d: 0.4 }); } c.g.userData.wet = !!run.tube;
       }
       const r = rings[p.kind]; r.position.copy(W(x, y, 0.016)); r.visible = p.st !== 'down' && !(run && h !== 0); const g = worn[p.kind]; g.visible = p.box; if (p.box) { headTop(c.head, SIZE * 0.42, tmp); g.position.set(tmp.x, tmp.y - 0.33 + 0.012 * Math.abs(Math.sin(T * 9)) * (p.v > 0.05 ? 1 : 0), tmp.z); g.rotation.set(0, c.yaw + 0.12 * Math.sin(T * 9) * (p.v > 0.05 ? 1 : 0), 0); }
@@ -113,7 +122,7 @@ async function build(K) {
     const Z = S.laser, c = S.players.find((p) => p.st === 'chase'); dot.visible = beam.visible = !!(Z || c); if (Z) dot.position.copy(W(Z.x + 0.05 * Math.sin(T * 9), LY(Z.lane) + 0.09 * Math.sin(T * 6), 0.02)); else if (c) { const u = t - c.t0; dot.position.copy(W(c.x + 0.3 + 0.13 * Math.sin(u * 9), LY(c.ly) + 0.2 * Math.sin(u * 7), 0.02)); K.look(c.kind, dot.position); looked = c.kind; } if (looked && looked !== c?.kind) { K.look(looked, null); looked = null; } if (dot.visible) { const s = Z && t - Z.born < 0.6 ? 1 + 0.7 * Math.abs(Math.sin(T * 14)) : 1 + 0.12 * Math.sin(T * 20); dot.scale.setScalar(s); beam.position.copy(dot.position); beam.scale.set(1, beam.position.distanceTo(LAMP), 1); beam.quaternion.setFromUnitVectors(ax, tmp.subVectors(LAMP, beam.position).normalize()); }
     // 어선
     ship.visible = S.boat > 0 && t - S.boat < 9; if (ship.visible) { const u = t - S.boat, w = u < 1.4 ? smooth(u / 1.4) : u < 4.6 ? 1 : 1 + smooth((u - 4.6) / 3.6), x = w <= 1 ? lerp(M.LEN + 5, M.LEN - 0.9, w) : lerp(M.LEN - 0.9, M.LEN - 9, w - 1); ship.position.set(x, SEA - 0.05 + 0.04 * Math.sin(T * 2.2), -4.1); ship.rotation.set(0.03 * Math.sin(T * 1.7), Math.PI, 0.03 * Math.sin(T * 2.3)); }
-    K.dry([...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...PRIZE.map((z) => z.m), ...ground, ...Object.values(worn)]);
+    K.dry([sky.group, ...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...PRIZE.map((z) => z.m), ...ground, ...Object.values(worn)]);
   }
   return {
     draw, hud: () => ({ num: null }), over: (k) => (carry[k] ? 0.42 : S.players.find((p) => p.kind === k).box ? 0.12 : 0),
