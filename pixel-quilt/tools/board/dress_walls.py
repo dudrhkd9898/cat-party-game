@@ -23,7 +23,7 @@ def plate(x, z, w, h):      # 둘레가 모두 바위이고 고른가 → (y, �
     if np.ptp(yy) > .42 or abs(s) > 1.1: return None
     return float(np.median(yy[:, 1:3])), float(np.arctan(s))
 R = np.random.RandomState(5); out = []
-bad = lambda x, z: (abs(x) < 5.3 and 14.0 < z < 20.2) or (abs(x) < 1.5 and z < 15.6)      # 정한 얼굴과 폭포에는 안 붙임
+bad = lambda x, z: (abs(x) < 5.4 and z > 14.0) or (abs(x) < 9.3 and z > 16.7) or (abs(x) < 1.5 and z < 15.6)      # 얼굴과 귀, 폭포에는 안 붙임
 A, Z = np.arange(-24, 24, .24), np.arange(1.0, 23.5, .24); XZ = np.stack(np.meshgrid(A, Z), -1).reshape(-1, 2); XZ = XZ + R.uniform(-.1, .1, XZ.shape); R.shuffle(XZ); cnt = {}
 def put(names, w, h, sc, sink):      # 자리는 넉넉히 다 적어 두고(겹쳐도 됨), 판마다 칸을 피해 앞에서부터 고름
     k = 0

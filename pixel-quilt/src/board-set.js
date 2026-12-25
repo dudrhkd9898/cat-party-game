@@ -95,6 +95,8 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
   // ───────── 갈림길 구름: 갈래마다 큰 덩어리로 넓게 덮고, 고양이가 뛰어든 칸 둘레만 걷힘 ─────────
   const puffs = [], groups = {}, hidden = new Set(); let cloud = null;
   /** 구름 속 발판은 그리지 않다가, 걷히면 톡 나타남 */
+  /** 섬의 얼굴(눈 둘, 코와 볼)을 구름이 덮지 않게: 앞에서 보아 그 자리까지 남은 거리(m). 자리는 tools/board/make_land.py 와 같음 */
+  const FACE = [[-3.45, 17.55, 1.3], [3.45, 17.55, 1.3], [-1.22, 15.75, 1.4], [1.22, 15.75, 1.4], [0, 16.9, 1.0]], face = (p) => (p.y < 13 || p.z > -10 ? 9 : Math.min(...FACE.map(([x, y, r]) => Math.hypot(p.x - x, p.y - y) - r)));
   const veil = (id, on) => { const o = F[id]; if (o) { o.f.group.visible = !!on; o.show0 = on ? t : null; o.f.group.scale.setScalar(on ? 0.01 : 1); } };
   function brew(fog) {
     for (const id of fog) { hidden.add(id); veil(id, 0); } const open = data.nodes.filter((n) => stands[n.id] && !fog.has(n.id)).map((n) => stands[n.id].clone().add(V(0, 0.2, 0))).concat(data.links.filter(([a, b]) => !fog.has(a) && !fog.has(b) && stands[a] && stands[b]).map(([a, b]) => stands[a].clone().lerp(stands[b], 0.5)), signs.flatMap((o) => [0.4, 1.0].map((k) => o.s.group.position.clone().add(V(0, 1.75 * k * o.s.group.scale.y, 0))))), out = (p, r) => { for (let i = 0; i < 24 && high(p.x, p.z) > p.y - 0.1; i++) p.z += 0.08; p.z += 0.22 * r; return p; }, room = (p) => Math.min(...open.map((q) => (p.z > q.z ? Math.min(...[0, 0.35, 0.75].map((k) => Math.hypot(p.x - q.x, p.y - q.y - k * (p.z - q.z)))) : q.distanceTo(p))));      // 앞에 있는 구름은 카메라 높이 셋에서 보아 칸을 가리는지로
@@ -102,9 +104,9 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
       const ids = w.cells.filter((id) => fog.has(id)); if (!ids.length) return; const key = `${fk.i}-${wi}`, line = [stands[w.cells[w.cells.indexOf(ids[0]) - 1]], ...ids.map((id) => stands[id])], end = fk.rejoin ?? route.main[w.side]?.[4]; if (stands[end]) line.push(stands[end]);
       const mid = V(); ids.forEach((id) => { mid.add(stands[id]); groups[id] = key; }); groups[key] = mid.divideScalar(ids.length);
       const own = (p) => ids.reduce((a, id) => (stands[id].distanceTo(p) < stands[a].distanceTo(p) ? id : a)), put = (p, r, must) => puffs.push({ p, r, r1: r, from: r, id: own(p), must, kind: Math.floor(R() * 4), yaw: (R() - 0.5) * 0.9, k: R() * 6.28, t0: -1, to: V() });
-      for (const id of ids) put(stands[id].clone().add(V((R() - 0.5) * 0.1, 0.10, 0.14)), Math.min(1.15, Math.max(0.66, room(stands[id]) - 0.15)), true);      // 숨은 칸은 구름 하나가 통째로 품음
+      for (const id of ids) put(stands[id].clone().add(V((R() - 0.5) * 0.1, 0.10, 0.14)), Math.min(1.15, Math.max(0.66, Math.min(room(stands[id]) - 0.15, face(stands[id]) + 0.25))), true);      // 숨은 칸은 구름 하나가 통째로 품음
       const more = [];      // 그 둘레를 넓게: 길을 따라 옆·위아래로 흩어 놓고 큰 것부터 고름(큼직한 덩어리 몇 개로 보이게). 보이는 칸은 비켜 감
-      for (let k = 0; k < 260; k++) { const i = 1 + Math.floor(R() * (line.length - 1)), p = out(line[i - 1].clone().lerp(line[i], R()).add(V((R() - 0.5) * 3.0, (R() - 0.42) * 1.9, (R() - 0.35) * 0.4)), 1), size = Math.min(1.2 + R() * 0.55, (room(p) - 0.32) / 0.95); if (size >= 0.6) more.push([p, size]); }
+      for (let k = 0; k < 260; k++) { const i = 1 + Math.floor(R() * (line.length - 1)), p = out(line[i - 1].clone().lerp(line[i], R()).add(V((R() - 0.5) * 3.0, (R() - 0.42) * 1.9, (R() - 0.35) * 0.4)), 1), size = Math.min(1.2 + R() * 0.55, (room(p) - 0.32) / 0.95, face(p) + 0.1); if (size >= 0.6) more.push([p, size]); }
       for (const [p, size] of more.sort((a, b) => b[1] - a[1])) if (!puffs.some((q) => q.p.distanceTo(p) < (q.r + size) * 0.47)) put(p, size, false);
     });
     cloud = createClouds(cloudGeo, puffs, { pal, halo: 0 }); scene.add(cloud.group);

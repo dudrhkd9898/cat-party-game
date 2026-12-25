@@ -342,7 +342,8 @@ function deck(R) {             // 쉼터 선반 마루(1.2 × 0.75m, 짧은 다�
   o.push(at(cushion(0.3, 0.3, R, '#6F7F94'), 0.3, 0.15, 0.05));
   return o;
 }
-function vine(A, Bp, R) {      // 덩굴: 두 점 사이 늘어진 초록 줄기 + 잎
+function vine(A, Bp, R, via = []) {      // 덩굴: 두 점 사이 늘어진 초록 줄기 + 잎. via = 거쳐 가는 자리(벽을 타고 얼굴을 비켜 감)
+  if (via.length) { const c = new THREE.CatmullRomCurve3([A, ...via, Bp]), n = Math.round(c.getLength() / 0.3), o = []; let q = A.clone(); for (let i = 1; i <= n; i++) { const p = c.getPointAt(i / n); p.x += Math.sin(i * 1.3) * 0.035; o.push(stick(q, p, 0.022, '#4F7D35', 5)); if (i % 2) o.push(at(paint(new THREE.SphereGeometry(0.06, 5, 3).scale(1.4, 0.35, 0.9), '#6A9B45'), p.x, p.y, p.z + 0.02, R() * 6)); q = p; } return o; }
   const out = [], n = 12, d = new THREE.Vector3().subVectors(Bp, A), side = new THREE.Vector3(-d.z, 0, d.x).normalize();
   let prev = A.clone();
   for (let i = 1; i <= n; i++) {
@@ -405,7 +406,7 @@ export function buildBoard(material, terrain, board, { seed = 11, glassMat = nul
       const gy = groundAt(x, y) ?? z; stands[n.id] = B(x, y, gy + 0.1);
     }
   }
-  for (const [a, b] of board.vines) if (stands[a] && stands[b]) put(vine(stands[a], stands[b], R), new THREE.Vector3(), 0, '덩굴').userData.ends = [stands[a], stands[b]];
+  for (const [a, b] of board.vines) if (stands[a] && stands[b]) put(vine(stands[a], stands[b], R, (board.bends?.[`${a}-${b}`] || []).map((p) => B(...p))), new THREE.Vector3(), 0, '덩굴').userData.ends = [stands[a], stands[b]];
   // 길 표시(시험용): 이어진 칸 사이 가는 줄. 왼쪽 길 주황 · 오른쪽 길 파랑
   if (paths) {
     const side = Object.fromEntries(board.nodes.map((n) => [n.id, n.side]));
