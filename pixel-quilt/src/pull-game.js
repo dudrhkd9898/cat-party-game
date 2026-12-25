@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { runMini, W } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { createPull, pullBot, PULL as P } from './game/pull-rules.js';
 import { loadProps } from './props.js';
 import { tinted } from './fish-scene.js';
@@ -108,8 +109,18 @@ async function build(K) {
       const a = Q.a, u = ((T - bigAt) / 2.4) % 1, ju = clamp01(u / 0.42), r = S.R + 0.95; if (bigTo) { bigTo.t += dt; const w = clamp01(bigTo.t / 0.55); big.position.copy(bigTo.a).lerp(bigTo.b, w); big.position.y += 1.1 * Math.sin(w * Math.PI); big.scale.setScalar(5.2 * (1 - 0.85 * w)); big.rotation.set(0, a, 0.8 - 1.6 * w); big.visible = w < 1; } else { big.visible = true; const v = u < 0.42 ? Math.sin(ju * Math.PI) : 0; big.position.copy(W(Math.cos(a) * r + Math.cos(a + 1.57) * (ju - 0.5) * 0.9, Math.sin(a) * r + Math.sin(a + 1.57) * (ju - 0.5) * 0.9, SEA - 0.72 + v * 1.25)); big.rotation.set(0, a + Math.PI / 2, u < 0.42 ? Math.cos(ju * Math.PI) * 0.8 : 0); if (dt && u < 0.03 && !big.userData.s) { big.userData.s = 1; K.splash(Math.cos(a) * r, Math.sin(a) * r, 0.9); } if (u > 0.5) big.userData.s = 0; } }
     K.upright([one, ...twos, ...capeTags, kTag, crabRing, ...shoals.map((s) => s.tag), ...Object.values(own).map((o) => o.ring)]); K.dry(dry);
   }
+  // 말판의 시연 장면(mini-scenes.js): 첫 고양이가 주인공
+  const me = S.players[0], foe = S.players[1], polar = (p, a, r, pole, face = a) => Object.assign(p, { x: Math.cos(a) * r, y: Math.sin(a) * r, wx: 0, wy: 0, ex: 0, ey: 0, face, pole, flipT: -9, fish: 0, still: 0, off: 0, safe: 0, edge: 0 }), SPOT = -0.95; let t0 = 0;
+  const stage = (A = SPOT) => { Object.assign(S, { t: 1, tide: 0, R: P.R, IN: P.IN, MID: P.MID, tideWarn: false, crab: null, king: null }); S.spills.length = 0; S.shoals.forEach((s, i) => { Object.assign(s, { a: A + i * Math.PI, from: A, to: A, go: 0, next: 99 }); }); polar(me, A, 2.1, 1); polar(foe, A + 2.2, 1.5, -1); polar(S.players[2], A + 3.6, 1.5, 1); polar(S.players[3], A - 1.5, 1.5, -1); me.score = 3; foe.score = 12; t0 = S.t; return A; };
+  const scenes = (on) => [
+    { s: '물고기 떼 앞에 서 있으면 많이 낚여요', set: () => stage(), see: (e) => e.type === 'catch' && e.who === me.kind && on(() => headAt(me)), input: only(me.kind) },
+    { s: '버튼을 누르면 극이 바뀌어요. 같은 극은 밀어내요', set: () => { const A = stage(); polar(me, A, 1.35, -1); polar(foe, A, 1.95, 1); }, see: (e) => e.type === 'burst' && on(() => headAt(foe)), input: only(me.kind, () => ({ act: S.t - t0 > 0.7 })) },
+    { s: '바다에 빠지면 물고기 절반을 쏟아요', set: () => { const A = stage(); polar(me, A, 1.75, -1); polar(foe, A, 2.3, 1); foe.score = 14; }, see: (e) => e.type === 'fall' && on(W(Math.cos(SPOT) * 2.1, Math.sin(SPOT) * 2.1, 0.1)), input: only(me.kind, () => ({ act: S.t - t0 > 0.6 })) },
+    { s: '좁은 바위 끝은 점수가 가장 높아요', set: () => { stage(); polar(me, S.capes[0], P.CAPE - 0.3, 1); }, see: (e) => e.type === 'catch' && e.v === 6 && on(() => headAt(me)), input: only(me.kind) },
+    { s: '밀물이 들어오면 섬이 작아져요', set: () => { stage(); polar(me, 0.9, 1.0, 1); polar(foe, 2.6, 1.0, -1); S.t = P.TIDE_T - 0.6; S.tideWarn = true; }, now: () => S.tide >= 1 && (() => [0.5, 0.5]), input: only(me.kind) },
+  ];
   return {
-    draw, hud: (p) => ({ num: p.score, alive: p.off <= 0, hidden: p.off > 0.35 }), over: () => 0.2,
+    scenes, draw, hud: (p) => ({ num: p.score, alive: p.off <= 0, hidden: p.off > 0.35 }), over: () => 0.2,
     on(e) {
       const p = e.who && S.players.find((q) => q.kind === e.who);
       if (e.type === 'catch') { const o = own[e.who], to = W(p.x - Math.cos(o.face) * 0.2, p.y - Math.sin(o.face) * 0.2, 0.3); K.bits.add(o.src, 5, { c: '#ffffff', v: 0.5, up: 1.1, s: 0.026, d: 0.4 }); toss(o.src.clone(), to, 0.4, 0.6 + e.v * 0.12, () => { o.full = K.t; K.pop(headAt(p), `+${e.v}${K.icon('fish')}`, e.v >= 4 ? '#ffe27a' : '#fff'); }); if (e.v >= 4) K.feel(e.who, 'joy', 0.9); }
@@ -123,4 +134,4 @@ async function build(K) {
     },
   };
 }
-export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, rules: createPull, bot: pullBot, pad: 'stick', build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', pole: p.pole, left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });
+export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, rules: createPull, bot: pullBot, build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', pole: p.pole, left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });

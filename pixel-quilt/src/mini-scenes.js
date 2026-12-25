@@ -25,5 +25,7 @@ export function createScenes(team, list) {
   function stop(r) { st = 'hold'; t = 0; ring = r; }
   return D;
 }
+/** 시연 장면의 조작: 주인공만 f() 대로, 나머지는 rest 대로 가만히 */
+export const only = (kind, f = () => ({}), rest = {}) => (k) => (k === kind ? f() : rest);
 /** three 의 투영된 자리(-1~1) → 화면 비율. half = 좌우로 나눈 화면이면 0(왼쪽)·1(오른쪽) */
 export const frac = (v, half) => { const x = v.x * 0.5 + 0.5; return [half == null ? x : (half + Math.min(0.97, Math.max(0.03, x))) / 2, 0.5 - v.y * 0.5]; };

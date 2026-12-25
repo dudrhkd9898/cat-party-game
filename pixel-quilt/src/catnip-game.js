@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { runMini, W } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { createCatnip, catnipBot, NIP as N } from './game/catnip-rules.js';
 import { loadProps } from './props.js';
 import { createLayerFall } from './water/layerfall.js';
@@ -96,8 +97,19 @@ async function build(K) {
       const v = hyp(p.vx, p.vy); if (dt && v > 0.4 && p.st === 'run' && Math.random() < dt * 7) K.bits.add(W(p.x, p.y, 0.03), 1, { c: K.G.wet(p.x) ? '#e2fbff' : '#d8bd94', v: 0.4, up: K.G.wet(p.x) ? 1.1 : 0.5, s: 0.03, d: 0.4 });
     }
   }
+  // 말판의 시연 장면(mini-scenes.js): 사냥꾼 하나와 왕이 주인공
+  const H = S.players.filter((p) => !p.king), me = H[0], calm = () => ({}); let t0 = 0, py = 0;
+  const stage = (x = 0, y = -0.2, bag = 0) => { S.t = 5; t0 = S.t; S.balloons.length = S.loose.length = S.grow.length = 0; S.flood = 0; Object.assign(king, { st: 'ready', ammo: 3, big: 0.5, cd: 0, until: 0, fill: 0 }); [[x, y], [-2.3, 0.9], [2.4, 0.9]].forEach(([a, b], i) => Object.assign(H[i], { x: a, y: b, vx: 0, vy: 0, st: 'run', plant: null, bag: i ? 0 : bag, cd: 0, safe: 0, face: Math.PI / 2 })); S.barrels.forEach((b, i) => { b.x = i ? 2.9 : -2.9; b.y = 0.6; }); }, aimAt = (x, y) => { Object.assign(king.aim, { x, y, r: 0 }); king.x = x; };
+  const acts = (f, g) => (k) => (k === me.kind ? f() : k === king.kind ? g() : {}), once = (a, b, c) => S.t - t0 > a && S.t - t0 < b && c;
+  const scenes = (on) => [
+    { s: '캣닙 앞에서 캐기를 세 번 눌러요', set: () => { const g = S.plants.reduce((a, b) => (Math.hypot(a.x, a.y) < Math.hypot(b.x, b.y) ? a : b)); g.k = 0; g.gold = false; stage(g.x - 0.25, g.y - 0.12); }, see: (e) => e.type === 'harvest' && on(() => at(me)), input: only(me.kind, () => ({ act: S.t - t0 > 0.4 })) },
+    { s: '바구니에 넣어야 점수가 돼요', set: () => stage(-1.7, -0.75, 4), see: (e) => e.type === 'bank' && on(W(S.camps[0].x, S.camps[0].y, 0.3)), input: only(me.kind, () => { const c = S.camps[0], dx = c.x - me.x, dy = c.y - me.y, d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d }; }) },
+    { s: '왕의 물풍선에 맞으면 다 쏟아요', set: () => { stage(0.3, -0.3, 5); aimAt(0.3, -0.3); }, see: (e) => e.type === 'soak' && on(() => at(me, 0.4)), input: acts(calm, () => ({ act: once(0.7, 0.9, true) })) },
+    { s: '떨어질 때 맞춰 때리면 왕에게 날아가요', set: () => { stage(-0.3, -0.2); aimAt(-0.3, -0.2); }, see: (e) => e.type === 'kingWet' && on(() => at(king)), input: acts(() => ({ act2: S.balloons.some((b) => !b.back && b.T - (S.t - b.t0) < 0.24) }), () => ({ act: once(0.7, 0.9, true) })) },
+    { s: '대왕 물풍선은 넓게 터져요', set: () => { stage(0.6, -0.3, 3); aimAt(0.2, -0.3); king.big = 1; H[1].x = -0.4; H[1].y = -0.1; }, see: (e) => { if (e.type === 'burstBig') py = S.t; return false; }, now: () => py && S.t - py > 0.25 && on(W(0.2, -0.3, 0.2)), input: acts(calm, () => ({ act2: once(0.5, 0.7, true) })) },
+  ];
   return {
-    draw, hud: (p) => ({ num: p.king ? null : p.score, alive: p.st !== 'down' }), holder: () => king.kind, over: (k) => (S.players.find((p) => p.kind === k).bag ? 0.32 : 0),
+    scenes, draw, hud: (p) => ({ num: p.king ? null : p.score, alive: p.st !== 'down' }), holder: () => king.kind, over: (k) => (S.players.find((p) => p.kind === k).bag ? 0.32 : 0),
     on(e) {
       const p = e.who && who(e.who);
       if (e.type === 'throw' || e.type === 'throwBig') { thr = K.t; K.dash(king.kind, { dir: -Math.PI / 2, k: e.type === 'throwBig' ? 0.8 : 0.45, wind: 0.05, lines: false, dust: false }); if (e.type === 'throwBig') { K.pop(at(king, 1.1), K.icon('balloon'), '#ff9ccb'); for (const o of S.players) if (!o.king) K.feel(o.kind, 'wow', 1.2); } }
@@ -118,6 +130,6 @@ async function build(K) {
     },
   };
 }
-export const runCatnipGame = (o) => runMini({ ...o, extra: { king: o.team.king || o.kinds[0] } }, { game: 'catnip', size: SIZE, rules: createCatnip, bot: catnipBot, pad: 'stick', build,
+export const runCatnipGame = (o) => runMini({ ...o, extra: { king: o.team.king || o.kinds[0] } }, { game: 'catnip', size: SIZE, rules: createCatnip, bot: catnipBot, build,
   buttons: (p, S) => (p.king ? [{ mode: 'throw', i: 'balloon', left: p.st === 'wet' ? p.until - S.t : p.st === 'refill' ? N.REFILL - (p.fill || 0) : Math.max(0, p.cd - S.t), of: p.st === 'wet' ? N.WET : p.st === 'refill' ? N.REFILL : N.CD }, { mode: 'big', i: 'splat', hot: p.big >= 1, left: (1 - p.big) * N.BIG_T, of: N.BIG_T }] : [{ mode: 'dig', i: 'grab' }, { mode: 'hit', i: 'paw', left: Math.max(0, p.cd - S.t), of: N.PCD }]),
   result: (G) => { const r = G.result(); return { ...r, text: r.kingWin ? '왕이 이겼어요' : '사냥꾼들이 이겼어요' }; } });

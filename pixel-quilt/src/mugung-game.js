@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
+import { only } from './mini-scenes.js';
 import { sfx } from './sfx.js';
 import { createBoatSky, HAZE } from './boat-sky.js';
 import { softRock } from './mini-land.js';
@@ -124,8 +125,19 @@ async function build(K) {
     ship.visible = S.boat > 0 && t - S.boat < 9; if (ship.visible) { const u = t - S.boat, w = u < 1.4 ? smooth(u / 1.4) : u < 4.6 ? 1 : 1 + smooth((u - 4.6) / 3.6), x = w <= 1 ? lerp(M.LEN + 5, M.LEN - 0.9, w) : lerp(M.LEN - 0.9, M.LEN - 9, w - 1); ship.position.set(x, SEA - 0.05 + 0.04 * Math.sin(T * 2.2), -4.1); ship.rotation.set(0.03 * Math.sin(T * 1.7), Math.PI, 0.03 * Math.sin(T * 2.3)); }
     K.dry([sky.group, ...squeaks.map((s) => s.g), dot, beam, ...Object.values(rings), shop, man, knife, ...PRIZE.map((z) => z.m), ...ground, ...Object.values(worn)]);
   }
+  // 말판의 시연 장면(mini-scenes.js)
+  const me = S.players[0], foe = S.players[1], put = (p, x, lane) => Object.assign(p, { x, lane, ly: lane, v: 0, st: 'run', cd: 0, deaf: 0, pass: 0, box: false, rank: 0 }), top = (p) => () => W(p.x, LY(p.ly), 0.5), bossAt = V(BX + 0.2, 1.05, 0); let t0 = 0;
+  const stage = (mode, sec) => { put(me, 3.2, 1); put(foe, 2.9, 2); put(S.players[2], 2.2, 0); put(S.players[3], 2.4, 3); S.laser = null; S.thrown.length = 0; S.arrived = 0; view.k = 0; S.t = 3; Object.assign(O, { mode, t0: S.t, end: S.t + sec, next: S.t + 0.1, beat: 0.3, twitch: 0 }); t0 = S.t; }, run = (f) => () => ({ run: f() ? 0.9 : 0 });
+  const scenes = (on) => [
+    { s: '휴대폰을 흔들면 달려요', set: () => stage('chop', 9), now: (t) => t > 1.7 && on(top(me)), input: only(me.kind, run(() => true)) },
+    { s: '칼질이 멈추면 주인이 돌아봐요. 멈춰요', set: () => stage('chop', 1.1), now: () => O.mode === 'look' && S.t - O.t0 > 0.2 && on(bossAt), input: only(me.kind, run(() => O.mode === 'chop')) },
+    { s: '돌아볼 때 움직이면 물건이 날아와요', set: () => stage('chop', 0.7), see: (e) => e.type === 'hit' && on(top(me)), input: only(me.kind, run(() => true)) },
+    { s: '상자를 쓰면 한 번은 안 걸려요', set: () => { stage('chop', 0.7); me.box = true; }, see: (e) => e.type === 'boxOff' && on(top(me)), input: only(me.kind, run(() => O.mode !== 'back')) },
+    { s: '때리면 옆 고양이가 휘청여요', set: () => stage('chop', 9), see: (e) => e.type === 'slap' && on(top(foe)), input: only(me.kind, () => ({ act: S.t - t0 > 0.8 && S.t - t0 < 0.9 })) },
+    { s: '생선가게에 가장 먼저 닿으면 이겨요', set: () => { stage('chop', 9); put(me, M.LEN - 0.75, 1); put(foe, M.LEN - 1.6, 2); put(S.players[2], M.LEN - 2.2, 0); put(S.players[3], M.LEN - 2.5, 3); }, see: (e) => e.type === 'goal' && on(top(me)), input: only(me.kind, run(() => true)) },
+  ];
   return {
-    draw, hud: () => ({ num: null }), over: (k) => (carry[k] ? 0.42 : S.players.find((p) => p.kind === k).box ? 0.12 : 0),
+    scenes, draw, hud: () => ({ num: null }), over: (k) => (carry[k] ? 0.42 : S.players.find((p) => p.kind === k).box ? 0.12 : 0),
     on(e) {
       const p = e.who && S.players.find((v) => v.kind === e.who), P3 = p && W(p.x, LY(p.ly), SIZE);
       if (e.type === 'chop') { A.cut = S.t; K.bits.add(V(BX + 0.62, 0.68, 0.04), 2, { c: '#ffd9d0', v: 0.5, up: 0.9, s: 0.02, d: 0.35 }); }
@@ -142,4 +154,4 @@ async function build(K) {
     },
   };
 }
-export const runMugungGame = (o) => runMini(o, { game: 'mugung', size: SIZE, rules: createMugung, bot: mugungBot, pad: 'lanes', build, buttons: (p, S) => [{ mode: 'hit', i: 'paw', left: Math.max(0, p.cd - S.t), of: M.CD }, { mode: 'run', i: 'run' }] });
+export const runMugungGame = (o) => runMini(o, { game: 'mugung', size: SIZE, rules: createMugung, bot: mugungBot, build, own: { name: 'lanes', state: (p, S) => [{ mode: 'hit', i: 'paw', t: '때리기', left: +Math.max(0, p.cd - S.t).toFixed(1), of: M.CD }, { mode: 'run', i: 'run', t: '달리기' }] } });

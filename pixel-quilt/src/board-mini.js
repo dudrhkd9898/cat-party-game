@@ -9,16 +9,23 @@ import { plain } from './half/cats.js';
 import { createRolePick } from './role-pick.js';
 import { INFO, closeDemo } from './mini-hud.js';
 import { loadSlot } from './slot-machine.js';
+import { OWN } from './own-pads.js';
 
 export const GAMES = [
   { v: 'potato', b: '뜨거운 군고구마', run: () => import('./potato-game.js').then((m) => m.runPotatoGame) },
   { v: 'raft', b: '바다 뗏목', run: () => import('./raft-game.js').then((m) => m.runRaftGame) },
   { v: 'bell', b: '방울 훔치기', run: () => import('./bell-game.js').then((m) => m.runBellGame) },
   { v: 'dog', b: '잠든 강아지의 간식', run: () => import('./dog-game.js').then((m) => m.runDogGame) },
+  { v: 'pull', b: '밀당 낚시터', run: () => import('./pull-game.js').then((m) => m.runPullGame) },
+  { v: 'mugung', b: '생선가게 무궁화꽃', run: () => import('./mugung-game.js').then((m) => m.runMugungGame) },
+  { v: 'dye', b: '어부 옷 염색하기', run: () => import('./dye-game.js').then((m) => m.runDyeGame) },
   { v: 'fish', b: '물고기 선별 기계', team: true, run: () => import('./fish-game.js').then((m) => m.runFishGame) },
   { v: 'boat', b: '종이배 개울 경주', team: true, run: () => import('./boat-game.js').then((m) => m.runBoatGame) },
   { v: 'fog', b: '안개 미로', team: true, run: () => import('./fog-game.js').then((m) => m.runFogGame) },
+  { v: 'grill', b: '생선 꼬치 굽기', team: true, run: () => import('./grill-game.js').then((m) => m.runGrillGame) },
+  { v: 'yarn', b: '털실 한 줄 등반', team: true, run: () => import('./yarn-game.js').then((m) => m.runYarnGame) },
   { v: 'hide', b: '덤불 숨바꼭질', king: true, run: () => import('./hide-game.js').then((m) => m.runHideGame) },
+  { v: 'catnip', b: '캣닙 밭 물풍선', king: true, run: () => import('./catnip-game.js').then((m) => m.runCatnipGame) },
 ];
 /** 게임을 고를 때 보이는 장면 사진(tools/ui/shots.py 가 바로 보기 화면을 찍어 만듦) */
 export const shot = (v) => `./mini/${v}.webp`;
@@ -29,12 +36,12 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
 export function createMinis(ctx) {
   const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId } = ctx;
-  let now = null, last = null; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
+  let now = null, last = null, hunted = null; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
   /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
   async function choose(only) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
     const { noTeam } = g.minigameInfo(), K = g.kingCheck(noTeam), hunt = K && (!noTeam || Math.random() < 0.5);      // 제단 앞에 고양이가 있는 라운드는 개인전과 왕 사냥이 반반, 2대2 없음
-    if (hunt) { say(`${pn(K.king)} 혼자 앞서가요`); await wait(1.6); say(''); card('왕 사냥', '셋이 힘을 모아 왕을 잡아요', '', { mid: true, img: shot('hide') }); await wait(2.4); card(null); return { game: GAMES.find((m) => m.king), king: K.king }; }
+    if (hunt) { const L = GAMES.filter((m) => m.king && m.v !== hunted), game = pick1(L); hunted = game.v; say(`${pn(K.king)} 혼자 앞서가요`); await wait(1.6); say(''); card(game.b, '왕 사냥', '', { mid: true, img: shot(game.v) }); await wait(2.4); card(null); return { game, king: K.king }; }
     const team = !noTeam && Math.random() < 0.5, fresh = (L) => (L.length > 1 ? L.filter((m) => m.v !== last) : L), game = pick1(fresh(GAMES.filter((m) => !m.king && !!m.team === team)));
     try {      // 룰렛 기계(slot-machine.js). 못 읽으면 아래의 카드 룰렛
       const slot = await loadSlot(); await slot.spin(tv.querySelector('#board'), { list: GAMES.filter((m) => !m.king && !(m.team && noTeam)), game, form: FORM, shot: (m) => shot(m.v), speed, before: tv.querySelector('#bsay') }); slot.hide(); return { game };
@@ -54,10 +61,10 @@ export function createMinis(ctx) {
     const who = (k) => (human(k) ? `${slotOf(k) + 1}P ${look[k].name}` : '컴퓨터');
     const show = (k, m) => push(slotOf(k), { mini: { id, ...m } });
     function how(k) {
-      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', ready: ready.has(k) };
+      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', blow: game.v === 'grill', own: !!info.own, ready: ready.has(k) }; if (!R && game.team) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)] });
       if (picker) Object.assign(m, { s: 'pick', team: info.teams[side(k)], tint: info.tints[side(k)], roles: R, pick: pick[k], lock: taken(k), mate: human(q) ? { b: who(q), pick: pick[q] } : null });
       else if (R) Object.assign(m, { lines: ['TV에서 두 가지 역할을 살펴봐요'], go: '넘기기' });
-      else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] }, mic: info.mic, sneak: info.sneak });
+      else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else if (info.hand) Object.assign(m, { lines: info.hand }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] }, mic: info.mic, sneak: info.sneak });
       show(k, m);
     }
     /** 역할 고르기 화면(role-pick.js): 시연을 다 봤거나 모두 넘기면 엶. 컴퓨터 고양이는 짝이 고르고 남은 쪽으로 */
@@ -78,11 +85,17 @@ export function createMinis(ctx) {
         begun = true; if (!info.roles) return {}; const out = {};
         teams.forEach((t, i) => { const V = info.roles[i].map((r) => r.v), [a, b] = t; let x = human(a) ? pick[a] : null, y = human(b) ? pick[b] : null; if (x && x === y) y = null; if (!x && !y) x = human(a) || human(b) ? pick1(V) : V[0]; x ??= V.find((v) => v !== y); y = V.find((v) => v !== x); out[a] = x; out[b] = y; }); return out;
       },
-      read(k) { const q = human(k) ? inp[slotOf(k)] : null; if (!q) return null; const r = take(q); if (live(k)) return r; Object.assign(q, zero()); return null; },
+      read(k) { const q = human(k) ? inp[slotOf(k)] : null; if (!q) return null; const r = take(q); if (live(k)) return r; for (const n in OWN) delete q[n]; Object.assign(q, zero()); return null; },
       /** 휴대폰 조작 화면. 버튼이 하는 일이 바뀔 때만 알림(다시 쓸 때까지는 휴대폰이 스스로 셈). o = {ctl 조작 종류, role 맡은 일} */
       button(k, list, o = {}) {
-        const at = list.map((b) => (b.left > 0.05 ? Math.round((clock() + b.left) * 5) : 0)), key = `${list.map((b) => b.mode + (b.hot ? '!' : '')).join()}|${o.ctl || ''}|${o.role || ''}`, was = sent[k], bz = rung[k]; if (was && was.key === key && at.every((t, i) => Math.abs(was.at[i] - t) < 2) && was.bz === bz) return;
-        const [btn, btn2] = list.map((b) => ({ t: info.btn[b.mode], cd: +(b.left || 0).toFixed(2), of: b.of || 1, hot: b.hot ?? b.mode === info.hot, hold: b.hold })), m = { s: 'play', btn, btn2, up: info.up, bz, drag: info.drag, ...o }; sent[k] = { key, at, bz, m }; show(k, { ...m, map: maps[k] });
+        const at = list.map((b) => (b.left > 0.05 ? Math.round((clock() + b.left) * 5) : 0)), key = `${list.map((b) => b.mode + (b.hot ? '!' : '') + (b.pole || '')).join()}|${o.ctl || ''}|${o.role || ''}`, was = sent[k], bz = rung[k]; if (was && was.key === key && at.every((t, i) => Math.abs(was.at[i] - t) < 2) && was.bz === bz) return;
+        const [btn, btn2] = list.map((b) => ({ t: info.btn[b.mode], cd: +(b.left || 0).toFixed(2), of: b.of || 1, hot: b.hot ?? b.mode === info.hot, hold: b.hold, pole: b.pole })), m = { s: 'play', btn, btn2, up: info.up, bz, drag: info.drag, ...o }; sent[k] = { key, at, bz, m }; show(k, { ...m, map: maps[k] });
+      },
+      /** 게임만의 조작판(own-pads.js): 화면은 처음과 역할·진동이 바뀔 때만, 상태 st 는 바뀔 때(1초에 14번까지)와 1초마다 sync 로 */
+      own(k, name, st, { role } = {}) {
+        if (!human(k)) return; const bz = rung[k], key = `${name}|${role || ''}`, t = performance.now(), j = JSON.stringify(st); let w = sent[k];
+        if (!w || w.key !== key || w.bz !== bz) { w = sent[k] = { key, bz, at: [], j, t, m: { s: 'play', ctl: 'own', own: name, st, bz, role, ...(game.team && { team: info.teams[side(k)], tint: info.tints[side(k)] }) } }; show(k, w.m); return; }
+        if (j !== w.j ? t - w.t > 70 : t - w.t > 1000) { w.j = j; w.t = t; net.sync?.(slotOf(k), { own: st }); }
       },
       /** 겨누기 맞추기 화면(boat-game.js). 휴대폰의 대답은 team.onCal(고양이, 메시지) */
       calibrate(k, i, again) { show(k, { s: 'cal', i, again, ctl: 'gun', role: '사수', btn: { t: '여기' } }); },
@@ -125,8 +138,9 @@ const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) :
 /** 휴대폰이 보낸 것(pad-mini.js 의 in · hit)을 입력에 더함. 조작이 아니면 false */
 export function feed(q, m) {
   if (m.t === 'in') { if ('vo' in m) q.vo = Math.max(0, num(m.vo, 1)); else if ('u' in m) { q.u = num(m.u, 1.6); q.v = num(m.v, 1.6); } else if ('ax' in m) { q.ax += num(m.ax, 3); q.ay += num(m.ay, 3); if ('el' in m) q.el = num(m.el, 1.2); } else { const x = num(m.x, 1), y = num(m.y, 1), l = Math.max(1, Math.hypot(x, y)); q.x = x / l; q.y = y / l; } return true; }
+  if (m.t === 'own') { for (const [k, v] of Object.entries(m.q || {})) { const w = OWN[k]; if (!w) continue; if (w === 'set') q[k] = typeof v === 'boolean' ? v : num(v, 4); else if (w === 'add') q[k] = (q[k] || 0) + num(v, 20); else q[k] = k === 'fling' ? String(v).slice(0, 24) : !!v; } return true; }
   if (m.t === 'hit') { if ('hold' in m) { q.hold = !!m.hold; if (m.hold) q.tap = true; } else if ('p' in m) q[m.n === 2 ? 'sR' : 'sL'] = num(m.p, 1); else q[m.sw ? 'swing' : m.n === 2 ? 'act2' : 'act'] = true; return true; }
   return false;
 }
 /** 꺼내 쓰기: 누름과 돌린 만큼은 한 번만 */
-export function take(q) { const r = { ...q }; Object.assign(q, { act: false, act2: false, swing: false, tap: false, ax: 0, ay: 0, sL: 0, sR: 0 }); return r; }
+export function take(q) { const r = { ...q }; Object.assign(q, { act: false, act2: false, swing: false, tap: false, ax: 0, ay: 0, sL: 0, sR: 0 }); for (const n in OWN) if (OWN[n] !== 'set' && n in q && n !== 'act' && n !== 'act2') delete q[n]; return r; }

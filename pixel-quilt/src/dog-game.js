@@ -115,4 +115,4 @@ async function build(K) {
     },
   };
 }
-export const runDogGame = (o) => runMini(o, { game: 'dog', size: SIZE, rules: createDog, bot: dogBot, pad: 'stick', build, buttons: (p, S) => [{ mode: 'hit', hold: true, i: 'paw', left: Math.max(0, p.cd - S.t), of: D.CD, hot: p.ch != null && S.t - p.ch >= D.CHARGE }] });
+export const runDogGame = (o) => runMini(o, { game: 'dog', size: SIZE, rules: createDog, bot: dogBot, build, buttons: (p, S) => [{ mode: 'hit', hold: true, i: 'paw', left: Math.max(0, p.cd - S.t), of: D.CD, hot: p.ch != null && S.t - p.ch >= D.CHARGE }] });
