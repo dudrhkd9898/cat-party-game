@@ -8,6 +8,7 @@
 // 좌표: 규칙의 (x, y) → three (x, 높이, -y)
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import * as THREE from 'three';
+import { crowd } from './half/cats.js';
 import { makeUniforms } from './camp-scene.js';
 import { dayColors, SEA_LOOK } from './raft-scene.js';
 import { plainAO } from './hide-scene.js';
@@ -132,6 +133,7 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
+  if (D.crowd) crowd(Object.values(K.cats).map((c) => c.doll.object), D.crowd);      // 고양이끼리 닿으면 몸이 밀림. 보이는 몸만
   view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); hint = mh?.tip; const flow = attract ? () => {} : createFlow(D.game, false), input = human ? PADS[D.own?.name || 'stick'](pad, LOOK[human].color, K) : null; if (!human && pad) pad.innerHTML = '';
   let phase = view.intro && !attract && !manual && (team.demo ? DEMO && team.scenes : !SEEN.has(D.game)) ? 'intro' : DEMO ? 'demo' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.own) return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };

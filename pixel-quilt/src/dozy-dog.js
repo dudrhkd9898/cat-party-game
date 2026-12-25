@@ -33,20 +33,20 @@ export function createDozyDog(scene, U, glb, { z0 = 3.47, rest = [[-1.5, 1.46], 
   const s = { lift: spring(), pitch: spring(), yaw: spring(0.1), roll: spring(0.05), eye: spring(), mouth: spring(), brow: spring(), ear: spring(), chest: spring(), lean: spring(), tag: spring(), gx: spring(), gy: spring() }; let slam = 9;
   const M = mesh.morphTargetDictionary, key = (list, u) => { let a = list[0]; for (const b of list) { if (u < b[0]) return lerp(a[1], b[1], smooth((u - a[0]) / (b[0] - a[0]))); a = b; } return a[1]; };
 
-  /** 한 순간. mode = sleep·wake·hunt·aim·back, u = 그 모드에서 지난 초, snore 코 고는 중(0~1 = 부푼 정도, 아니면 -1), paws = [{k 0·1, x, y}] 움직이는 발, D = 규칙의 값 */
-  function update(dt, T, { mode, u, snore = -1, paws = [], D }) {
+  /** 한 순간. mode = sleep·wake·hunt·aim·back, u = 그 모드에서 지난 초, stir 자는 동안 소리에 뒤척이는 정도 0~1(귀 쫑긋, 눈썹 꿈틀), snore 코 고는 중(0~1 = 부푼 정도, 아니면 -1), paws = [{k 0·1, x, y}] 움직이는 발, D = 규칙의 값 */
+  function update(dt, T, { mode, u, snore = -1, stir = 0, paws = [], D }) {
     const w = mode === 'wake' ? u / D.WAKE : 0, hunt = mode === 'hunt' || mode === 'aim', back = mode === 'back', tgt = paws[0], br = Math.sin(T * 1.55), deep = snore >= 0 ? 1 : 0;
     slam = back && u < 0.3 ? u : 9;
     // ── 얼굴 ──
     const eye = mode === 'wake' ? key([[0, 0], [0.16, -0.05], [0.34, 0.60], [0.48, 0.55], [0.57, 0.02], [0.66, 0.05], [0.76, 1.16], [1, 1.08]], w) : hunt ? (mode === 'aim' ? 0.9 : 1.08) : back ? key([[0, 0.9], [0.4, 0.8], [0.62, 0.22], [0.72, 0.34], [0.95, 0]], u / D.BACK) : 0;
     const mouth = mode === 'wake' ? key([[0, 0.05], [0.2, 0], [0.5, 0.1], [0.8, 0.28], [1, 0.16]], w) : mode === 'hunt' ? 0.2 : mode === 'aim' ? 0.42 : back ? 0.5 * (1 - clamp01(u / 0.45)) : deep ? 0.06 + 0.26 * smooth(snore) : 0.03 + 0.03 * br;
-    s.eye.to(eye, dt, mode === 'wake' ? 26 : 13, 0.9); s.mouth.to(mouth, dt, 14, 0.8); s.brow.to(hunt ? 1 : mode === 'wake' ? key([[0, 0], [0.3, 0.5], [0.6, 0.2], [0.8, 0.9]], w) : 0, dt, 12, 0.7);
+    s.eye.to(eye, dt, mode === 'wake' ? 26 : 13, 0.9); s.mouth.to(mouth, dt, 14, 0.8); s.brow.to(hunt ? 1 : mode === 'wake' ? key([[0, 0], [0.3, 0.5], [0.6, 0.2], [0.8, 0.9]], w) : 0.75 * smooth((stir - 0.6) / 0.3) * Math.max(0, Math.sin(T * 2.6)) ** 3, dt, 12, 0.7);
     mesh.morphTargetInfluences[M.eyes] = clamp(s.eye.v, 0, 1.2); mesh.morphTargetInfluences[M.mouth] = clamp01(s.mouth.v);
     // ── 머리: 깰 때 먼저 움찔 낮아졌다가 들림. 쫓을 때는 발 쪽을 봄 ──
     const face = tgt ? Math.atan2(tgt.x, 2.6 - tgt.y) : 0, side0 = tgt ? (tgt.k ? 1 : -1) : 0;
     const lift = mode === 'wake' ? key([[0, 0], [0.18, -0.07], [0.42, 0.02], [0.56, -0.02], [0.78, 0.18], [1, 0.12]], w) : mode === 'hunt' ? 0.11 : mode === 'aim' ? (u / D.AIM < 0.78 ? 0.18 : 0.0) : back ? 0.09 * (1 - smooth(u / D.BACK * 1.15)) - (slam < 0.3 ? 0.10 * Math.sin(slam / 0.3 * Math.PI) : 0) : 0.016 * br + (deep ? 0.05 * smooth(snore) : 0);
     s.lift.to(lift, dt, mode === 'aim' || slam < 0.3 ? 17 : 10, 0.62); s.pitch.to(-s.lift.v * 0.55 + (hunt || (mode === 'wake' && w > 0.6) ? -0.10 : 0), dt, 12, 0.8); s.yaw.to(hunt || (back && u < 0.4) ? face * 0.42 : mode === 'wake' ? 0 : 0.10, dt, 6, 0.8); s.roll.to(hunt ? -0.05 * side0 : mode === 'wake' ? 0 : 0.05 + (deep ? 0.02 * smooth(snore) : 0), dt, 6, 0.8);
-    s.chest.to((mode === 'sleep' ? 0.5 * br + deep * 0.9 * snore : hunt ? 1.2 : 0.4), dt, 7, 0.9); s.lean.to(hunt ? side0 : 0, dt, 6, 0.8); s.ear.to(hunt || (mode === 'wake' && w > 0.6) ? 1 : mode === 'wake' && w > 0.12 && w < 0.3 ? 0.45 : 0, dt, 11, 0.42); s.tag.to(-s.lift.d * 0.5 - s.yaw.d * 0.2, dt, 9, 0.22);
+    s.chest.to((mode === 'sleep' ? 0.5 * br + deep * 0.9 * snore : hunt ? 1.2 : 0.4), dt, 7, 0.9); s.lean.to(hunt ? side0 : 0, dt, 6, 0.8); s.ear.to(hunt || (mode === 'wake' && w > 0.6) ? 1 : mode === 'wake' && w > 0.12 && w < 0.3 ? 0.45 : mode === 'sleep' ? 0.8 * smooth((stir - 0.35) / 0.4) * (0.65 + 0.35 * Math.sin(T * 1.9)) : 0, dt, 11, 0.42); s.tag.to(-s.lift.d * 0.5 - s.yaw.d * 0.2, dt, 9, 0.22);
     const L = s.lift.v, C = s.chest.v;
     turn('chest', -L * 0.10, 0, s.lean.v * 0.035, s.lean.v * -0.03, C * 0.012 + Math.max(0, L) * 0.16 - DROP, 0); B.chest.scale.setScalar(1 + 0.010 * C);
     turn('neck', s.pitch.v * 0.4, s.yaw.v * 0.3, s.roll.v * 0.3, 0, L * 0.30, L * 0.05); turn('head', s.pitch.v * 0.6 - 0.14, s.yaw.v * 0.7, s.roll.v * 0.7, 0, L * 0.50, Math.max(0, L) * 0.10); turn('tag', s.tag.v - 1.32 + Math.max(0, L) * 1.6, 0, s.tag.v * 0.4, 0, 0.13, 0.10);

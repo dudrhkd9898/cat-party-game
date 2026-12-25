@@ -1,1 +1,0 @@
-export{t as CAT_FILES,n as CAT_Q,r as DOLL_KINDS,i as HALF_ON,a as loadDollRig,o as makeFeltDoll}from"./felt-doll-B05wSnrC.js";

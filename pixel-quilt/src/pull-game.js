@@ -135,4 +135,4 @@ async function build(K) {
     },
   };
 }
-export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, rules: createPull, bot: pullBot, build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', pole: p.pole, left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });
+export const runPullGame = (o) => runMini(o, { game: 'pull', size: SIZE, crowd: 1.9, rules: createPull, bot: pullBot, build, buttons: (p, S) => [{ mode: 'flip', i: 'magnet', pole: p.pole, left: Math.max(0, p.flipT + P.FLIP_CD - S.t), of: P.FLIP_CD }] });

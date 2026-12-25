@@ -9,6 +9,7 @@ import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
+import { crowd } from './half/cats.js';
 import { createPotato, potatoBot, POTATO } from './game/potato-rules.js';
 import { buildMap, applyLight } from './map-view.js';
 import { buildCamp, placeGameCam, PITCH } from './camp-scene.js';
@@ -137,6 +138,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     if (k === human) { mark = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.07, 4), new THREE.MeshBasicMaterial({ color: '#ffe27a' })); mark.rotation.x = Math.PI; scene.add(mark); }
     cats[k] = { ...c, ring, mark, outT: -9, ghosted: false };
   }
+  crowd(kinds.map((k) => cats[k].object));      // 닿으면 몸이 밀림(보이는 몸만)
   let S = 1;
   { const c = cats[kinds[0]]; c.object.position.set(0, 0, 0); c.poseMix([['Idle_Loop', 0, 1]]); c.object.updateMatrixWorld(true); const h = c.tall || new THREE.Box3().setFromObject(c.object).getSize(V(0, 0, 0)).y; S = 0.4 / h; }
   /** 탈락한 고양이를 반투명 유령으로 */
@@ -151,9 +153,9 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       });
       o.userData.mat0 = o.material; o.material = Array.isArray(o.material) ? ms : ms[0]; o.castShadow = false;
     });
-    c.ghosted = true;
+    c.ghosted = c.object.ghost = true;
   }
-  function unGhost(c) { c.object.traverse((o) => { if (o.userData.mat0) { o.material = o.userData.mat0; o.userData.mat0 = null; o.castShadow = true; } }); c.ghosted = false; c.outT = -9; }
+  function unGhost(c) { c.object.traverse((o) => { if (o.userData.mat0) { o.material = o.userData.mat0; o.userData.mat0 = null; o.castShadow = true; } }); c.ghosted = c.object.ghost = false; c.outT = -9; }
   // ---------- 효과 ----------
   const fx = [];
   function burst(x, y, h, color, n = 8, size = 0.025, spread = 0.4, up = 0.8) {
