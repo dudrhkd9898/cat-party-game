@@ -88,6 +88,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const potShadow = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), shadowMat);
   potShadow.rotation.x = -Math.PI / 2; potShadow.visible = false; scene.add(potShadow);
   // 빗나간 고구마의 3초 타이머(바닥에 줄어드는 빨간 부채꼴)
+  // 빗나간 고구마가 터질 때 같이 맞는 자리: 던진 고양이 둘레의 옅은 원
+  const zone = new THREE.Mesh(new THREE.CircleGeometry(POTATO.BLAST_R, 48), new THREE.MeshBasicMaterial({ color: '#ff5a2b', transparent: true, opacity: 0.2, depthWrite: false })); zone.rotation.x = -Math.PI / 2; zone.visible = false; scene.add(zone);
   const timer = new THREE.Mesh(pieGeo(0.13, 0.19, 1), new THREE.MeshBasicMaterial({ color: '#ff3b2b', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
   timer.rotation.x = -Math.PI / 2; timer.visible = false; scene.add(timer);
   // 텐트 문 앞: 1초 기다리는 동안 차오르는 고리
@@ -271,7 +273,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const SC = createScenes(team, [
     { s: '뜨거운 고구마가 아무에게나 날아와요', set: () => { G.S.nextPotAt = G.S.t + 0.4; }, now: calm, see: (e) => e.type === 'give' && onCat(e.who) },
     { s: '버튼을 누르거나 휘둘러서 던져요', now: calm, see: (e) => e.type === 'throw' && onCat(e.who), max: 8 },
-    { s: '빗나가면 나에게 돌아와 터져요', now: () => { calm(); const h = holder(); if (h) { const o = G.S.players.filter((q) => q !== h && q.alive), a = Math.atan2(o.reduce((s, q) => s + q.y, 0) / o.length - h.y, o.reduce((s, q) => s + q.x, 0) / o.length - h.x); h.face = a + Math.PI; } }, input: (k, q) => { const h = holder(); return h?.kind === k ? { x: Math.cos(h.face) * 0.2, y: Math.sin(h.face) * 0.2, act: G.S.t - h.holdT > POTATO.HOLD_MIN + 0.1 } : q; }, see: (e) => e.type === 'miss' && on(e.x, e.y, 0.1), max: 8 },
+    { s: '빗나가면 나에게 돌아와 터져요. 옆에 있으면 같이 터져요', now: () => { calm(); const h = holder(); if (h) { const o = G.S.players.filter((q) => q !== h && q.alive), a = Math.atan2(o.reduce((s, q) => s + q.y, 0) / o.length - h.y, o.reduce((s, q) => s + q.x, 0) / o.length - h.x); h.face = a + Math.PI; } }, input: (k, q) => { const h = holder(); return h?.kind === k ? { x: Math.cos(h.face) * 0.2, y: Math.sin(h.face) * 0.2, act: G.S.t - h.holdT > POTATO.HOLD_MIN + 0.1 } : q; }, see: (e) => e.type === 'miss' && on(e.x, e.y, 0.1), max: 8 },
     { s: '끝까지 남으면 1등', set: () => { const p = G.S.pot; if (p && p.state !== 'miss') p.fuse = G.S.t - p.born + 1.6; }, see: (e) => e.type === 'boom' && on(e.x, e.y) },
   ]);
   const hudHTML = () => {
@@ -311,9 +313,10 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       if (e.type === 'palletDown') { if (e.who === human) pop('판자 쿵! 길을 막았다', '#fff'); }
       if (e.type === 'palletHit') { shakeT = G.S.t; shakeK = 1; burst(e.x, e.y, 0.15, '#e8c49a', 8, 0.025, 0.3); if (e.who === human) pop('판자에 깔렸다! 어질…', '#fff'); }
       if (e.type === 'palletUp') { const b = G.S.pallets[e.i]; puff(b.x, b.y, 0.2, '#fff6ee', 5, 0.04); }
-      if (e.type === 'boom') { const f = fxOf(scene), o = W(e.x, e.y, 0.25); f.impact(o, 0.8, 1.6, '#ffb347'); f.puff(W(e.x, e.y, 0.1), 12, 0.7, { k: 1.5, c: '#6b5648' }); f.stones(o, 8, 0.6, { c: '#7a4a2a' });
+      if (e.type === 'boom' && e.how === 'blast') { const f = fxOf(scene); f.impact(W(e.x, e.y, 0.25), 0.5, 1.1, '#ffb347'); f.puff(W(e.x, e.y, 0.1), 6, 0.4, { k: 1.1, c: '#6b5648' }); burst(e.x, e.y, 0.25, '#ff5a2b', 8, 0.025, 0.45, 0.9); cats[e.who].outT = G.S.t; pop(`${NAMES[e.who]}도 같이 펑!`, HOT); }
+      else if (e.type === 'boom') { const f = fxOf(scene), o = W(e.x, e.y, 0.25); f.impact(o, 0.8, 1.6, '#ffb347'); f.puff(W(e.x, e.y, 0.1), 12, 0.7, { k: 1.5, c: '#6b5648' }); f.stones(o, 8, 0.6, { c: '#7a4a2a' });
         burst(e.x, e.y, 0.25, '#ffd04a', 14, 0.035, 0.7, 1.2); burst(e.x, e.y, 0.25, '#ff5a2b', 10, 0.03, 0.6, 1.0); burst(e.x, e.y, 0.25, '#3a2a20', 12, 0.03, 0.5, 0.8);
-        ringFx(e.x, e.y, 0.1, 0.9, HOT, 0.5); shakeT = G.S.t; shakeK = 1; flash = nowMs;
+        ringFx(e.x, e.y, 0.1, e.how === 'miss' ? POTATO.BLAST_R : 0.9, HOT, 0.5); shakeT = G.S.t; shakeK = 1; flash = nowMs;
         cats[e.who].outT = G.S.t;
         pop(`펑!! ${NAMES[e.who]} 탈락 → 👻`, HOT);
       }
@@ -385,7 +388,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       }
       // ---- 군고구마 ----
       const pt = G.S.pot;
-      potObj.visible = !!pt; potShadow.visible = false; timer.visible = false;
+      potObj.visible = !!pt; potShadow.visible = false; timer.visible = false; zone.visible = false;
       if (pt) {
         const heat = pt.state === 'spawn' ? 0 : clamp01((St - pt.born) / pt.fuse);
         const locked = POTATO.LOCK > 0 && pt.state === 'held' && G.potTimeLeft(pt) < POTATO.LOCK;
@@ -397,6 +400,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           { const qm = (St - pt.missT) / POTATO.MISS_T, hop = POTATO.MISS_HOP / POTATO.MISS_T; h = qm < hop ? 0.07 + 0.25 * Math.sin(Math.PI * qm / hop) : 0.07 + 0.23 * clamp01((qm - hop) / (1 - hop)) ** 2; }
           const left = clamp01(1 - (St - pt.missT) / POTATO.MISS_T);
           timer.visible = true; timer.geometry.dispose(); timer.geometry = pieGeo(0.13, 0.19, left);
+          const th = P(pt.thrower); if (th && !th.hidden) { zone.visible = true; zone.position.copy(W(th.x, th.y, 0.018)); zone.material.opacity = 0.16 + 0.16 * (1 - left); }      // 같이 맞는 자리
           timer.position.copy(W(pt.x, pt.y, 0.02)); timer.material.opacity = 0.6 + 0.35 * Math.abs(Math.sin(nowMs / (left < 0.35 ? 60 : 140)));
         }
         potObj.position.copy(W(pt.x, pt.y, h));

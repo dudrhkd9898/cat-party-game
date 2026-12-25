@@ -3,7 +3,8 @@
 // - 새 군고구마는 모닥불에서 펑 튀어나와 무작위 한 마리 머리 위로(0.9초, 그동안 시간 안 감). 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
 // - 냥!(또는 휘두르기): 들고 있으면 보는 쪽으로 던짐. 앞쪽 가까운 고양이 쪽으로 조금 휨. **벽·물건·고양이에 부딪힐 때까지 날아감**(거리 제한 없음).
 //   고양이에 맞으면 그 고양이가 받음. **못 맞히면(벽·물건에 부딪힘) 바닥에 떨어지며 2초 타이머가 켜지고, 무조건 던진 고양이에게
-//   돌아가는데 딱 2초에 도착해 도착하자마자 펑**(가는 길에 다른 고양이가 받지 않음). → 던지기는 확실한 순간이나 마지막 발악으로만.
+//   돌아가는데 딱 2초에 도착해 도착하자마자 펑**(가는 길에 다른 고양이가 받지 않음, 그동안은 원래 심지가 다 타도 안 터짐).
+//   (2026-12-25 사용자) 그때 던진 고양이 바로 옆(BLAST_R 안)에 있던 고양이도 같이 탈락. 등수는 던진 고양이가 가장 아래, 그다음 가까운 순서. 모두 맞으면 가장 멀리 있던 한 마리는 남음. → 던지기는 확실한 순간이나 마지막 발악으로만.
 // - 받은 뒤 1.5초는 못 던짐. (터지기 3초 전 달라붙기는 2026-12-19 뺌)
 // - 들고 있는 고양이가 조금 더 빠름(1.25 대 1.15 m/s): 쫓아가면 따라잡을 수 있게.
 // - 안 들고 있으면 냥! = 앞으로 돌진(부딪힌 고양이는 밀려남). 건네받는 순간 두 고양이가 서로 살짝 튕겨 나감(비비기 방지, 움직임은 바로 됨).
@@ -23,9 +24,10 @@ export const POTATO = {
   R: 0.12,
   SPEED: 1.15, HOLD_SPEED: 1.25, ACCEL: 10, FRICTION: 6,
   FUSE_MIN: 11, FUSE_MAX: 18, HOLD_MIN: 1.5, LOCK: 0,          // 받은 뒤 못 던지는 시간 (LOCK = 터지기 전 못 던지는 시간, 0 = 없음)
-  THROW_V: 3.4, HOME: 2.4, HOME_CONE: 1.0, HOME_RANGE: 2.6, THROWER_SAFE: 0.3,
+  THROW_V: 2.72, HOME: 2.4, HOME_CONE: 1.0, HOME_RANGE: 2.6, THROWER_SAFE: 0.3,
   CATCH_R: 0.08,
   MISS_T: 2.0, MISS_HOP: 0.35,                                  // 빗나감: 2초 동안 던진 고양이에게 돌아가 도착하자마자 펑 (처음 0.35초는 제자리에서 통 튐)
+  BLAST_R: 0.45,                                                // 빗나간 고구마가 던진 고양이에게서 터질 때 같이 맞는 거리(몸 가운데끼리, 고양이 몸 지름 0.24)
   DASH_T: 0.35, DASH_CD: 2.0, DASH_SPEED: 2.7,
   PUSH_V: 2.16, PUSH_STUN: 0.35,          // 돌진에 맞으면 밀림(2026-12-25 사용자: 조금 더, 1.8 → 2.16)
   PASS_V: 2.6, PASS_R: 1.0,                                    // 건네받을 때 튕김: 1m 안이면 서로 밀려남
@@ -120,6 +122,12 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     ev({ type: 'boom', who: victim.kind, x: S.pot ? S.pot.x : victim.x, y: S.pot ? S.pot.y : victim.y, held: how === 'held', how });
     S.pot = null; S.nextPotAt = S.t + POTATO.GAP;
     if (alive().length <= 1) { S.over = true; ev({ type: 'over', winner: alive()[0]?.kind }); }
+  }
+  /** 빗나간 고구마: 던진 고양이가 터지고, 바로 옆 고양이도 가까운 순서로 같이 탈락(한 마리는 꼭 남음) */
+  function blast(th) {
+    const near = th.hidden ? [] : alive().filter((q) => q !== th && !q.hidden).map((q) => [Math.hypot(q.x - th.x, q.y - th.y), q]).filter((a) => a[0] < POTATO.BLAST_R).sort((a, b) => a[0] - b[0]);
+    die(th, 'miss');
+    for (const [, q] of near) { if (S.over) break; die(q, 'blast'); }
   }
   function sparkSpot() {
     for (let i = 0; i < 40; i++) {
@@ -299,10 +307,10 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
       const th = P(pt.thrower), q = Math.min(1, (S.t - pt.missT) / POTATO.MISS_T);
       const k = Math.max(0, (q - POTATO.MISS_HOP / POTATO.MISS_T) / (1 - POTATO.MISS_HOP / POTATO.MISS_T)), e = k * k * (3 - 2 * k);
       pt.x = pt.mx + (th.x - pt.mx) * e; pt.y = pt.my + (th.y - pt.my) * e; pt.stuck = q >= 1;
-      if (q >= 1) { die(th, 'miss'); return; }
+      if (q >= 1) { blast(th); return; }
     }
     // ---- 펑! (심지가 다 탐) ----
-    if (S.pot && S.t - pt.born >= pt.fuse) {
+    if (S.pot && pt.state !== 'miss' && S.t - pt.born >= pt.fuse) {
       if (pt.state === 'held') die(P(pt.holder), 'held');
       else die(P(pt.thrower) || alive()[0], pt.state);
     }
@@ -402,7 +410,12 @@ export function potatoBot(G, kind, mem, B = POTATO_BOT) {
   }
   // 안 들고 있음: 위협에서 멀어짐 + 테두리·불똥 피하기 + 가끔 텐트로 빠져나가기
   let fx = 0, fy = 0;
-  const threat = pot && (pot.state === 'held' || pot.state === 'fly' || pot.state === 'spawn') ? pot : null;
+  const doom = pot && pot.state === 'miss' ? S.players.find((q) => q.kind === pot.thrower) : null;
+  if (doom === p && others.length) {      // 곧 터짐: 혼자 가지 않게 가장 가까운 고양이에게 붙음
+    const q = others.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? a : b)), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
+    out.x = dx / d; out.y = dy / d; return out;
+  }
+  const threat = doom ? (doom !== p && Math.hypot(doom.x - p.x, doom.y - p.y) < 1.2 ? { state: 'doom', x: doom.x, y: doom.y } : null) : pot && (pot.state === 'held' || pot.state === 'fly' || pot.state === 'spawn') ? pot : null;
   if (threat) {
     const tx = threat.x, ty = threat.y, d = Math.hypot(p.x - tx, p.y - ty) || 0.01;
     const w = threat.state === 'fly' ? 1.4 : 1;
