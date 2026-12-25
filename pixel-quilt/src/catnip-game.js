@@ -97,6 +97,7 @@ async function build(K) {
     draw, hud: (p) => ({ num: p.king ? null : p.score, alive: p.st !== 'down' }), holder: () => king.kind, over: (k) => (S.players.find((p) => p.kind === k).bag ? 0.32 : 0),
     on(e) {
       const p = e.who && who(e.who);
+      if (e.type === 'gold') K.tip('gold', 'leaf', '황금 캣닙은 3개로 쳐요', '#f0a81e'); if (e.type === 'flood') K.tip('flood', 'drop', '물에 잠긴 곳에서는 느려져요', '#4fb3e8');
       if (e.type === 'throw' || e.type === 'throwBig') { thr = K.t; K.dash(king.kind, { dir: -Math.PI / 2, k: e.type === 'throwBig' ? 0.8 : 0.45, wind: 0.05, ghosts: 0, lines: false, dust: false }); if (e.type === 'throwBig') { K.pop(at(king, 1.1), K.icon('balloon'), '#ff9ccb'); for (const o of S.players) if (!o.king) K.feel(o.kind, 'wow', 1.2); } }
       if (e.type === 'burst' || e.type === 'burstBig') { const s = e.type === 'burstBig' ? 2.1 : 1; wetBits(W(e.x, e.y, 0.1), s > 1 ? 46 : 16, s > 1 ? 1.5 : 1); splat(e.x, e.y, s > 1 ? 2.5 : 1.05); if (s > 1) K.shake(2); }
       if (e.type === 'soak') { K.feel(e.who, 'wow', 0.9, true); K.feel(king.kind, 'smug', 1.2); K.buzz(e.who, 180); K.shake(0.6); wetBits(at(p, 0.35), 10, 0.9); } if (e.type === 'slip') { K.feel(e.who, 'fluster', 0.8); K.buzz(e.who, 40); }

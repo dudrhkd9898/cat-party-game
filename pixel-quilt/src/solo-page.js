@@ -11,6 +11,7 @@ import { createLand, LAND_CSS } from './land.js';
 import { soloPad } from './solo-pad.js';
 import { askMotion } from './senses.js';
 import { shot } from './board-mini.js';
+import { INFO } from './mini-hud.js';
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const CSS = `
 html, body { margin: 0; height: 100%; background: #2a2348; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -31,6 +32,11 @@ body.phone #pad .kpad .bs button:nth-child(2) { width: 28cqh; right: calc(var(--
 /* 줄 옮기는 게임: 왼손 = 왼쪽·오른쪽 줄, 오른손 = 큰 버튼 달리기 + 옆에 때리기 */
 body.phone #pad .kpad .ud button { right: auto; left: calc(var(--side) + 33cqh); width: 31cqh; } body.phone #pad .kpad .ud button:first-child { left: var(--side); }
 body.phone #pad .kpad.lanes .bs button:nth-child(1) { width: 30cqh; right: calc(var(--side) + 39cqh); bottom: calc(var(--low) + 9cqh); } body.phone #pad .kpad.lanes .bs button:nth-child(2) { width: 37cqh; right: var(--side); bottom: var(--low); }
+#pad .menu h2 { margin: 0; font: 400 25px/1.2 'Kedu', 'Jua', sans-serif; text-wrap: balance; } #pad .menu .goal { color: #ffd44c; font-size: 18px; line-height: 1.35; }
+/* 휴대폰: 이름과 구경하기를 한 줄에, 고양이도 한 줄에 놓아 안내 글까지 한 화면에 들어가게. 그래도 넘치면(작은 휴대폰) 아래가 흐려져서 더 있다는 것을 알림 */
+body.phone #pad:has(.menu) { width: clamp(300px, 52cqw, 480px); padding: 12px 16px; } body.phone #pad .menu { gap: 7px; font-size: 15px; line-height: 1.38; } body.phone #pad .menu h2 { font-size: 22px; padding-right: 104px; } body.phone #pad .menu .goal { font-size: 16px; } body.phone #pad .menu .res { font-size: 16px; }
+body.phone #pad .menu button { min-height: 42px; font-size: 17px; border-radius: 13px; padding: 0 4px; } body.phone #pad .menu .g { grid-template-columns: repeat(var(--n, 4), 1fr); gap: 7px; } body.phone #pad .menu .head { position: relative; } body.phone #pad .menu .head .sub { position: absolute; right: 0; top: 50%; margin-top: -19px; width: 96px; min-height: 36px; font-size: 16px; }
+#pad .menu .head { display: grid; gap: 10px; } #pad:has(.menu).more { -webkit-mask: linear-gradient(#000 calc(100% - 46px), #0003); mask: linear-gradient(#000 calc(100% - 46px), #0003); }
 #pad .menu .g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #pad .menu .sub { background: #5d5390; }
 body.classic #view .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 body.classic.playing #view { position: absolute; inset: 0; isolation: isolate; z-index: 0; }
@@ -47,7 +53,9 @@ export async function soloPage({ game, run, how, keys, roles = null, king = fals
   }, base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
   if (classic && (Q.has('watch') || Q.has('still'))) { watching(true); for (;;) await run(old(null, null)); }
   if (Q.has('watch') || Q.has('still')) { if (!Q.has('pad')) watching(true); for (;;) { const me = Q.get('me') ? kinds[+Q.get('me')] : null, P = pairs(me); await run({ ...base, ...P, human: me, team: team(P) }); } }
-  const menu = (last) => `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`;
+  /** 고르는 화면: 이름 · 이기는 방법 · 고양이(또는 역할) · 안내 */
+  const watchB = '<button data-a="watch" class="sub">구경하기</button>', menu = (last) => { const L = roles || K.map(([k, b, c]) => ({ v: k, b, c })), N = INFO[game]; return `<div class="menu"><div class="head"><h2>${N.name}</h2>${phone ? watchB : ''}</div>${last ? `<p class="res">${last}</p>` : ''}${N.goal ? `<p class="goal">${mix(N.goal)}</p>` : ''}<div class="g" style="--n:${L.length}">${L.map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div>${phone ? '' : watchB}${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`; };
+  const more = () => pad.classList.toggle('more', !!pad.querySelector('.menu') && pad.scrollHeight - pad.clientHeight - pad.scrollTop > 6); pad.addEventListener('scroll', more); new ResizeObserver(more).observe(pad); new MutationObserver(more).observe(pad, { childList: true });
   const pressed = () => new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; full(); askMotion(); ok(b.dataset.a); } }; });
   let last = ''; const words = (r, me) => (Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.win ? (me ? (r.win.includes(me) ? '우리 팀이 이겼어요' : '상대 팀이 이겼어요') : '') : r && 'kingWin' in r && !r.text ? (r.kingWin ? '왕이 이겼어요' : '사냥꾼이 이겼어요') : r?.text || '');
   if (classic) document.body.classList.add('classic');

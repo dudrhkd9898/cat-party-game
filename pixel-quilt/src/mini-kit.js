@@ -95,14 +95,14 @@ function createBits(scene, max = 240) {
   };
 }
 
-const SEEN = new Set();      // 컷신은 게임마다 처음 한 번만
+const TOLD = new Set(), SEEN = new Set();      // 컷신은 게임마다 처음 한 번만
 export async function runMini(o, D) {
   const { host, pad = null, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, dur, manual = false, attract = false, team } = o, LOOK = team.look, info = INFO[D.game], DEMO = !!team.demo && !o.again && !attract;      // DEMO = 말판에서 할 때의 시연(다 보면 같은 게임을 again 으로 다시 부름)
   if (!document.getElementById('mkcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mkcss', textContent: CSS }));
   const G = D.rules(kinds, { seed, dur, human, ...o.extra }), S = G.S, mem = {}, wrap = document.createElement('div'); wrap.className = 'mk'; host.append(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; wrap.append(renderer.domElement);
   const scene = new THREE.Scene(), U = makeUniforms(), mat = propMaterial(U), pace = createPace(() => fit()), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), lens = new THREE.PerspectiveCamera(46, 1, 0.1, 400), bits = createBits(scene), dizzy = createDizzy(scene, S.players.length), tmp = new THREE.Vector3(); plainAO(U); dayColors(U); U.uHorizon.value = 3;
-  let cam = ortho, asp = 1, view = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [];
+  let cam = ortho, asp = 1, view = null, hint = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [];
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
@@ -162,6 +162,8 @@ export async function runMini(o, D) {
     /** 세계의 자리에서 글(숫자와 그림)이 톡 튀어나와 사라짐 */
     pop(at, html, color = '#fff') { const v = K.screen(at), e = document.createElement('div'); e.className = 'kpop'; e.style.cssText = `left:${(v.x * 50 + 50).toFixed(1)}%;top:${(50 - v.y * 50).toFixed(1)}%;--c:${color}`; e.innerHTML = html; wrap.append(e); setTimeout(() => e.remove(), 950); },
     num, icon,
+    /** 처음 나오는 것을 그림과 짧은 글로 알림(2026-12-25 사용자). 켜 둔 동안 한 가지에 한 번만, 저절로 도는 판과 시연에서는 안 나옴. key 이름, name 그림, color 그림 바탕색 */
+    tip(key, name, text, color) { const k = `${D.game}.${key}`; if (attract || phase !== 'go' || TOLD.has(k)) return; TOLD.add(k); hint?.(name, text, color); },
     /** 세계의 자리 → 화면 자리(-1~1). 화면을 나눠 그리는 게임은 view.screen 이 정함 */
     screen(at) { return view?.screen ? view.screen(tmp.copy(at)) : tmp.copy(at).project(cam); },
     /** 물속을 비추는 그림에서 뺄 것(물에 안 닿는 것: 두 번 그리지 않게). 고양이는 g.userData.wet 이면 그대로 */
@@ -169,7 +171,7 @@ export async function runMini(o, D) {
     /** 그 고양이의 휴대폰을 울림 */
     buzz(kind, z) { if (kind === human) { try { navigator.vibrate?.(z); } catch { /* 없음 */ } } else if (LOOK[kind].slot != null) team.buzz(kind, Array.isArray(z) ? z[0] : z); },
   };
-  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
+  view = await D.build(K); const mh = attract ? null : createMiniHud(wrap, team, kinds, { zoom: 1.5, ...D.hud, demo: DEMO }), SC = DEMO && view.scenes ? createScenes(team, view.scenes((at) => () => { const v = K.screen(typeof at === 'function' ? at() : at); return frac(v); })) : null; K.flash = (n) => mh?.flash(n); hint = mh?.tip; const flow = attract ? () => {} : createFlow(D.game, false), input = human ? (D.input || createInput)(pad, D.input ? LOOK[human].color : D.pad || 'stick', D.input ? K : LOOK[human].color) : null; if (!human && pad) pad.innerHTML = '';
   let phase = view.intro && !attract && !manual && !team.demo && !SEEN.has(D.game) ? 'intro' : DEMO ? 'demo' : 'count', introT = 0, skip = false; const off = [], cut = (e) => { if (phase === 'intro' && introT > 0.4) { skip = true; e.preventDefault?.(); } }; if (phase === 'intro') { SEEN.add(D.game); wrap.classList.add('intro'); for (const n of ['pointerdown', 'keydown']) { addEventListener(n, cut, true); off.push(() => removeEventListener(n, cut, true)); } } let now = performance.now(), t0 = now, last = now, acc = 0, endAt = 0, result = null, first = true;
   const rot = (q) => { if (!K.yaw || D.pad === 'lanes') return q; const b = rad(K.yaw), c = Math.cos(b), s = Math.sin(b), x = q.x; q.x = x * c - q.y * s; q.y = x * s + q.y * c; return q; };
   /** 휴대폰에서 온 조작(말판). 톡 누른 것은 눌렀다 뗀 것이 한꺼번에 와도 놓치지 않음(tap) */

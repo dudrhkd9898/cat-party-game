@@ -29,7 +29,7 @@ const AT = { blow: [-0.98, -0.14, 0, -0.16], turn: [1.13, -0.10, STEP, Math.PI +
 const CSS = `
 .gr { position: absolute; inset: 0; pointer-events: none; } .mk.intro .gr { display: none; }
 .gr .tm { position: absolute; top: 3cqh; transform: translateX(-50%); display: flex; align-items: center; gap: .5cqw; padding: .5cqw 1.7cqw .45cqw 1.3cqw; border: .32cqw solid #fff; border-radius: 9cqw; background: linear-gradient(#fff5, #fff0 60%), var(--c); box-shadow: 0 0 0 .18cqw color-mix(in srgb, var(--c) 55%, #3a1a50), 0 .5cqw 0 .18cqw color-mix(in srgb, var(--c) 55%, #3a1a50); color: #fff; font: 400 max(22px, 3.3cqw)/1 'Kedu', 'Jua', sans-serif; } .gr .tm .ic { width: max(20px, 3cqw); height: max(20px, 3cqw); color: #ffd23f; stroke-width: 0; } @container (min-width: 0) { .gr .bar { position: absolute; left: 0; right: 0; top: 50%; height: .7cqw; margin-top: -.35cqw; background: #fff6df; box-shadow: 0 0 0 max(1px, .13cqw) #a8794f; transform: scaleX(var(--u, 0)); } }
-.mk.grs .mh .top { top: 50cqh; transform: translate(-50%, -50%); } .gr .tm u { text-decoration: none; min-width: 1.4em; text-align: center; }
+.mk.grs .mh .top { top: 50cqh; transform: translate(-50%, -50%); } .gr .tm u { text-decoration: none; min-width: 1.4em; text-align: center; } .gr .tm small { font-size: .72em; margin-right: .25em; white-space: nowrap; } .gr .tm em { font-size: .56em; font-style: normal; padding: .32em .7em .26em; border-radius: 9em; background: #fff6df; color: #5a3427; white-space: nowrap; }
 /* 조작판: 부는 쪽 = 큰 불기 버튼(누르고 있기, 또는 마이크) + 물 / 돌리는 쪽 = 위아래로 문지르는 굴림대 + 올리기. 갈매기가 오면 큰 흔들기 버튼 */
 .gpad { height: 100%; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: center; justify-items: center; } .gpad [hidden] { display: none !important; }
 #pad .gpad button { position: relative; aspect-ratio: 1; width: 100%; max-width: 170px; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; touch-action: none; overflow: hidden; color: #5a3427; --k: #ffe0ad; --d: #c98f5a; background: radial-gradient(58% 42% at 34% 20%, #fffc 0, #fff0 100%), radial-gradient(120% 105% at 40% 18%, color-mix(in srgb, var(--k) 70%, #fff) 30%, var(--k) 100%); box-shadow: inset 0 -.3em .5em color-mix(in srgb, var(--d) 50%, #0000), inset 0 .2em .3em #fffa, 0 5px 0 var(--d), 0 9px 12px #0003; font: 24px/1 'Kedu', 'Jua', sans-serif; }
@@ -117,7 +117,7 @@ void main() { float n = n3(vP * 17.0 + vec3(0.0, -uT * 0.35, 0.0)), g = smoothst
   const perch = (i) => V(T[i].x0 + sitX, RACK_H + 0.035, -RACK_Y + 0.02), lens = [0, 1].map(() => new THREE.PerspectiveCamera(30, 1, 0.1, 400)); let split = 0, overAt = 0; const zoom = [0, 0]; let low = 0; const WIDE = { eye: V(0, 2.6, 8.7), at: V(0, 1.02, 0), T: Math.tan(13.8 * Math.PI / 180) }, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), mx = new THREE.Matrix4(), UPV = V(0, 1, 0);
 
   // ───────── 글상자 ─────────
-  const el = document.createElement('div'); el.className = 'gr'; el.hidden = !!K.o.attract; el.innerHTML = S.teams.map((g, i) => `<div class="tm" style="--c:${tint[i]}">${icon('star')}<u></u></div>`).join('') + '<div class="bar"></div>'; K.wrap.append(el); const tm = [...el.querySelectorAll('.tm')], nums = tm.map((e) => e.querySelector('u')), tmp = V(0, 0, 0), mouth = V(0, 0, 0);
+  const el = document.createElement('div'); el.className = 'gr'; el.hidden = !!K.o.attract; el.innerHTML = S.teams.map((g, i) => `<div class="tm" style="--c:${tint[i]}"><small>${INFO.grill.teams[i]}</small>${icon('star')}<u></u>${K.human && g.kinds.includes(K.human) ? '<em>우리 팀</em>' : ''}</div>`).join('') + '<div class="bar"></div>'; K.wrap.append(el); const tm = [...el.querySelectorAll('.tm')], nums = tm.map((e) => e.querySelector('u')), tmp = V(0, 0, 0), mouth = V(0, 0, 0);
   const home = (p) => { const [x, y, h, f] = AT[p.role]; return [T[p.team].x0 + x, y, h, f]; }, prev = {}; let swapT = 0;
 
   function draw(dt) {
@@ -171,14 +171,14 @@ void main() { float n = n3(vP * 17.0 + vec3(0.0, -uT * 0.35, 0.0)), g = smoothst
       const yc = lerp((i ? -1 : 1) * T0 / 2, 0, split), yh = lerp(T0 / 2, T1, split), xh = yh * 2 * K.asp; c.projectionMatrix.makePerspective(-xh * n, xh * n, (yc + yh) * n, (yc - yh) * n, n, 400); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); c.updateMatrixWorld(true);
     });
     K.chase({ eye: WIDE.eye.toArray(), at: WIDE.at.toArray(), fov: 27.6 }); sky.follow(K.cam); el.style.setProperty('--u', split.toFixed(3)); K.wrap.classList.toggle('grs', split > 0.5);
-    tm.forEach((e, i) => { const v = tmp.set(T[i].x0, 1.7, -RACK_Y).project(K.cam); e.style.left = `${lerp(v.x * 50 + 50, 8.5, split).toFixed(2)}%`; e.style.top = `${lerp(3, i ? 53 : 3, split).toFixed(2)}cqh`; });
+    tm.forEach((e, i) => { const v = tmp.set(T[i].x0, 1.7, -RACK_Y).project(K.cam); e.style.left = `${lerp(v.x * 50 + 50, 1.4, split).toFixed(2)}%`; e.style.transform = `translateX(${(-50 * (1 - split)).toFixed(1)}%)`; e.style.top = `${lerp(3, i ? 53 : 3, split).toFixed(2)}cqh`; });
   }
   const views = () => (split < 0.001 ? null : lens.map((cam, i) => ({ cam, y: i / 2, h: 0.5, pre() { sky.follow(cam); K.U.uCamDir.value.copy(cam.getWorldDirection(tmp)); seat(i); } })));
   /** 나뉜 화면에서의 자리: 왼쪽 화덕(x < 0) = 위 */
   function screen(v) { if (split < 0.001) return v.project(K.cam); const i = v.x < 0 ? 0 : 1; v.project(lens[i]); v.y = v.y / 2 + (i ? -0.5 : 0.5); return v; }
 
   function on(e) {
-    const s = T[e.team];
+    const s = T[e.team]; if (e.type === 'next' && e.king) K.tip('king', 'fish', '황금 참치는 점수가 두 배예요', '#f0a81e');
     if (e.type === 'water') s.waterAt = K.t; else if (e.type === 'raw') { s.rawAt = K.t; K.buzz(e.who, 60); } else if (e.type === 'gasp') K.feel(e.who, 'fluster', 0.9);
     else if (e.type === 'spark') { K.bits.add(V(s.x0, 0.55, 0.1), 9, { c: '#ff8a2a', v: 0.55, up: 1.7, s: 0.024, d: 0.6, g: 2.4, star: true }); sparkAt[e.team] = K.t; for (const k of S.teams[e.team].kinds) K.feel(k, 'wow', 0.6); }
     else if (e.type === 'take') { const c = S.teams[e.team].kinds; K.dash(e.who, { k: 0.5, wind: 0.06, ghosts: 0, lines: false, dust: false }); if (e.q === 3) K.fx.pop(V(s.x0, SPIT + 0.1, 0.1), 14, 0.8, { c: ['#ffd23f', '#fff3b0', '#ff9d5a'], s: 0.03, up: 2.6 }); K.pop(V(s.x0, SPIT + 0.34, 0.1), `${K.num(e.pts ? `+${e.pts}` : '0')}`, e.q === 3 ? '#ffd23f' : e.q ? '#ffffff' : '#c9b8c4'); if (e.q === 3) { for (const k of c) K.feel(k, 'joy', 1.2); K.bits.add(V(s.x0, SPIT, 0.1), 10, { c: '#ffe27a', v: 0.8, up: 1.5, s: 0.03, d: 0.6, star: true }); } else if (!e.q) for (const k of c) K.feel(k, 'sad', 1.2); K.buzz(e.who, 40); }
