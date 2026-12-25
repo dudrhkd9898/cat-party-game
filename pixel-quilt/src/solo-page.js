@@ -34,17 +34,17 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
 const phone = Q.has('phone') || matchMedia('(pointer: coarse)').matches; if (phone) { document.body.classList.add('phone'); createLand(document.body).append($('wrap')); }
 /** 안드로이드: 누를 때 전체 화면 + 가로 고정. 아이폰은 막혀 있어 돌려 그린 화면을 옆으로 쥐면 됨 */
 function full() { const E = document.documentElement, turn = () => window.screen.orientation?.lock?.('landscape').catch(() => {}); if (!phone) return; if (document.fullscreenElement) turn(); else E.requestFullscreen?.({ navigationUI: 'hide' }).then(turn).catch(() => {}); }
-/** o = {game INFO 이름, run 게임 함수, how 짧은 안내 [글…], keys 컴퓨터 조작 글, roles 고양이 대신 맡을 역할을 고르는 게임 [{v, b, c}], king 왕 사냥} */
-export async function soloPage({ game, run, how, keys, roles = null, king = false }) {
+/** o = {game INFO 이름, run 게임 함수, how 짧은 안내 [글…], keys 컴퓨터 조작 글, roles 고양이 대신 맡을 역할을 고르는 게임 [{v, b, c}], king 왕 사냥, teams 2대2(짝은 무작위)} */
+export async function soloPage({ game, run, how, keys, roles = null, king = false, teams = false }) {
   const K = CATS.slice(0, 4), kinds = K.map((c) => c[0]), pad = $('pad'), fabrics = createFabrics(), rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true, kinds }); $('loading').remove(); window.__ready = true;
-  const team = () => soloTeam(game, { kinds, king: king ? kinds[0] : null }), base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
-  if (Q.has('watch') || Q.has('still')) { if (!Q.has('pad')) watching(true); for (;;) await run({ ...base, human: Q.get('me') ? kinds[+Q.get('me')] : null, team: team() }); }
+  const pairs = (me) => { if (!teams) return {}; const L = kinds.filter((k) => k !== me).sort(() => (Q.has('seed') ? 0 : Math.random() - 0.5)); if (me) L.unshift(me); const T = [[L[0], L[1]], [L[2], L[3]]]; if (me && Math.random() < 0.5) T.reverse(); return { teams: T, extra: { teams: T } }; }, team = (P = {}) => soloTeam(game, { kinds, king: king ? kinds[0] : null, ...(P.teams && { teams: P.teams }) }), base = { host: $('view'), pad, kinds, rig, fabrics, seed: Q.has('seed') ? +Q.get('seed') : undefined, dur: Q.has('dur') ? +Q.get('dur') : undefined, manual: Q.has('still') };
+  if (Q.has('watch') || Q.has('still')) { if (!Q.has('pad')) watching(true); for (;;) { const me = Q.get('me') ? kinds[+Q.get('me')] : null, P = pairs(me); await run({ ...base, ...P, human: me, team: team(P) }); } }
   let last = '';
   for (;;) {
-    const back = team(); (async () => { for (;;) await run({ ...base, human: null, pad: null, attract: true, team: back }); })();      // 고르는 동안 뒤에서 저절로 도는 판(소리 없음)
+    const BP = pairs(null), back = team(BP); (async () => { for (;;) await run({ ...base, ...BP, human: null, pad: null, attract: true, team: back }); })();      // 고르는 동안 뒤에서 저절로 도는 판(소리 없음)
     pad.innerHTML = `<div class="menu">${last ? `<p class="res">${last}</p>` : ''}<div class="g">${(roles || K.map(([k, b, c]) => ({ v: k, b, c }))).map((r) => `<button data-a="${r.v}" style="background:${r.c}">${r.b}</button>`).join('')}</div><button data-a="watch" class="sub">구경하기</button>${how.map((h) => `<p>${mix(h)}</p>`).join('')}${phone ? '' : `<p>${keys}</p>`}</div>`;
     const a = await new Promise((ok) => { pad.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { pad.onclick = null; full(); ok(b.dataset.a); } }; }); try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch { /* 센서 없음 */ }
-    back.stop = true; await new Promise((ok) => setTimeout(ok, 60)); watching(a === 'watch'); const me = a === 'watch' ? null : roles ? kinds[roles.find((r) => r.v === a).i] : a, r = await run({ ...base, human: me, team: team() }); watching(false);
-    last = Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.text || '';
+    back.stop = true; await new Promise((ok) => setTimeout(ok, 60)); watching(a === 'watch'); const me = a === 'watch' ? null : roles ? kinds[roles.find((r) => r.v === a).i] : a, P = pairs(me), r = await run({ ...base, ...P, human: me, team: team(P) }); watching(false);
+    last = Array.isArray(r) ? (me ? `${r.indexOf(me) + 1}등이에요` : '') : r?.win ? (me ? (r.win.includes(me) ? '우리 팀이 이겼어요' : '상대 팀이 이겼어요') : '') : r?.text || '';
   }
 }

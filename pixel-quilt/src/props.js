@@ -4,7 +4,7 @@ import { loadGLB } from './load-glb.js';
 import { clayMaterial } from './clay-look.js';
 export async function loadProps(set, base = window.PROPS_BASE || './props/') {
   const g = await loadGLB(window[`PROPS_${set.toUpperCase()}`] || `${base}${set}.glb`), out = {}; g.scene.updateMatrixWorld(true);
-  g.scene.traverse((m) => { if (m.isMesh) { const q = m.geometry.clone(); q.applyMatrix4(m.matrixWorld); q.computeBoundingBox(); out[(m.name || m.parent.name).replace(/\.\d+$/, '')] = q; } }); return out;
+  g.scene.traverse((m) => { if (m.isMesh) { const q = m.geometry.clone(), p = q.attributes.position; if (!(p.array instanceof Float32Array)) { const f = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) f.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); q.setAttribute('position', new THREE.BufferAttribute(f, 3)); } /* 압축한 자리는 ±1 밖을 못 담음 */ q.applyMatrix4(m.matrixWorld); q.computeBoundingBox(); out[(m.name || m.parent.name).replace(/\.\d+$/, '')] = q; } }); return out;
 }
 /** 소품 재질 하나(모든 소품이 같이 씀). U = camp-scene.js makeUniforms(). rim = 가장자리 밝기 */
 export function propMaterial(U, { rim = 0.32, color = '#fff2e4' } = {}) {

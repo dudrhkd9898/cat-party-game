@@ -42,6 +42,10 @@ const T = {
   dye: {
     want: v('turn', 0.7), pour: v('water-shot', 0.3), drip: v('land', 0.22), stir: v('swish', 0.35), full: v('fail', 0.25), dip: () => { sfx('stretch', { v: 0.4 }); sfx('splash', { v: 0.6, d: 0.35 }); sfx('appear-up', { v: 0.5, d: 1.05 }); }, fling: v('swish', 0.6), plop: (e) => sfx(e.hit ? 'splash' : 'land', { v: e.hit ? 0.6 : 0.4 }), score: () => { for (let i = 0; i < 4; i++) sfx('get', { v: 0.45, d: 0.15 + i * 0.25, r: 0.9 + i * 0.08 }); sfx('crown2', { v: 0.6, d: 1.25 }); },
   },
+  grill: {
+    puff: v('cloud', 0.55), gasp: v('fail', 0.3), water: () => { sfx('splash', { v: 0.5 }); sfx('swish', { v: 0.5, d: 0.08, r: 0.7 }); }, spark: v('hit-soft', 0.4, { r: 1.3 }), burn: v('fail', 0.22), raw: v('flop', 0.45), next: (e) => { sfx('land', { v: 0.6 }); if (e.king) sfx('turn', { v: 0.8, d: 0.1 }); },
+    take: (e) => { sfx('swish', { v: 0.5 }); if (e.q) { sfx('get', { v: e.q === 3 ? 0.8 : 0.45, d: 0.4, r: e.q === 3 ? 1.05 : 0.9 }); if (e.king) sfx('crown2', { v: 0.7, d: 0.5 }); } else sfx('fail', { v: 0.5, d: 0.4 }); }, swap: () => { sfx('lever'); sfx('swish', { d: 0.3 }); }, swapped: v('go', 0.5), gull: v('swish', 0.6), sit: v('land', 0.7), shoo: v('shake', 0.6), flee: v('appear-up', 0.6), steal: () => { sfx('swish', { v: 0.9 }); sfx('fail', { v: 0.6, d: 0.15 }); },
+  },
   pull: {
     flip: v('tap', 0.8), burst: (e) => sfx(e.k > 0.55 ? 'hit-hard' : 'hit-soft', { v: 0.4 + 0.5 * e.k }), catch: (e) => { sfx('get', { v: 0.3 + e.v * 0.07, r: 0.9 + e.v * 0.05 }); }, fall: () => { sfx('fall', { v: 0.8 }); sfx('splash', { d: 0.45 }); }, back: v('appear-up', 0.6), pick: v('get', 0.6), crab: 'appear-up', crabFlip: v('tap', 0.4, { r: 0.7 }),
     tideWarn: v('wave', 0.7), tide: 'wave', king: () => { sfx('splash'); sfx('turn', { d: 0.3, v: 0.8 }); }, kingGot: () => { sfx('splash'); sfx('crown3', { d: 0.15 }); }, shoalGo: v('splash', 0.25),
@@ -58,10 +62,10 @@ export function bellWave(w, S) {
   const k = p.sneak ? 0.45 : 1; sfx('step', { v: k }); if (!p.bells || (walk[w.by] = !walk[w.by])) return; sfx('bell-jingle', { v: 0.8 * k }); if (p.bells > 2) sfx('bell-jingle', { v: 0.45 * k, d: 0.07 }); if (p.bells > 5) sfx('bell-jingle', { v: 0.35 * k, d: 0.15 });
 }
 /** 게임이 도는 동안 깔리는 소리: 종이배 물, 군고구마 장작. 바람(폭풍, 노을)과 밤 풀벌레는 그때의 사건이 켬. off = 게임이 끝났거나 닫힘 */
-export const miniLoop = (game, on) => { const n = { boat: 'water', potato: 'fire' }[game]; if (n) loop(n, on ? 1 : 0); else if (!on) { loop('wind', 0); loop('night', 0); } };
+export const miniLoop = (game, on) => { const n = { boat: 'water', potato: 'fire', grill: 'fire' }[game]; if (n) loop(n, on ? 1 : 0); else if (!on) { loop('wind', 0); loop('night', 0); } };
 /** 셋·둘·하나, 시작, 남은 10초 째깍, 끝. 화면을 그릴 때마다 불러도 바뀐 순간에만 남. solo = 단독 시험 페이지(여러 명이면 등수는 mini-hud.js 가 북소리 뒤에) */
 export function createFlow(game, solo) {
   let was = ''; const once = (k, f) => { if (was !== k) { was = k; f(); } };
-  return (phase, { count, left } = {}) => { if (!was && game === 'potato' && phase !== 'end') miniLoop(game, true);      // 장작은 시연부터 끝까지
+  return (phase, { count, left } = {}) => { if (!was && (game === 'potato' || game === 'grill') && phase !== 'end') miniLoop(game, true);      // 장작은 시연부터 끝까지
     if (phase === 'count') once(`n${count}`, () => sfx('count')); else if (phase === 'end') once('end', () => { sfx('end'); if (game !== 'boat') miniLoop(game, false); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; sfx('go'); miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
 }
