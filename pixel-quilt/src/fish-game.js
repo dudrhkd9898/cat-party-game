@@ -428,7 +428,7 @@ export async function runFishGame(o) {
             miniSfx('fish', e, M.S); if (team && !DEMO) onTeam(e); SC?.on(e);
             const tray = e.team != null ? machines[e.team].tray : null;
             if (e.type === 'press') pressFx[e.who] = nowMs;
-            if (e.type === 'hop') { for (const k of teams[e.team]) cats[k].cat.doll.dash?.({ dir: W(0, 0, 1), air: true, k: 0.5, wind: 0.02, ghosts: 0, lines: false, dust: false }); const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
+            if (e.type === 'hop') { for (const k of teams[e.team]) cats[k].cat.doll.dash?.({ dir: W(0, 0, 1), air: true, k: 0.5, wind: 0.02, lines: false, dust: false }); const b = M.S.trays[e.team].fish; if (b) ringFx(tray, W(b.x, b.y, 0.01), 0.04, 0.2, '#ffffff', 0.35); toast(e.team, '톡!'); hopFlash[e.team] = nowMs; }
             if (e.type === 'land') burst(tray, W(e.x, e.y, 0.02), '#dddddd', 4, 0.012, 0.15);
             { const n = { catch: 'joy', fall: 'sad', wrong: 'wow' }[e.type]; if (n) for (const k of teams[e.team]) cats[k].cat.doll.feel?.(n, 2.2); }
             if (e.type === 'fall') { fxOf(scene).pop(out(tray, e.x, e.y, 0.05), 10, 0.5, { c: ['#ffffff', '#a9dcf2'], s: 0.035 }); LK.bossSee(e.team, false); burst(tray, W(e.x, e.y, 0.02), '#333333', 8, 0.016, 0.2); toast(e.team, '퐁당… 바다로', '#9ab4ff'); if (me && e.team === me.team) shakeT = M.S.t; }

@@ -4,7 +4,7 @@
 // 진짜 TV + 휴대폰에서는 왕 휴대폰에만 왕 위치가 보이고, 사냥꾼 휴대폰은 가까울수록 진동. 혼자 시험(한 화면)에서는
 // 내가 왕이면 숨은 내 자리를 반투명 표시로, 내가 사냥꾼이면 가까움 막대 + 진동(되는 기기만)으로 알려 줌.
 // runHideGame()은 말판(board-game.js)에서도 불러 씀: 끝나면 결과(왕 승리 여부, 사냥꾼 찾은 순)를 돌려줌.
-import { fxOf, juiceLook } from './juice.js';
+import { fxOf, juiceLook, createStop, HIT } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
@@ -196,7 +196,7 @@ export async function runHideGame(o) {
     }
   }
   const wobble = new Map(), goneT = new Map();   // goneT: 칸 판에서 사라진 덤불이 사라지기 시작한 때
-  let shakeT = -9, stop = 0, popText = null; const slam = new Map();   // stop: 맞힌 순간 모두 잠깐 멈춤(초) · slam: 망치에 눌린 덤불
+  let shakeT = -9, popText = null; const stop = createStop(), slam = new Map();   // stop: 맞힌 순간 모두 잠깐 멈춤(juice.js HIT.strong) · slam: 망치에 눌린 덤불
   const pop = (text, ms = 1300) => { if (mh) { mh.pop(text); return; } popText = { text, at: performance.now(), ms }; };
   // ---------- 조작 ----------
   const input = { fire: false };
@@ -274,7 +274,7 @@ export async function runHideGame(o) {
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
       if (phase === 'go' || phase === 'demo') {
-        const held = Math.min(stop, dt); stop -= held; acc += (SC ? SC.tick(dt) : dt) * (1 - held / Math.max(dt, 1e-6));
+        acc += stop.take(SC ? SC.tick(dt) : dt);
         while (acc >= 1 / 60) {
           if (SC?.hold) { acc = 0; break; }
           acc -= 1 / 60;
@@ -293,12 +293,12 @@ export async function runHideGame(o) {
           G.step(1 / 60, inputs);
           for (const e of G.S.events) {
             miniSfx('hide', e, G.S); SC?.on(e);
-            if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, [120, 60, 120]); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
+            if (team && !DEMO) { if (e.type === 'find') { team.buzz(king, HIT.strong.buzz); team.buzz(e.who, [40, 30, 80]); } if (e.type === 'tired') team.buzz(e.who, 150); }
             if (e.type === 'tired' && e.who === human) pop('탈진!', 900);
             if (e.type === 'bonk') bonkFx(e);
             if (e.type === 'rustle') { wobble.set(e.bush, G.S.t); if (e.leaf) bits(e.x, e.y, BUSH_H, 4, 0.3, 0.25); }
             if (e.type === 'meow') { ringFx(e.x, e.y, e.r * 0.3, e.r, 1.2, 0.9); pop('🐭 찍~', 1100); }
-            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; stop = 0.07; foundT = G.S.t; if (LK) { cats[G.S.players[0].kind].cat.doll.feel?.('wow', 1.4); cats[e.who]?.cat.doll.feel?.('joy', 1.8); } pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
+            if (e.type === 'find') { bits(e.x, e.y, 0.2, 12, 0.95, 0.5); shakeT = G.S.t; stop.hit(HIT.strong.stop); foundT = G.S.t; if (LK) { cats[G.S.players[0].kind].cat.doll.feel?.('wow', 1.4); cats[e.who]?.cat.doll.feel?.('joy', 1.8); } pop(`🔨 ${NAMES[e.who]} 찾았다! ${e.n}/${HIDE.FINDS}`, 1500); }
             if (e.type === 'phase') mh?.flash(e.phase === 'sunset' ? 'dusk' : 'moon');
             if (e.type === 'phase') pop(e.phase === 'sunset' ? (L.grid ? '🌇 노을: 단풍 든 덤불이 바람에 하나둘 사라져요' : '🌇 노을: 바람에 낙엽이 덤불을 덮어요') : (L.grid ? '🌙 밤: 바람은 계속, 랜턴과 반딧불이로 찾아요' : '🌙 밤: 큰 바람이 낙엽을 날리고 랜턴만 보여요'), 2000);
             if (e.type === 'gust') { windSweep(e.clear); for (const i of e.gone || []) { const m = L.mounds[i]; goneT.set(i, G.S.t); bits(m.x, m.y, BUSH_H, 10, 0.42, 0.35, 1.2); } }
@@ -341,7 +341,7 @@ export async function runHideGame(o) {
         c.g.position.copy(W(p.x, p.y, lift)); c.g.rotation.y = p.face;
         const show = p.king ? G.kingShown() || (amKing && !p.hidden) : true;
         c.g.visible = show;
-        if (p.king) { const h = G.S.t - foundT, y = h < 0 || h > 0.8 ? 1 : h < 0.001 || stop > 0 ? 0.28 : 1 - 0.72 * Math.exp(-9 * h) * Math.cos(h * 26); c.body.scale.set(1 + (1 - y) * 0.7, y, 1 + (1 - y) * 0.7); c.body.position.y = h >= 0 && h < 0.12 ? topAt(p.x, p.y) * (1 - h / 0.12) : 0; }
+        if (p.king) { const h = G.S.t - foundT, y = h < 0 || h > 0.8 ? 1 : h < 0.001 || stop.on ? 0.18 : 1 - 0.82 * Math.exp(-7 * h) * Math.cos(h * 24); c.body.scale.set(1 + (1 - y) * 0.7, y, 1 + (1 - y) * 0.7); c.body.position.y = h >= 0 && h < 0.12 ? topAt(p.x, p.y) * (1 - h / 0.12) : 0; }      // 납작 → 튀어오름(lift)
         c.body.rotation.x = p.daze > 0 ? Math.sin(nowMs / 60) * 0.15 : p.exh > 0 ? 0.35 + Math.sin(nowMs / 90) * 0.06 : 0;   // 탈진: 앞으로 숙이고 헐떡임
         if (c.ham) {
           // 뿅망치(2026-12-24 사용자): 세워서 납작한 면으로 침. 번쩍 들며 살짝 커짐 → 규칙이 맞힌 순간(HAM_WIND)에 쾅 → 아주 잠깐 멈춤 STICK → 머리가 또잉또잉(눌렸다 늘었다) → 다시 둘러멤
@@ -357,7 +357,6 @@ export async function runHideGame(o) {
           }
           // ang·piv 는 화면 세계의 기울기와 손 높이: 몸이 기울어도 머리가 딱 칠 자리(HAM_REACH)에 닿게 되돌려 놓음
           const hx = fwd * (HIDE.HAM_REACH - HAM_L * (1 + (BIG - 1) * 0.45) * Math.cos(HAM_HIT)), cl = Math.cos(lean), sl = Math.sin(lean); c.ham.rotation.z = ang - lean; c.ham.position.set(hx * cl + piv * sl, piv * cl - hx * sl, 0); const wide = 1 + (big - 1) * 0.45; c.hamHead.scale.set(wide, big * (1 + 0.45 * flat), big * (1 - flat)).multiplyScalar(c.hamS); c.body.rotation.z = lean; if (c.cat) c.cat.root.scale.y = 1 - 0.12 * sq;
-          if (ht > T1 * 0.4 && hb < 0.02) { const h = c.hamHead; c.g.updateMatrixWorld(true); c.trB ??= new THREE.Object3D(); c.trB.position.copy(new THREE.Box3().setFromObject(h).getCenter(new THREE.Vector3())); c.trB.updateMatrixWorld(); fxOf(scene).trail(c.trB, 0.07, '#ff8f8a', { every: 0.012, a: 0.4, d: 0.2 }); }      // 망치 머리의 잔상
           const aim = aims[p.kind]; aim.visible = ht >= 0 && ht < HIDE.HAM_WIND;
           if (aim.visible) aim.position.copy(W(p.x + Math.cos(p.face) * HIDE.HAM_REACH, p.y + Math.sin(p.face) * HIDE.HAM_REACH, (c.base || 0) + 0.012));
         }
@@ -381,7 +380,7 @@ export async function runHideGame(o) {
         if (phase === 'go' && gap && nowMs - lastBuzz > gap) { lastBuzz = nowMs; try { navigator.vibrate?.(20 + nv * 60); } catch {} }
       }
       for (let i = fx.length - 1; i >= 0; i--) { const fe = fx[i], q = (G.S.t - fe.t0) / fe.dur; if (q >= 1) { scene.remove(fe.mesh); fx.splice(i, 1); } else fe.update(q, G.S.t - fe.t0); }
-      placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4));
+      placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4) * HIT.strong.shake);
       renderer.render(scene, cam);
       if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
       flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });

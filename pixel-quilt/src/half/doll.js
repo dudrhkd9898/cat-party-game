@@ -8,8 +8,8 @@ import { start as startPhysics, add, rigOf, body, World, S, DT, V, lerp, clamp, 
 import { poseOf, HOLD, blend, raise, lean } from './poses.js';
 import { Face, bones as faceBones, keys as faceKeys } from './face.js';
 import { Drawn, LOOK, loadDrawn, paint, still, moved as redraw } from './drawn.js';
-import { MODELS, TALL, TINT, idOf, isPic, plain } from './cats.js';
-import { Dash, bend, fxOf, rootOf } from '../juice.js';
+import { MODELS, TALL, idOf, isPic, plain } from './cats.js';
+import { Dash, Squash, bend, fxOf, rootOf } from '../juice.js';
 import { loadGLB } from '../load-glb.js';
 import { performance as game } from '../pause.js';      // 잠깐 멈추면 고양이도 멈춤
 
@@ -87,20 +87,21 @@ class HalfDoll extends THREE.Group {
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
     const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; const q = clamp(dt, 0, .12); this.advance(q); this.juice(q, n); }
-    this.show(); if (this.ds) { const x = this.ds.matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); if (this.jb?.after.length) { for (const f of this.jb.after) f(); this.jb.after.length = 0; } this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
+    this.show(); if (this.ds || this.sq) { const x = (this.sq || this.ds).matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
   }
   // ───────── 손맛(juice.js) ─────────
-  /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines·ghosts 끄거나 수} */
+  /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines 끄기} */
   dash(o = {}) { this.ds = new Dash(o); this.top = 0; }
-  /** 맞음: {dir 밀리는 쪽, k 세기}. 널브러지지 않아도 몸이 기우뚱하고 부딪힌 자리에 빛줄기 */
-  hit({ dir = null, k = 1 } = {}) { this.wantHit = { dir, k }; }
+  /** 맞음: {dir 밀리는 쪽, k 세기, hold 납작한 채 버티는 초, down 위에서 눌림}. 몸이 찌그러졌다 튕기고 기우뚱, 부딪힌 자리에 빛줄기 */
+  hit({ dir = null, k = 1, hold = .05, down = false } = {}) { this.wantHit = { dir, k, hold, down }; }
   juice(dt, now) {
-    const b = (this.jb ??= { wp: V(), fwd: V(0, 0, 1), shown: V(), after: [], skin: this.skin, tint: TINT[plain(this.model)] }); b.wp.copy(this.wp); b.shown.copy(this.wp); b.fwd.set(Math.sin(this.yaw || 0), 0, Math.cos(this.yaw || 0)); const H = b.H = TALL * this.s, R = (this.jr = this.parent ? rootOf(this) : null); if (!R?.isScene) { this.ds = null; return; }
+    const b = (this.jb ??= { wp: V(), fwd: V(0, 0, 1), shown: V() }); b.wp.copy(this.wp); b.shown.copy(this.wp); b.fwd.set(Math.sin(this.yaw || 0), 0, Math.cos(this.yaw || 0)); const H = b.H = TALL * this.s, R = (this.jr = this.parent ? rootOf(this) : null); if (!R?.isScene) { this.ds = this.sq = null; return; }
     const F = fxOf(R), c = this.c, fly = this.m.fly && c.mode === 'code', limp = c.mode !== 'code'; F.tick(now);
-    if (this.wantHit) { const { dir, k } = this.wantHit; this.wantHit = null; F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
-    if (limp && !this.wasLimp && !this.soft) { F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, 1.15); this.ds = new Dash({ k: .7, wind: .05, lines: false, ghosts: 4, dust: false, back: 0 }); } this.wasLimp = limp;
+    if (this.wantHit) { const { dir, k, hold, down } = this.wantHit; this.wantHit = null; this.sq = new Squash({ dir: dir && dir.clone().setY(0).normalize(), k, hold, down }); this.wasLimp = limp; F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
+    if (limp && !this.wasLimp && !this.soft) { F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, 1.15); this.ds = new Dash({ k: .7, wind: .05, lines: false, dust: false, back: 0 }); } this.wasLimp = limp;
     if (fly && !this.wasFly && !this.ds) F.puff(this.wp, 3, H, { k: .55 }); if (!fly && this.wasFly && !limp) { F.puff(this.wp, 7, H, { k: .8 }); F.stones(this.wp, 2, H, { k: .6 }); } this.wasFly = fly;
     { const v = this.m.v; if (v > 2.3 && !fly && !limp && !this.ds && F.look.steps && Math.abs(this.m.vy) < .4) { if (now - (this.stepT || 0) > .19 || now < this.stepT) { this.stepT = now; F.puff(this.wp.clone().addScaledVector(b.fwd, -H * .12), 1, H, { dir: b.fwd.clone().negate(), k: .5, up: .35 }); } } }      // 달리는 발밑의 작은 먼지
+    if (this.sq?.step(dt)) this.sq = null;
     if (this.ds) { const v = this.m.v; this.top = Math.max(this.top, v); if (this.ds.step(dt, F, b, H)) { if (this.ds.dust && !fly && !limp && v < this.top * .55 && this.top > 1.5) F.puff(this.wp, 4, H, { dir: b.fwd, k: .6 }); this.ds = null; } }
   }
   advance(dt) {

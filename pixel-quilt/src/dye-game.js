@@ -163,7 +163,7 @@ async function build(K) {
       const i = e.who ? S.players.findIndex((p) => p.kind === e.who) : -1, o = i >= 0 ? at(i) : null;
       if (e.type === 'want') { want.querySelector('span').innerHTML = clothSvg(CLOTH[e.round], e.hex); want.classList.add('show'); setMug('calm'); el.querySelectorAll('.card').forEach((c) => c.remove()); }
       if (e.type === 'dip') { K.feel(e.who, 'joy', 0.9); K.buzz(e.who, 40); const p = S.players[i]; const r = S.round; setTimeout(() => { const q = pn[i]?.querySelectorAll('.mine i')[r]; if (q) { q.classList.add('on'); q.innerHTML = clothSvg(CLOTH[r], p.hex[r]); } }, K.manual ? 0 : 1300); }
-      if (e.type === 'fling') { K.dash(e.who, { k: 0.55, wind: 0.05, ghosts: 0, lines: false, dust: false }); K.feel(e.who, 'smug', 1.4); K.buzz(e.who, 30); }
+      if (e.type === 'fling') { K.dash(e.who, { k: 0.55, wind: 0.05, lines: false, dust: false }); K.feel(e.who, 'smug', 1.4); K.buzz(e.who, 30); }
       if (e.type === 'plop') { const j = S.players.findIndex((p) => p.kind === e.to), b = at(j); K.bits.add(V(b.x, T[j].lv + 0.05, b.z), e.hit ? 16 : 8, { c: PAINT[e.i], v: 0.9, up: 1.7, s: 0.038, d: 0.55, g: 4.5 }); if (e.hit) { K.hit(e.to, { k: 0.6 }); K.fx.pop(V(b.x, T[j].lv + 0.1, b.z), 12, 0.9, { c: [PAINT[e.i], '#ffffff'], s: 0.03, up: 2.6 }); T[j].kick = K.t; K.feel(e.to, 'wow', 1); K.buzz(e.to, 120); K.shake(0.35); } }
       if (e.type === 'full') { K.pop(V(o.x, 0.75, o.z), K.icon('no'), '#ffb3a8'); K.buzz(e.who, 40); }
       if (e.type === 'score') { scoreAt = K.t; shown = 0; best = e.best; }

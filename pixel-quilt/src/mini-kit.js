@@ -27,7 +27,7 @@ import { en } from './en-glyph.js';
 import { createMotion } from './game/motion.js';
 import { inside } from './land.js';
 import { createPole } from './pole-button.js';
-import { fxOf, juiceLook } from './juice.js';
+import { fxOf, juiceLook, createStop, HIT } from './juice.js';
 import './senses.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -102,7 +102,7 @@ export async function runMini(o, D) {
   const G = D.rules(kinds, { seed, dur, human, ...o.extra }), S = G.S, mem = {}, wrap = document.createElement('div'); wrap.className = 'mk'; host.append(wrap);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; wrap.append(renderer.domElement);
   const scene = new THREE.Scene(), U = makeUniforms(), mat = propMaterial(U), pace = createPace(() => fit()), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), lens = new THREE.PerspectiveCamera(46, 1, 0.1, 400), bits = createBits(scene), dizzy = createDizzy(scene, S.players.length), tmp = new THREE.Vector3(); plainAO(U); dayColors(U); U.uHorizon.value = 3;
-  let cam = ortho, asp = 1, view = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [];
+  let cam = ortho, asp = 1, view = null, ocean = null, sp = null, shakeT = -9, shakeK = 0, clock = 0; const unseen = [], stop = createStop();
   const fit = () => { const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight), pr = manual ? 1 : Math.min(2, devicePixelRatio || 1) * pace.k; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); asp = w / h; U.uRes.value.set(w * pr, h * pr); };
   fit();
   const K = {
@@ -124,7 +124,7 @@ export async function runMini(o, D) {
     yaw: 0,
     /** 위에서 비스듬히 보는 평행 카메라. w = 적어도 보일 가로 m, h = 적어도 보일 세로(화면의 m) */
     frame({ w = 7.6, h = 0, cx = 0, cy = 0, z = 0, pitch = 40, yaw = 0 } = {}) {
-      cam = ortho; K.yaw = yaw; const H = Math.max(h, w / asp), Wd = H * asp, a = rad(pitch), b = rad(yaw), s = clock - shakeT, k = s < 0.5 ? (1 - s / 0.5) ** 2 * 0.06 * shakeK : 0, tgt = new THREE.Vector3(cx + Math.sin(s * 70) * k, z + Math.sin(s * 53) * k, -cy), dir = new THREE.Vector3(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a));
+      cam = ortho; K.yaw = yaw; const H = Math.max(h, w / asp), Wd = H * asp, a = rad(pitch), b = rad(yaw), s = clock - shakeT, k = s < 0.5 ? (1 - s / 0.5) ** 2 * 0.012 * H * shakeK : 0, tgt = new THREE.Vector3(cx + Math.sin(s * 70) * k, z + Math.sin(s * 53) * k, -cy), dir = new THREE.Vector3(Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a));
       Object.assign(ortho, { left: -Wd / 2, right: Wd / 2, top: H / 2, bottom: -H / 2 }); ortho.updateProjectionMatrix(); ortho.position.copy(tgt).addScaledVector(dir, 40); ortho.up.set(0, 1, 0); ortho.lookAt(tgt); U.uOrtho.value = 1; U.uCamDir.value.copy(dir).negate(); return { W: Wd, H };
     },
     /** 뒤에서 앞을 보는 원근 카메라. eye·at = 세계 자리 [x, 높이, z], fov = 16:9 에서의 세로 시야각(화면이 좁으면 그만큼 넓힘) */
@@ -144,6 +144,8 @@ export async function runMini(o, D) {
     /** 손맛(juice.js): 돌진 {dir 규칙의 방향(라디안), k 세기, …}, 맞음 {dir 밀리는 쪽, k} */
     dash(kind, { dir = null, ...x } = {}) { K.cats[kind].doll.dash?.({ ...x, dir: dir == null ? null : W(Math.cos(dir), Math.sin(dir)) }); },
     hit(kind, { dir = null, k = 1 } = {}) { K.cats[kind].doll.hit?.({ k, dir: dir == null ? null : W(Math.cos(dir), Math.sin(dir)) }); },
+    /** 맞는 순간 하나로 묶은 것: 세기 'weak' | 'mid' | 'strong', to 맞은 고양이, by 때린 고양이, dir 밀리는 쪽(규칙의 라디안), down 위에서 눌림 */
+    impact(level, { to = null, by = null, dir = null, down = false } = {}) { const q = HIT[level]; stop.hit(q.stop); K.shake(q.shake); if (to) { K.cats[to].doll.hit?.({ k: q.k, hold: q.stop + 0.02, down, dir: dir == null ? null : W(Math.cos(dir), Math.sin(dir)) }); K.buzz(to, q.buzz); } if (by) K.buzz(by, 25); }, get stopped() { return stop.on; },
     get fx() { return fxOf(scene); }, juice: (x) => juiceLook(scene, x),
     /** 어질어질 별 */
     dizzy(kind, k) { const c = K.cats[kind]; dizzy.set(c.i, headTop(c.head, (D.size ?? 0.5) * 0.42, tmp), k, clock, cam, 0.17, 0.032); },
@@ -188,13 +190,13 @@ export async function runMini(o, D) {
     function frame() {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || S.over || ((!SC || SC.done) && now - t0 > team.demo * 1000 / team.speed)) { close(); ok(runMini({ ...o, seed: seed + 1, again: true, roles: team.begin() }, D)); return; } }
-      if (phase === 'demo') { acc += SC ? SC.tick(dt) : dt; while (acc >= 1 / 60) { if (SC?.hold) { acc = 0; break; } acc -= 1 / 60; tick(1 / 60); if (S.over) break; } }
+      if (phase === 'demo') { acc += stop.take(SC ? SC.tick(dt) : dt); while (acc >= 1 / 60) { if (SC?.hold) { acc = 0; break; } acc -= 1 / 60; tick(1 / 60); if (S.over) break; } }
       if (phase === 'count' && (attract || (now - t0) * team.speed > 2400)) { phase = 'go'; input?.take(); }
-      if (phase === 'go') { acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.win ? result.win : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
+      if (phase === 'go') { acc += stop.take(dt); while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.win ? result.win : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
       draw(phase === 'demo' && SC?.hold ? 0 : dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
     }
     // 한 장씩 찍기(시험용): skip(초) = 그만큼 돌리고 마지막 4초는 그리며 감
-    window.__mini = { G, S, K, view, get phase() { return phase; }, end() { S.t = S.dur - 0.01; }, skip(sec, show = 4) { phase = 'go'; const n = Math.round(sec * 60); for (let i = 0; i < n && !S.over; i++) { tick(1 / 60); if (n - i < show * 60 && i % 3 === 2) { if (window.__clock != null) window.__clock += 0.05; draw(0.05); } } hud(); }, step(dt = 0.05) { if (window.__clock != null) window.__clock += dt; tick(dt / 3); tick(dt / 3); tick(dt / 3); draw(dt); hud(); }, draw, hud, tick };
+    window.__mini = { G, S, K, view, stop, get phase() { return phase; }, end() { S.t = S.dur - 0.01; }, skip(sec, show = 4) { phase = 'go'; const n = Math.round(sec * 60); for (let i = 0; i < n && !S.over; i++) { tick(1 / 60); if (n - i < show * 60 && i % 3 === 2) { if (window.__clock != null) window.__clock += 0.05; draw(0.05); } } hud(); }, step(dt = 0.05) { if (window.__clock != null) window.__clock += dt; tick(dt / 3); tick(dt / 3); tick(dt / 3); draw(dt); hud(); }, draw, hud, tick };
     if (manual) { window.__clock ??= 0; draw(0.001); hud(); } else raf = requestAnimationFrame(frame);
   });
 }
