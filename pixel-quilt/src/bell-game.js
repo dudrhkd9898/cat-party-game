@@ -1,5 +1,6 @@
 // 개인전 미니게임 "방울 훔치기" 화면(2026-12-24 첫 판). 규칙 game/bell-rules.js, 선 그리기 bell-look.js, 배 bell-scene.js, 마이크 mic.js.
 // 혼자 해 보는 판(나 1마리 + 컴퓨터 3마리, 또는 관전)과, team = 여러 명이 휴대폰으로 할 때(board-mini.js 가 줌). 시연 → 모두 준비하면 again 으로 한 번 더 불러 진짜 판.
+import { juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, bellWave, createFlow } from './mini-sfx.js';
 import { sfxLevel } from './sfx.js';
@@ -44,7 +45,8 @@ export async function runBellGame(o) {
   const G = createBell(kinds, { seed, dur }), S = G.S, mem = Object.fromEntries(kinds.map((k) => [k, {}]));
   const wrap = document.createElement('div'); wrap.className = 'bell'; if (team) wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#05060c'; host.appendChild(wrap); const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: manual }); wrap.appendChild(renderer.domElement); if (team) renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; const echo = createEcho(renderer), pace = createPace(() => fit());
   const fit = () => { renderer.setPixelRatio(Math.max(1.5, Math.min(2, devicePixelRatio)) * (manual ? 1 : pace.k)); renderer.setSize(wrap.clientWidth, wrap.clientHeight, false); echo.resize(); };
-  const scene = new THREE.Scene(), ship = await buildShip(scene, S, COLOR), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60); fit(); renderer.autoClear = false;
+  const scene = new THREE.Scene(); juiceLook(scene, { off: true });      // 소리가 나야 보이는 게임: 알갱이 없이 몸만
+  const ship = await buildShip(scene, S, COLOR), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60); fit(); renderer.autoClear = false;
   const hud = document.createElement('div'); hud.style.cssText = 'position:absolute;inset:0;pointer-events:none'; wrap.appendChild(hud); const mh = team ? createMiniHud(wrap, team, kinds, { zoom: 1.5, demo: DEMO }) : null, ears = createEars({ tv: sfxLevel }), flow = createFlow('bell', !team);
 
   // ───────── 고양이·방울·함정 ─────────

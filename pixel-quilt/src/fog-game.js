@@ -8,6 +8,7 @@
 // - 움직이기: 조이스틱(시점이 보는 쪽 기준). 키보드 방향키·WASD.
 // - 시점: 휴대폰을 가로로 세워 들고 돌리기(VR 창: 좌우 + 위아래) 또는 조작판 끌기, 가운데 = 짝이 보는 쪽. 키보드 Q·E, C, F = 손전등, 스페이스 = 잡기.
 // runFogGame()은 끝나면 결과(이긴 팀·진 팀, MVP, 주운 물건·잡힌 횟수)를 돌려줌(말판 2대2 룰렛에 붙일 때 그대로 씀).
+import { juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { sfx } from './sfx.js';
@@ -61,7 +62,7 @@ export async function runFogGame(o) {
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud fog-hud'; wrap.appendChild(hud);
   const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false, demo: DEMO, zoom: 1 }) : null; if (mh) fit(); if (mh || RM) hud.className = 'tg';
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); juiceLook(scene, { off: true });      // 알갱이가 보이면 숨은 고양이의 자리가 들킴: 몸만 늘어남
   // ---------- 미로(fog-scene.js) + 고양이 ----------
   const LK = await buildFogScene(scene, G, seed), { items, bushes } = LK; let { rig, fabrics } = o;
   if (!rig) { const [{ createFabrics }, { loadDollRig }] = await Promise.all([import('./from-quilt/fabric.js'), import('./felt-doll.js')]); fabrics = createFabrics(); const k = roleOf(0, 'run').kind; rig = await loadDollRig(undefined, window.CAT_USER || './figure/cat-user.glb', { all: true, kinds: [LOOK?.[k].kind || k] }); }
@@ -234,7 +235,7 @@ export async function runFogGame(o) {
       case 'spot': items[e.item].flashT = S.t; break;   // 찾는 순간 외곽선 반짝(글자 없음)
       case 'pick': sounds.push({ x: e.x, y: e.y, at: S.t }); toast(0, `${'◆'.repeat(e.have)}${'◇'.repeat(Math.max(0, F.NEED - e.have))}`, ITEM_COL[e.color]); break;
       case 'open': toast(0, '🚪 출구가 열렸어요!', '#ffe8b0'); break;
-      case 'catch': hitAt = S.t; hitWon = true; shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
+      case 'catch': hitAt = S.t; hitWon = true; cat3.doll.hit?.({ k: 1.2 }); shakeT = [S.t, S.t]; toast(0, `잡혔다! (${e.n}/${F.CATCHES})`, '#ff9a8a'); toast(1, `잡았다! (${e.n}/${F.CATCHES})`, '#ffe27a'); camS[0] = null; break;
       case 'miss': hitAt = S.t; hitWon = false; toast(1, '헛손질!', '#b9b4c6'); break;
       case 'flash': toast(0, `✨ 눈부심! 유령 ${F.STUN_T}초 멈춤`, '#a8f0a0'); toast(1, '으악, 눈부셔!', '#a8f0a0'); shakeT[1] = S.t; break;
       case 'light': if (e.empty) toast(0, '🔋 손전등이 다 닳았어요', '#b9b4c6'); break;

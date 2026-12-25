@@ -9,6 +9,7 @@
 //   배 무게감(보이는 것만, 규칙은 그대로 2D): 물길 기울기·노 젓기·방향 전환·부딪힘·폭포 낙하를 스프링으로 한 박자 늦게 따라감.
 // - 쏠 수 있는 것 위에는 노란 물방울 표식, 조준점이 그 위에 가면 커지고 노래짐, 맞을 때마다 흔들리고 어두워짐(금).
 // runBoatGame()은 말판(board-game.js) 2대2 룰렛에서도 불러 씀: 끝나면 결과(이긴 팀·진 팀, 간 거리 %, 활약 점수, MVP)를 돌려줌.
+import { fxOf, juiceLook } from './juice.js';
 import { performance, requestAnimationFrame, cancelAnimationFrame, setTimeout } from './pause.js';
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
@@ -91,7 +92,7 @@ export async function runBoatGame(o) {
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud boat-hud'; wrap.appendChild(hud);
   const mh = team ? createMiniHud(wrap, team, kinds, { pins: false, names: false, demo: DEMO, zoom: 1 }) : null; if (mh) fit(); if (mh) hud.className = 'tg';
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); juiceLook(scene, { dust: '#f4fbff', stone: '#cfeaf2', steps: false }); const crewOf = (t, f) => { for (const p of S.players) if (p.team === t) f(cats[p.kind], p); };
 
   // ---------- 코스 ----------
   const LK = await buildBoatScene(scene, C, [[S.wheel.x, S.wheel.y, 4.6], [S.bear.x, S.bear.y, 1.3], [S.dam.q.x, S.dam.q.y, S.dam.q.hw + 0.9]]);   // 둑·들판·동굴·바다·나무·빛
@@ -478,7 +479,7 @@ export async function runBoatGame(o) {
   // 사수의 겨누기(2026-12-23 사용자): 휴대폰 화면이 위로 가게 쥐고 TV 를 겨눈 곳이 조준점. 시작 전에 다섯 곳을 겨눠 맞추고, 두 번째부터는 가운데만
   const CAL_T = 30, cal = {}; let calAt = 0;
   const guns = () => (team && !DEMO ? kinds.filter((k) => P[k].role === 'gun' && LOOK[k].slot != null) : []);
-  function calStart() { calAt = performance.now(); for (const k of guns()) { cal[k] = { i: 0, done: !team.live(k), drag: false, again: false }; if (!cal[k].done) team.calibrate(k, 0); }
+  function calStart() { calAt = performance.now(); for (const k of guns()) { cal[k] = { i: 0, done: !team.live(k), drag: !!team.solo, again: false }; if (!cal[k].done) team.calibrate(k, 0); }
     team.onCal = (k, m) => { const c = cal[k]; if (!c || c.done) return; calAt = performance.now(); if (m.none) { c.done = c.drag = true; return; } if (m.bad) { c.i = 0; c.again = true; } else if (m.has) c.i = 4; else if (m.i === c.i) { c.i++; c.hit = performance.now(); if (c.i > 4) { c.done = true; return; } } team.calibrate(k, c.i, c.again); }; }
   const calDone = () => { const now = performance.now(); for (const k of guns()) if (!team.live(k) || now - calAt > CAL_T * 1000 / speed) cal[k].done = true; return guns().every((k) => cal[k].done); };
   const calHTML = () => { const L = guns().filter((k) => cal[k] && !cal[k].done), again = L.some((k) => cal[k].again); return `<div class="cal"><div class="calm">물대포 겨누기 맞추기<small>${again ? '잘 안 맞아서 처음부터 다시 해요' : '휴대폰 화면이 위로 가게 들고 동그라미를 겨눈 다음 버튼을 눌러요'}</small></div>${L.map((k) => { const [u, v] = SPOTS[cal[k].i], both = L.some((q) => q !== k && cal[q].i === cal[k].i); return `<div class="calp${both && L[0] !== k ? ' b' : ''}" style="--c:${COLOR[k]};left:${(u + 1) * 50}%;top:${(1 - v) * 50}%"><i></i><span>${num(NAMES[k])}</span></div>`; }).join('')}</div>`; };
@@ -509,7 +510,7 @@ export async function runBoatGame(o) {
       case 'stroke': { strokeAt[e.who] = performance.now(); bobKick(e.team, e.sync ? { p: 1.4, y: 0.7 } : { r: e.side === 'L' ? 0.9 : -0.9, p: 0.6, y: 0.35 }); const sx = e.side === 'L' ? 1 : -1, ox = b.x - Math.cos(b.h) * sx * 0.34, oy = b.y - Math.sin(b.h) * sx * 0.34; ring(ox, oy, zb, 0.04, 0.22, '#ffffff', 0.5); if (e.sync) { ring(b.x, b.y, zb, 0.15, 0.6, '#ffffff', 0.5); } break; }
       case 'break': { const z = zAt(e.x, e.y); const c = { balloon: '#ffe27a', log: '#8a7a66', branch: '#bfc4b8', trunk: '#8a7a66', hive: '#d9b25a', stal: '#a8aaad' }[e.kind] || '#fff'; burst(e.x, e.y, z + (e.kind === 'balloon' ? 0.6 : e.kind === 'hive' ? 1.1 : 0.2), c, 14, 0.05, 0.9); const o = tObj.get(e.id); if (o) o.g.visible = false; if (e.kind === 'branch') { const t = trees.find((x) => x.tr.crown.id === e.id); if (t) t.crown.visible = false; } break; }
       case 'swept': burst(e.x, e.y, zAt(e.x, e.y) + 0.15, e.kind === 'branch' ? '#bfc4b8' : '#8a7a66', 8, 0.05, 0.8, 1.0); break;
-      case 'soaked': bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
+      case 'soaked': crewOf(e.team, (c) => c.hit?.({ k: 0.9 })); bobKick(e.team, { r: Math.random() < 0.5 ? 2.2 : -2.2, y: -0.6 }); burst(e.x, e.y, e.z, '#dff4fb', 14, 0.05, 0.9, 1.3); ring(b.x, b.y, zb, 0.2, 1.1, '#ffffff', 0.6); kick(e.team, 1.6); break;
       case 'ballhit': burst(e.x, e.y, e.z, '#dff4fb', 8, 0.04, 0.6, 1.0); break;
       case 'plop': ring(e.x, e.y, e.z, 0.08, 0.5, '#ffffff', 0.5); burst(e.x, e.y, e.z, '#e8f6fb', 4, 0.03, 0.3, 1.0); break;
       case 'splashdown': { const k = e.k ?? 0.6; S.boats[e.team].splashT = S.t; { const f = fxS[e.team]; f.lip = false; f.recover = true; kick(e.team, 1.8); fxPlay(e.team, [['zoom', 1.0, 0.2, 'backOut'], ['off', 0, 0.28, 'backOut']]); } bobKick(e.team, { y: -1.6 - k * 1.6, p: 4, dunk: true }); for (let i = 0; i < 3; i++) ring(e.x, e.y, e.z, 0.3 + i * 0.2, 2.2 + i * 0.8, '#ffffff', 0.6 + i * 0.2); burst(e.x, e.y, e.z + 0.1, '#ffffff', 26, 0.06, 1.6, 3.2); kick(e.team, 1 + k * 1.5); break; }
@@ -623,9 +624,11 @@ export async function runBoatGame(o) {
       const gp = S.players.find((p) => p.team === b.team && p.role === 'gun');
       g.userData.cannon.rotation.y = gp.aim.yaw + wrapA(b.ah - b.h);
       const sp = Math.hypot(b.vx, b.vy);
+      // 빠를수록 물 위로 스치는 속도선(6m/s 부터)
+      for (let n = Math.max(0, sp - 6) * dt * 7 + Math.random(); n >= 1; n--) { const fx = -Math.sin(b.h), fy = Math.cos(b.h), a = Math.random() * 5 - 0.5, s = (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.7); fxOf(scene).line(g.position.clone().add(W(fx * a + fy * s, fy * a - fx * s, 0.1 + Math.random() * 1.3)), W(fx, fy), 0.5 + sp * 0.07, 1, { c: '#ffffff', a: 0.75, d: 0.24, w: 0.009, v: -2 }); }
       if (sp > 0.6 && Math.random() < dt * (3 + sp * 3)) ring(b.x - Math.sin(b.h) * -0.4, b.y - Math.cos(b.h) * 0.4, b.z, 0.05, 0.35, '#e9f4f6', 0.7);
     }
-    S.balls.forEach((w, i) => { const m = ballMesh(i); m.visible = true; m.position.copy(W(w.x, w.y, w.z)); m.scale.set(1, 1 + Math.min(0.4, Math.abs(w.vz) * 0.04), 1); });
+    S.balls.forEach((w, i) => { const m = ballMesh(i); m.visible = true; m.position.copy(W(w.x, w.y, w.z)); m.scale.set(1, 1 + Math.min(0.4, Math.abs(w.vz) * 0.04), 1); fxOf(scene).trail(m, 0.11, '#bfe9ff', { a: 0.45 }); });
     for (let i = S.balls.length; i < ballPool.length; i++) ballPool[i].visible = false;
     for (const p of S.players) {
       const c = cats[p.kind], o = c.object, drive = p.role === 'drive';

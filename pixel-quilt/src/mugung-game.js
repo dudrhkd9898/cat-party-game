@@ -130,14 +130,15 @@ async function build(K) {
       const p = e.who && S.players.find((v) => v.kind === e.who), P3 = p && W(p.x, LY(p.ly), SIZE);
       if (e.type === 'chop') { A.cut = S.t; K.bits.add(V(BX + 0.62, 0.68, 0.04), 2, { c: '#ffd9d0', v: 0.5, up: 0.9, s: 0.02, d: 0.35 }); }
       if (e.type === 'look') { K.shake(0.35); for (const o of S.players) if (o.st === 'run') K.feel(o.kind, 'fluster', 0.7); }
-      if (e.type === 'punch') { const o = S.players.filter((v) => v !== p && v.st !== 'done' && Math.abs(v.x - p.x) < M.REACH + 0.2 && Math.abs(v.ly - p.ly) < 1.3).sort((a, b) => hyp(a.x - p.x, a.ly - p.ly) - hyp(b.x - p.x, b.ly - p.ly))[0]; face[e.who] = o ? Math.atan2(LY(o.ly) - LY(p.ly), o.x - p.x) : 0; }
-      if (e.type === 'slap') { K.bits.add(W(e.x, LY(e.lane), 0.4), 8, { c: '#fff3b0', v: 1.3, up: 1, s: 0.045, d: 0.42, star: true }); K.feel(e.to, 'wow', 0.9); K.feel(e.who, 'smug', 1.4); K.buzz(e.to, 60); }
-      if (e.type === 'caught') { A.thr = K.t; K.feel(e.who, 'wow', 0.9, true); K.pop(P3.clone().setY(1.05), K.icon('eye'), '#ffb3a8'); K.buzz(e.who, 120); }
+      if (e.type === 'punch') { K.dash(e.who, { k: 0.55, wind: 0.04, ghosts: 3 }); const o = S.players.filter((v) => v !== p && v.st !== 'done' && Math.abs(v.x - p.x) < M.REACH + 0.2 && Math.abs(v.ly - p.ly) < 1.3).sort((a, b) => hyp(a.x - p.x, a.ly - p.ly) - hyp(b.x - p.x, b.ly - p.ly))[0]; face[e.who] = o ? Math.atan2(LY(o.ly) - LY(p.ly), o.x - p.x) : 0; }
+      if (e.type === 'slap') { K.hit(e.to, { k: 1 }); K.shake(0.3); K.bits.add(W(e.x, LY(e.lane), 0.4), 8, { c: '#fff3b0', v: 1.3, up: 1, s: 0.045, d: 0.42, star: true }); K.feel(e.to, 'wow', 0.9); K.feel(e.who, 'smug', 1.4); K.buzz(e.to, 60); }
+      if (e.type === 'lane') K.dash(e.who, { k: 0.5, wind: 0, ghosts: 3, lines: false });
+      if (e.type === 'caught') { K.hit(e.who, { k: 0.5 }); A.thr = K.t; K.feel(e.who, 'wow', 0.9, true); K.pop(P3.clone().setY(1.05), K.icon('eye'), '#ffb3a8'); K.buzz(e.who, 120); }
       if (e.type === 'hit') { K.shake(0.8); K.bits.add(W(e.x, LY(e.lane), 0.45), 9, { c: '#ffffff', v: 1.3, up: 1.2, s: 0.045, star: true }); K.buzz(e.who, 160); }
       if (e.type === 'box') { K.bits.add(W(e.x, LY(e.lane), 0.3), 6, { c: '#e6c79a', v: 0.6, up: 0.8, s: 0.03 }); K.feel(e.who, 'smug', 1.2); K.buzz(e.who, 25); }
       if (e.type === 'boxOff') { const g = box(); g.position.copy(P3); fly.push({ m: g, p: P3.clone(), v: V(-0.8, 3.1, 1.1), w: 8, t: 0 }); K.bits.add(P3, 7, { c: '#e6c79a', v: 0.9, up: 1.1, s: 0.035 }); K.feel(e.who, 'wow', 0.9); K.buzz(e.who, 70); }
-      if (e.type === 'chase') { K.feel(e.who, 'joy', 1.6); K.buzz(e.who, 40); } if (e.type === 'squeak') { K.pop(W(e.x, LY(e.lane), 0.35), K.icon('note'), '#ffd76b'); K.buzz(e.who, 30); }
-      if (e.type === 'goal') { hitAt[e.who] = K.t; K.pop(P3.clone().setY(1.2), `${K.num(e.n)}${K.icon('fish')}`, '#ffe27a'); K.bits.add(P3, 16, { c: '#ffd23f', v: 1.3, up: 2, s: 0.05, d: 0.8, star: true }); K.feel(e.who, 'joy', 9, true); K.buzz(e.who, 100); }
+      if (e.type === 'chase') { K.dash(e.who, { k: 1, wind: 0.1 }); K.feel(e.who, 'joy', 1.6); K.buzz(e.who, 40); } if (e.type === 'squeak') { K.pop(W(e.x, LY(e.lane), 0.35), K.icon('note'), '#ffd76b'); K.buzz(e.who, 30); }
+      if (e.type === 'goal') { K.fx.pop(P3.clone().setY(0.6), 16, 0.8, { c: ['#ffd23f', '#ff8f7a', '#7fd0e8', '#ffffff'], s: 0.035, up: 3 }); hitAt[e.who] = K.t; K.pop(P3.clone().setY(1.2), `${K.num(e.n)}${K.icon('fish')}`, '#ffe27a'); K.bits.add(P3, 16, { c: '#ffd23f', v: 1.3, up: 2, s: 0.05, d: 0.8, star: true }); K.feel(e.who, 'joy', 9, true); K.buzz(e.who, 100); }
     },
   };
 }
