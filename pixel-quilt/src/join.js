@@ -90,7 +90,8 @@ function dial() {
 }
 setInterval(() => {
   if (!conn || !conn.open || state === 'full' || state === 'busy') return;
-  if (performance.now() - pong > 5000) { try { conn.close(); } catch { /* 닫힘 */ } lost(); } else conn.send({ t: 'ping', ts: performance.now() });
+  if (performance.now() - pong > 12000) {      // TV가 새 장면을 불러오는 동안(느린 노트북은 몇 초)에는 끊지 않음
+    try { conn.close(); } catch { /* 닫힘 */ } lost(); } else conn.send({ t: 'ping', ts: performance.now() });
 }, 1000);
 const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };   // 화면 안 꺼지게
 document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible' && state !== 'in' && room) connect(); });
