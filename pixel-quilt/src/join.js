@@ -98,3 +98,4 @@ document.addEventListener('visibilitychange', () => { awake(); if (document.visi
 $('again').onclick = () => { since = performance.now(); show('wait'); connect(); };
 if (room) { show('wait'); awake(); connect(); } else show('noroom');
 window.__join = { get state() { return state; }, get step() { return screen?.step; }, get thing() { return screen?.thing; }, drop: () => conn && conn.close() };
+setTimeout(() => { for (const f of [() => import('./own-pads.js'), () => import('./mini-hud.js'), () => import('./fog-game.js')]) f().catch(() => {}); }, 4000);      // 켜 둔 동안 새 판이 올라가도 되게 미리 받아 둠

@@ -271,6 +271,8 @@ if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는�
   let n = 0, t0 = performance.now(), m0 = 0; const f = () => { n++; const t = performance.now(); if (t - t0 > 1000) { const st = rig.half?.stat, ms = st ? (st.ms + st.face - m0) / n : 0; if (st) m0 = st.ms + st.face; e.textContent = `초당 ${Math.round(n * 1000 / (t - t0))}장${st ? ` · 고양이 계산 ${ms.toFixed(1)}ms` : ''}`; window.__fps = e.textContent; n = 0; t0 = t; } requestAnimationFrame(f); }; f();
 }
 if (STILL) { draw(T0); window.__ready = true; } else renderer.setAnimationLoop(() => { if (board) { pace(); board.draw(); } else draw(clock.getElapsedTime()); window.__ready = true; });
+// 말판과 미니게임 코드를 미리 다 받아 둠: 켜 둔 동안 새 판이 올라가면 옛 파일이 사라져 못 불러옴(2026-12-25 실제로 겪음)
+if (!STILL) setTimeout(async () => { await import('./board-play.js').catch(() => {}); const m = await import('./board-mini.js').catch(() => null); for (const x of m?.GAMES || []) await x.run().catch(() => {}); }, 2500);
 // 연결 없이 말판만 해 보기: ?mock=1&n=4&board=1(휴대폰 화면이 TV 아래에 나옴, &bots=1 이면 저절로 진행, &lay=0~5 배치, &luck=L|R 운과 안전 길 쪽, &speed= 빠르기, &mini=0 미니게임 대신 제비뽑기, &mini=potato|raft 그 게임만, &intro=0 연습 안 물음 · 1 바로 연습)
 if (!LIVE && Q.get('board')) {
   const pads = mock.pads, bots = Q.get('bots') === '1'; mock.back = () => location.reload(); $('test').remove(); $('note').remove();
