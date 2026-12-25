@@ -47,7 +47,7 @@ const T = {
     take: (e) => { sfx('swish', { v: 0.5 }); if (e.q) { sfx('get', { v: e.q === 3 ? 0.8 : 0.45, d: 0.4, r: e.q === 3 ? 1.05 : 0.9 }); if (e.king) sfx('crown2', { v: 0.7, d: 0.5 }); } else sfx('fail', { v: 0.5, d: 0.4 }); }, swap: () => { sfx('lever'); sfx('swish', { d: 0.3 }); }, swapped: v('go', 0.5), gull: 'gull', sit: v('land', 0.7), shoo: v('shake', 0.6), flee: v('appear-up', 0.6), steal: () => { sfx('gull-steal'); sfx('swish', { v: 0.9, d: 0.1 }); },
   },
   yarn: {
-    charge: v('stretch', 0.22), jump: (e) => sfx('jump', { v: 0.5 + 0.35 * e.k, r: 1.12 - 0.22 * e.k }), land: (e) => sfx('land', { v: e.step === 'land' ? 0.45 : 0.65 }), splash: 'splash', fling: () => { sfx('stretch', { v: 0.8 }); sfx('appear-up', { v: 0.8, d: 0.12 }); sfx('splash', { v: 0.5 }); }, taut: () => { sfx('stretch', { v: 0.7, r: 0.8 }); sfx('fail', { v: 0.4, d: 0.1 }); }, thud: v('hit-soft', 0.5), ouch: 'hit-hard',
+    charge: v('stretch', 0.22), jump: (e) => sfx('jump', { v: 0.5 + 0.35 * e.k, r: 1.12 - 0.22 * e.k }), land: (e) => sfx('land', { v: e.step === 'land' ? 0.45 : 0.65 }), fall: v('fall', 0.5), splash: (e) => sfx('splash', { v: Math.min(1, 0.35 + e.v * 0.14) }), out: () => sfx('splash', { v: 0.5, r: 1.2 }), saved: v('appear-up', 0.8), taut: (e) => sfx('stretch', { v: Math.min(0.9, 0.35 + e.over * 0.8), r: 1.15 - Math.min(0.4, e.over * 0.5) }), drop: (e) => { if (e.pulled) sfx('fail', { v: 0.5 }); }, thud: v('hit-soft', 0.5), ouch: 'hit-hard',
     crack: v('rock', 0.3), break: v('rock', 0.6), grow: v('appear-up', 0.25), mad: v('cloud', 0.6), dive: v('splash', 0.6), rest: (e) => { if (!e.goal) sfx('get', { v: 0.7 }); }, wash: v('fail', 0.6), back: v('appear-up', 0.7), finish: () => { sfx('get'); sfx('crown3', { d: 0.12 }); },
   },
   pull: {
