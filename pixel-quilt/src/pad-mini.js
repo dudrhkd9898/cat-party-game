@@ -67,8 +67,8 @@ export function createMini(el, send) {
   // 휴대폰에도 우리 팀 화면(안개 미로): 게임 그림 코드를 그대로 불러와 받은 상태로 그림
   let view3 = null, sceneKey = '', take = null; const box3 = el.querySelector('.scene');
   function openScene(sc) {
-    const key = sc ? `${sc.seed}|${sc.team}` : ''; if (key === sceneKey) return; sceneKey = key; view3?.stop(); view3 = null; take = null; box3.hidden = !sc; el.classList.toggle('scened', !!sc); if (!sc) return;
-    Promise.all([import('./fog-game.js'), import('./mini-hud.js')]).then(async ([m, h]) => { if (sceneKey !== key) return; h.useHudCss(); const g = await m.runFogGame({ host: box3, teams: sc.teams, seed: sc.seed, roles: sc.roles, look: sc.look, remote: { team: sc.team, on: (f) => { take = f; } } }); if (sceneKey !== key) g.stop(); else view3 = g; }).catch(() => { if (sceneKey === key) { box3.hidden = true; el.classList.remove('scened'); } });      // 못 그리면 전처럼 TV 만 보고
+    const key = sc ? `${sc.seed}|${sc.team}|${sc.role}` : ''; if (key === sceneKey) return; sceneKey = key; view3?.stop(); view3 = null; take = null; box3.hidden = !sc; el.classList.toggle('scened', !!sc); if (!sc) return;
+    Promise.all([import('./fog-game.js'), import('./mini-hud.js')]).then(async ([m, h]) => { if (sceneKey !== key) return; h.useHudCss(); const g = await m.runFogGame({ host: box3, teams: sc.teams, seed: sc.seed, roles: sc.roles, look: sc.look, remote: { team: sc.team, role: sc.role, on: (f) => { take = f; } } }); if (sceneKey !== key) g.stop(); else view3 = g; }).catch(() => { if (sceneKey === key) { box3.hidden = true; el.classList.remove('scened'); } });      // 못 그리면 전처럼 TV 만 보고
   }
   const playing = () => on && v?.s === 'play';
   // 마이크(방울 훔치기): 소리 크기만 재서 TV 에 보냄. 녹음하거나 소리를 보내지 않음. 한 번 켜면 다음 판에도 저절로 켜짐

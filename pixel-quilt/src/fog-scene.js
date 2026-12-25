@@ -11,6 +11,7 @@ const C = (h) => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z)
 export const FOG_PAL = {
   cat: { fog: '#46397f', dense: 0.15, sky: '#a79cf5', low: '#57488f', amb: 1.45, moon: '#c9c0ff', moonK: 0.85 },
   mon: { fog: '#2a2162', dense: 0.012, sky: '#c9c2ff', low: '#5a4c9c', amb: 1.25, moon: '#e6deff', moonK: 1.05 },      // 2026-12-25: 달빛 받은 밤(전에는 길과 울타리가 거의 같은 남색)
+  eye: { fog: '#241c58', dense: 0.24, sky: '#c9c2ff', low: '#5a4c9c', amb: 1.35, moon: '#e6deff', moonK: 1.0 },      // 유령 눈 담당의 3인칭 화면
   path: '#c79aa6', path2: '#b18aa6', moss: '#57a08f', moss2: '#4a8c92', mist: '#a992dc',
 };
 const MONC = { hedge: '#4c55ad', path: '#8f74c6', gate: '#6a74cc' };      // 유령 팀 화면: 길은 밝은 보라, 울타리와 덤불은 짙은 파랑
@@ -130,12 +131,12 @@ export async function buildFogScene(scene, G, seed = 1) {
   const veil = makeVeil(U.uT); scene.add(veil.o); const sky = makeSkyDome(U.uT); scene.add(sky); let puff = null;
   if (clouds) { const N = 13, list = [...Array(N)].map((_, i) => ({ kind: i % 4 })); puff = createClouds(clouds, list, { pal: 'night', halo: 0 }); list.forEach((_, i) => { const a = i / N * 6.283 + R() * 0.3, r = 17 + R() * 5; puff.set(i, Math.cos(a) * r, 3.8 + R() * 3.4, Math.sin(a) * r, 2.2 + R() * 1.5, R() * 6.283, 0.25); }); puff.flush(); scene.add(puff.group); }
   const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1), moon = new THREE.DirectionalLight('#ffffff', 1); moon.position.set(-4, 9, 5); scene.add(hemi, moon);
-  const looks = ['cat', 'mon'].map((k) => { const p = FOG_PAL[k]; return { fog: new THREE.FogExp2(p.fog, p.dense), bg: C(p.fog), sky: C(p.sky), low: C(p.low), moon: C(p.moon), amb: p.amb, moonK: p.moonK }; }); let openK = 0;
+  const looks = ['cat', 'mon', 'eye'].map((k) => { const p = FOG_PAL[k]; return { fog: new THREE.FogExp2(p.fog, p.dense), bg: C(p.fog), sky: C(p.sky), low: C(p.low), moon: C(p.moon), amb: p.amb, moonK: p.moonK }; }); let openK = 0;
   return { U, P, items, bushes, ghost, veil, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
     update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); liquid.step(dt, open); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
-    /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기 */
-    pass(ti, cam, plain) { const L = looks[ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat; if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (cat) sky.position.copy(cam.position);
-      for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; liquid.show(cat); veil.o.visible = !cat && !plain; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.34; } };
+    /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기, eye = 유령 뒤에서 보는 3인칭(짙은 안개로 몇 걸음 앞만) */
+    pass(ti, cam, plain, eye) { const L = looks[ti && eye && !plain ? 2 : ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat || (!!eye && !plain); if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (sky.visible) sky.position.copy(cam.position);
+      for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; liquid.show(cat); veil.o.visible = !cat && !plain && !eye; ghostM.userData.fog.uSelf.value = eye && !cat ? 0.62 : 0.42; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.34; } };
 }
 
 /** 초록 빛줄기: 손전등에서 멀어질수록, 가장자리로 갈수록 옅어짐. 꼭짓점이 원점, +Z 로 1 */
