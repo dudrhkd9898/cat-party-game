@@ -41,7 +41,8 @@ const ODDS_LAST = { climb: 30, fog: 20, attack: 25, dud: 10, rare: 15 };
 /** 시드로 같은 결과가 나오는 난수 */
 export function makeRng(seed) {
   let s = (seed >>> 0) || 1;
-  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const f = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  f.state = (v) => (v === undefined ? s : (s = v >>> 0)); return f;      // 새로고침 뒤 이어 할 때: 다음에 나올 수까지 같게
 }
 
 export function createGame(route, kinds, { rounds = 10, surprise = 0.05, seed = Date.now() } = {}) {

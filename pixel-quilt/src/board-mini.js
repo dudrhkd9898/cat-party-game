@@ -35,8 +35,8 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math
 
 /** ctx = {g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push(자리, view), tell, say, card, wait, pn(고양이), newId()} */
 export function createMinis(ctx) {
-  const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId } = ctx;
-  let now = null, last = null, hunted = null, opened = false; const seen = new Set(); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
+  const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId, memo } = ctx;
+  let now = null, last = memo?.last ?? null, hunted = memo?.hunted ?? null, opened = false; const seen = new Set(memo?.seen); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
   /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
   async function choose(only) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
@@ -145,7 +145,7 @@ export function createMinis(ctx) {
   }
   /** 게임을 못 불러왔거나 하다가 멎었을 때: 치우고 말판으로(등수는 board-play.js 가 제비뽑기로) */
   function drop() { if (!opened) seen.delete(last); if (now) now.team.stop = true; now = null; closeDemo(host); for (const c of host.querySelectorAll('canvas')) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); host.innerHTML = ''; host.className = ''; tv.classList.remove('wipe', 'load'); loop('island', 1); music('board'); }
-  return { choose, play, drop, get begun() { return !!opened; }, get now() { return now; } };
+  return { choose, play, drop, get memo() { return { last, hunted, seen: [...seen] }; }, get begun() { return !!opened; }, get now() { return now; } };
 }
 /** 게임이 준 결과 → 결과 화면의 줄과 사람끼리의 순서·체력. 단독 페이지(solo-team.js)도 같이 씀 */
 export function verdict({ info, team, teams, king, look, human, who }, r) {

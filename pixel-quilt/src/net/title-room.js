@@ -11,7 +11,7 @@ export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
 /** on.room(코드) · on.join(자리, 고양이, 그림 얼굴) · on.cat(자리, 고양이, 방향) · on.face(자리, 그림 얼굴) · on.ready(자리, 준비, 휴대폰에서 눌렀는지) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(시작한 뒤 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
-export function openTitleRoom(on, { min = 2 } = {}) {
+export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // playing = 하던 판을 이어 함: 방금 있던 자리를 그대로 두고 말판 단계부터
   let code = sessionStorage.getItem(ROOM) || randomCode(), peer = null, tries = 0;
   const seats = [null, null, null, null];   // {id, cat, ready, conn, seen, lost}
   // TV를 새로고침해도 자리가 그대로이게, 방금 있던 휴대폰의 자리를 기억해 둔다
@@ -26,6 +26,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
   const firstCat = (i, id) => { const was = old[i] && old[i][0] === id ? old[i][1] : i; if (free(was)) return was; return CATS.findIndex((_, k) => free(k)); };
   let stage = 'pick', len = 20, goT = 0, views = {}, alone = 0, held = null;
   const boss = () => seats.findIndex((s) => s && s.conn);
+  if (playing) { stage = 'play'; alone = Date.now(); old.forEach((o, i) => { if (o) seats[i] = { id: o[0], cat: o[1], pic: !!o[2], ready: true, conn: null, seen: 0, lost: Date.now() }; }); }
   /** 바뀐 것을 모두에게 알리고, 다 준비됐는지 본다 */
   function sync() {
     save(); const all = seats.filter(Boolean), readyN = all.filter((s) => s.ready).length;
@@ -42,7 +43,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
     p.on('open', () => { tries = 0; on.room(code); });
     p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 1000); });
     p.on('error', (e) => {
-      if (e.type === 'unavailable-id') { p.destroy(); if (++tries > 4) { code = randomCode(); tries = 0; } setTimeout(open, 1500); }   // 방금 닫은 방이 서버에 잠깐 남음
+      if (e.type === 'unavailable-id') { p.destroy(); if (++tries > (stage === 'play' ? 60 : 4)) { code = randomCode(); tries = 0; } setTimeout(open, 1500); }   // 방금 닫은 방이 서버에 잠깐 남음
       else if (p.destroyed) setTimeout(open, 3000);
     });
     p.on('connection', (conn) => {
@@ -56,7 +57,7 @@ export function openTitleRoom(on, { min = 2 } = {}) {
           const pic = s ? s.pic : old[i] && old[i][0] === m.id ? !!old[i][2] : m.pic === true; seats[i] = { id: m.id, cat, pic, ready: !!s && s.ready, conn, seen: Date.now(), lost: 0 };
           if (before && before !== conn) try { before.close(); } catch { /* 이미 닫힘 */ }
           if (isNew) on.join(i, cat, pic); else on.link(i, true);
-          sync(); if (stage === 'play' && views[i]) conn.send({ t: 'view', v: views[i] }); if (held) conn.send({ t: 'menu', m: held }); return;
+          sync(); if (stage === 'play' && views[i]) conn.send({ t: 'view', v: views[i] }); if (held || stage === 'play') conn.send({ t: 'menu', m: held }); return;
         }
         const me = seats[i] && seats[i].conn === conn ? seats[i] : null;
         if (m.t === 'pick' && me && !me.ready && stage === 'pick') {

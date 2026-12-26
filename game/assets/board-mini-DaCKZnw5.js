@@ -1,0 +1,1 @@
+export{t as FORM,n as GAMES,r as createMinis,i as feed,a as shot,o as take,s as verdict,c as zero}from"./board-mini-CbqYeQtJ.js";

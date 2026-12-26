@@ -209,19 +209,26 @@ function showLen(n, slot) {
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 고른 길이로 섬 말판을 시작. 끝나면 고양이 고르기로 돌아온다('한 판 더'면 같은 고양이·같은 길이로 새 섬에서 다시) */
 let again = false;
-async function start(length, net, back) {
-  tv.classList.add('picked'); if (!again) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
+// 하던 판(2026-12-26 사용자: 새로고침하면 처음부터 시작하는 것은 치명적). 이 창에만 적어 두므로 새로고침하면 이어 가고, '처음 화면으로'나 판이 끝나면 지움. 세 번 잇달아 못 살리면 버림
+const MATCH = 'catparty-title-match', match = {
+  read() { try { return JSON.parse(sessionStorage.getItem(MATCH)); } catch { return null; } },
+  write(m) { try { if (m) sessionStorage.setItem(MATCH, JSON.stringify(m)); else sessionStorage.removeItem(MATCH); } catch { /* 못 적으면 이어 하기만 안 됨 */ } },
+};
+async function start(length, net, back, old = null) {
+  tv.classList.add('picked'); if (!again && !old) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: picOf(CATS[c.k][0], c.on !== dolls[c.k]), doll: c.on } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
+  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, saved: old?.board, keep: LIVE ? (board) => match.write(board && { length, cats: on.map((c) => [c.slot, cats[c.slot].k, cats[c.slot].pic]), tries: 0, board }) : null, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
   music('board'); pace = createPace(() => fit()); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
-  if ((await B.done)?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
+  if (old) setTimeout(() => { const m = match.read(); if (m && board === B) match.write({ ...m, tries: 0 }); }, 8000);
+  const r = await B.done; if (board !== B) return;      // 그만둔 판이 뒤늦게 끝나도 새로 시작한 판을 건드리지 않게
+  if (r?.again) { tv.classList.add('wipe', 'load'); await nap(650); if (board !== B) return; B.close(); board = null; again = true; return start(length, net, back); } again = false; await end(back);
 }
 /** 휴대폰에서 온 것. 멈춘 동안에는 조이스틱을 놓은 것 같은 '지금 상태'만 받음 */
 const hear = (i, m) => { if (!paused() || m.t === 'in' || m.t === 'own' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 async function end(back) {
-  if (!board) return; tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
+  if (!board) return; match.write(null); tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
   for (const c of cats) if (c.on) { const o = c.on.object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
   home(); fit(); back(); music('title'); await nap(100); tv.classList.remove('wipe');
 }
@@ -246,6 +253,8 @@ $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = f
 $('loading').remove();
 let sailing = 0; const mock = { pads: {}, back: null };
 const menu = window.__menu = createTvMenu({ tv, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
+const old = LIVE ? match.read() : null, go2 = !!old && old.tries < 3; if (old) match.write(go2 ? { ...old, tries: old.tries + 1 } : null); if (go2) { $('bload').textContent = '하던 판을 이어서 여는 중'; tv.classList.add('picked', 'wipe', 'load'); }
+const net = { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, goBack = () => window.__room.back();
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`${window.JOIN_PAGE || 'join.html'}?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
   join: (i, k, pic) => { cats[i].tag.classList.remove('off'); cats[i].pic = false; join(clock.getElapsedTime(), i, k); setPic(cats[i], pic, false); },
@@ -254,12 +263,16 @@ if (LIVE) window.__room = openTitleRoom({
   ready: (i, on, pressed) => { setReady(cats[i], on, clock.getElapsedTime()); if (pressed) readySfx(on ? window.__room.seats.filter((s) => s?.ready).length : 0); },
   go: () => { sailing = go(() => window.__room.arrive()); },
   len: (n) => showLen(n, window.__room.boss),
-  start: (n) => start(n, { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, () => window.__room.back()),
+  start: (n) => start(n, net, goBack),
   act: hear, menu: (i, m) => menu.act(i, m),
   empty: () => { menu.hide(); clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
   link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
-}, { min: Q.get('solo') === '1' ? 1 : 2 });
+}, { min: Q.get('solo') === '1' ? 1 : 2, playing: go2 });
+if (go2) (async () => {
+  for (const [i, k, pic] of old.cats) { join(clock.getElapsedTime(), i, k); await setPic(cats[i], pic, false); }
+  await start(old.length, net, goBack, old);
+})().catch((e) => { console.error('하던 판을 못 살림', e); match.write(null); location.reload(); });
  if (rig.half && !STILL) setTimeout(() => rig.half.getPics().catch(() => {}), 1500);      // 그림 얼굴은 화면이 뜬 뒤에 미리 받아 둠
  window.__title = { draw, setPic, pics, cam, scene, sun, U, cats, dolls, join, setCat, setReady, go, showLen, start, end, CAM, LOOK };
 if (Q.get('fps')) {      // 속도 확인용(?fps=1): 1초에 몇 장 그리는지, 한 장에 물리 계산이 몇 ms 인지

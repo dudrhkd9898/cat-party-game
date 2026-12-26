@@ -553,11 +553,18 @@ export function createIslandGame(route, kinds, { seed = Date.now(), surprise = B
     r.hunters.forEach((k) => (stam[k] = t.hunter));
     return { ranked: r.kingWin ? [r.king, ...r.hunters] : [...r.hunters, r.king], stam };
   }
+  /** 새로고침해도 이어 가게 판의 상태를 글로(라운드·사건·차례가 시작될 때만: 그 사이의 것은 담지 않음) ↔ 되살리기. 말판이나 체력이 다른 판의 것이면 오류 */
+  const PLAIN = ['round', 'phase', 'bridge', 'bellBy', 'bellFor', 'order', 'turn', 'kingCool', 'winner', 'players'], SETS = { known, boo, crownsLeft, fog }, sig = `${N.length}/${E.length}/${E.map((e) => real[e.i]).join('')}`;
+  const dump = () => JSON.parse(JSON.stringify({ sig, rng: rng.state(), ...Object.fromEntries(PLAIN.map((k) => [k, S[k]])), ...Object.fromEntries(Object.entries(SETS).map(([k, s]) => [k, [...s]])), signs: [...signs], traps: [...traps].map(([id, who]) => [id, [...who]]) }));
+  function load(d) {
+    if (d.sig !== sig) throw new Error('다른 말판의 기록'); d = JSON.parse(JSON.stringify(d)); rng.state(d.rng); for (const k of PLAIN) S[k] = d[k];
+    for (const [k, s] of Object.entries(SETS)) { s.clear(); for (const v of d[k]) s.add(v); } signs.clear(); for (const [k, v] of d.signs) signs.set(k, v); traps.clear(); for (const [id, who] of d.traps) traps.set(id, new Set(who));
+  }
   const teamSplit = () => { const b = boardRank(); return [[b[0], b[3]], [b[1], b[2]]]; };
 
   return {
     S, P, cur, OUT, setRanks, minigameInfo, rollEvent, applyEvent, startTurn, giveBox, targets, placeCucumber, useItem, endItems,
     roll, pickDice, preview, lookahead, choose, forkOptions, pickFork, next, arrive, setLever, duelResult, nextTurn,
-    boardRank, teamStams, teamSplit, kingCheck, kingUsed, kingStams, bridge: bstate, rng, back: (k, n) => back(P(k), n),
+    dump, load, boardRank, teamStams, teamSplit, kingCheck, kingUsed, kingStams, bridge: bstate, rng, back: (k, n) => back(P(k), n),
   };
 }

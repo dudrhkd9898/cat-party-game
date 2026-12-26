@@ -17,9 +17,10 @@ function describe(route) {
 }
 
 /** 컴퓨터 고양이 한 판 */
-function play(route, seed, noDuel = false) {
-  const g = createIslandGame(route, CATS, { seed });
-  const { S } = g, rng = g.rng;
+function play(route, seed, noDuel = false, reload = false) {
+  let g = createIslandGame(route, CATS, { seed }), { S, rng } = g;
+  /** TV 새로고침: 적어 둔 글로 새 게임을 되살려 이어 감 */
+  const refresh = () => { if (!reload) return; const d = JSON.parse(JSON.stringify(g.dump())); g = createIslandGame(route, CATS, { seed }); g.load(d); ({ S, rng } = g); };
   const stat = { falls: 0, boo: 0, hidden: 0, crown: { 칸: 0, 제단앞: 0, 상자: 0, 대결: 0 }, events: {}, vine: 0, bridge: 0, hive: 0, lever: 0, bell: 0, duel: 0 };
   const check = () => {
     for (const p of S.players) {
@@ -37,19 +38,19 @@ function play(route, seed, noDuel = false) {
     if (r.needTarget) { const t = g.targets(k, 'cucumber'); if (t.length) g.placeCucumber(t[Math.floor(rng() * t.length)], k); }
   };
   while (S.phase !== 'over' && S.round <= 200) {
-    // 미니게임: 무작위 등수
+    refresh();      // 미니게임: 무작위 등수
     const ranked = [...CATS].sort(() => rng() - 0.5);
     const r = g.setRanks(ranked);
     if (r.frontCrown) stat.crown.제단앞++;
     if (S.phase === 'over') break;
     box(r.lastBox);
-    if (r.event && S.phase === "event") {
+    refresh(); if (r.event && S.phase === "event") {
       const ev = g.rollEvent(); stat.events[ev.type] = (stat.events[ev.type] || 0) + 1;
       g.applyEvent({ dodged: rng() < 0.75 });
     }
     check();
     while (S.phase !== 'rank' && S.phase !== 'over') {
-      const t = g.startTurn();
+      refresh(); const t = g.startTurn();
       if (t.win) break;
       if (!t.skip) {
         const p = g.cur();
@@ -101,9 +102,14 @@ function play(route, seed, noDuel = false) {
     }
   }
   if (S.phase !== 'over') fail(`200라운드 안에 안 끝남 (seed ${seed})`);
-  return { rounds: S.round, ...stat };
+  return { rounds: S.round, ...stat, end: JSON.stringify(g.dump()) };
 }
 
+// 새로고침해도 이어지는지: 라운드·사건·차례마다 되살려 가며 한 판과 그냥 한 판의 끝이 글자 하나까지 같아야 함
+{
+  let same = 0; const n = Math.min(300, GAMES); for (let i = 0; i < n; i++) { const r = () => makeIslandRoute({ length: i % 2 ? 30 : 20, layout: i % LAYOUTS, luck: i % 4 < 2 ? 'L' : 'R' }), a = play(r(), 5000 + i), b = play(r(), 5000 + i, false, true); if (JSON.stringify(a) === JSON.stringify(b)) same++; else fail(`새로고침 뒤 달라짐 (seed ${5000 + i})`); }
+  console.log(`새로고침하며 한 판 = 그냥 한 판: ${same}/${n}`);
+}
 for (const length of [20, 30]) {
   console.log(`\n== ${length}칸 판 ==`);
   for (let lay = 0; lay < LAYOUTS; lay++) {
