@@ -1,1 +1,0 @@
-import"./modulepreload-polyfill-P2Xu9kJm.js";import{t as e}from"./solo-page-CQbTiv1g.js";import{n as t}from"./potato-game-BGilDxgk.js";e({game:`potato`,run:t,classic:!0,how:[`고구마는 언제 터질지 몰라요. 들고 있으면 버튼을 누르거나 휴대폰을 휘둘러 던져요.`,`못 맞히면 나에게 돌아와 터져요. 옆에 있으면 같이 터져요.`,`안 들고 있을 때는 버튼으로 돌진해요.`],keys:`방향키로 움직이고 스페이스로 던지거나 돌진해요`});

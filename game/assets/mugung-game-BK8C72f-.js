@@ -1,0 +1,1 @@
+export{t as runMugungGame}from"./mugung-game-DoGCXpw8.js";

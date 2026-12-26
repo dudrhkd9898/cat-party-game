@@ -41,11 +41,11 @@ async def main():
         await ph[0].evaluate("(async () => { Element.prototype.requestFullscreen = null; await document.exitFullscreen(); })()"); await ph[0].wait_for_timeout(400); await ph[0].set_viewport_size({"width": 760, "height": 390}); await ph[0].wait_for_timeout(300); await ph[0].screenshot(path=str(OUT / "pad_mini_wide.png")); box = await ph[0].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2; a = await me(0)
         await ph[0].mouse.move(cx, cy); await ph[0].mouse.down(); await ph[0].mouse.move(cx + 70, cy); await tv.wait_for_function(f"{T}.G.S.players[0].x > {a[0] + 0.25}", timeout=60000); check("가로로 눕히면 그대로", True, True)
         await ph[0].mouse.up(); await tv.wait_for_timeout(1500); s0 = await me(0); await tv.wait_for_timeout(1500); s1 = await me(0); check("손을 떼면 멈춤", abs(s1[0] - s0[0]) < 0.05, True)
-        # 버튼: 2P 가 고구마를 들고 던짐
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S; if (!S.pot) return; }})()"); await tv.wait_for_function(f"{T}.G.S.pot", timeout=60000)
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1]; S.pot.state = 'held'; S.pot.holder = 'p1'; p.holdT = S.t; }})()")
-        await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '던지기'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_throw.png")); await ph[1].locator(".mn .one").dispatch_event("pointerdown")
-        await tv.wait_for_function(f"!({T}.G.S.pot && {T}.G.S.pot.state === 'held' && {T}.G.S.pot.holder === 'p1')", timeout=30000); check("버튼으로 던짐", True, True)
+        # 버튼: 고구마를 든 2P 가 돌진해서 3P 에게 넘김, 둘 다 튕겨 나감
+        await tv.wait_for_function(f"{T}.G.S.pot", timeout=60000)
+        await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '돌진'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_dash.png"))
+        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1], q = S.players[2]; S.pot.state = 'held'; S.pot.holder = 'p1'; S.pot.born = S.t; p.holdT = S.t - 2; p.x = 1.2; p.y = q.y = -1.1; q.x = 1.75; p.face = 0; p.dashCd = 0; }})()"); await ph[1].locator(".mn .one").dispatch_event("pointerdown")
+        await tv.wait_for_function(f"{T}.G.S.pot.holder === 'p2'", timeout=30000); await tv.wait_for_timeout(1500); check("든 채 돌진해서 넘김", True, True); check("서로 튕겨 나감", await tv.evaluate(f"(() => {{ const [, p, q] = {T}.G.S.players; return Math.hypot(p.x - q.x, p.y - q.y) > 0.5; }})()"), True)
         # 끊김: 컴퓨터가 대신 → 다시 들어오면 이어서
         await ph[2].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(2)", timeout=60000); await drop_out(tv, ph[0]); d = await me(2); await tv.wait_for_function(f"Math.hypot({T}.G.S.players[2].x - {d[0]}, {T}.G.S.players[2].y - {d[1]}) > 0.25", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
         await ph[2].goto(url); await ph[2].wait_for_function("document.querySelector('.mn.play')", timeout=40000); check("다시 들어오면 조작 화면", await tv.evaluate("window.__room.linked(2)"), True)
