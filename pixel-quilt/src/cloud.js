@@ -36,5 +36,12 @@ export function createClouds(geos, units, { pal = 'pink', halo = 0.55, sun = new
   const body = new THREE.ShaderMaterial({ vertexShader: VERT(false), fragmentShader: FRAG, uniforms: { uC, uSun } }), glow = new THREE.ShaderMaterial({ vertexShader: VERT(true), fragmentShader: HALO, uniforms: { uC, uHalo: { value: halo } }, side: THREE.BackSide, transparent: true, depthWrite: false });
   const M = geos.map((g, k) => (halo > 0 ? [body, glow] : [body]).map((m, h) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, count[k])); o.count = count[k]; o.frustumCulled = false; o.castShadow = !h; o.renderOrder = h ? 3 : 0; group.add(o); return o; }));
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-  return { group, set(i, x, y, z, r, yaw = 0, flat = 0) { const [k, j] = slot[i]; mat.compose(p.set(x, y, z), q.setFromAxisAngle(Y, yaw), s.set(r * (1 + flat * 0.4), r * (1 - flat), r * (1 + flat * 0.4))); for (const o of M[k]) o.setMatrixAt(j, mat); }, flush() { for (const m of M) for (const o of m) o.instanceMatrix.needsUpdate = true; } };
+  const F = new THREE.Frustum(), VP = new THREE.Matrix4(), sp = new THREE.Sphere(), all = M.map(([o]) => new Float32Array(o.instanceMatrix.array.length));
+  return { group,
+    /** 그리기 직전: 화면(과 그림자가 들어올 만한 둘레 pad m) 밖의 덩어리를 이번 그림에서 뺌 */
+    trim(cam, pad = 1.5) {
+      group.updateWorldMatrix(true, false); F.setFromProjectionMatrix(VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      M.forEach((L, k) => { let n = 0; for (let j = 0; j < count[k]; j++) { const a = j * 16, e = all[k]; mat.fromArray(e, a); const g = geos[k]; if (!g.boundingSphere) g.computeBoundingSphere(); sp.copy(g.boundingSphere).applyMatrix4(mat).applyMatrix4(group.matrixWorld); sp.radius += pad; if (!F.intersectsSphere(sp)) continue; for (const o of L) o.instanceMatrix.array.set(e.subarray(a, a + 16), n * 16); n++; } for (const o of L) { o.count = n; o.instanceMatrix.needsUpdate = true; } });
+    },
+    set(i, x, y, z, r, yaw = 0, flat = 0) { const [k, j] = slot[i]; mat.compose(p.set(x, y, z), q.setFromAxisAngle(Y, yaw), s.set(r * (1 + flat * 0.4), r * (1 - flat), r * (1 + flat * 0.4))); mat.toArray(all[k], j * 16); for (const o of M[k]) { o.count = count[k]; o.setMatrixAt(j, mat); } }, flush() { for (const m of M) for (const o of m) o.instanceMatrix.needsUpdate = true; } };
 }

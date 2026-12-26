@@ -2,6 +2,7 @@
 // 규칙의 자리와 보이는 조건은 그대로. 소품 public/props/fog.glb ← tools/props/make_fog.py
 // 같은 물건을 두 가지로 그림(setMon): 탈출 팀 화면 = 제 색 / 유령 팀 화면 = 물건마다 정한 한 가지 어두운 보랏빛(표지 덤불 색이 안 보이게)
 import * as THREE from 'three';
+import { clump } from './thrift.js';
 import { makeUniforms } from './camp-scene.js';
 import { clayMaterial } from './clay-look.js';
 import { loadProps, propMaterial } from './props.js';
@@ -116,7 +117,7 @@ export async function buildFogScene(scene, G, seed = 1) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); mats.path = fogMat(clayMaterial('plain', U), MONC.path); scene.add(new THREE.Mesh(g, mats.path)); }
   // 작은 풀 덩이와 꽃: 울타리 밑에만. 노랑·파랑은 찾을 물건 색이라 안 씀. 유령 화면에는 안 그림
   const deco = new THREE.Group(); scene.add(deco);
-  for (const [name, count] of [['Puff', 260], ['FlowerS1', 26], ['FlowerS2', 34]]) { const o = new THREE.InstancedMesh(P[name], mats.puff, count), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0); let i = 0; for (let t = 0; i < count && t < 9000; t++) { const x = (R() - 0.5) * F.R * 2, y = (R() - 0.5) * F.R * 2, d = sd(x, y); if (d < 0.01 || d > (name === 'Puff' ? 0.09 : 0.2)) continue; const s = 0.55 + R() * 0.6; M.compose(W(x, y, 0.015), Q.setFromAxisAngle(Y, R() * 6.283), V(s, s, s)); o.setMatrixAt(i++, M); } o.count = i; o.frustumCulled = false; deco.add(o); }
+  for (const [name, count] of [['Puff', 260], ['FlowerS1', 26], ['FlowerS2', 34]]) { const o = new THREE.InstancedMesh(P[name], mats.puff, count), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0); let i = 0; for (let t = 0; i < count && t < 9000; t++) { const x = (R() - 0.5) * F.R * 2, y = (R() - 0.5) * F.R * 2, d = sd(x, y); if (d < 0.01 || d > (name === 'Puff' ? 0.09 : 0.2)) continue; const s = 0.55 + R() * 0.6; M.compose(W(x, y, 0.015), Q.setFromAxisAngle(Y, R() * 6.283), V(s, s, s)); o.setMatrixAt(i++, M); } o.count = i; deco.add(clump(o, 4)); }
   // ── 덤불(표지 덤불은 탈출 팀 화면에서만 제 색) ──
   const bushes = S.obs.filter((o) => o.kind === 'bush').map((o) => { const m = fogMat(propMaterial(U, { rim: 0.26, color: '#e6dcff' }), MONC.hedge); m.transparent = true; const b = mesh({ red: 'BushRed', violet: 'BushViolet', orange: 'BushOrange' }[o.mark] || 'BushG', m, o.x, o.y, -0.01); b.rotation.y = R() * 6.283; b.scale.setScalar(o.r / 0.58); return { o, m }; });
   // ── 찾을 물건 = 보물 상자. 비춰야만 보이는 것은 그대로(화면 쪽에서 a 를 줌) ──
@@ -148,7 +149,7 @@ export async function buildFogScene(scene, G, seed = 1) {
   return { U, P, items, bushes, ghost, hands, veil, dotT, shade, mats, torch: () => new THREE.Mesh(P.Torch, fogMat(propMaterial(U), '#6a6290', { self: 0.5, mon: off })),
     update(t, dt, open) { U.uT.value = t; openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 4); liquid.step(dt, open); for (const { d, s } of doors) d.rotation.y = (s > 0 ? Math.PI : 0) + s * -1.75 * openK; ghostBody.position.y = 0.05 + Math.sin(t * 2.4) * 0.035; },
     /** 이번에 그릴 화면: 0 = 탈출 팀, 1 = 유령 팀. plain = 시험용 전체 보기, eye = 유령의 눈으로 보는 1인칭(짙은 안개로 몇 걸음 앞만) */
-    pass(ti, cam, plain, eye) { const L = looks[ti && eye && !plain ? 2 : ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat || (!!eye && !plain); if (puff) puff.group.visible = cat; deco.visible = cat || !!plain; if (sky.visible) sky.position.copy(cam.position);
+    pass(ti, cam, plain, eye) { const L = looks[ti && eye && !plain ? 2 : ti]; uMon.value = ti && !plain ? 1 : 0; scene.fog = plain ? null : L.fog; scene.background = L.bg; hemi.color.copy(L.sky); hemi.groundColor.copy(L.low); hemi.intensity = plain ? 2.2 : L.amb; moon.color.copy(L.moon); moon.intensity = plain ? 1.4 : L.moonK; const cat = !ti; sky.visible = cat || (!!eye && !plain); if (puff) { puff.group.visible = cat; cam.updateMatrixWorld(); if (cat) puff.trim(cam, 0); } deco.visible = cat || !!plain; if (sky.visible) sky.position.copy(cam.position);
       for (const o of items) o.g.visible = cat && (o.a > 0.004 || o.line.material.opacity > 0); exitGlow.material.opacity = cat ? openK * (0.75 + Math.sin(U.uT.value * 3.3) * 0.12) : 0; exitGlow.visible = cat; liquid.show(cat); veil.o.visible = !cat && !plain && !eye; ghostM.userData.fog.uSelf.value = eye && !cat ? 0.62 : 0.42; exitLamp.intensity = cat ? openK * 5 : 0; ghostGlow.material.opacity = cat ? 0.16 : 0.34; } };
 }
 

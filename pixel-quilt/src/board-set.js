@@ -183,5 +183,5 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     for (const id in loose) { loose[id].visible = !hidden.has(+id); loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
     const s = t - boo0; boo.visible = s >= 0 && s < 1.5; if (boo.visible) { const k = back(cl(s / 0.16)), u = Math.max(0, s - 0.45); boo.scale.setScalar(Math.max(0.01, k)); boo.position.copy(booAt).add(v1.set(0.9 * u, 1.6 * u - 5.5 * u * u, 0.9 * u)); boo.rotation.set(u * 9, 0.4 + Math.sin(s * 30) * 0.2 * (s < 0.45), u * 5); }
   }
-  return { step, shelf, F, stands, load, sink, out, lift, edge, side, rim, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
+  return { step, shelf, F, stands, load, sink, out, lift, edge, side, rim, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, trim: (cam) => cloud?.trim(cam), cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
 }

@@ -94,7 +94,7 @@ async function make() {
   ball.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: ball.attributes.position.count }, () => [1, 0, 0]).flat(), 3));
   const update = (t) => { U.uT.value = t; spray.forEach((q, i) => { const a = Math.sin(t * 3.1 + q.k); fc.set(i, q.x + 0.02 * Math.sin(t * 2.3 + q.k * 2), q.y + 0.03 * a, q.z, q.r * (1 + 0.16 * a), q.k); }); fc.flush(); }; update(0);
   group.updateMatrixWorld(true); for (const m of [...rock.children, ...top.children]) m.geometry.computeBoundingSphere();
-  return { look, meta, U, update, water, group, terrain, rock, top, sea, mats: { rock: mr, top: mt }, high: heightGrid([...rock.children, ...top.children]) };
+  return { trim: (cam) => { bank.trim(cam, 0); fc.trim(cam, 0); }, look, meta, U, update, water, group, terrain, rock, top, sea, mats: { rock: mr, top: mt }, high: heightGrid([...rock.children, ...top.children]) };
 }
 /** 위에서 본 높이 지도(0.25m 칸): 카메라와 칸 사이를 땅이 가리는지 빠르게 봄 */
 function heightGrid(meshes) {

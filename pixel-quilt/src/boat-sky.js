@@ -22,5 +22,5 @@ void main(){ vec3 d = normalize(vD); float y = d.y, a = atan(d.x, -d.z); vec3 c 
   const L = [[-0.62, 9, 5.6], [-0.86, 6, 4.2], [-0.42, 15, 3.4], [0.60, 8, 5.2], [0.84, 11, 6.4], [0.47, 17, 3.0], [1.25, 7, 6.0], [-1.30, 9, 6.6], [1.75, 10, 6.0], [-1.85, 7, 5.4], [2.5, 9, 7.0], [-2.6, 8, 6.4], [3.1, 11, 6.0], [-0.10, 25, 3.2], [0.20, 3.0, 3.6], [-0.20, 2.6, 4.0], [0.02, 1.6, 3.2]].map(([a, e, r], i) => ({ kind: i % 4, a: a + az, e: e * Math.PI / 180, r })), cl = createClouds(geos, L, { pal: pal.cloud || 'day', halo: 0, sun: new THREE.Vector3(-0.42, 0.75, 0.5) });
   const put = (t) => { L.forEach((q, i) => { const a = q.a + Math.sin(t * 0.02 + i) * 0.02, R = 56; cl.set(i, Math.sin(a) * Math.cos(q.e) * R, Math.sin(q.e) * R, -Math.cos(a) * Math.cos(q.e) * R, q.r, i * 1.7, 0.2); }); cl.flush(); }; put(0);
   cl.group.children.forEach((m, i, A) => { m.castShadow = false; m.renderOrder = -900 + i; if (i === A.length - 1) m.onAfterRender = (r) => r.clearDepth(); }); group.add(cl.group);
-  return { group, put, follow(cam) { group.position.copy(cam.position); group.position.y -= low; group.updateMatrixWorld(true); } };
+  return { group, put, follow(cam) { group.position.copy(cam.position); group.position.y -= low; group.updateMatrixWorld(true); cam.updateMatrixWorld(); cl.trim(cam, 0); } };
 }

@@ -43,7 +43,7 @@ const MOOD = [['LayToIdle', 'fluster'], ['Swim_Idle_Loop', 'fluster'], ['Hang_Lo
 /** 한 번 나온 표정이 적어도 머무는 초(동작이 짧아도 표정이 다 지어지도록) */
 const STAY = { glare: .95, hurt: 1.15, fluster: 1.1, wow: .9, joy: 1.4, sad: 2, smug: 1.5 };
 // face.js 는 z 가 위인 축, three 는 y 가 위 → C 로 옮김. 뼈의 새 자리 = L(부모 제자리의 거꾸로) · 움직임 · R(제자리)
-const C = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1), Ci = C.clone().invert(), M = new THREE.Matrix4(), I = [1, 0, 0, 0, 1, 0, 0, 0, 1], one = [1, 1, 1], p0 = V(), s0 = V(), q0 = new THREE.Quaternion(), NONE = [];
+const Dm = new THREE.Matrix4(), C = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1), Ci = C.clone().invert(), M = new THREE.Matrix4(), I = [1, 0, 0, 0, 1, 0, 0, 0, 1], one = [1, 1, 1], p0 = V(), s0 = V(), q0 = new THREE.Quaternion(), NONE = [];
 /** 그 고양이의 얼굴 뼈마다 L·R(모델마다 한 번) */
 function faceRig(id) {
   const r = rigOf(id); if (r.fb) return r.fb; const H = r.scene.getObjectByName('Head'), out = {}; r.scene.updateMatrixWorld(true);
@@ -61,7 +61,7 @@ class HalfDoll extends THREE.Group {
     this.bones.traverse((o) => {
       if (o.isBone) this.B[o.name] = o; if (!o.isMesh) return; const n = o.material.name, draw = n === 'Draw', eye = n === 'Eye' || draw;      // 재질: 털 Fur · 얼굴 Face(눈꺼풀·입·코·눈썹) · 눈알 Eye · 그림판 Draw · 수염 Whisk
       o.material = mat[n] ??= draw ? this.sheet() : new THREE.MeshStandardMaterial({ name: n, map: o.material.map, color: o.material.map ? '#fff' : o.material.color, roughness: eye ? .42 : .8 }); if (o.material.map) o.material.map.anisotropy = 4; if (draw) o.renderOrder = 1;
-      o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (eye) for (const k of ['castShadow', 'receiveShadow']) Object.defineProperty(o, k, { get: () => false, set() {} });      // 눈알은 그림자를 안 만듦
+      o.castShadow = o.receiveShadow = true; (this.meshes ??= []).push(o); o.boundingSphere = new THREE.Sphere(); if (eye) for (const k of ['castShadow', 'receiveShadow']) Object.defineProperty(o, k, { get: () => false, set() {} });      // 눈알은 그림자를 안 만듦
     });
     this.mats = Object.values(mat); this.bones.traverse((o) => { if (o.isSkinnedMesh && o.material === mat.Fur && (!this.skin || o.geometry.attributes.position.count > this.skin.geometry.attributes.position.count)) this.skin = o; }); this.face_ = this.newFace(); this.fb = faceRig(this.model); this.kids = this.B.Head.children; this.head0 = this.B.Head.position.clone(); for (const n in this.fb) if (n !== 'Head') this.B[n].matrixAutoUpdate = false; this.mood = 'base'; this.kept = 9; this.wish = null; this.target = null;
     this.mix = [['Idle_Loop', 0, 1]]; this.now = {}; this.arms = 0; this.m = { v: 0, air: 0, side: 1, vy: 0, top: 3 }; this.idx = live.n = (live.n || 0) + 1;
@@ -88,7 +88,7 @@ class HalfDoll extends THREE.Group {
     this.matrixWorld.decompose(this.wp, this.wq, this.ws); this.s = Math.cbrt(Math.abs(this.ws.x * this.ws.y * this.ws.z)) || 1;
     if (!this.c || Math.abs(this.s / this.scale0 - 1) > .5) { if (this.c) this.stop(); this.start(); }
     const n = clock(), dt = n - this.last; if (dt > 0 || dt < -.5) { this.last = n; const q = clamp(dt, 0, .12); this.advance(q); this.juice(q, n); }
-    this.show(); if (this.ds || this.sq) { const x = (this.sq || this.ds).matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); if (this.grip || this.arm0) this.hold(); this.post?.();      // post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
+    this.show(); if (this.ds || this.sq) { const x = (this.sq || this.ds).matrix(this.jb, this.jb.H); if (x) bend(this.inner.matrix, this.matrixWorld, x); } this.matrixWorldNeedsUpdate = false; super.updateMatrixWorld(true); if (this.grip || this.arm0) this.hold(); for (const m of this.meshes) { m.boundingSphere.center.setFromMatrixPosition(this.B.pelvis.matrixWorld).applyMatrix4(Dm.copy(m.matrixWorld).invert()); m.boundingSphere.radius = 1.7 * TALL * this.s / m.matrixWorld.getMaxScaleOnAxis(); } this.post?.();      // 화면 밖의 고양이는 안 그리게. post = 물리 뒤에 뼈를 덧고침(엔딩의 쉬는 자세)
   }
   // ───────── 손맛(juice.js) ─────────
   /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines 끄기} */

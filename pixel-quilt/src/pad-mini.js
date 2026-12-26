@@ -34,6 +34,8 @@ export const MINI_CSS = `
 .mn .ok:disabled { opacity: .55; }
 .mn .cap { position: absolute; left: 0; right: 0; top: -26px; font: 18px/1.2 'Jua', sans-serif; }
 .mn.play .cap, .mn.play .ok { display: none; }
+/* 연습하는 동안의 준비 버튼(2026-12-26): 조작을 안 가리게 위쪽 가운데에 작게 */
+.mn .rdyb { position: absolute; z-index: 3; left: 41%; top: 3.5cqmin; translate: -50% 0; min-height: 46px; padding: 6px 24px 3px; border: 0; border-radius: 99px; color: #5a3427; font: 22px/1 'Kedu', 'Jua', sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .mn .rdyb[aria-pressed=true] { --k: #a6eda2; --d: #3f9a52; } .mn.scened .rdyb { left: var(--side); top: 17cqmin; translate: none; }
 .mn .bar, .mn .oars, .mn .aim, .mn .talk, .mn canvas { position: absolute; }
 .mn .bar { left: var(--side); touch-action: none; border-radius: 99px; background: #0003; }
 .mn .bar.h { bottom: 20cqmin; width: 46cqmax; height: 30cqmin; } .mn .bar.v { bottom: 7cqmin; margin-left: 12cqmax; width: 30cqmin; height: 72cqmin; }
@@ -142,6 +144,7 @@ export function createMini(el, send) {
   addEventListener('deviceorientation', (e) => { if (!playing() || ctl !== 'aim' || e.alpha == null || e.beta == null || e.gamma == null) { prev = null; return; } const d = backDir(e.alpha, e.beta, e.gamma); el0 = d[1]; view3?.pitch(el0); if (prev) { const w = d[0] - prev[0], dx = Math.cos(d[1]) > 0.15 ? Math.atan2(Math.sin(w), Math.cos(w)) : 0, dy = d[1] - prev[1]; if (Math.abs(dx) + Math.abs(dy) > 0.0008) turn(dx, dy); else return; } prev = d; });
   ok.onclick = () => { if (v?.blow) { const c = createMic(); c.start().then(() => c.stop()); }      // 마이크로 부는 게임: 준비를 누를 때 허락을 미리 물음(게임이 시작된 뒤에 가리지 않게)
     if (v?.s !== 'pick') ok.disabled = true; send({ t: 'act', id: v.id, v: 'ready' }); };
+  const rdyb = document.createElement('button'); rdyb.type = 'button'; rdyb.className = 'rdyb clay'; rdyb.hidden = true; el.append(rdyb); rdyb.onclick = () => { send({ t: 'act', id: v.id, v: 'ready' }); navigator.vibrate?.(12); };
   rs.onclick = (e) => { const b = e.target.closest('button'); if (b) side([...rs.children].indexOf(b)); };
   addEventListener('devicemotion', (e) => { const r = mo.read(e); if (!on || !r || v?.up || ctl === 'aim' || ctl === 'gun' || ctl === 'oars' || ctl === 'own' || r.mag <= (v?.shake ? 9 : 16)) return; const n = performance.now(); if (n - swing > (v?.shake ? 90 : 600)) { swing = n; hit(true); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (pid != null) drop(); let0(); } });
@@ -166,6 +169,7 @@ export function createMini(el, send) {
       if (m.s === 'cal' && step !== m.i) { step = m.i; if (m.i === 0 && !m.again) { pts = []; clearTimeout(calT); if (fit) { send({ t: 'cal', id: m.id, has: true }); } else calT = setTimeout(() => { if (on && v?.s === 'cal' && !aimP) send({ t: 'cal', id: m.id, none: true }); }, 1500); } } else if (m.s !== 'cal') step = -1;
       if (fresh) { el.classList.toggle('play', m.s !== 'how' && m.s !== 'pick'); smooth = null; sent = [0, 0]; prev = null; held = false; if (m.s === 'play' && (x || y)) aim(x, y); }
       $('.who').innerHTML = `${mix(`${view.slot + 1}P`)} ${mix(view.name)}${m.role || m.team ? ` · ${m.role || m.team}` : ''}`;
+      rdyb.hidden = m.rdy == null; rdyb.textContent = m.rdy ? '준비 취소' : '준비'; rdyb.setAttribute('aria-pressed', !!m.rdy);
       const c = m.ctl || 'stick', T = m.s === 'pick' || (m.s === 'how' && m.lines); if (c !== ctl) { ctl = c; if (x || y || pid != null) drop(); prev = null; el0 = null; }
       stick.hidden = T || c !== 'stick'; bar.hidden = !c.startsWith('bar'); bar.className = `bar dent ${c === 'barv' ? 'v' : 'h'}`; oars.hidden = c !== 'oars'; pad.hidden = c !== 'aim' && c !== 'gun'; pad.innerHTML = m.s === 'cal' ? `<b>${mix(m.i + 1)} / ${mix(5)}</b>휴대폰 화면이 위로 가게 들고<br>TV의 동그라미를 겨눈 다음<br>버튼을 눌러요` : c === 'gun' ? '휴대폰 화면이 위로 가게 들고<br>TV를 겨눠요' : '휴대폰을 돌리거나<br>여기를 끌어요'; pad.dataset.i = m.s === 'cal' ? m.i : ''; el.classList.toggle('aiming', c === 'aim' || c === 'gun'); map.hidden = !m.map; if (m.map) drawMap(m.map);
       if (fresh) { micShow(); if (m.mic && micOn && !mic?.on) micStart(); if (!m.mic) micStop(); vo = 0; }

@@ -15,6 +15,7 @@ import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { thrift, trimSheet } from './thrift.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { buildBoatScene } from './boat-scene.js';
 import { createBoat, boatBot, BOAT } from './game/boat-rules.js';
@@ -82,7 +83,7 @@ export async function runBoatGame(o) {
   wrap.className = 'cave-wrap';
   wrap.style.cssText = `position:absolute;inset:0;overflow:hidden;background:${SKY};z-index:5`;
   host.appendChild(wrap);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); thrift(renderer); const trims = [];
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const pace = createPace(() => fit());
   const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(dots(h, 1.5) * pace.k); renderer.setSize(w, h); };
@@ -120,7 +121,7 @@ export async function runBoatGame(o) {
               for (let j = 0; j <= cols; j++) { const s = ((j / cols) * 2 - 1) * hw; if (s * sg <= cap) continue; const k = r * (cols + 1) + j, [x, z] = pt(cap); P.setXYZ(k, x, y0 + 0.03 + C.surf(pi, t, -sg * Math.min(cap, h0)), z); uv.setX(k, (sg * cap / hw + 1) / 2); } } }
           uv.needsUpdate = true; }
         P.needsUpdate = true; g.computeBoundingSphere(); }
-      scene.add(st.mesh); streams.push(st);
+      scene.add(st.mesh); streams.push(st); trims.push(trimSheet(st.mesh, { pad: 0.3 }));
       // 물 밑 바닥(물이 비치는 가장자리로 보임)
       scene.add(strip(pts, (q) => [q.hw + 0.05, q.z - 0.3], (q) => [-q.hw - 0.05, q.z - 0.3], new THREE.MeshLambertMaterial({ color: '#8fa9a4' }))); }
   }
@@ -657,7 +658,7 @@ export async function runBoatGame(o) {
       placeCam(ti, dt, snap);
       const cp = cams[ti].position;
       for (const o of near) o.obj.visible = o.show() && Math.hypot(cp.x - o.x, cp.z - o.z) > o.r;
-      cams[ti].aspect = hw2 / h; cams[ti].updateProjectionMatrix();
+      cams[ti].aspect = hw2 / h; cams[ti].updateProjectionMatrix(); cams[ti].updateMatrixWorld(); trims.forEach((f) => f(cams[ti])); LK.thin(cams[ti]);
       { const b = S.boats[ti], pr = renderer.getPixelRatio(), dv = cams[ti].getWorldDirection(V(0, 0, 0)); LK.size(w * pr, h * pr); LK.view(b.x + dv.x * 6, b.z ?? 0, -b.y + dv.z * 6); }
       renderer.setViewport(ti * hw2, 0, hw2, h); renderer.setScissor(ti * hw2, 0, hw2, h);
       LK.sky(cams[ti], S.t); renderer.render(scene, cams[ti]);
@@ -685,7 +686,7 @@ export async function runBoatGame(o) {
       if (team?.stop) { cleanup(); return; }
       if (phase === 'cal' && opened && calDone()) { phase = 'count'; t0 = nowMs; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { if (phase === 'cal' && !(opened && (cal[k]?.done ?? true))) continue; padOf(k); if (phase !== 'go') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
         acc += stop.take(SC && !(S.over && !SC.done && (S.over = false)) ? SC.tick(dt) : dt);

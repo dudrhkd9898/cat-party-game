@@ -10,6 +10,7 @@ import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { thrift, trimScene } from './thrift.js';
 import { reach } from './limbs.js';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -65,7 +66,7 @@ export async function runHideGame(o) {
   wrap.className = 'cave-wrap';
   wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#777;z-index:5';
   host.appendChild(wrap);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true }); thrift(renderer); let big = null;
   const pace = createPace(() => fit());
   const fit = () => { renderer.setPixelRatio(dots(wrap.clientHeight) * pace.k * (wrap.classList.contains('win') ? 1.6 : 1)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
   fit();
@@ -271,7 +272,7 @@ export async function runHideGame(o) {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { team.begin(); runHideGame({ ...o, seed: seed + 1, again: true }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runHideGame({ ...o, seed: seed + 1, again: true })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
       if (phase === 'go' || phase === 'demo') {
         acc += stop.take(SC ? SC.tick(dt) : dt);
@@ -381,7 +382,7 @@ export async function runHideGame(o) {
       }
       for (let i = fx.length - 1; i >= 0; i--) { const fe = fx[i], q = (G.S.t - fe.t0) / fe.dur; if (q >= 1) { scene.remove(fe.mesh); fx.splice(i, 1); } else fe.update(q, G.S.t - fe.t0); }
       placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4) * HIT.strong.shake);
-      renderer.render(scene, cam);
+      big ??= trimScene(scene); big(cam); renderer.render(scene, cam);
       if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
       flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
       if (mh) {

@@ -357,6 +357,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
     fight.update(now.yaw); for (const c of C) { drawCat(c); stars.set(c.i, c.dizzy > 0 ? headTop(heads[c.i], 0.15, v1) : v1, c.dizzy, t, cam); }
     for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
+    T.trim(cam); set.trim(cam);
     if (look) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shade = !shade; film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
   }
   const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름을 미리 준비

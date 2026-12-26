@@ -15,6 +15,7 @@ import { sfx } from './sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { trimScene } from './thrift.js';
 import { createFog, fogBot, FOG_ROLE, dirOf } from './game/fog-rules.js';
 import { buildFogScene, makeBeam, FOG_PAL } from './fog-scene.js';
 import { miniCat } from './mini-cat.js';
@@ -53,7 +54,7 @@ export async function runFogGame(o) {
   wrap.className = 'cave-wrap';
   wrap.style.cssText = `position:absolute;inset:0;overflow:hidden;background:${NIGHT};z-index:5`;
   host.appendChild(wrap);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), VIEW = [{}, {}]; let big = null;
   const pace = createPace(() => fit());
   const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2, (RM ? 720 : 1080) / Math.max(1, h)) * pace.k); renderer.setSize(w, h); };
   fit();
@@ -410,7 +411,7 @@ export async function runFogGame(o) {
         const Rv = F.MON_SEE * 2, [ax, ay] = dirOf(S.yaw[1]), rx = Math.cos(S.yaw[1]), ry = Math.sin(S.yaw[1]), at = (x, y) => { proj.copy(W(mo.x + x * Rv, mo.y + y * Rv, 0)).project(cam); return [proj.x, proj.y]; }, [a, b2] = at(ax, ay), [a2, b3] = at(-ax, -ay), [s1, s2] = at(rx, ry), [s3, s4] = at(-rx, -ry);
         LK.veil.aim((a + a2) / 2, (b2 + b3) / 2, Math.hypot((s1 - s3) / 2, (s2 - s4) / 2 * h / hw2), Math.hypot((a - a2) / 2 * hw2 / h, (b2 - b3) / 2));
       }
-      renderer.render(scene, cam);
+      big ??= trimScene(scene, { all: true }); big(cam, VIEW[+monPass]); renderer.render(scene, cam);
     }
     // 휴대폰: 유령 가까움 막대 + 진동(탈출 팀 둘 다, 멈춰서 어두워도 앎), 손전등·잡기 버튼, 센서 상태
     if (nearBar) nearBar.style.width = `${Math.round(S.near * 100)}%`;
@@ -438,7 +439,7 @@ export async function runFogGame(o) {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SN || SN.done) && nowMs - t0 > team.demo * 1000 / speed)) { runFogGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SN || SN.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runFogGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
         acc += SN ? SN.tick(dt) : dt;

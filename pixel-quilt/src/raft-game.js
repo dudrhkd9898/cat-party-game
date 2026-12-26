@@ -8,6 +8,7 @@ import { performance, requestAnimationFrame, cancelAnimationFrame } from './paus
 import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { thrift } from './thrift.js';
 import { createMotion } from './game/motion.js';
 import { makeFeltDoll } from './felt-doll.js';
 import { crowd } from './half/cats.js';
@@ -34,11 +35,11 @@ const { COLS, ROWS, CELL } = RAFT;
  * @param {object} [o.team] 여러 명이 휴대폰으로 할 때(말판 board-play.js 가 줌, 모양은 potato-game.js 와 같음). read(이름) 의 act = 점프, act2 = 때리기, swing = 위로 휘두르기(점프)
  * @returns {Promise<string[]>} 등수(1등부터) 고양이 이름
  */
-export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, team = null }) {
+export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics, seed = Date.now() & 0xffffff, team = null, again = false }) {
   const flow = createFlow('raft', !team);
   const LOOK = team?.look, NAMES = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].name])) : NAME0, COLOR = LOOK ? Object.fromEntries(kinds.map((k) => [k, LOOK[k].color])) : COLOR0;
   let G = createRaft(kinds, { seed }), rank = null;
-  if (team?.demo && !team.scenes) Object.assign(G.S, { nextBite: 0.6, nextWave: 3.6, nextBig: 1.6 });   // 시연에서는 상어와 파도가 일찍 와서 무엇을 피하는 놀이인지 보임
+  if (team?.demo && !again && !team.scenes) Object.assign(G.S, { nextBite: 0.6, nextWave: 3.6, nextBig: 1.6 });   // 시연에서는 상어와 파도가 일찍 와서 무엇을 피하는 놀이인지 보임
   const P = (k) => G.S.players.find((p) => p.kind === k);
   // ---------- 그림 준비 ----------
   const wrap = document.createElement('div');
@@ -46,7 +47,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#bfe4dc;z-index:5';
   host.appendChild(wrap);
   const TOUCH = navigator.maxTouchPoints > 0;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); thrift(renderer);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   let U = null;
   const pace = createPace(() => fit());      // 바다가 장면을 두 번 그리므로, 느린 기기에서는 조금 덜 촘촘하게
@@ -59,7 +60,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   wrap.appendChild(renderer.domElement);
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   hud.innerHTML = '<div class="cbig" style="font-size:22px">바다로 나가는 중…</div>';
-  const mh = team ? createMiniHud(wrap, team, kinds, { zoom: 1.7 }) : null; if (mh) hud.remove();
+  const mh = team ? createMiniHud(wrap, team, kinds, { demo: !!team.demo && !again, zoom: 1.7 }) : null; if (mh) hud.remove();
   const scene = new THREE.Scene(), way = (a) => W(Math.cos(a), Math.sin(a)); juiceLook(scene, { dust: '#f4fbff', stone: '#bfe9f2' });
   const R = await buildRaftScene(scene, { touch: TOUCH }); U = R.U;
   const { raftG, info } = R, RI = info.raft, SEA_Z = info.sea_z, X0 = RI.x0, Y0 = RI.y0;
@@ -277,12 +278,12 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     for (const k of kinds) unGhost(cats[k]); buildRaft(); phase = 'count'; t0 = performance.now(); mh.start();
   }
   const speed = team?.speed || 1; let opened = false;
-  let phase = team?.demo ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
+  let phase = team?.demo && !again ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0;
   // 시연 장면. 그 장면에 나올 것만 오게 하고 나머지는 멀리 미룸
   const on = (x, y, h = 0.05) => () => { const v = W(x, y, h); raftG.localToWorld(v); return frac(v.project(cam)); }, onCat = (k) => () => { const c = cats[k].object.getWorldPosition(V(0, 0, 0)); c.y += 0.25; return frac(c.project(cam)); };
   const only = (o) => { const S = G.S, L = { nextBite: 1e9, nextBig: 1e9, nextWave: 1e9, nextSmall: 1e9 }; for (const k in o) L[k] = S.t + o[k]; Object.assign(S, L); };
   const spot = () => { const L = []; for (let c = 2; c < RAFT.COLS - 2; c++) for (const r of [1, RAFT.ROWS - 2]) if (G.S.cells[c * RAFT.ROWS + r] && !G.S.doomed.has(c * RAFT.ROWS + r)) L.push(G.cellXY(c, r)); return L[Math.floor(L.length / 2)]; }; let at = null, wet = null;
-  const SC = createScenes(team, [
+  const SC = createScenes(again ? null : team, [
     { s: '빨간 칸은 상어가 먹어요', set: () => only({ nextBite: 0.5 }), see: (e) => { if (e.type !== 'biteWarn') return; const L = e.cells.map(([c, r]) => G.cellXY(c, r)); return on(L.reduce((s, p) => s + p[0], 0) / L.length, L.reduce((s, p) => s + p[1], 0) / L.length); } },
     { s: '주황 칸은 물고기가 부숴요', set: () => { only({ nextBig: 0.3 }); at = spot(); }, now: () => { const b = G.S.big.at(-1); if (at && b && !b.done) [b.x, b.y] = at; }, see: (e) => e.type === 'big' && on(e.x, e.y) },
     { s: '파도가 오면 점프해요', set: () => { only({ nextWave: 0.3 }); if (!G.S.players.some((p) => p.ghost)) G.S.outOrder.length = 0; }, see: (e) => e.type === 'jump' && onCat(e.who) },
@@ -364,7 +365,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) restart(); }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) { if (team.more) { cleanup(); resolve(team.more()); return; } restart(); } }
       if (phase === 'go' || phase === 'demo') {
         acc += stop.take(phase === 'demo' && SC ? SC.tick(dt) : dt);
         if (skipTo > G.S.t) { acc += skipTo - G.S.t; skipTo = 0; }   // 시험용: 시간 건너뛰기(__raft.skip)

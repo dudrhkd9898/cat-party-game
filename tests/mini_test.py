@@ -5,6 +5,12 @@ import asyncio, sys
 from playwright.async_api import async_playwright
 from title_join_test import OUT, Q, serve
 RINGS = "window.__sfx.log.map((x) => x[1]).filter((n) => n.startsWith('ready')).slice(3).join(' ')"      # 타이틀에서 셋이 준비한 뒤로 난 준비 소리
+async def start(tv, ph):
+    """역할을 고른 뒤의 연습: 저마다 '준비'를 눌러 진짜 판으로"""
+    await tv.wait_for_function("window.__board.mini?.team.trial", timeout=120000)
+    for g in ph:
+        await g.wait_for_function("(() => { const b = document.querySelector('.mn .rdyb'); return b && !b.hidden && b.textContent === '준비'; })()", timeout=120000); await g.evaluate("document.querySelector('.mn .rdyb').click()"); await g.wait_for_function("window.__join.state === 'in'", timeout=20000)
+    await tv.wait_for_function("window.__board.mini && !window.__board.mini.team.trial && !document.getElementById('tv').classList.contains('load')", timeout=120000)
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]); errs = []; bad = []
@@ -112,6 +118,8 @@ async def team(game):
                 await ph[2].wait_for_function(f"document.querySelector('.mn .aim').dataset.i === '{n}'", timeout=60000); await tv.wait_for_timeout(300)
                 if n == 1: await tv.screenshot(path=str(OUT / "boat_cal.png")); await ph[2].screenshot(path=str(OUT / "pad_boat_cal.png"))
                 await ph[2].evaluate(f"window.__E(30 + {u} * 14, 5 + {v} * 9)"); await ph[2].locator(".mn .one").dispatch_event("pointerdown")
+            await start(tv, ph); await ph[2].wait_for_function("document.querySelector('.mn .aim').dataset.i === '4'", timeout=60000); await tv.wait_for_timeout(300); await ph[2].locator(".mn .one").dispatch_event("pointerdown")      # 진짜 판에서는 가운데 한 번만
+        elif game != "hide": await start(tv, ph)
         await tv.wait_for_function(f"{T}.phase === 'go'", timeout=120000)
         for g in ph: await g.wait_for_function("document.querySelector('.mn.play')", timeout=30000)
         see = lambda g: g.evaluate("['stick', 'bar', 'oars', 'aim', 'canvas'].filter((c) => document.querySelector('.mn ' + (c === 'canvas' ? '> canvas' : '.' + c)).offsetParent).join()"); K = await tv.evaluate(f"{P}.map((p) => [p.kind, p.team, p.role || p.axis || (p.king ? 'king' : 'hunter')].join(':')).sort()")
@@ -167,7 +175,7 @@ async def bell():
         # 확인하는 동안: 유령은 자고, 컴퓨터 고양이는 구석에, 함정은 멀리 있는 것만. 가운데 방에서
         await tv.evaluate(f"(() => {{ const S = {S}; S.dur = 1e9; S.ghost.mode = 'sleep'; S.ghost.until = 1e9; window.__m = {{}}; window.__at = [[-0.9, 0.75], [0.9, 0.75]]; window.__fix = true; window.__iv = setInterval(() => {{ const q = S.players; for (const z of S.traps) if (!z.keep) z.gone = 1e9; if (window.__fix) window.__at.forEach(([x, y], i) => Object.assign(q[i], {{ x, y }})); for (const p of q) if (p.meowT > 0 && p.meowT !== window.__m[p.kind + 't']) {{ window.__m[p.kind + 't'] = p.meowT; window.__m[p.kind] = (window.__m[p.kind] || 0) + 1; }} }}, 15); }})()"); await tv.wait_for_timeout(2500)
         n = lambda k: tv.evaluate(f"window.__m['{k}'] || 0"); vol = lambda g, v: g.evaluate(f"window.__vol.gain.value = {v}")
-        a = [await n("p0"), await n("p1")]; await asyncio.gather(vol(ph[0], 0.5), vol(ph[1], 0.012)); await tv.wait_for_function(f"(window.__m.p0 || 0) > {a[0]}", timeout=30000); await tv.wait_for_timeout(1200); await asyncio.gather(vol(ph[0], 0), vol(ph[1], 0)); await tv.wait_for_timeout(1500)
+        a = [await n("p0"), await n("p1")]; await asyncio.gather(vol(ph[0], 0.5), vol(ph[1], 0.012)); await tv.wait_for_function(f"(window.__m.p0 || 0) > {a[0]}", timeout=30000); await tv.wait_for_timeout(1200); await vol(ph[1], 0); await tv.wait_for_timeout(1000); await vol(ph[0], 0); await tv.wait_for_timeout(1500)      # 작은 쪽을 먼저 끔: 시험 기계가 느려 두 소리가 다른 때 꺼짐
         check("같이 들린 소리는 크게 들린 쪽만", await n("p1"), a[1]); await ph[0].screenshot(path=str(OUT / "pad_bell.png"))
         a = [await n("p0"), await n("p1")]; await vol(ph[1], 0.03); await tv.wait_for_function(f"(window.__m.p1 || 0) > {a[1]}", timeout=30000); await vol(ph[1], 0); check("작은 소리도 혼자 내면 됨", await n("p0"), a[0]); await tv.wait_for_timeout(1500)
         a = await n("p0"); await ph[0].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"(window.__m.p0 || 0) > {a}", timeout=30000); check("냥 버튼", True, True); await tv.screenshot(path=str(OUT / "bell_play.png"))
@@ -237,6 +245,7 @@ async def kit(game):
             for g in ph: await g.wait_for_function("document.querySelector('.mn .talk.sides')?.offsetParent", timeout=60000)
             for g, i in ((ph[0], 0), (ph[1], 1)): await g.evaluate(f"document.querySelectorAll('.mn .rs button')[{i}].click()"); await g.wait_for_function("!document.querySelector('.mn .ok').disabled", timeout=20000)
             await go()
+            await start(tv, ph)
         await tv.wait_for_function(f"{T}.phase === 'go'", timeout=180000); sel = {"pull": ".mn .stick", "catnip": ".mn .stick", "mugung": ".own .kpad.lanes", "dye": ".own .dpad", "grill": ".own .gpad", "yarn": ".own .ypad"}[game]
         for g in ph: await g.wait_for_function(f"document.querySelector('{sel}')?.offsetParent", timeout=30000)
         await tv.evaluate(f"(() => {{ {S}.dur = 1e9; }})()"); await tv.wait_for_timeout(700); [await g.screenshot(path=str(OUT / f"pad_{game}_{i}.png")) for i, g in enumerate(ph)]; await tv.screenshot(path=str(OUT / f"{game}_play.png"))

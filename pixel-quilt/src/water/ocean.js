@@ -12,6 +12,7 @@
 //
 // scale = 길이 배율: 1 = 원본(m 단위 바다, 배 길이 몇 m). 게임처럼 고양이 0.4m 세계면 1/8쯤.
 import * as THREE from 'three';
+import { trimSheet } from '../thrift.js';
 import { OCEAN_VERT, OCEAN_FRAG, MAX_WAVES, MAX_CALM, MAX_TRAIL_POINTS, MAX_TRAILS } from './ocean-shader.js';
 
 const G = 9.8;
@@ -281,6 +282,17 @@ export function createOcean(o = {}) {
     return rt;
   }
 
+  const aim = trimSheet(mesh), box = new THREE.Box3();
+  /** 물에 닿지 않는 것(갑판 위 물건, 섬 위 나무)을 이번 그림에서만 뺌: 물속을 비추는 그림에는 보일 일이 없음. 반환 = 뺀 것들(그린 뒤 layers 를 되돌림) */
+  function above(scene) {
+    const out = [], top = mesh.getWorldPosition(new THREE.Vector3()).y + 2.4 * scale;
+    scene.traverseVisible((m) => {
+      if (!m.isMesh || m === mesh || !m.geometry.attributes.position) return; let low; if (m.isSkinnedMesh) low = m.skeleton.bones[0].matrixWorld.elements[13] - 0.45;
+      else { if (m.isInstancedMesh || m.frustumCulled === false) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); low = box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).min.y; }
+      if (low > top) { m.userData.dryMask = m.layers.mask; m.layers.mask = 0; out.push(m); }
+    });
+    return out;
+  }
   const api = {
     mesh, material, uniforms: U, scale,
     get time() { return time; }, set time(v) { time = v; },
@@ -324,9 +336,10 @@ export function createOcean(o = {}) {
         renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h); renderer.setScissorTest(true);
       } else { r.viewport.set(0, 0, r.width, r.height); r.scissorTest = false; U.uRect.value.set(0, 0, 1, 1); }
       // under = { color, hide }: 물을 뺀 그림에서 바닥 없는 곳의 색과, 그때만 숨길 것(하늘 그림). 물속 물체 가장자리에 하늘색이 비쳐 들지 않게
-      const vis = mesh.visible, bg = scene.background; mesh.visible = false; if (o.under) { scene.background = o.under.color; for (const h of o.under.hide ?? []) h.visible = false; }
+      // 이 그림에는 물에 닿는 것만 필요함. 그림자는 진짜 그림에서 한 번만
+      aim(camera); const vis = mesh.visible, bg = scene.background, SM = renderer.shadowMap, sh = [SM.autoUpdate, SM.needsUpdate], dry = above(scene); mesh.visible = false; SM.autoUpdate = SM.needsUpdate = false; if (o.under) { scene.background = o.under.color; for (const h of o.under.hide ?? []) h.visible = false; }
       renderer.setRenderTarget(r); renderer.render(scene, camera);
-      mesh.visible = vis; if (o.under) { scene.background = bg; for (const h of o.under.hide ?? []) h.visible = true; } renderer.setRenderTarget(null); renderer.render(scene, camera);
+      mesh.visible = vis; [SM.autoUpdate, SM.needsUpdate] = sh; for (const m of dry) m.layers.mask = m.userData.dryMask; if (o.under) { scene.background = bg; for (const h of o.under.hide ?? []) h.visible = true; } renderer.setRenderTarget(null); renderer.render(scene, camera);
     },
     dispose() { geo.dispose(); material.dispose(); rt?.dispose(); },
   };

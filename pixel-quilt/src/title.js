@@ -4,6 +4,7 @@
 import { performance, requestAnimationFrame, setTimeout, clearTimeout, paused } from './pause.js';
 import { sfx, loop, music, startSfx, onSfx, readySfx } from './sfx.js';
 import * as THREE from 'three';
+import { thrift } from './thrift.js';
 import { loadGLB } from './load-glb.js';
 import { makeUniforms } from './camp-scene.js';
 import { clayMaterial, makeSky, makeSea } from './clay-look.js';
@@ -57,7 +58,7 @@ for (const k of CHOICES) $('len' + k).innerHTML = `<b>${LENGTHS[k][0]}</b><span>
 if (LIVE) $('join').hidden = true; else drawJoin('7K2M', '냥봉섬 타이틀 초안');   // 방이 열리면 보여 줌
 
 // ───────── 장면 ─────────
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); thrift(renderer);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping;
 tv.prepend(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 400), U = makeUniforms();

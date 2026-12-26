@@ -10,6 +10,7 @@ import { miniSfx, miniLoop, createFlow } from './mini-sfx.js';
 import { icon, row } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
+import { thrift } from './thrift.js';
 import { createFish, fishBot, FISH, CW, CH, cellCenter, magnetOn, stormTilt } from './game/fish-rules.js';
 import { createMiniHud, INFO, tidy } from './mini-hud.js';
 import { createPace, dots } from './mini-pace.js';
@@ -217,7 +218,7 @@ export async function runFishGame(o) {
   wrap.className = 'cave-wrap';
   wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#777;z-index:5';
   host.appendChild(wrap);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true }); thrift(renderer);
   const pace = createPace(() => fit());
   const fit = () => { renderer.setPixelRatio(dots(wrap.clientHeight) * pace.k * (wrap.classList.contains('win') ? 1.6 : 1)); renderer.setSize(wrap.clientWidth, wrap.clientHeight); };
   fit();
@@ -413,7 +414,7 @@ export async function runFishGame(o) {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
-      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { runFishGame({ ...o, seed: seed + 1, again: true, roles: team.begin() }).then(resolve); cleanup(); return; } }
+      if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runFishGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
         acc += SC ? SC.tick(dt) : dt;

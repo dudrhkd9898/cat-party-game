@@ -1,6 +1,7 @@
 // 섬 말판에 심은 나무·덤불·돌·알갱이 풀(2026-12-23). 자리 public/board/land-props.json ← tools/board/make_land.py, 모양 public/props/board.glb ← tools/props/make_board.py
 // 판마다 칸 배치가 다르므로, 칸과 길에 닿거나 카메라 앞에서 칸을 가리는 것은 그 판에서만 뺀다.
 import * as THREE from 'three';
+import { clump } from './thrift.js';
 import { loadProps, propMaterial, prop } from './props.js';
 
 const SIZE = { Tree: [0.62, 1.8], Pine: [0.5, 1.95], Bush: [0.32, 0.45], Rock: [0.4, 0.6], Snai: [0.2, 0.28], Fern: [0.26, 0.2], Grai: [0.12, 0.14], Tuft: [0.07, 0.16], Flow: [0.07, 0.16] };   // 반지름, 키(m)
@@ -40,7 +41,7 @@ export function createPlants({ G, W, ears, props, walls = [] }, U, land) {
       const k = M.compose(V(x, y, z), Q.setFromAxisAngle(Y, yaw), V(s, s, s)).clone(), on = ON[n]; if (!on) { (by[n] ||= []).push(k); return; }
       (by[n + '_R'] ||= []).push(k); (by[n + '_L'] ||= []).push(k); for (const [m, a, b, c] of on[i % on.length]) (by[m] ||= []).push(k.clone().multiply(M.compose(V(a, 0.03, b), Q.setFromAxisAngle(Y, i * 1.7 + a * 9), V(c / s, c / s, c / s))));
     });
-    sow.count = put.length; for (const n in by) { const m = new THREE.InstancedMesh(G[n] || W[n], /_R$/.test(n) ? land.rock : /_L$/.test(n) ? land.top : mat, by[n].length); by[n].forEach((k, i) => m.setMatrixAt(i, k)); m.castShadow = !/Tuft|Flow/.test(n); m.receiveShadow = true; m.name = n; m.computeBoundingSphere(); group.add(m); }
+    sow.count = put.length; for (const n in by) { const m = new THREE.InstancedMesh(G[n] || W[n], /_R$/.test(n) ? land.rock : /_L$/.test(n) ? land.top : mat, by[n].length); by[n].forEach((k, i) => m.setMatrixAt(i, k)); m.castShadow = !/Tuft|Flow/.test(n); m.receiveShadow = true; m.name = n; group.add(clump(m, 3)); }
     return Object.values(by).reduce((a, b) => a + b.length, 0);
   }
   return { group, sow, throne: (p) => { one('Throne', p.x, p.y - 0.03, p.z); return 0.5; } };
