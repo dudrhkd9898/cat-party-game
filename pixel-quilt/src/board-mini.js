@@ -37,12 +37,12 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms)), pick1 = (a) => a[Math
 export function createMinis(ctx) {
   const { g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host, load, push, tell, say, card, wait, pn, newId, memo } = ctx;
   let now = null, last = memo?.last ?? null, hunted = memo?.hunted ?? null, opened = false; const seen = new Set(memo?.seen); setTimeout(() => loadSlot().catch(() => {}), 6000);      // 룰렛 기계는 말판이 뜬 뒤 미리 읽어 둠
-  /** 이번 라운드 게임. only = 시험용으로 한 게임만. 반환 {game, king(왕 사냥일 때 왕)} */
-  async function choose(only) {
+  /** 이번 라운드 게임. only = 시험용으로 한 게임만, not = 못 불러와서 뺄 게임(남는 것이 없으면 안 뺌). 반환 {game, king(왕 사냥일 때 왕)} */
+  async function choose(only, not) {
     if (only) { const game = GAMES.find((m) => m.v === only); return { game, king: game.king && g.boardRank()[0] }; }
     const { noTeam } = g.minigameInfo(), K = g.kingCheck(noTeam), hunt = K && (!noTeam || Math.random() < 0.5);      // 제단 앞에 고양이가 있는 라운드는 개인전과 왕 사냥이 반반, 2대2 없음
     if (hunt) { const L = GAMES.filter((m) => m.king && m.v !== hunted), game = pick1(L); hunted = game.v; say(`${pn(K.king)} 혼자 앞서가요`); await wait(1.6); say(''); card(game.b, '왕 사냥', '', { mid: true, img: shot(game.v) }); await wait(2.4); card(null); return { game, king: K.king }; }
-    const team = !noTeam && Math.random() < 0.5, fresh = (L) => { const N = L.filter((m) => !seen.has(m.v)); return N.length ? N : L.filter((m) => m.v !== last); }, game = pick1(fresh(GAMES.filter((m) => !m.king && !!m.team === team)));
+    const team = !noTeam && Math.random() < 0.5, fresh = (A) => { const B = A.filter((m) => !not?.has(m.v)), L = B.length ? B : A, N = L.filter((m) => !seen.has(m.v)); return N.length ? N : L.filter((m) => m.v !== last); }, game = pick1(fresh(GAMES.filter((m) => !m.king && !!m.team === team)));
     try {      // 룰렛 기계(slot-machine.js). 못 읽으면 아래의 카드 룰렛
       const slot = await loadSlot(); await slot.spin(tv.querySelector('#board'), { list: GAMES.filter((m) => !m.king && !(m.team && noTeam)), game, form: FORM, shot: (m) => shot(m.v), speed, before: tv.querySelector('#bsay') }); slot.hide(); return { game };
     } catch (e) { console.warn('룰렛 기계', e); }
@@ -61,7 +61,7 @@ export function createMinis(ctx) {
     const roles = {}, rdy = (k) => (team.trial ? ready.has(k) : undefined);      // 정해진 역할 · 연습하는 동안 휴대폰의 준비 버튼
     const who = (k) => (human(k) ? `${slotOf(k) + 1}P ${look[k].name}` : '컴퓨터');
     const show = (k, m) => push(slotOf(k), { mini: { id, ...m } });
-    const away = {}, left = (k) => { const t = performance.now(); if (live(k)) { away[k] = 0; return false; } return t - (away[k] ||= t) > 5000 / speed; };      // 잠깐 끊긴 휴대폰은 기다림: 5초 넘게 끊겨야 빼고 셈
+    const t00 = performance.now(), left = (k) => !live(k) && (net.out?.(slotOf(k)) || (bot(slotOf(k)) && performance.now() - t00 > 5000 / speed));      // 준비를 안 기다려도 되는 자리: 빼고 하기로 한 사람(tv-menu.js), 저절로 도는 시험은 5초 뒤
     function how(k) {
       if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', blow: game.v === 'grill', own: !!info.own, ready: ready.has(k) }; if (!R && game.team) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)] });
       if (picker) Object.assign(m, { s: 'pick', team: info.teams[side(k)], tint: info.tints[side(k)], roles: R, pick: pick[k], lock: taken(k), mate: human(q) ? { b: who(q), pick: pick[q] } : null });
@@ -143,7 +143,7 @@ export function createMinis(ctx) {
     const base = { host, kinds, teams, king, hunters: king && kinds.filter((k) => k !== king), rig, fabrics, seed: (seed + g.S.round * 7919) & 0xffffff }, part = () => Object.create(team, { halt: { value: false, writable: true }, stop: { get() { return this.halt || team.stop; } } }); cur = part();      // part = 한 번 돌릴 때마다의 team: 연습만 따로 멈출 수 있게
     const crash = watchCrash(), r = await Promise.race([crash.dead, new Promise((_, no) => { fail = no; }), scenes || info.roles ? run({ ...base, team: cur }) : team.more()]).finally(crash.off); now = null; closeDemo(host); loop('island', 1); music('board'); return team.result(r);
   }
-  /** 게임을 못 불러왔거나 하다가 멎었을 때: 치우고 말판으로(등수는 board-play.js 가 제비뽑기로) */
+  /** 게임을 못 불러왔거나 하다가 멎었을 때: 치우고 말판으로(다음은 board-play.js runMini) */
   function drop() { if (!opened) seen.delete(last); if (now) now.team.stop = true; now = null; closeDemo(host); for (const c of host.querySelectorAll('canvas')) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); host.innerHTML = ''; host.className = ''; tv.classList.remove('wipe', 'load'); loop('island', 1); music('board'); }
   return { choose, play, drop, get memo() { return { last, hunted, seen: [...seen] }; }, get begun() { return !!opened; }, get now() { return now; } };
 }

@@ -218,7 +218,7 @@ async function start(length, net, back, old = null) {
   tv.classList.add('picked'); if (!again && !old) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: picOf(CATS[c.k][0], c.on !== dolls[c.k]), doll: c.on } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, saved: old?.board, keep: LIVE ? (board) => match.write(board && { length, cats: on.map((c) => [c.slot, cats[c.slot].k, cats[c.slot].pic]), tries: 0, board }) : null, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
+  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, saved: old?.board, keep: LIVE ? (board) => match.write(board && { length, cats: on.map((c) => [c.slot, cats[c.slot].k, cats[c.slot].pic]), tries: 0, out: [...menu.out], board }) : null, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
   music('board'); pace = createPace(() => fit()); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   if (old) setTimeout(() => { const m = match.read(); if (m && board === B) match.write({ ...m, tries: 0 }); }, 8000);
   const r = await B.done; if (board !== B) return;      // 그만둔 판이 뒤늦게 끝나도 새로 시작한 판을 건드리지 않게
@@ -228,7 +228,7 @@ async function start(length, net, back, old = null) {
 const hear = (i, m) => { if (!paused() || m.t === 'in' || m.t === 'own' || (m.t === 'hit' && m.hold === false)) board?.act(i, m); };
 const SPEED = +(Q.get('speed') || 1);   // 시험용: 말판 시간을 빠르게(window.__clock 에 초를 넣으면 그 시각으로 멈춤: 한 장씩 찍기)
 async function end(back) {
-  if (!board) return; match.write(null); tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
+  if (!board) return; match.write(null); menu.out.clear(); tv.classList.add('wipe'); await nap(650); board?.close(); board = null; tv.classList.remove('board');
   for (const c of cats) if (c.on) { const o = c.on.object; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(S); c.root.add(o); }
   home(); fit(); back(); music('title'); await nap(100); tv.classList.remove('wipe');
 }
@@ -252,9 +252,9 @@ $('add').onclick = () => join(clock.getElapsedTime());
 $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = false; c.hop = -9; }); hud(); };
 $('loading').remove();
 let sailing = 0; const mock = { pads: {}, back: null };
-const menu = window.__menu = createTvMenu({ tv, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
+const menu = window.__menu = createTvMenu({ tv, room: LIVE ? () => window.__room : null, waits: () => !!board && !board.over && !tv.classList.contains('wipe'), kept: () => { const m = match.read(); if (m) match.write({ ...m, out: [...menu.out] }); }, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
 const old = LIVE ? match.read() : null, go2 = !!old && old.tries < 3; if (old) match.write(go2 ? { ...old, tries: old.tries + 1 } : null); if (go2) { $('bload').textContent = '하던 판을 이어서 여는 중'; tv.classList.add('picked', 'wipe', 'load'); }
-const net = { linked: (i) => window.__room.linked(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, goBack = () => window.__room.back();
+const net = { linked: (i) => window.__room.linked(i), out: (i) => menu.out.has(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, goBack = () => window.__room.back();
 if (LIVE) window.__room = openTitleRoom({
   room: (code) => { drawJoin(code, new URL(`${window.JOIN_PAGE || 'join.html'}?room=${code}${passQuery()}`, location.href).href); $('spare').hidden = !BACKUP; $('join').hidden = false; },
   join: (i, k, pic) => { cats[i].tag.classList.remove('off'); cats[i].pic = false; join(clock.getElapsedTime(), i, k); setPic(cats[i], pic, false); },
@@ -265,12 +265,12 @@ if (LIVE) window.__room = openTitleRoom({
   len: (n) => showLen(n, window.__room.boss),
   start: (n) => start(n, net, goBack),
   act: hear, menu: (i, m) => menu.act(i, m),
-  empty: () => { menu.hide(); clearTimeout(sailing); if (board) end(() => window.__room.back()); else { home(); setTimeout(() => window.__room.back(), 0); } },
-  link: (i, on) => { cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
+  empty: () => { menu.hide(); clearTimeout(sailing); home(); setTimeout(() => window.__room.back(), 0); },
+  link: (i, on) => { if (on) menu.out.delete(i); cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
 }, { min: Q.get('solo') === '1' ? 1 : 2, playing: go2 });
 if (go2) (async () => {
-  for (const [i, k, pic] of old.cats) { join(clock.getElapsedTime(), i, k); await setPic(cats[i], pic, false); }
+  for (const [i, k, pic] of old.cats) { join(clock.getElapsedTime(), i, k); await setPic(cats[i], pic, false); if (old.out?.includes(i) && !net.linked(i)) menu.out.add(i); }
   await start(old.length, net, goBack, old);
 })().catch((e) => { console.error('하던 판을 못 살림', e); match.write(null); location.reload(); });
  if (rig.half && !STILL) setTimeout(() => rig.half.getPics().catch(() => {}), 1500);      // 그림 얼굴은 화면이 뜬 뒤에 미리 받아 둠

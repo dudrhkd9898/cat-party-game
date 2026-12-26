@@ -3,7 +3,7 @@
 실행(저장소 맨 위): python tests/mini_test.py   (먼저 pixel-quilt/tools/build-tv.sh. 하나만: … mini_test.py potato|raft|bell|dog|fish|boat|fog|hide|pull|mugung|dye|catnip|grill|yarn)"""
 import asyncio, sys
 from playwright.async_api import async_playwright
-from title_join_test import OUT, Q, serve
+from title_join_test import OUT, Q, drop_out, serve
 RINGS = "window.__sfx.log.map((x) => x[1]).filter((n) => n.startsWith('ready')).slice(3).join(' ')"      # 타이틀에서 셋이 준비한 뒤로 난 준비 소리
 async def start(tv, ph):
     """역할을 고른 뒤의 연습: 저마다 '준비'를 눌러 진짜 판으로"""
@@ -47,7 +47,7 @@ async def main():
         await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '던지기'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_throw.png")); await ph[1].locator(".mn .one").dispatch_event("pointerdown")
         await tv.wait_for_function(f"!({T}.G.S.pot && {T}.G.S.pot.state === 'held' && {T}.G.S.pot.holder === 'p1')", timeout=30000); check("버튼으로 던짐", True, True)
         # 끊김: 컴퓨터가 대신 → 다시 들어오면 이어서
-        await ph[2].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(2)", timeout=60000); d = await me(2); await tv.wait_for_function(f"Math.hypot({T}.G.S.players[2].x - {d[0]}, {T}.G.S.players[2].y - {d[1]}) > 0.25", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
+        await ph[2].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(2)", timeout=60000); await drop_out(tv, ph[0]); d = await me(2); await tv.wait_for_function(f"Math.hypot({T}.G.S.players[2].x - {d[0]}, {T}.G.S.players[2].y - {d[1]}) > 0.25", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
         await ph[2].goto(url); await ph[2].wait_for_function("document.querySelector('.mn.play')", timeout=40000); check("다시 들어오면 조작 화면", await tv.evaluate("window.__room.linked(2)"), True)
         # 끝: 사람끼리 등수, 체력 10·9·8, 말판으로
         await tv.evaluate(f"clearInterval({T}.G.S.__keep)"); await tv.evaluate(f"setInterval(() => {{ const S = {T}.G.S; if (S.pot) S.pot.fuse = Math.min(S.pot.fuse, 2); }}, 100)")
@@ -217,7 +217,7 @@ async def dog():
         await one.dispatch_event("pointerdown"); await tv.wait_for_function(f"{P}[0].lv === 3", timeout=60000); await one.dispatch_event("pointerup"); await tv.wait_for_function(f"{P}[1].links === 2", timeout=30000); check("꾹 = 세 개", True, True)
         box = await ph[1].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2; await tv.wait_for_function(f"{P}[1].st === 'run'", timeout=60000); a = await tv.evaluate(f"[{P}[0].x, {P}[1].x]")
         await ph[1].mouse.move(cx, cy); await ph[1].mouse.down(); await ph[1].mouse.move(cx + 80, cy); await tv.wait_for_function(f"{P}[1].x > {a[1]} + 0.3", timeout=60000); check("자기 고양이만 오른쪽으로", abs(await tv.evaluate(f"{P}[0].x") - a[0]) < 0.12, True); await ph[1].mouse.up()
-        await ph[1].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(1)", timeout=60000); await tv.evaluate("clearInterval(window.__iv)"); a = await tv.evaluate(f"[{P}[1].x, {P}[1].y]"); await tv.wait_for_function(f"Math.hypot({P}[1].x - {a[0]}, {P}[1].y - {a[1]}) > 0.3", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
+        await ph[1].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(1)", timeout=60000); await tv.evaluate("clearInterval(window.__iv)"); await drop_out(tv, ph[0]); a = await tv.evaluate(f"[{P}[1].x, {P}[1].y]"); await tv.wait_for_function(f"Math.hypot({P}[1].x - {a[0]}, {P}[1].y - {a[1]}) > 0.3", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
         await ph[1].goto(url); await ph[1].wait_for_function("document.querySelector('.mn.play')", timeout=40000)
         await tv.evaluate("window.__n0 = window.__sfx.log.length"); await tv.wait_for_function("window.__sfx.log.slice(window.__n0).some((x) => x[1] === 'dog-snore')", timeout=90000); await tv.wait_for_function(f"!{S}.snore", timeout=60000); await tv.evaluate(f"{S}.noise = 1")
         await tv.wait_for_function("window.__sfx.log.slice(window.__n0).some((x) => x[1] === 'dog-stomp')", timeout=90000); check("강아지 소리의 순서", await tv.evaluate("[...new Set(window.__sfx.log.slice(window.__n0).map((x) => x[1]).filter((n) => n.startsWith('dog-')))].join(' ')"), "dog-snore dog-wake dog-growl dog-stomp")

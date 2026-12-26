@@ -9,6 +9,7 @@ import { wait } from './hp-bar.js';
 import { createLand, LAND_CSS } from './land.js';
 import { PAD_SKIN, PMENU_SKIN, paints } from './ui-look.js';
 import { icon } from './mini-icons.js';
+export const waitFor = (who) => `${who.map((i) => `${i + 1}P`).join(', ')} 휴대폰을 기다리는 중`;
 export function createPadScreen(host, send) {
   paints();
   if (!document.getElementById('padcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'padcss', textContent: LAND_CSS + PAD_CSS + STEP_CSS + MINI_CSS + THING_CSS + PAD_SKIN + PMENU_SKIN }));
@@ -18,7 +19,9 @@ export function createPadScreen(host, send) {
   menu.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const { v, d } = b.dataset; if (v === 'quit' && !b.classList.contains('red')) { b.classList.add('red'); b.textContent = '정말 그만하기'; return; } send({ t: 'menu', v, d: +d || 0 }); });
   /** 멈춤 화면. m = null 이면 닫음 */
   function pauseView(m) {
-    const was = menu.hidden; menu.hidden = !m; if (!m) return; const vol = (k, b) => `<div class="vol"><span>${b}</span><button data-v="${k}" data-d="-1" aria-label="${b} 작게">${icon('minus')}</button><u><i style="width:${m[k] * 10}%"></i></u><button data-v="${k}" data-d="1" aria-label="${b} 크게">${icon('plus')}</button></div>`;
+    const was = menu.hidden || !menu.querySelector('.vols'); menu.hidden = !m; if (!m) return;
+    if (m.wait) { menu.innerHTML = `<h2>${mix(waitFor(m.wait.who))}</h2>${m.wait.ask == null ? '' : m.wait.ask === m.me ? '<p>빼고 하면 돌아올 때까지 컴퓨터가 대신해요</p><div class="bs two"><button class="go" data-v="start">빼고 시작하기</button><button data-v="more">10초 더 기다리기</button></div>' : `<p>${mix(`${m.wait.ask + 1}P가 고르는 중`)}</p>`}`; return; }
+    const vol = (k, b) => `<div class="vol"><span>${b}</span><button data-v="${k}" data-d="-1" aria-label="${b} 작게">${icon('minus')}</button><u><i style="width:${m[k] * 10}%"></i></u><button data-v="${k}" data-d="1" aria-label="${b} 크게">${icon('plus')}</button></div>`;
     if (!was) { for (const k of ['music', 'sfx']) menu.querySelector(`[data-v=${k}]`).parentNode.querySelector('i').style.width = `${m[k] * 10}%`; return; }
     menu.innerHTML = `<h2>${m.by == null ? '잠깐 멈춤' : `${mix(`${m.by + 1}P`)}가 잠깐 멈췄어요`}</h2><div class="vols">${vol('music', '음악')}${vol('sfx', '효과음')}</div><div class="bs"><button class="go" data-v="close">이어하기</button><button data-v="quit">처음 화면으로</button></div>`;
   }

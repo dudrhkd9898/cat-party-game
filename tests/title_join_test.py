@@ -5,6 +5,9 @@ import asyncio, pathlib, subprocess, time
 from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "tests" / "out"; OUT.mkdir(exist_ok=True)
 Q = "peerhost=127.0.0.1&peerport=9000"
+async def drop_out(tv, boss):
+    """끊긴 사람을 10초 기다린 뒤 1P 휴대폰에 묻는 화면에서 '빼고 시작하기'(tv-menu.js)"""
+    await boss.wait_for_function("document.querySelector('.pmenu [data-v=start]')?.offsetParent", timeout=60000); await boss.evaluate("document.querySelector('.pmenu [data-v=start]').click()"); await tv.wait_for_function("!window.__menu.open", timeout=20000)
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
@@ -117,7 +120,7 @@ async def main():
         await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=20000); await ph[i].wait_for_function(f"!window.__join.step || document.querySelectorAll('#pad .hearts i').length < {stam}", timeout=60000); check("출발하면 폰의 하트가 터짐", True, True); await ph[i].screenshot(path=str(OUT / "pad_run.png")); await tv.screenshot(path=str(OUT / "board_run.png"))
         await tv.wait_for_function("window.__board.pending", timeout=90000); i = await now()
         ask = await tv.evaluate("window.__board.pending.id"); await ph[i].evaluate("window.__join.drop()"); await ph[i].context.set_offline(True)
-        await ph[i].goto("about:blank"); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
+        await ph[i].goto("about:blank"); await drop_out(tv, ph[0 if i else 1]); await tv.wait_for_function(f"!window.__board.pending || window.__board.pending.id !== {ask}", timeout=60000); check("끊기면 대신 해 줌", True, True)
         await ph[i].context.set_offline(False); await ph[i].goto(url); await ph[i].wait_for_function("document.querySelector('#pad h2')", timeout=30000); check("다시 들어오면 말판 화면", await ph[i].evaluate("document.body.classList.contains('play')"), True)
         # 레버(다음에 멈추는 칸을 레버 칸으로 침): 조금 밀면 안 넘어가고, 끝까지 밀면 넘어가 TV 다리가 그대로 바뀜
         await tv.evaluate("(() => { const g = window.__board.g, a = g.arrive; g.arrive = () => { const o = a(); if (g.S.phase === 'arriveDone' && !g.S.pending) { g.S.pending = { type: 'lever' }; g.S.bridge = 0; o.lever = { now: 'cross' }; g.arrive = a; } return o; }; })()")

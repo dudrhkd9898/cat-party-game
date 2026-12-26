@@ -2,7 +2,7 @@
 // 휴대폰 → TV: join {id, pic}, pick {d: ±1}(고양이 넘기기), face {pic}(3D 얼굴 | 그림 얼굴), ready {on}, len {v: 20|30|5}(판 길이, 5 = 미니게임만), start, act·sel {id, v}·shk {id, n}(말판에서 고르기·흔들기: pad-view.js), in {id, x, y}·hit {id, sw}·cal {id, i}(미니게임 조이스틱·버튼·겨누기 맞추기: pad-mini.js), menu {v, d}(멈춤 화면: tv-menu.js), ping {ts}
 // TV → 휴대폰: menu {m}, state {slot, cat, pic, ready, n, readyN, stage, len, boss}(바뀔 때마다 모두에게), view {v}(말판 하는 동안의 휴대폰 화면), sync {d}(휴대폰에 그리는 게임 장면의 상태, 1초에 30번: 안개 미로), full, busy(이미 시작함), pong {ts}
 // 고양이는 겹치지 않는다(남이 고른 고양이는 건너뜀). 준비하면 못 바꾼다. 모두 준비되고 2명 이상이면 GO_WAIT 뒤 출발.
-// 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → play(말판: 끊긴 자리를 비우지 않고, 모두 끊긴 채 1분이면 끝냄)
+// 단계 stage: pick(고양이 고르기) → go(섬으로 가는 중) → len(판 길이 고르기: 이어진 휴대폰 가운데 가장 앞 자리 = boss 가 고름) → play(말판: 끊긴 자리를 비우지 않음. 끊긴 사람 기다리기는 tv-menu.js)
 // 같은 휴대폰(id)은 다시 들어와도 원래 자리. 끊긴 자리는 30초 동안 비워 두고 기다린다.
 import { peerOptions, randomCode, BACKUP, loadBackup } from './remote-pad.js';
 import { CATS } from '../title-cats.js';
@@ -10,7 +10,7 @@ import { CHOICES } from '../title-route.js';
 export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
-/** on.room(코드) · on.join(자리, 고양이, 그림 얼굴) · on.cat(자리, 고양이, 방향) · on.face(자리, 그림 얼굴) · on.ready(자리, 준비, 휴대폰에서 눌렀는지) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(시작한 뒤 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
+/** on.room(코드) · on.join(자리, 고양이, 그림 얼굴) · on.cat(자리, 고양이, 방향) · on.face(자리, 그림 얼굴) · on.ready(자리, 준비, 휴대폰에서 눌렀는지) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(출발한 뒤 말판이 열리기 전에 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
 export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // playing = 하던 판을 이어 함: 방금 있던 자리를 그대로 두고 말판 단계부터
   let code = sessionStorage.getItem(ROOM) || randomCode(), peer = null, tries = 0;
   const seats = [null, null, null, null];   // {id, cat, ready, conn, seen, lost}
@@ -24,9 +24,10 @@ export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // p
   };
   const free = (k) => !seats.some((s) => s && s.cat === k);
   const firstCat = (i, id) => { const was = old[i] && old[i][0] === id ? old[i][1] : i; if (free(was)) return was; return CATS.findIndex((_, k) => free(k)); };
-  let stage = 'pick', len = 20, goT = 0, views = {}, alone = 0, held = null;
+  let stage = 'pick', len = 20, goT = 0, views = {}, held = null;
+  const card = (i) => ({ t: 'menu', m: held && { ...held, me: i } });
   const boss = () => seats.findIndex((s) => s && s.conn);
-  if (playing) { stage = 'play'; alone = Date.now(); old.forEach((o, i) => { if (o) seats[i] = { id: o[0], cat: o[1], pic: !!o[2], ready: true, conn: null, seen: 0, lost: Date.now() }; }); }
+  if (playing) { stage = 'play'; old.forEach((o, i) => { if (o) seats[i] = { id: o[0], cat: o[1], pic: !!o[2], ready: true, conn: null, seen: 0, lost: Date.now() }; }); }
   /** 바뀐 것을 모두에게 알리고, 다 준비됐는지 본다 */
   function sync() {
     save(); const all = seats.filter(Boolean), readyN = all.filter((s) => s.ready).length;
@@ -57,7 +58,7 @@ export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // p
           const pic = s ? s.pic : old[i] && old[i][0] === m.id ? !!old[i][2] : m.pic === true; seats[i] = { id: m.id, cat, pic, ready: !!s && s.ready, conn, seen: Date.now(), lost: 0 };
           if (before && before !== conn) try { before.close(); } catch { /* 이미 닫힘 */ }
           if (isNew) on.join(i, cat, pic); else on.link(i, true);
-          sync(); if (stage === 'play' && views[i]) conn.send({ t: 'view', v: views[i] }); if (held || stage === 'play') conn.send({ t: 'menu', m: held }); return;
+          sync(); if (stage === 'play' && views[i]) conn.send({ t: 'view', v: views[i] }); if (held || stage === 'play') conn.send(card(i)); return;
         }
         const me = seats[i] && seats[i].conn === conn ? seats[i] : null;
         if (m.t === 'pick' && me && !me.ready && stage === 'pick') {
@@ -74,7 +75,6 @@ export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // p
       conn.on('close', () => { if (seats[i] && seats[i].conn === conn) unlink(i); });
     });
   }
-  setInterval(() => { if (stage !== 'play' || boss() >= 0) alone = Date.now(); else if (Date.now() - alone > 60000) on.empty(); }, 1000);
   let beat = Date.now();
   setInterval(() => { const late = Date.now() - beat - 1000; beat = Date.now(); seats.forEach((s, i) => {
     if (!s) return; if (late > 1000) s.seen += late;      // TV가 게임을 불러오느라 멎어 있던 시간은 휴대폰 탓이 아님
@@ -87,7 +87,7 @@ export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // p
   const back = () => { stage = 'pick'; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };
   const view = (i, v) => { views[i] = v; const c = seats[i] && seats[i].conn; if (c && c.open) c.send({ t: 'view', v }); };
   /** 멈춤 화면(tv-menu.js)을 모든 휴대폰에. null = 닫음 */
-  const menu = (m) => { held = m; for (const s of seats) if (s?.conn?.open) s.conn.send({ t: 'menu', m }); };
+  const menu = (m) => { held = m; seats.forEach((s, i) => { if (s?.conn?.open) s.conn.send(card(i)); }); };
   const scene = (i, d) => { const c = seats[i] && seats[i].conn; if (c && c.open && !(c.dataChannel?.bufferedAmount > 60000)) c.send({ t: 'sync', d }); };      // 밀려 있으면 건너뜀
   return { view, menu, sync: scene, linked: (i) => !!(seats[i] && seats[i].conn), get code() { return code; }, seats, arrive, back, get boss() { return boss(); } };
 }

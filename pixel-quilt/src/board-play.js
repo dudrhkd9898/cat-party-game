@@ -1,6 +1,5 @@
 // 섬 말판 한 판의 진행 (2026-12-22): 등수(미니게임: 지금은 군고구마만 이음, 자리가 비면 컴퓨터 고양이로 채우고 등수는 사람끼리) → 꼴찌 상자 → 라운드 사건(짝수 라운드) → 1등부터 아이템 → 주사위·칸 고르기(휴대폰 pad-step.js, 갈림길도 여기서 함께 고름) → 이동·추락 → 왕관·상자·벌집·레버·종·대결 → 제단.
 // 규칙은 game/island-rules.js, 보이는 것은 board-scene.js, 휴대폰 화면은 pad-view.js. 아직 안 이은 것: 나머지 미니게임(GAMES 의 run 이 없는 것). 상자와 레버는 휴대폰에서 직접 만짐(pad-things.js). 대결·사건 화면은 글과 단순한 모양뿐(비주얼 단계에서 꾸밈).
-import { performance } from './pause.js';
 import { sfx, loop, music, readySfx } from './sfx.js';
 import { makeIslandRoute, createIslandGame, BRIDGE, BRIDGE_NAME, BRIDGE_SAY, LAYOUTS, WIN_CROWNS, ITEMS } from './game/island-rules.js';
 import { buildScene } from './board-scene.js';
@@ -81,7 +80,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   /** 모두에게 지금 상태를. ask 중인 휴대폰은 질문이 남아 있음 */
   function tell(head, sub = '') { for (const c of cats) if (!pending || pending.slot !== c.slot) push(c.slot, { head, sub }); }
   function push(slot, v) { const p = P('p' + slot), c = cat('p' + slot); views[slot] = { id: 0, slot, name: c.name, color: c.color, stam: p.stam, crowns: `${p.crowns}/${WIN_CROWNS}`, ...(only && { pts: p.stam }), ...v }; net.send(slot, views[slot]); }
-  /** 한 휴대폰에 묻고 기다림. 끊겨 있으면 5초 기다렸다가 auto() 로 대신함 */
+  /** 한 휴대폰에 묻고 기다림. 끊긴 사람을 기다리는 것은 tv-menu.js 가 하고, 빼고 하기로 한 자리(net.out)만 auto() 로 대신함 */
   function ask(k, v, auto, onSel) {
     const slot = cat(k).slot;
     return new Promise((ok) => { const id = ++askId; pending = { slot, id, opts: v.opts || [], need: v.need, walk: v.walk, onSel, off: null, t0: clock(), auto, ok: (a) => { pending = null; ok(a); } }; const { walk, ...w } = v; push(slot, w.step ? { ...w, step: { ...w.step, id } } : { ...w, id }); });
@@ -100,8 +99,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   }
   function watch() {
     if (!pending) return; const t = clock(), slot = pending.slot;
-    if (bot(slot)) { if (t - pending.t0 > 1) pending.ok(pending.auto()); return; }
-    if (net.linked(slot)) { if (pending.off != null) say(''); pending.off = null; } else if (pending.off == null) { pending.off = performance.now(); say(`${pn('p' + slot)} 휴대폰을 기다리는 중`); } else if (performance.now() - pending.off > 5000) pending.ok(pending.auto());
+    if (bot(slot) || net.out?.(slot)) { if (t - pending.t0 > 1) pending.ok(pending.auto()); return; }
+    if (!over || net.linked(slot)) pending.off = null; else if (t - (pending.off ??= t) > 5) pending.ok(pending.auto());      // 엔딩에서는 게임을 세우지 않고 5초만
   }
 
   // ───────── 이동할 칸 살펴보기 ─────────
@@ -194,15 +193,15 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   // ───────── 미니게임(board-mini.js) ─────────
   const minis = createMinis({ g, cats, keys, net, bot, clock, speed, seed, rig, fabrics, tv, host: $('mini'), load: $('bload'), push, tell, say, card, wait: (t) => X.wait(t), pn, newId: () => ++askId, memo: saved?.minis });
   /** TV 를 새로고침해도 이어 가게 지금 자리를 적어 둠(2026-12-26 사용자): 라운드·사건·차례가 시작될 때, 미니게임을 고른 뒤, 미니게임이 끝난 뒤. more = {what 고른 미니게임 · after 아직 안 연 상자 · only 미니게임만의 순서 · fresh 아직 시작 전} */
-  const save = (more) => { if (keep && !dead) keep({ layout, luck, seed, g: g.dump(), gifts: Object.keys(X.set.gifts), guide, told: [...told], minis: minis.memo, on: cats.map((c) => c.slot).filter((s) => net.linked(s)), ...more }); };
+  const save = (more) => { if (keep && !dead) keep({ layout, luck, seed, g: g.dump(), gifts: Object.keys(X.set.gifts), guide, told: [...told], minis: minis.memo, ...more }); };
   // ───────── 진행 ─────────
-  /** 미니게임 하나. 인터넷이 잠깐 끊겨 못 불러왔으면 세 번까지 다시, 그래도 안 되거나 하다가 멎으면 까닭을 보여 주고 undefined */
+  /** 미니게임 하나. 제비뽑기로 넘어가지 않음(2026-12-26 사용자): 못 불러오면 다섯 번까지 다시, 그래도 안 되면 1P(이어진 가장 앞 자리)에게 물음. 하다가 멎었으면 바로 물음. 반환 undefined = 다른 게임 하기 */
   async function runMini(what) {
-    let why = '';
-    for (let n = 0; !dead && n < 3; n++) try { return await minis.play(what); } catch (e) {
-      console.error('미니게임이 멎음', what.game.v, e); why = String(e?.message || e).replace(/[<>&]/g, '').slice(0, 90); if (dead) return; const late = minis.begun; minis.drop(); if (late) break; if (n < 2) { say('게임을 다시 불러오는 중'); await X.wait(2 + n * 3); say(''); }
+    for (let n = 1; !dead; n++) try { return await minis.play(what); } catch (e) {
+      console.error('미니게임이 멎음', what.game.v, e); if (dead) return; const late = minis.begun; minis.drop(); if (!late && n < 5) { say('게임을 다시 불러오는 중'); await X.wait(1 + n); say(''); continue; }
+      const k = keys.find((q) => net.linked(cat(q).slot)) || keys[0], head = late ? '게임이 멈췄어요' : '게임을 못 불러왔어요'; tell(head, `${pn(k)}${josa(cat(k).name, '이', '가')} 고르는 중`); say(`${head}. ${pn(k)}${josa(cat(k).name, '이', '가')} 고르는 중`);
+      const v = await ask(k, { head, opts: [{ v: 'again', b: late ? '이 게임 다시 하기' : '다시 불러오기', main: true }, { v: 'other', b: '다른 게임 하기' }] }, () => 'other'); say(''); if (v === 'other') return; n = 0;
     }
-    if (!dead) { say(`미니게임을 못 열었어요. TV를 새로고침하면 될 수 있어요 (${why})`); await X.wait(5); say(''); }
   }
   /** old = 이어 하기: 새로고침하기 전에 하던 미니게임 */
   async function ranks(old) {
@@ -212,8 +211,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       say(`종을 친 ${pn(chooser)}${josa(cat(chooser).name, '이', '가')} 미니게임을 골라요`);
       const T = GAMES.filter((m) => !m.king && !(m.team && noTeam)); S.game = await ask(chooser, { head: '이번 미니게임을 골라요', sub: noTeam ? '왕좌 앞에 고양이가 있어서 2대2는 없어요' : '', opts: T.map((m) => ({ v: m.v, b: m.b, s: FORM(m), img: shot(m.v) })), pick: true, go: '이걸로' }, () => T[Math.floor(Math.random() * T.length)].v); say('');
     }
-    let R; if (mini) { const what = old ? { game: GAMES.find((m) => m.v === old.v), king: old.king } : S.game ? { game: GAMES.find((m) => m.v === S.game) } : await minis.choose(mini === true ? null : mini); if (what.king) g.kingUsed(); save({ what: { v: what.game.v, king: what.king } }); R = await runMini(what); if (dead) return; }
-    const lot = !R; if (lot) { const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } R = { order }; }   // mini=0(시험용)이거나 미니게임이 멎었을 때: 제비뽑기
+    let R; if (mini) { const what = old ? { game: GAMES.find((m) => m.v === old.v), king: old.king } : S.game ? { game: GAMES.find((m) => m.v === S.game) } : null, not = new Set(); let w = what; while (!R) { w ??= await minis.choose(mini === true || not.size ? null : mini, not); if (w.king) g.kingUsed(); save({ what: { v: w.game.v, king: w.king } }); R = await runMini(w); if (dead) return; not.add(w.game.v); w = null; } }
+    const lot = !R; if (lot) { const order = [...keys]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } R = { order }; }   // mini=0(시험용)일 때만: 제비뽑기
     const what = lot ? '제비뽑기 ' : '', r = g.setRanks(R.order, { stam: R.stam }), after = { frontCrown: r.frontCrown, lastBox: r.lastBox, bonus: R.bonus }; save({ after }); hud(); say(R.won ? R.title : `${what}1등 ${pn(R.order[0])}`);
     for (const c of cats) { const k = 'p' + c.slot; push(c.slot, { head: R.won ? (R.won.includes(k) ? '이겼어요' : '졌어요') : `${what}${P(k).rank}등`, sub: `이번 라운드 체력은 ${P(k).stam}이에요` }); }
     await X.wait(2.2); await gifts(after);
@@ -349,7 +348,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
       say(`${pn(k)}${josa(cat(k).name, '이', '가')} 미니게임을 골라요`); tell(`${pn(k)}${josa(cat(k).name, '이', '가')} 고르는 중`, 'TV를 봐 주세요');
       const v = old ? old.v : typeof mini === 'string' ? mini : await ask(k, { head: '어떤 게임을 할까요?', opts: GAMES.map((m) => ({ v: m.v, b: m.b, s: FORM(m), img: shot(m.v) })), pick: true, go: '이걸로' }, () => left[Math.floor(Math.random() * left.length)].v, see);
       const game = find(v); old = null; mark({ what: { v } }); played.add(v); see(v); say(''); sfx('wheel-stop'); await X.wait(1.2); card(null); if (dead) return;
-      const R = await runMini({ game, king: game.king && order[0] }); if (dead) return; if (!R) { say(''); S.round--; continue; }      // 못 열었으면 점수 없이 다시 고름
+      const R = await runMini({ game, king: game.king && order[0] }); if (dead) return; if (!R) { say(''); S.round--; continue; }      // 다른 게임 하기: 점수 없이 다시 고름
       const got = (q, i) => (R.won ? TEAM_POINTS[R.won.includes(q) ? 0 : 1] : POINTS[i]); R.order.forEach((q, i) => { P(q).stam += got(q, i); });
       order = [...R.order].sort((a, b) => P(b).stam - P(a).stam); S.order = [...order]; S.round++; mark(); S.round--; hud(); say(R.won ? R.title : `1등 ${pn(R.order[0])}`);      // 결과를 보는 동안 새로고침하면 다음 게임부터. 점수가 같으면 방금 게임에서 앞선 쪽이 위
       R.order.forEach((q, i) => head(q, `+${got(q, i)}점`, R.won ? (R.won.includes(q) ? '이겼어요' : '졌어요') : `${i + 1}등`)); await X.wait(2.8); say('');
@@ -358,8 +357,8 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
   }
   const from = saved && !saved.fresh ? saved : null;      // 이어 할 자리
   async function play() {
-    if (saved) {      // 새로고침한 뒤: 전에 이어져 있던 휴대폰이 다시 들어올 때까지(길어도 25초)
-      X.overview(true); hud(); say('하던 판을 이어서 해요'); tell('하던 판을 이어서 해요', 'TV를 봐 주세요'); const t0 = performance.now(); await X.wait(1.6); if (saved.on.some((s) => !net.linked(s))) say('휴대폰을 기다리는 중'); while (saved.on.some((s) => !net.linked(s)) && performance.now() - t0 < 25000) await X.wait(0.2); say('');
+    if (saved) {      // 새로고침한 뒤
+      X.overview(true); hud(); say('하던 판을 이어서 해요'); tell('하던 판을 이어서 해요', 'TV를 봐 주세요'); await X.wait(1.6); say('');
     } else save({ fresh: true });
     if (only) return onlyMinis(); if (from) return rounds();
     if (intro !== false && (intro || cats.some((c) => net.linked(c.slot) && !bot(c.slot)))) {
@@ -376,7 +375,7 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     const w = S.winner, i = ix(w); turnOf = w; hud(); say(''); await lockShow(i, WIN_CROWNS, { slot: cat(w).slot }); X.frame([X.stand(route.front), X.stand(route.top).add({ x: 0, y: 0.5, z: 0 })], { min: 6 }); return crownWinner(w, i);
   }
   /** 1등이 왕좌로 뛰어오름 → 엔딩 */
-  async function crownWinner(w, i) { keep?.(null); await X.wait(0.3); await X.hop(i, route.top); music(null); sfx('win'); X.wait(3.5).then(() => { if (!dead) music('win'); }); X.cheer(i); X.puff(X.C[i].pos, 12, 0.6); return ending(w, i); }
+  async function crownWinner(w, i) { over = true; keep?.(null); await X.wait(0.3); await X.hop(i, route.top); music(null); sfx('win'); X.wait(3.5).then(() => { if (!dead) music('win'); }); X.cheer(i); X.puff(X.C[i].pos, 12, 0.6); return ending(w, i); }
   /** 엔딩(2026-12-24 사용자): 1등이 왕좌에 앉으면 바닥이 열리며 네 자리 캣타워로 솟고, 2등부터 차례로 앉아 쉬고, 햇빛이 1등을 비춤 → 휴대폰에서 '한 판 더'나 '고양이 다시 고르기' */
   async function ending(w, i) {
     const WIDE = () => { const p = X.stand(route.top), a = (x, y, z) => p.clone().add({ x, y: y - 0.5, z }); return [a(0, 2.62, 0), a(-1.5, 1.1, 0.2), a(1.5, 0.9, 0.2), a(0, 0.0, 1.5)]; };      // 캣타워 네 자리가 다 들어오는 점들
@@ -390,9 +389,9 @@ export async function startBoard({ renderer, tv, length, layout, luck, cats, net
     const wish = ask(k, { head: `${order.indexOf(k) + 1}등`, opts: [{ v: 'again', b: '한 판 더', main: true }, { v: 'pick', b: '고양이 다시 고르기' }] }, () => 'pick'), id = askId; X.wait(120).then(() => { if (pending?.id === id) pending.ok('pick'); });
     const again = await wish === 'again'; music(again ? 'board' : 'title'); return { slot: cat(w).slot, again };
   }
-  let dead = false; const done = play();
+  let dead = false, over = false; const done = play();
   return {
-    g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; },
+    g, X, route, seed, done, act, view: (slot) => views[slot], get pending() { return pending; }, get over() { return over; },
     get mini() { return minis.now; },
     draw(look = true) { if (dead || $('mini').firstChild) return; watch(); cats.forEach((c, i) => cards[i].classList.toggle('off', !bot(c.slot) && !net.linked(c.slot))); const t = clock(); if (hpOn != null) hp.tick(Math.min(0.1, t - hpT)); hpT = t; X.draw(look); if (look) map.draw(turnOf == null ? -1 : ix(turnOf)); }, resize: X.resize,
     close() { dead = true; loop('island', 1); fx.close(); tv.classList.remove('ending', 'sunend', 'dueling', 'only'); $('mini').innerHTML = ''; $('mini').className = ''; for (const e of $('board').querySelectorAll('.bigt')) e.remove(); if (minis.now) minis.now.team.stop = true; X.dispose(); for (const id of ['bmap', 'bcards', 'bpins', 'bmarks', 'bround', 'bdie', 'bduel', 'bitem']) $(id).innerHTML = ''; for (const id of ['bdie', 'bduel', 'bitem', 'brule']) $(id).classList.remove('on', 'mid', 'shot'); say(''); },
