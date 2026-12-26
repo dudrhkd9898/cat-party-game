@@ -23,7 +23,7 @@ export const PAD_CSS = `
 .pad .stat svg.on { fill: #ffd44c; stroke: #fff; } .pad .stat svg.h { fill: #ff8b9b; stroke: #fff; } .pad .stat b { margin: 0 14px 0 2px; font-weight: 400; }
 .pad h2 { margin: 0; font: 34px/1.25 'Kedu', 'Jua', sans-serif; text-wrap: balance; }
 .pad p { margin: 8px 0 0; }
-.pad .opts { display: grid; gap: 10px; }
+.pad .opts { display: grid; gap: 10px; } .pad .opts .done:not(.on) { opacity: .5; }
 .pad .opts.two { grid-template-columns: 1fr 1fr; } .pad .opts.two .go { grid-column: 1 / -1; } .pad button .ic { display: block; width: 38px; height: 38px; margin: 0 auto 2px; fill: #d9772a; stroke: #d9772a; stroke-width: .6; stroke-linejoin: round; } .pad button.on .ic { fill: #fff; stroke: #fff; }
 .pad button { --k: #ead9b4; --d: #a8703f; min-height: 64px; padding: 10px 12px 8px; border: 0; border-radius: 26px; background: radial-gradient(70% 46% at 32% 14%, #fff9 0, #fff0 100%), var(--k); box-shadow: inset 0 -8px 11px color-mix(in srgb, var(--d) 50%, #0000), inset 0 5px 6px #fffa, 0 6px 0 color-mix(in srgb, var(--d) 85%, #3a1a10); transition: transform .32s cubic-bezier(.25, 2.3, .45, 1); color: #5a3427; font: 25px/1.15 'Kedu', 'Jua', sans-serif; touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pad button small { display: block; margin-top: 3px; font: 16px/1.25 'Jua', sans-serif; }
@@ -71,7 +71,7 @@ export function drawPad(el, v, send) {
   for (const o of opts) {
     const b = document.createElement('button'); b.dataset.v = o.v;
     if (!v.pick) { if (o.main || opts.length === 1) { b.className = 'go'; b.style.marginTop = '0'; } } else { b.classList.toggle('on', o.v === sel); b.setAttribute('aria-pressed', o.v === sel); }
-    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); b.innerHTML = (o.i ? icon(o.i) : '') + (o.img ? `<img alt="" src="${o.img}">` : '') + mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
+    b.disabled = !!o.off; if (o.bad) b.classList.add('bad'); if (o.done) b.classList.add('done'); b.innerHTML = (o.i ? icon(o.i) : '') + (o.img ? `<img alt="" src="${o.img}">` : '') + mix(o.b) + (o.s ? `<small>${mix(o.s)}</small>` : '');
     b.onclick = () => { if (!v.pick) { send({ t: 'act', id: v.id, v: o.v }); return; } sel = o.v; for (const q of box.children) { const on = q.dataset.v === String(sel); q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } go.disabled = false; send({ t: 'sel', id: v.id, v: sel }); };
     box.append(b);
   }

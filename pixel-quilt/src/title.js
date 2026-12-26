@@ -1,6 +1,6 @@
 // TV 타이틀 화면 초안 (2026-12-22): 냥봉섬 배경 + 로고 + 참가 QR 카드. 참가하면 고양이가 하늘에서 앞쪽 뗏목으로 내려온다.
 // 배경 모델은 tools/title/make_title.py, 글자 윤곽은 tools/title/make_logo.py 가 만듦. 휴대폰이 QR로 들어옴(net/title-room.js, 휴대폰 쪽 join.html). artifact 안이나 ?mock=1·?still=1 이면 연결 없이 시험 버튼.
-// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) 
+// 주소 옵션: ?ui=0(시험 버튼 숨김) ?n=0~4(처음부터 있는 고양이) ?still=1&t=초(멈춘 그림) ?solo=1(혼자서도 출발) ?try=1(모두 해 보기: 혼자서도 출발, 판 길이 고르기 없이 미니게임을 골라 설명과 연습을 끝없이) 
 import { performance, requestAnimationFrame, setTimeout, clearTimeout, paused } from './pause.js';
 import { sfx, loop, music, startSfx, onSfx, readySfx } from './sfx.js';
 import * as THREE from 'three';
@@ -208,7 +208,7 @@ function showLen(n, slot) {
 // ───────── 말판 ─────────
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 고른 길이로 섬 말판을 시작. 끝나면 고양이 고르기로 돌아온다('한 판 더'면 같은 고양이·같은 길이로 새 섬에서 다시) */
-let again = false;
+let again = false; const TRY = Q.get('try') === '1';
 // 하던 판(2026-12-26 사용자: 새로고침하면 처음부터 시작하는 것은 치명적). 이 창에만 적어 두므로 새로고침하면 이어 가고, '처음 화면으로'나 판이 끝나면 지움. 세 번 잇달아 못 살리면 버림
 const MATCH = 'catparty-title-match', match = {
   read() { try { return JSON.parse(sessionStorage.getItem(MATCH)); } catch { return null; } },
@@ -218,7 +218,7 @@ async function start(length, net, back, old = null) {
   tv.classList.add('picked'); if (!again && !old) await nap(900); tv.classList.add('wipe', 'load'); await nap(650);
   const on = cats.map((c, i) => (c.t0 != null && c.t1 == null ? { slot: i, name: CATS[c.k][1], color: CATS[c.k][2], kind: picOf(CATS[c.k][0], c.on !== dolls[c.k]), doll: c.on } : null)).filter(Boolean);
   const { startBoard } = await import('./board-play.js'), seed = Q.get('seed') ? +Q.get('seed') : undefined;
-  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, saved: old?.board, keep: LIVE ? (board) => match.write(board && { length, cats: on.map((c) => [c.slot, cats[c.slot].k, cats[c.slot].pic]), tries: 0, out: [...menu.out], board }) : null, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
+  const B = await startBoard({ renderer, tv, length: length === ONLY ? 20 : length, only: length === ONLY && ONLY, tryAll: TRY, layout: Q.get('lay') ? +Q.get('lay') : undefined, luck: Q.get('luck') || undefined, seed, cats: on, net, clock: () => window.__clock ?? clock.getElapsedTime() * SPEED, bot: net.bot, rig, fabrics, speed: SPEED, saved: old?.board, keep: LIVE ? (board) => match.write(board && { length, cats: on.map((c) => [c.slot, cats[c.slot].k, cats[c.slot].pic]), tries: 0, out: [...menu.out], board }) : null, mini: Q.get('mini') === '0' ? false : Q.get('mini') || true, intro: again ? false : { 0: false, 1: true }[Q.get('intro')] ?? null });
   music('board'); pace = createPace(() => fit()); board = window.__board = B; $('route').innerHTML = ''; tv.classList.add('board'); fit(); B.draw(); await nap(100); tv.classList.remove('wipe', 'load');
   if (old) setTimeout(() => { const m = match.read(); if (m && board === B) match.write({ ...m, tries: 0 }); }, 8000);
   const r = await B.done; if (board !== B) return;      // 그만둔 판이 뒤늦게 끝나도 새로 시작한 판을 건드리지 않게
@@ -252,7 +252,7 @@ $('add').onclick = () => join(clock.getElapsedTime());
 $('reset').onclick = () => { cats.forEach((c) => { c.t0 = c.t1 = null; c.hit = false; c.hop = -9; }); hud(); };
 $('loading').remove();
 let sailing = 0; const mock = { pads: {}, back: null };
-const menu = window.__menu = createTvMenu({ tv, room: LIVE ? () => window.__room : null, waits: () => !!board && !board.over && !tv.classList.contains('wipe'), kept: () => { const m = match.read(); if (m) match.write({ ...m, out: [...menu.out] }); }, playing: () => !!board, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
+const menu = window.__menu = createTvMenu({ tv, room: LIVE ? () => window.__room : null, waits: () => !!board && !board.over && !tv.classList.contains('wipe'), kept: () => { const m = match.read(); if (m) match.write({ ...m, out: [...menu.out] }); }, playing: () => !!board, skip: () => board?.skip, joinCard: () => $('qr').outerHTML.replace('id="qr"', '') + $('code').innerHTML, send: (m) => { window.__room?.menu(m); for (const p of Object.values(mock.pads)) p.s.menu(m); }, quit: () => end(() => (window.__room ? window.__room.back() : mock.back?.())) });
 const old = LIVE ? match.read() : null, go2 = !!old && old.tries < 3; if (old) match.write(go2 ? { ...old, tries: old.tries + 1 } : null); if (go2) { $('bload').textContent = '하던 판을 이어서 여는 중'; tv.classList.add('picked', 'wipe', 'load'); }
 const net = { linked: (i) => window.__room.linked(i), out: (i) => menu.out.has(i), send: (i, v) => window.__room.view(i, v), sync: (i, d) => window.__room.sync(i, d) }, goBack = () => window.__room.back();
 if (LIVE) window.__room = openTitleRoom({
@@ -268,7 +268,7 @@ if (LIVE) window.__room = openTitleRoom({
   empty: () => { menu.hide(); clearTimeout(sailing); home(); setTimeout(() => window.__room.back(), 0); },
   link: (i, on) => { if (on) menu.out.delete(i); cats[i].tag.classList.toggle('off', !on); if (shown) showLen(shown, window.__room.boss); },   // 끊기면 이름표가 흐려짐
   leave: (i) => leave(clock.getElapsedTime(), i),
-}, { min: Q.get('solo') === '1' ? 1 : 2, playing: go2 });
+}, { min: TRY || Q.get('solo') === '1' ? 1 : 2, only: TRY && ONLY, playing: go2 });
 if (go2) (async () => {
   for (const [i, k, pic] of old.cats) { join(clock.getElapsedTime(), i, k); await setPic(cats[i], pic, false); if (old.out?.includes(i) && !net.linked(i)) menu.out.add(i); }
   await start(old.length, net, goBack, old);

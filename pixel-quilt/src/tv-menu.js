@@ -16,11 +16,11 @@ const CREDITS = [
   ['글꼴', '케리스 케듀체, 주아, OK 말랑'], ['프로그램', 'Three.js, PeerJS, qrcode-generator, Rapier'],
 ];
 const BAR = 10, WAIT = 10000, BLINK = 1500;      // BLINK = 잠깐 끊겼다 바로 붙는 것은 세우지 않음
-/** tv = 화면 틀, playing() = 말판이 돌아가는 중인지, send(m) = 휴대폰 모두에게, quit() = 처음 화면으로, room() = 자리들(title-room.js. 없으면 기다리지 않음), waits() = 지금 끊긴 사람을 기다릴 때인지, kept() = 뺀 자리가 바뀜 */
-export function createTvMenu({ tv, playing, send, quit, joinCard, room, waits, kept }) {
+/** tv = 화면 틀, playing() = 말판이 돌아가는 중인지, send(m) = 휴대폰 모두에게, quit() = 처음 화면으로, room() = 자리들(title-room.js. 없으면 기다리지 않음), waits() = 지금 끊긴 사람을 기다릴 때인지, kept() = 뺀 자리가 바뀜, skip() = 다른 게임 고르기를 할 함수(모두 해 보기에서 게임 중일 때만) */
+export function createTvMenu({ tv, playing, send, quit, joinCard, room, waits, kept, skip }) {
   addCss('menucss', MENU_SKIN); let open = false, by = null, page = 'main', gearT = 0, lack = [], due = 0, asked = null, was = '', sure = false; const out = new Set();
   const gear = document.createElement('button'), el = document.createElement('div'); gear.id = 'gear'; gear.setAttribute('aria-label', '설정'); gear.innerHTML = icon('gear'); el.id = 'tmenu'; el.hidden = true; tv.append(gear, el);
-  const tell = () => send(open && playing() ? { by, music: volume('music'), sfx: volume('sfx'), ...(page === 'wait' && { wait: { who: lack, ask: asked } }) } : null);
+  const tell = () => send(open && playing() ? { by, music: volume('music'), sfx: volume('sfx'), skip: !!skip?.(), ...(page === 'wait' && { wait: { who: lack, ask: asked } }) } : null);
   const row = (k, name, pic) => `<div class="vol" data-k="${k}">${icon(pic)}<span>${name}</span><button data-d="-1" aria-label="${name} 작게">${icon('minus')}</button><div class="bars" role="img" aria-label="${volume(k)}">${Array.from({ length: BAR }, (_, i) => `<i class="${i < volume(k) ? 'on' : ''}" data-n="${i + 1}"></i>`).join('')}</div><button data-d="1" aria-label="${name} 크게">${icon('plus')}</button></div>`;
   function draw() {
     const game = playing(), full = !!document.fullscreenElement;
@@ -56,6 +56,6 @@ export function createTvMenu({ tv, playing, send, quit, joinCard, room, waits, k
     /** 빼고 하기로 한 자리(컴퓨터가 함). 다시 이어지면 지울 것 */
     out,
     /** 휴대폰이 보낸 것 */
-    act(slot, m) { if (!playing()) return; if (m.v === 'open') show(slot); else if (!open) return; else if (page === 'wait') { if (slot !== asked) return; if (m.v === 'more') due = Date.now() + WAIT; else if (m.v === 'start') { lack.forEach((i) => out.add(i)); kept(); } watch(); } else if (m.v === 'close') hide(); else if (m.v === 'quit') leave(); else if (m.v === 'music' || m.v === 'sfx') set(m.v, volume(m.v) + (m.d < 0 ? -1 : 1)); },
+    act(slot, m) { if (!playing()) return; if (m.v === 'open') show(slot); else if (!open) return; else if (page === 'wait') { if (slot !== asked) return; if (m.v === 'more') due = Date.now() + WAIT; else if (m.v === 'start') { lack.forEach((i) => out.add(i)); kept(); } watch(); } else if (m.v === 'close') hide(); else if (m.v === 'skip') { const f = skip?.(); hide(); f?.(); } else if (m.v === 'quit') leave(); else if (m.v === 'music' || m.v === 'sfx') set(m.v, volume(m.v) + (m.d < 0 ? -1 : 1)); },
   };
 }

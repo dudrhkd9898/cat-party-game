@@ -23,7 +23,7 @@ export function createPadScreen(host, send) {
     if (m.wait) { menu.innerHTML = `<h2>${mix(waitFor(m.wait.who))}</h2>${m.wait.ask == null ? '' : m.wait.ask === m.me ? '<p>빼고 하면 돌아올 때까지 컴퓨터가 대신해요</p><div class="bs two"><button class="go" data-v="start">빼고 시작하기</button><button data-v="more">10초 더 기다리기</button></div>' : `<p>${mix(`${m.wait.ask + 1}P가 고르는 중`)}</p>`}`; return; }
     const vol = (k, b) => `<div class="vol"><span>${b}</span><button data-v="${k}" data-d="-1" aria-label="${b} 작게">${icon('minus')}</button><u><i style="width:${m[k] * 10}%"></i></u><button data-v="${k}" data-d="1" aria-label="${b} 크게">${icon('plus')}</button></div>`;
     if (!was) { for (const k of ['music', 'sfx']) menu.querySelector(`[data-v=${k}]`).parentNode.querySelector('i').style.width = `${m[k] * 10}%`; return; }
-    menu.innerHTML = `<h2>${m.by == null ? '잠깐 멈춤' : `${mix(`${m.by + 1}P`)}가 잠깐 멈췄어요`}</h2><div class="vols">${vol('music', '음악')}${vol('sfx', '효과음')}</div><div class="bs"><button class="go" data-v="close">이어하기</button><button data-v="quit">처음 화면으로</button></div>`;
+    menu.innerHTML = `<h2>${m.by == null ? '잠깐 멈춤' : `${mix(`${m.by + 1}P`)}가 잠깐 멈췄어요`}</h2><div class="vols">${vol('music', '음악')}${vol('sfx', '효과음')}</div><div class="bs"><button class="go" data-v="close">이어하기</button>${m.skip ? '<button data-v="skip">다른 게임 고르기</button>' : ''}<button data-v="quit">처음 화면으로</button></div>`;
   }
   let mini = null, things = null, s = null, cur = 0, open = false, crowns = 0, latest = null, queue = Promise.resolve();
   const msg = (t) => (v, path) => send({ t, id: cur, v, path }), num = (c) => parseInt(c, 10) || 0;

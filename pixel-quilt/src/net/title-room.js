@@ -11,7 +11,7 @@ export const titleHostId = (code) => 'catparty-tv2-' + code.toUpperCase();
 const GO_WAIT = 1500, HOLD = 30000, SILENT = 5000, SEATS = 'catparty-title-seats', ROOM = 'catparty-title-room';
 
 /** on.room(코드) · on.join(자리, 고양이, 그림 얼굴) · on.cat(자리, 고양이, 방향) · on.face(자리, 그림 얼굴) · on.ready(자리, 준비, 휴대폰에서 눌렀는지) · on.link(자리, 이어짐) · on.leave(자리) · on.go() · on.len(칸 수) · on.start(칸 수) · on.empty()(출발한 뒤 말판이 열리기 전에 모두 나감) · on.act(자리, 메시지) · on.menu(자리, 메시지)(멈춤 화면). 긴 판(30칸)은 섬 위 칸 배치가 아직 없어 시작할 수 없음 */
-export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // playing = 하던 판을 이어 함: 방금 있던 자리를 그대로 두고 말판 단계부터
+export function openTitleRoom(on, { min = 2, playing = false, only = 0 } = {}) {      // playing = 하던 판을 이어 함: 방금 있던 자리를 그대로 두고 말판 단계부터 · only = 판 길이를 묻지 않고 이것으로 바로 시작
   let code = sessionStorage.getItem(ROOM) || randomCode(), peer = null, tries = 0;
   const seats = [null, null, null, null];   // {id, cat, ready, conn, seen, lost}
   // TV를 새로고침해도 자리가 그대로이게, 방금 있던 휴대폰의 자리를 기억해 둔다
@@ -83,7 +83,7 @@ export function openTitleRoom(on, { min = 2, playing = false } = {}) {      // p
   }); }, 1000);
   if (BACKUP) loadBackup().catch(() => {}).then(open); else open();   // 예비 서버: 목록을 못 받아도 방은 엶(휴대폰이 안내함)
   /** 다시 고르기로(다음 화면이 생기면 게임이 끝난 뒤 돌아올 때 씀) */
-  const arrive = () => { if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
+  const arrive = () => { if (stage === 'go' && only) { stage = 'play'; len = only; views = {}; sync(); on.start(len); } else if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
   const back = () => { stage = 'pick'; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };
   const view = (i, v) => { views[i] = v; const c = seats[i] && seats[i].conn; if (c && c.open) c.send({ t: 'view', v }); };
   /** 멈춤 화면(tv-menu.js)을 모든 휴대폰에. null = 닫음 */

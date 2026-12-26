@@ -51,19 +51,19 @@ export function createMinis(ctx) {
     await wait(1.1); card(null); return { game };
   }
   /** 한 판. 반환 {title, order(사람 고양이, 1등부터), stam(없으면 등수대로), bonus(상자를 더 받는 사냥꾼), rows} */
-  async function play({ game, king }) {
-    opened = false; last = game.v; const scenes = !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null, picker = null, fullAt = 0, cur = null, trialEnd = 0, fail = null;
+  async function play({ game, king, flip = Math.random() < 0.5, show: tryOut = false }) {      // flip = 안개 미로에서 앞 팀이 유령, show = 이미 한 게임도 장면 설명부터, 설명을 넘겨도 연습은 꼭(모두 해 보기)
+    opened = false; last = game.v; const scenes = tryOut || !seen.has(game.v); seen.add(game.v); const run = await game.run(), info = INFO[game.v], id = newId(), look = {}, inp = {}, ready = new Set(), sent = {}, rung = {}, pick = {}, maps = {}; let begun = false, result = null, picker = null, fullAt = 0, cur = null, trialEnd = 0, fail = null;
     for (const c of cats) { look['p' + c.slot] = { kind: c.kind, name: c.name, color: c.color, slot: c.slot, mug: c.mug }; inp[c.slot] = zero(); }
     CATS.filter(([kind]) => !cats.some((c) => plain(c.kind) === kind)).slice(0, 4 - cats.length).forEach(([kind, name], i) => { look['c' + i] = { kind, name, color: '#8a8f99' }; });
     const kinds = Object.keys(look), slotOf = (k) => look[k].slot, human = (k) => slotOf(k) != null, live = (k) => human(k) && net.linked(slotOf(k)) && !bot(slotOf(k));
-    const rank = [...g.boardRank(), ...kinds.filter((k) => !human(k))], teams = game.team ? [[rank[0], rank[3]], [rank[1], rank[2]]] : null; if (game.v === 'fog' && Math.random() < 0.5) teams.reverse();      // 안개 미로: 어느 팀이 유령인지는 무작위
+    const rank = [...g.boardRank(), ...kinds.filter((k) => !human(k))], teams = game.team ? [[rank[0], rank[3]], [rank[1], rank[2]]] : null; if (game.v === 'fog' && flip) teams.reverse();      // 안개 미로: 어느 팀이 유령인지는 무작위
     const side = (k) => teams?.findIndex((t) => t.includes(k)), mate = (k) => teams[side(k)].find((q) => q !== k), rolesOf = (k) => info.roles?.[side(k)], other = (k, v) => rolesOf(k).find((r) => r.v !== v).v, taken = (k) => (ready.has(mate(k)) && live(mate(k)) ? pick[mate(k)] : null);      // taken = 짝이 먼저 준비해서 못 고르는 역할
     const roles = {}, rdy = (k) => (team.trial ? ready.has(k) : undefined);      // 정해진 역할 · 연습하는 동안 휴대폰의 준비 버튼
     const who = (k) => (human(k) ? `${slotOf(k) + 1}P ${look[k].name}` : '컴퓨터');
     const show = (k, m) => push(slotOf(k), { mini: { id, ...m } });
     const t00 = performance.now(), left = (k) => !live(k) && (net.out?.(slotOf(k)) || (bot(slotOf(k)) && performance.now() - t00 > 5000 / speed));      // 준비를 안 기다려도 되는 자리: 빼고 하기로 한 사람(tv-menu.js), 저절로 도는 시험은 5초 뒤
     function how(k) {
-      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', blow: game.v === 'grill', own: !!info.own, ready: ready.has(k) }; if (!R && game.team) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)] });
+      if (!human(k) || begun) return; const R = rolesOf(k), q = R && mate(k), m = { s: 'how', fog: game.v === 'fog', blow: game.v === 'grill', own: !!info.own, ready: ready.has(k), ...(tryOut && { go: '넘기기' }) }; if (!R && game.team) Object.assign(m, { team: info.teams[side(k)], tint: info.tints[side(k)] });
       if (picker) Object.assign(m, { s: 'pick', team: info.teams[side(k)], tint: info.tints[side(k)], roles: R, pick: pick[k], lock: taken(k), mate: human(q) ? { b: who(q), pick: pick[q] } : null });
       else if (R) Object.assign(m, { lines: ['TV에서 두 가지 역할을 살펴봐요'], go: '넘기기' });
       else if (king) Object.assign(m, { lines: k === king ? info.asKing : info.asHunter }); else if (info.hand) Object.assign(m, { lines: info.hand }); else Object.assign(m, { btn: { t: info.pad[0] }, btn2: info.pad[1] && { t: info.pad[1] }, mic: info.mic, sneak: info.sneak });
@@ -92,7 +92,7 @@ export function createMinis(ctx) {
       /** 시연이 끝난 뒤(2026-12-26 사용자: 마리오 파티처럼 여러 번 해 보고 초상화로 준비): 모두 준비할 때까지 같은 게임을 연습으로 되풀이하고 진짜 판을 한 번. 게임은 시연 뒤에 자기를 다시 부르는 대신 이것을 부름 */
       async more(x = {}) {
         try {
-          team.begin(); if (info.roles) ready.clear(); const all = () => { const [n, m] = team.dots(); return n >= m; }, never = new Promise(() => {}), gone = () => now?.team !== team, go = (o) => { for (const k in sent) delete sent[k]; for (const s in inp) Object.assign(inp[s], zero()); cur = part(); return run({ ...base, ...x, roles, ...o, again: true, team: cur }); };
+          team.begin(); if (info.roles || tryOut) ready.clear(); const all = () => { const [n, m] = team.dots(); return n >= m; }, never = new Promise(() => {}), gone = () => now?.team !== team, go = (o) => { for (const k in sent) delete sent[k]; for (const s in inp) Object.assign(inp[s], zero()); cur = part(); return run({ ...base, ...x, roles, ...o, again: true, team: cur }); };
           for (let i = 1; !all(); i++) {
             team.trial = true; trialEnd = 0; host.classList.add('demo', 'trial', 'wait'); const g2 = go({ seed: base.seed + 13 * i }); let t1 = 0;
             for (;;) { await Promise.race([g2, nap(80)]); if (gone()) return never; const t = performance.now(); t1 = all() ? t1 || t : 0; if ((t1 && t - t1 > 900 / speed) || (trialEnd && t - trialEnd > 1900 / speed)) break; }
@@ -129,10 +129,10 @@ export function createMinis(ctx) {
         return result;
       },
     };
-    now = { id, team, on(slot, m) {
+    now = { id, team, quit: () => fail?.(Object.assign(new Error('그만'), { quit: true })), on(slot, m) {
       const q = inp[slot], k = 'p' + slot;
       if (m.t === 'cal') cur?.onCal?.(k, m); else if (feed(q, m)) return;
-      else if (team.trial) { if (m.t !== 'act' || m.v !== 'ready') return; if (ready.delete(k)) readySfx(0); else { ready.add(k); readySfx(ready.size); } delete sent[k]; }      // 연습하면서 준비 · 다시 누르면 취소
+      else if (team.trial) { if (m.t !== 'act' || m.v !== 'ready' || !sent[k]) return; if (ready.delete(k)) readySfx(0); else { ready.add(k); readySfx(ready.size); } delete sent[k]; }      // 연습하면서 준비 · 다시 누르면 취소. 휴대폰에 연습 화면이 뜨기 전에 온 늦은 누름은 버림(연습을 건너뛰지 않게)
       else if (begun || sent[k]) return;
       else if (picker) {      // 왼쪽이나 오른쪽 → 준비(다시 누르면 취소). 먼저 준비한 쪽이 그 역할을 갖고, 같은 역할에 서 있던 짝은 반대쪽으로 밀려남
         if (m.t === 'sel' && !ready.has(k) && m.v !== taken(k) && rolesOf(k).some((r) => r.v === m.v)) pick[k] = m.v;
@@ -151,7 +151,7 @@ export function createMinis(ctx) {
 export function verdict({ info, team, teams, king, look, human, who }, r) {
   const row = (k, label, s) => ({ k, label, who: who(k), stam: s, color: look[k].color, mug: look[k].mug });
   if (team) { const win = [r.mvp, ...r.win.filter((k) => k !== r.mvp)].filter(human), lose = r.lose.filter(human), stam = {}; win.forEach((k, i) => (stam[k] = TEAM_STAM.win + (i ? 0 : TEAM_STAM.mvp))); lose.forEach((k) => (stam[k] = TEAM_STAM.lose)); return { title: `${info.teams[r.winnerTeam]} 승리`, big: `${info.teams[r.winnerTeam]} 승리`, order: [...win, ...lose], won: win, stam, rows: [...win.map((k) => row(k, '승', stam[k])), ...lose.map((k) => row(k, '패', stam[k]))] }; }
-  if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = r.kingWin ? [king, ...H] : [...H, king]; return { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', big: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }; }
+  if (king) { const T = r.kingWin ? KING_STAM.kingWin : KING_STAM.huntWin, H = r.hunters.filter(human), stam = { [king]: T.king }; H.forEach((k) => (stam[k] = T.hunter)); const order = (r.kingWin ? [king, ...H] : [...H, king]).filter(human); return { title: r.kingWin ? '왕 승리' : '사냥꾼 승리', big: r.kingWin ? '왕 승리' : '사냥꾼 승리', order, won: r.kingWin ? [king] : H, stam, bonus: r.kingWin ? null : H[0], rows: order.map((k) => row(k, k === king ? '왕' : '사냥꾼', stam[k])) }; }
   const order = r.filter(human); return { title: '결과', big: `${look[order[0]].slot + 1}P 1등`, order, rows: order.map((k, i) => row(k, `${i + 1}등`, STAM[i])) };
 }
 /** 휴대폰 하나에서 지금까지 들어온 입력. 단독 페이지(solo-pad.js)도 같이 씀 */
