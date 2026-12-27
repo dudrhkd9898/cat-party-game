@@ -1,5 +1,5 @@
 // 뜨거운 군고구마 규칙(src/game/potato-rules.js) 자동 시험: 컴퓨터 고양이 4마리로 많이 돌려
-// ① 오류·이상한 상태가 없는지(숫자가 깨짐, 마당 밖, 물건 속, 끝나지 않음) ② 판 길이·넘기기·튕기기·점프·언덕·텐트·불똥·유령을 셈 ③ 닿아서 넘기기, 언덕 오르내리기, 뛰어넘기.
+// ① 오류·이상한 상태가 없는지(숫자가 깨짐, 마당 밖, 물건 속, 끝나지 않음) ② 판 길이·넘기기·튕기기·점프·언덕·텐트·불똥·유령을 셈 ③ 닿아서 넘기기, 걸리는 곳 찾기, 언덕 오르내리기, 뛰어넘기.
 // 실행: node tools/game/potato_rules_test.mjs [판 수=300]
 import { createPotato, potatoBot, POTATO } from '../../src/game/potato-rules.js';
 import { boundNear } from '../../src/game/map-data.js';
@@ -37,12 +37,21 @@ for (let g = 0; g < GAMES; g++) {
   if (G.ranking().length !== 4) fail(`판 ${g}: 등수 수가 이상함`);
 }
 const fresh = () => { const G = createPotato(KINDS, { seed: 7 }), S = G.S, inp = Object.fromEntries(KINDS.map((k) => [k, {}])); while (S.pot?.state !== 'held') G.step(DT, inp); S.pot.fuse = 999; S.players.forEach((p, i) => { p.x = -3.4 + i * 2.2; p.y = i > 1 ? -2 : 0.9; p.z = 0; }); const h = S.players.find((p) => p.kind === S.pot.holder), q = S.players.find((p) => p !== h); S.events.length = 0; return { G, S, inp, h, q }; };
-// 닿으면 넘어가고 튕김: 받은 지 1.5초 전에는 튕기기만, 뒤에는 넘어감
-for (const [held, want] of [[0.5, false], [2, true]]) {
-  const { G, S, inp, h, q } = fresh(); h.x = q.x = 1.9; h.y = -0.5; q.y = 0; h.z = q.z = 0; h.holdT = S.t - held;
-  for (let i = 0; i < 6; i++) G.step(DT, { ...inp, [h.kind]: { x: 0, y: 1 } }); for (let i = 0; i < 15; i++) G.step(DT, inp);
-  if ((S.pot.holder === q.kind) !== want) fail(`받은 지 ${held}초: 넘어감 ${S.pot.holder === q.kind} (바람 ${want})`);
-  if (Math.hypot(q.x - h.x, q.y - h.y) < 0.8) fail(`덜 튕김 ${Math.hypot(q.x - h.x, q.y - h.y).toFixed(2)}m`);
+// 닿으면 받자마자 넘어가고 세게 튕김. 방금 준 고양이에게는 BUMP_CD 동안 안 돌아감
+for (const [first, want] of [[false, true], [true, false]]) {
+  const { G, S, inp, h, q } = fresh(); h.x = q.x = 1.9; h.y = -0.5; q.y = -0.12; h.z = q.z = 0; h.holdT = S.t; S.pot.from = first ? q.kind : null;
+  G.step(DT, { ...inp, [h.kind]: { x: 0, y: 1 } }); if ((S.pot.holder === q.kind) !== want) fail(`받자마자 닿음(${first ? '방금 준' : '다른'} 고양이): 넘어감 ${S.pot.holder === q.kind} (바람 ${want})`);
+  for (let i = 0; i < 20; i++) G.step(DT, inp); const d = Math.hypot(q.x - h.x, q.y - h.y); if (d < 1.4) fail(`덜 튕김 ${d.toFixed(2)}m`);
+}
+// 세게 튕겨도 쓰러진 판자를 뚫지 않음
+{ const { G, S, inp, q } = fresh(), b = S.pallets[0]; b.state = 'down'; b.at = S.t - 1; q.x = b.x; q.y = b.y - 0.6; q.z = 0; q.ky = 18; for (let i = 0; i < 20; i++) G.step(DT, inp); if (q.y > b.y) fail('튕겨서 판자를 뚫음'); }
+// 걸리는 곳: 마당과 언덕 곳곳에서 여러 방향으로 밀어 보고, 멈춘 자리에서 170° 넘게 막혀 있으면(두 벽 사이가 65°보다 좁은 틈) 잘못. 장작이 무너진 뒤에도
+for (const late of [false, true]) {
+  const G = createPotato(['cheese'], { seed: 3 }), S = G.S, p = S.players[0], seen = new Set(); S.nextPotAt = 1e9; S.yarn = null; S.tents.length = 0; S.mush.x = 99; if (late) { S.t = 19; for (let i = 0; i < 200; i++) G.step(1 / 60, {}); S.t = 40; } S.nextSpark = 1e9;
+  const run = (x, y, z, a, n) => { Object.assign(p, { x, y, z, vx: 0, vy: 0, kx: 0, ky: 0, air: false, vz: 0, stun: 0 }); let was; for (let i = 0; i < n; i++) { if (i === n - 5) was = [p.x, p.y]; G.step(DT, { cheese: { x: Math.cos(a), y: Math.sin(a) } }); S.events.length = 0; } S.t -= n * DT; return Math.hypot(p.x - was[0], p.y - was[1]); };
+  for (let x = -4.8; x <= 4; x += 0.3) for (let y = -2.4; y <= 3.4; y += 0.3) { if (boundNear(S.map, x, y).d < p.r) continue;
+    for (let k = 0; k < 12; k++) { if (run(x, y, G.level(x, y), k * Math.PI / 6 + 0.05, 30) > 0.05) continue; const at = [p.x, p.y, p.z], key = at.map((v) => Math.round(v / 0.12)).join(); if (seen.has(key)) continue; seen.add(key);
+      let n = 0; for (let j = 0; j < 36; j++) { run(...at, j * Math.PI / 18, 12); if (Math.hypot(p.x - at[0], p.y - at[1]) < 0.15) n++; } if (n >= 17) fail(`걸리는 곳 (${at.map((v) => v.toFixed(2)).join(', ')}) ${n * 10}° 막힘`); } }
 }
 // 술래 위로 뛰어넘으면 안 넘어감
 { const { G, S, inp, h, q } = fresh(); h.x = 1.9; h.y = 0; q.x = 1.15; q.y = 0; q.vx = POTATO.SPEED; h.z = q.z = 0; h.holdT = S.t - 5; for (let i = 0; i < 17; i++) G.step(DT, { ...inp, [q.kind]: { x: 1, y: 0, act: i === 0 } }); if (S.pot.holder !== h.kind || q.x < 2.1) fail(`뛰어넘기 실패 x=${q.x.toFixed(2)} 든 고양이 ${S.pot.holder}`); }

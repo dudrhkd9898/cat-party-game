@@ -5,7 +5,7 @@ const v = (n, k, o) => [n, { v: k, ...o }], hits = (n, count, gap, k = 1) => { f
 const BUMP = v('boat-bump', 0.9), near = (S, e, r) => S.boats.some((b) => Math.hypot(b.x - e.x, b.y - e.y) < r), ahead = (S, e) => S.boats.some((b) => b.path === 1 && Math.abs(e.s - b.s) < 30);
 const T = {
   potato: {
-    spawn: 'appear-up', give: 'hot', boom: 'boom', jump: v('jump', 0.7), land: v('land', 0.4), bump: v('hit-soft', 0.8), tag: () => { sfx('hit-soft'); sfx('hot'); }, burn: v('hit-soft', 0.8), collapse: 'rock', sparkUp: v('cloud', 0.6),
+    spawn: 'appear-up', give: 'hot', boom: 'boom', jump: v('jump', 0.7), land: v('land', 0.4), bump: v('hit-soft', 0.8), tag: () => { sfx('hit-soft'); sfx('hot'); }, beat: (e) => sfx('land', { v: 0.35 + 0.6 * e.hot, r: 0.75 + 0.5 * e.hot }), burn: v('hit-soft', 0.8), collapse: 'rock', sparkUp: v('cloud', 0.6),
     tentIn: 'appear-down', tentOut: 'appear-up', palletDown: v('hit-hard', 0.8), palletHit: 'hit-hard', haunt: 'ghost',
     mush: () => { sfx('stretch', { v: 0.6, r: 1.3 }); sfx('appear-up', { v: 0.8, d: 0.04 }); }, yarnPush: v('swish', 0.6), yarnLand: v('flop', 0.7), yarnWall: v('hit-soft', 0.45), yarnHit: 'hit-hard', yarnGone: v('cloud', 0.6), yarnBack: v('appear-up', 0.4),
   },

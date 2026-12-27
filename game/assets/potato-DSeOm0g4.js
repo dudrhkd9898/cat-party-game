@@ -1,1 +1,0 @@
-import"./modulepreload-polyfill-P2Xu9kJm.js";import{t as e}from"./solo-page-CLFAQ9WA.js";import{n as t}from"./potato-game-nNglNIHE.js";e({game:`potato`,run:t,classic:!0,how:[`고구마는 언제 터질지 몰라요. 들고 있으면 다른 고양이에게 닿아서 넘겨요.`,`받은 뒤 발밑의 고리가 다 차야 넘길 수 있어요.`,`점프하거나 버섯을 밟아 언덕 위로 올라가요. 언덕 위의 털실을 밀면 굴러 내려가 튕겨 내요.`],keys:`방향키로 움직이고 스페이스로 점프해요`});

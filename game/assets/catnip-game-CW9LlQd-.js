@@ -1,0 +1,1 @@
+export{t as runCatnipGame}from"./catnip-game-Ds9XDmSF.js";

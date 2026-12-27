@@ -1,7 +1,7 @@
 // 개인전 미니게임 "뜨거운 군고구마" 규칙 (화면과 따로) — 5판 2026-12-19 (기획서 9장, 2026-12-18 사용자 결정 반영)
 // 좌표는 마당 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
 // - 새 군고구마는 모닥불에서 펑 튀어나와 무작위 한 마리 머리 위로(0.9초, 그동안 시간 안 감). 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
-// - (2026-12-27 사용자) **던지기도 돌진도 없음.** 고구마는 몸이 닿으면 넘어간다(받은 뒤 1.5초가 지나야 넘길 수 있음). 들고 있는 고양이가 조금 더 빠름.
+// - (2026-12-27 사용자) **던지기도 돌진도 없음.** 고구마는 몸이 닿으면 넘어간다(받자마자 바로 넘길 수 있음: 같은 날 10:13 사용자. 방금 준 고양이에게만 BUMP_CD 동안 안 돌아감). 들고 있는 고양이가 조금 더 빠름.
 // - 닿으면 두 고양이가 서로 튕겨 나감(BUMP_V, 넘길 때는 더 세게 PASS_V). 움직임은 바로 됨.
 // - (2026-12-27 사용자) **언덕 두 단과 점프.** 단(맵 tiers)의 앞 벽은 막히고, 점프하면 한 단씩 올라섬. 내려올 때는 그냥 걸어 떨어짐. 그루터기·바위·통나무 의자·쓰러진 판자(top 이 있는 물건)도 점프로 올라서거나 넘음.
 //   높이가 TOUCH_Z 넘게 다르면 닿지 않음: 점프로 술래를 뛰어넘을 수 있음.
@@ -21,9 +21,9 @@ import { CAMP } from './camp-layout.js';
 export const POTATO = {
   R: 0.18,                                                     // 2026-12-27 사용자: 고양이와 물건 크기를 같은 비율로 1.5배. 아래 거리들도 함께 1.5배
   SPEED: 2.3, HOLD_SPEED: 2.5, ACCEL: 10, FRICTION: 6,
-  FUSE_MIN: 11, FUSE_MAX: 18, HOLD_MIN: 1.5,                   // HOLD_MIN = 받은 뒤 못 넘기는 시간
+  FUSE_MIN: 11, FUSE_MAX: 18,
   JUMP_V: 5.55, GRAV: 17.9, STEP: 0.09, TOUCH_Z: 0.36,          // 점프 꼭대기 0.86m · 떠 있는 시간 0.62초. STEP = 걸어서 올라가는 턱, TOUCH_Z = 서로 닿는 높이 차이
-  BUMP_V: 3.0, PASS_V: 4.6, BUMP_CD: 0.25,                     // 닿으면 서로 튕김, 고구마가 넘어갈 때는 더 세게(2026-12-27 사용자: 2배). BUMP_CD = 같은 둘이 다시 튕기기까지
+  BUMP_V: 6.0, PASS_V: 9.2, BUMP_CD: 0.25,                     // 닿으면 서로 튕김, 고구마가 넘어갈 때는 더 세게(2026-12-27 사용자: 2배, 다시 2배). BUMP_CD = 같은 둘이 다시 튕기기까지
   GHOST_SPEED: 2.2, GHOST_R: 0.67, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
   TENT_WAIT: 1.0, TENT_R: 0.37, TENT_GO: 0.35, TENT_OUT: 0.45,
   WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.35, FIRE_R1: 0.72, FIRE_SIZE: 2.65, RACK_GONE: 0.45,
@@ -31,7 +31,7 @@ export const POTATO = {
   GAP: 1.6, SPAWN_T: 0.9,
   TAG_R: 0.045,                                                 // 닿았다고 보는 거리: 반지름 합 + 이만큼
   MUSH: [-0.6, 2.05], MUSH_R: 0.32, MUSH_H: 0.3, MUSH_V: 7.2,   // 버섯 자리·밟히는 거리·갓 높이·튀어 오르는 속도(꼭대기 1.75m)
-  YARN: [0.25, 3.03], YARN_R: 0.34, YARN_GO: 2.6, YARN_ROLL: 3.8, YARN_HIT: 9, YARN_HOP: 3.2, YARN_STUN: 0.35, YARN_LIFE: 4.5, YARN_BACK: 7,      // 털실: 자리·반지름·밀린 속도·마당에 떨어진 뒤의 속도·맞은 고양이가 튕기는 세기와 뛰어오름
+  YARN: [0.25, 2.92], YARN_R: 0.34, YARN_GO: 2.6, YARN_ROLL: 3.8, YARN_HIT: 18, YARN_HOP: 3.2, YARN_STUN: 0.35, YARN_LIFE: 4.5, YARN_BACK: 7,      // 털실: 자리·반지름·밀린 속도·마당에 떨어진 뒤의 속도·맞은 고양이가 튕기는 세기와 뛰어오름
   PALLET_R: 0.75, PALLET_HY: 0.1, PALLET_DOWN: 8.0, PALLET_STUN: 1.2, PALLET_FALL: 0.25,
 };
 
@@ -115,7 +115,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
   }
   /** from 이 들고 있던 고구마가 p 에게 넘어감 */
   function pass(from, p) {
-    S.pot.holder = p.kind; p.holdT = S.t; p.catches++; from.gives++;
+    S.pot.holder = p.kind; S.pot.from = from.kind; p.holdT = S.t; p.catches++; from.gives++;
     ev({ type: 'tag', who: from.kind, target: p.kind, x: (p.x + from.x) / 2, y: (p.y + from.y) / 2, z: (p.z + from.z) / 2 });
   }
   const bumped = new Map();
@@ -239,8 +239,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
         }
       } else if (inp.act && p.stun <= 0 && !p.air) { p.vz = POTATO.JUMP_V; p.air = true; ev({ type: 'jump', who: p.kind, x: p.x, y: p.y, z: p.z }); }
       const f = Math.exp(-POTATO.FRICTION * dt); p.kx *= f; p.ky *= f;
-      p.x += (p.vx + p.kx) * dt; p.y += (p.vy + p.ky) * dt;
-      const hit = collide(p);      // 옆으로 막는 것은 떨어지기 전의 높이로(빠르게 떨어질 때 바위 속으로 들어갔다 밀려나지 않게)
+      let hit = null; for (let i = 0, dx = (p.vx + p.kx) * dt, dy = (p.vy + p.ky) * dt, n = Math.ceil(Math.hypot(dx, dy) / 0.1) || 1; i < n; i++) { p.x += dx / n; p.y += dy / n; hit = collide(p) || hit; }      // 세게 튕겨도 얇은 판자를 뚫지 않게 조금씩. 옆으로 막는 것은 떨어지기 전의 높이로(빠르게 떨어질 때 바위 속으로 들어갔다 밀려나지 않게)
       { const h = floor(p.x, p.y, p.z); if (p.air) { p.vz -= POTATO.GRAV * dt; p.z += p.vz * dt; if (p.vz <= 0 && p.z <= h) { if (p.vz < -1) ev({ type: 'land', who: p.kind, x: p.x, y: p.y, z: h }); p.z = h; p.vz = 0; p.air = false; } } else if (p.z > h + POTATO.STEP) p.air = true; else p.z = h; }
       if (hit) { const kn = p.kx * hit[0] + p.ky * hit[1]; if (kn < 0) { p.kx -= kn * hit[0]; p.ky -= kn * hit[1]; } }
       // 방방 버섯: 갓을 밟으면 높이 튀어 오름
@@ -264,13 +263,13 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
         }
       } else { p.tentAt = -1; p.tentWait = 0; }
     }
-    // 닿으면 서로 튕김(유령·텐트 안은 빼고). 고구마를 든 쪽이 받은 지 1.5초가 지났으면 넘어감
+    // 닿으면 서로 튕김(유령·텐트 안은 빼고). 한쪽이 고구마를 들고 있으면 넘어감
     const al = alive().filter((p) => !p.hidden), h = pot && pot.state === 'held' && P(pot.holder);
     for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
       const a = al[i], b = al[j], dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy), mm = a.r + b.r;
       if (dd >= mm + POTATO.TAG_R || dd < 1e-6 || Math.abs(a.z - b.z) > POTATO.TOUCH_Z) continue;
       if (dd < mm) { const o = (mm - dd) / 2; a.x -= (dx / dd) * o; a.y -= (dy / dd) * o; b.x += (dx / dd) * o; b.y += (dy / dd) * o; }
-      const from = h && pot.holder === h.kind && S.t - h.holdT >= POTATO.HOLD_MIN ? (h === a ? a : h === b ? b : null) : null;
+      const from = h && pot.holder === h.kind && (h === a || h === b) && !((h === a ? b : a).kind === pot.from && S.t - h.holdT < POTATO.BUMP_CD) ? h : null;
       if (from) { bumped.delete(a.kind + b.kind); bounce(a, b, POTATO.PASS_V); pass(from, from === a ? b : a); }
       else if (bounce(a, b, POTATO.BUMP_V)) ev({ type: 'bump', a: a.kind, b: b.kind, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
     }

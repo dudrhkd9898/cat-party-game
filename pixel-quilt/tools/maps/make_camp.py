@@ -50,18 +50,18 @@ PAL = {k: lin(v) for k, v in dict(
 # ───────────────────────── 배치 ─────────────────────────
 YARD = [(-2.42, -0.95), (-2.6, -0.1), (-2.46, 0.85), (-1.8, 1.36), (-0.6, 1.5), (0.85, 1.48), (1.9, 1.3), (2.5, 0.8), (2.62, -0.1), (2.46, -0.95),
         (1.8, -1.42), (0.5, -1.57), (-1.0, -1.55), (-1.9, -1.38)]
-ISLAND = [(-6.2, -1.44), (-3.7, -1.5), (-3.2, -1.7), (-2.6, -2.0), (-1.3, -2.2), (0.4, -2.26), (1.7, -2.18), (2.6, -1.92), (3.15, -1.4), (3.42, -0.5),
-          (3.46, 0.6), (3.3, 1.5), (2.95, 2.25), (2.4, 2.85), (1.5, 3.25), (0.0, 3.6), (-6.2, 3.6)]
-# 절벽 덩어리: (이름, 윗모양, 높이)  — 왼쪽 벽은 앞으로 올수록 왼쪽으로 물러나 얼굴이 마당 쪽을 봄
+# 2026-12-27 사용자: 왼쪽도 오른쪽처럼 바다. 마당 왼쪽에는 좁은 길만 남김
+ISLAND = [(-3.3, -0.5), (-3.04, -1.4), (-2.6, -1.9), (-1.3, -2.2), (0.4, -2.26), (1.7, -2.18), (2.6, -1.92), (3.15, -1.4), (3.42, -0.5),
+          (3.46, 0.6), (3.3, 1.5), (2.95, 2.25), (2.4, 2.85), (1.5, 3.25), (0.0, 3.62), (-1.6, 3.66), (-2.6, 3.5), (-3.14, 3.1), (-3.44, 2.5), (-3.45, 1.6), (-3.36, 0.6)]
+# 언덕 바위: (이름, 윗모양, 높이). 가운데 BK3 이 가장 높고 왼쪽으로 BK2 → BK1 → BK0 계단처럼 낮아짐(한 단 = 점프 한 번)
 CLIFFS = [
-    ('BK1', [(-6.2, 2.3), (-3.35, 1.98), (-2.85, 2.1), (-2.7, 2.6), (-2.8, 3.5), (-6.2, 3.5)], 1.02),
-    ('BK2', [(-2.95, 2.25), (-2.2, 2.08), (-1.3, 2.18), (-1.15, 2.7), (-1.2, 3.5), (-2.95, 3.5)], 0.88),
-    ('BK2s', [(-2.6, 1.86), (-1.85, 1.76), (-1.5, 1.92), (-1.45, 2.4), (-2.65, 2.45)], 0.5),
+    ('BK0', [(-3.3, 1.52), (-2.95, 1.5), (-2.45, 1.62), (-2.3, 2.0), (-2.5, 2.4), (-3.3, 2.4)], 0.32),
+    ('BK1', [(-3.3, 2.06), (-3.1, 2.04), (-2.6, 2.1), (-2.5, 2.4), (-2.55, 3.2), (-2.9, 3.2), (-3.3, 2.85)], 0.6),
+    ('BK2', [(-2.78, 2.42), (-2.6, 2.2), (-2.0, 2.06), (-1.3, 2.16), (-1.15, 2.7), (-1.2, 3.5), (-2.4, 3.46), (-2.78, 3.2)], 0.88),
+    ('BK2s', [(-2.55, 1.84), (-1.85, 1.74), (-1.45, 1.92), (-1.4, 2.4), (-2.6, 2.45)], 0.5),
     ('BK3', [(-1.35, 2.05), (-0.55, 1.92), (0.45, 2.0), (0.72, 2.4), (0.7, 3.5), (-1.35, 3.5)], 1.15),
     ('BK3s', [(0.32, 1.84), (1.02, 1.88), (1.22, 2.25), (1.15, 2.75), (0.38, 2.75)], 0.6),
     ('BK4', [(0.7, 2.62), (1.75, 2.74), (2.0, 3.15), (1.85, 3.55), (0.7, 3.55)], 0.8),
-    ('LF1', [(-6.2, 0.95), (-3.6, 0.7), (-3.22, 0.95), (-3.02, 1.6), (-3.1, 2.2), (-6.2, 2.4)], 0.95),
-    ('LF2', [(-6.2, -0.86), (-4.25, -0.9), (-3.78, -0.62), (-3.5, 0.1), (-3.55, 0.95), (-6.2, 1.1)], 0.82),
 ]
 SEA_Z = -1.12
 TENTS = [dict(name='TentL', at=(-2.5, 0.12), face=math.radians(-33), col='t1'),      # face: 문이 보는 방향(0 = +X). 서로 마주 보되 카메라 쪽으로 조금 돌림
@@ -78,14 +78,14 @@ sp = lambda x, y: (round(x * MAP_S, 3), round(y * MAP_S, 3))
 YARD = [sp(*q) for q in YARD]; ISLAND = [sp(*q) for q in ISLAND]
 CLIFFS = [(n, [sp(*q) for q in pts], h) for (n, pts, h) in CLIFFS]
 for _t in TENTS: _t['at'] = sp(*_t['at'])
-TENTS[0]['at'] = (-3.35, 0.2); TENTS[1]['at'] = (3.35, 0.2)    # 텐트가 작아져 테두리와 사이에 끼는 틈이 생기지 않게 안쪽으로
+TENTS[0].update(at=(-3.3, 3.6), face=math.radians(-22)); TENTS[1]['at'] = (3.35, 0.2)    # 왼쪽 텐트는 언덕(BK2) 위(2026-12-27 사용자), 오른쪽은 마당
 for _p in PALMS: _p['at'] = sp(*_p['at'])
 OBJ = 1.5; PROP *= OBJ; TENT_S = 0.5 * OBJ
 FIRE_SCALE = 0.25 * OBJ
-RACK = dict(at=(0.62, 0.38), rot=math.radians(30))      # 모닥불(작아짐) 옆: 쓰러지면 불 속으로
+RACK = dict(at=(0.68, 0.12), rot=math.radians(30))      # 모닥불(작아짐) 옆: 쓰러지면 불 속으로
 BENCH = dict(at=(-1.55, 1.3), rot=math.radians(7))
-# 그루터기: 고양이도 고구마도 막힘 (x, y, 반지름)
-STUMPS = [(-0.1, -1.7, 0.22), (0.95, -1.3, 0.21), (-0.15, 1.5, 0.22), (-2.7, 1.25, 0.21), (2.8, -1.25, 0.22), (-2.3, -1.65, 0.2), (1.25, -0.45, 0.18)]; STUMP_H = 0.33
+# 그루터기: 고양이가 막힘, 점프로 올라섬 (x, y, 반지름). 2026-12-27 사용자: 통나무를 절반으로(의자까지 여덟 → 넷)
+STUMPS = [(0.9, -1.35, 0.21), (-2.65, 0.65, 0.21), (2.3, -1.3, 0.22)]; STUMP_H = 0.33
 # 판자(데바데처럼): 두 바위 사이에 세워 둔 나무판. 옆을 지나며 냥! 하면 쓰러져 길을 막음. (가운데 x, y, 바위 사이 방향(도), 판자 길이)
 PALLETS = [dict(x=-1.9, y=-1.0, rot=0, len=0.9 * OBJ), dict(x=1.75, y=1.25, rot=0, len=0.9 * OBJ)]   # 화면에서 가로로 놓여 세움/쓰러짐이 잘 구별되게
 PALLET_POST = 0.2 * OBJ                                        # 양쪽 바위 반지름
@@ -235,7 +235,7 @@ def border_stones(island, yard, rnd, coll):
     while s < L:
         ln = rnd.u(0.26, 0.5); p = path.interpolate(s + ln / 2); q = path.interpolate(s + ln / 2 + 0.02)
         x, y = p.x, p.y
-        keep = (y < 1.4 * MAP_S and x > -2.75 * MAP_S)                                                    # 뒤(절벽 밑)와 왼쪽 들어오는 길은 비움
+        keep = y < 1.4 * MAP_S                                                    # 뒤(절벽 밑)는 비움
         if keep and not rnd.chance(0.08):
             ang = math.atan2(q.y - y, q.x - x) + rnd.n(0.12)
             w = rnd.u(0.22, 0.31); h = rnd.u(0.18, 0.28)
@@ -473,7 +473,7 @@ yard = rounded(spline_poly(YARD, 8), 0.12)
 print('마당 크기', [round(v, 2) for v in yard.bounds], '넓이', round(yard.area, 1), 'm²')
 
 # 언덕 위에서 다닐 수 있는 곳: 화면에 고양이가 다 보이는 깊이까지만(높은 바위일수록 얕게). (바위 이름, 뒤쪽 끝 y)
-TOPS = dict(BK1=3.42, BK2=3.55, BK2s=3.55, BK3=3.36, BK3s=3.5); TOP_X = (-4.2, 1.52)
+TOPS = dict(BK0=3.35, BK1=3.35, BK2=3.35, BK2s=3.35, BK3=3.15, BK3s=3.1); TOP_X = STRIP = (-4.44, 1.66)      # STRIP = 언덕 앞 풀밭의 좌우 끝
 # 땅(절벽 옆면 지층 + 흙 윗면)
 g = solid(island, 0.11, strata_rings(rnd, 0.0, SEA_Z - 0.25, shoulder=0.05, flare=0.16, relief=0.026), top=dict(z=0.0, col=dirt_color, edge_col=False), area=0.02)
 ground = g.to_object('Ground', C['Ground'], MAT, kind='ground')
@@ -502,8 +502,8 @@ for k, ((px, py), ra, rb) in enumerate(PADS):
 border_stones(island, yard, rnd, C['Stone'])
 # 큰 바위들: 마당 가장자리 하나(+ 작은 돌), 절벽 밑, 들어오는 길 모퉁이, 바다에 솟은 돌
 gb = Geo()
-BOULDERS = [((1.5, 1.46, 0.0), (0.69, 0.55, 0.45), 0.3), ((1.43, 1.74, 0.0), (0.3, 0.25, 0.21), 1.1), ((-3.02, 1.55, 0.0), (0.74, 0.62, 0.56), 0.5), ((-0.42, 1.78, 0.0), (0.3, 0.25, 0.21), 2.0),
-            ((-3.1, -1.28, 0.0), (0.62, 0.5, 0.42), 0.2), ((-3.3, 0.55, 0.0), (0.5, 0.42, 0.36), 1.3), ((3.92, -1.72, SEA_Z + 0.02), (0.75, 0.6, 0.5), 0.7), ((3.5, -2.35, SEA_Z), (0.4, 0.34, 0.26), 2.2)]
+BOULDERS = [((1.72, 1.66, 0.0), (0.6, 0.5, 0.42), 0.3), ((-3.2, 0.42, 0.0), (0.38, 0.32, 0.28), 1.3), ((3.92, -1.72, SEA_Z + 0.02), (0.75, 0.6, 0.5), 0.7), ((3.5, -2.35, SEA_Z), (0.4, 0.34, 0.26), 2.2),
+            ((-3.95, -1.35, SEA_Z + 0.02), (0.7, 0.58, 0.5), 0.4), ((-3.6, -2.0, SEA_Z), (0.4, 0.34, 0.27), 1.4)]
 BOULDERS = [((pos[0] * MAP_S, pos[1] * MAP_S, pos[2]), size, rz) for (pos, size, rz) in BOULDERS]
 # 판자 양쪽 바위
 for pl in PALLETS:
@@ -519,7 +519,7 @@ if ONLY != 'terrain':
     for td in TENTS:
         tg = tent(td['col'], rnd)
         # 텐트 안쪽 좌표의 문(-Y)이 face 방향을 보게 돌림
-        tg.xf(T(td['at'][0], td['at'][1], 0.0) @ Rz(td['face'] + math.pi / 2) @ S(TENT_S))
+        tg.xf(T(td['at'][0], td['at'][1], max(0.0, lev(*td['at']) - 0.015)) @ Rz(td['face'] + math.pi / 2) @ S(TENT_S))
         tg.to_object(td['name'], C['Tent'], MAT, kind='cloth')
     fire, fire_info = import_campfire(C['Fire'])
     rk = firewood_rack(rnd); rk.xf(T(RACK['at'][0], RACK['at'][1], 0) @ Rz(RACK['rot']) @ S(PROP)); rk.to_object('Wood_rack', C['Wood'], MAT, kind='rack')
@@ -534,7 +534,7 @@ if ONLY != 'terrain':
     gw.to_object('Wood_palms', C['Wood'], MAT, kind='wood'); gl.to_object('Plant_palms', C['Plant'], MAT, kind='leaf')
     # 덤불
     gbu = Geo()
-    BUSHES = [(sp(*c), r) for (c, r) in [((2.05, 2.25), 0.3), ((2.95, 1.75), 0.26), ((1.35, 2.05), 0.22), ((-3.0, 0.95), 0.27), ((-2.2, 1.72), 0.2), ((3.3, 0.45), 0.2), ((-0.95, 1.78), 0.17), ((3.25, -0.75), 0.17), ((-3.25, -0.72), 0.2)]]
+    BUSHES = [(sp(*c), r) for (c, r) in [((2.05, 2.25), 0.3), ((2.95, 1.75), 0.26), ((1.35, 2.05), 0.22), ((-3.28, 1.3), 0.17), ((3.3, 0.45), 0.2), ((-0.95, 1.78), 0.17), ((3.25, -0.75), 0.17), ((-3.08, -0.8), 0.18)]]
     for (pos, r) in BUSHES:
         gbu.merge(bush(r, rnd), T(pos[0], pos[1], 0.02) @ Rz(rnd.u(0, 6.28)))
     for (pos, r) in [(sp(*c), r) for (c, r) in [((0.12, 1.7), 0.3), ((-1.32, 1.6), 0.24), ((2.78, -1.28), 0.22), ((-2.95, -0.2), 0.2)]]:
@@ -573,15 +573,18 @@ if ONLY != 'terrain':
 # ───────────────────────── 규칙용 자리 값(게임 규칙이 읽음: src/game/camp-layout.js) ─────────────────────────
 def write_layout():
     # 고양이가 다닐 수 있는 곳 = 흙 마당 + 둘레 풀밭 조금. 돌 테두리·절벽 밑동 안쪽까지만
-    play = yard.buffer(0.2, join_style='round').intersection(island.buffer(-0.5)).difference(cliff_union.buffer(0.14))
+    play = yard.buffer(0.2, join_style='round').union(sg.Polygon([(-3.5, -0.4), (-3.86, -0.2), (-4.16, 0.6), (-4.36, 1.4), (-4.44, 2.0), (-4.44, 2.3), (-3.4, 2.3)])).intersection(island.buffer(-0.42)).difference(cliff_union.buffer(0.14)).intersection(sg.box(-9, -2.3, 9, 9))      # 앞쪽 끝은 화면 아래 이름표에 안 가리게
     if play.geom_type != 'Polygon': play = max(play.geoms, key=lambda g: g.area)
     # + 언덕 앞 풀밭과 언덕 위(tiers = 바위마다 윤곽과 서는 높이. 점프해서 올라섬). top = 점프로 올라설 수 있는 물건의 윗면 높이(없으면 못 올라감)
-    hill = shapely.unary_union([sg.box(TOP_X[0], 1.6, TOP_X[1], TOPS[n]).intersection(p.union(sg.box(TOP_X[0], 1.6, TOP_X[1], 2.75))) for (n, p, h) in tops])
-    for td in TENTS:      # 텐트 뒤의 좁은 틈은 막음(끼지 않게)
-        hx, hy = 0.52 * TENT_S, 0.58 * TENT_S; a_ = td['face'] + math.pi / 2; sg_ = math.copysign(1.5, td['at'][0])
+    hill = shapely.unary_union([sg.box(TOP_X[0], 1.6, TOP_X[1], TOPS[n]).intersection(p.union(sg.box(STRIP[0], 1.6, STRIP[1], 2.95))) for (n, p, h) in tops])
+    for td in TENTS:      # 마당 텐트 뒤의 좁은 틈은 막음(끼지 않게)
+        if lev(*td['at']): continue
+        hx, hy = 0.52 * TENT_S, 0.58 * TENT_S; a_ = td['face'] + math.pi / 2; ex = [(1.5, 1.0), (1.5, -0.25)]
         q_ = [(td['at'][0] + u * hx * math.cos(a_) - v * hy * math.sin(a_), td['at'][1] + u * hx * math.sin(a_) + v * hy * math.cos(a_)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        play = play.difference(sg.MultiPoint(q_ + [(x + sg_, y + 0.25) for x, y in q_] + [(x + sg_, y - 0.25) for x, y in q_]).convex_hull) if play.is_valid else play
-    play = rounded(play.union(hill), 0.12).simplify(0.02)
+        play = play.difference(sg.MultiPoint(q_ + [(x + u, y + v) for x, y in q_ for u, v in ex]).convex_hull) if play.is_valid else play
+    play = play.union(hill).buffer(-0.3, join_style='round').buffer(0.3, join_style='round')      # 고양이가 끼는 좁은 틈과 홈을 지움
+    if play.geom_type != 'Polygon': play = max(play.geoms, key=lambda g: g.area)
+    play = play.buffer(0.15).buffer(-0.15).simplify(0.02)
     circles = []; boxes = []
     def keep(x, y, r): return play.buffer(r).contains(sg.Point(x, y)) or play.distance(sg.Point(x, y)) < r
     for (pos, size, rz) in BOULDERS:
