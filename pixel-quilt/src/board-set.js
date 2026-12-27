@@ -144,13 +144,15 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
   }
   const cloudAt = (id) => groups[groups[id]]?.clone().add(V(0, 0.1, 0.9));
   // 칸을 잇는 점선(구름 속은 안 보임)
-  let dotM = null; const dotP = [];
+  let dotM = null, taken = new Set(); const dotP = [];
+  /** 고른 길(route-mark.js)이 지나는 점선은 잠깐 거둠. pairs = [[발판, 발판]] */
+  const lend = (pairs) => { taken = new Set(pairs.flatMap(([a, b]) => [`${a}-${b}`, `${b}-${a}`])); dots(); };
   function dots() {
     if (!dotM) {
       for (const [a, b] of data.links) { const p = stands[a], q = stands[b]; if (!p || !q) continue; const L = p.distanceTo(q), n = Math.max(2, Math.round(L / 0.3)); for (let i = 1; i < n; i++) { const u = i / n; if (u * L < 0.4 || (1 - u) * L < 0.25) continue; dotP.push({ a, b, p: p.clone().lerp(q, u).add(V(0, 0.06, 0.12 + 0.25 * Math.sin(Math.PI * u))) }); } }
       dotM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff4da' }), dotP.length); dotM.frustumCulled = false; scene.add(dotM);
     }
-    dotP.forEach((d, i) => { const s = d.off || hidden.has(d.a) || hidden.has(d.b) ? 0 : 1; dotM.setMatrixAt(i, M.makeScale(s, s, s).setPosition(d.p)); }); dotM.instanceMatrix.needsUpdate = true;
+    dotP.forEach((d, i) => { const s = d.off || taken.has(`${d.a}-${d.b}`) || hidden.has(d.a) || hidden.has(d.b) ? 0 : 1; dotM.setMatrixAt(i, M.makeScale(s, s, s).setPosition(d.p)); }); dotM.instanceMatrix.needsUpdate = true;
   }
 
   /** 엔딩 캣타워가 솟을 자리(c 둘레 r m)의 발판과 점선을 치움. 반환 = 치울 발판들(작아지게 하는 것은 부른 쪽) */
@@ -183,5 +185,5 @@ export function createSet({ scene, look, terrain, rock = terrain, water = [], hi
     for (const id in loose) { loose[id].visible = !hidden.has(+id); loose[id].position.copy(stands[id]).add(v1.set(0.02, 0.2 + 0.03 * Math.sin(t * 2.2 + +id), 0.05)); loose[id].rotation.y = t * 1.6; }
     const s = t - boo0; boo.visible = s >= 0 && s < 1.5; if (boo.visible) { const k = back(cl(s / 0.16)), u = Math.max(0, s - 0.45); boo.scale.setScalar(Math.max(0.01, k)); boo.position.copy(booAt).add(v1.set(0.9 * u, 1.6 * u - 5.5 * u * u, 0.9 * u)); boo.rotation.set(u * 9, 0.4 + Math.sin(s * 30) * 0.2 * (s < 0.45), u * 5); }
   }
-  return { step, shelf, F, stands, load, sink, out, lift, edge, side, rim, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, trim: (cam) => cloud?.trim(cam), cloudAt, hidden, dots, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
+  return { step, shelf, F, stands, load, sink, out, lift, edge, side, rim, deckEdge, top, gift, plant, setSigns, get signs() { return signs; }, brew, setFog, trim: (cam) => cloud?.trim(cam), cloudAt, hidden, dots, lend, clearRound, addCrown, takeCrown, scare, update, puffs, gifts };
 }

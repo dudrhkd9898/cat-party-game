@@ -1,12 +1,12 @@
-// TV 왼쪽 아래의 작은 지도(2026-12-23 사용자: 말판 화면을 확대하고, 한쪽에 간단한 지도와 위치): 섬을 앞에서 본 모양 + 길 + 쉼터 + 왕좌 + 남은 왕관 + 고양이 자리.
+// TV 왼쪽 위의 작은 지도(2026-12-23 사용자: 말판 화면을 확대하고, 한쪽에 간단한 지도와 위치): 섬을 앞에서 본 모양 + 길 + 쉼터 + 왕좌 + 남은 왕관 + 고양이 자리.
 // createMap(상자, X, route, data 의 links·nodes, cats) → draw(차례인 고양이 번호 | -1) 를 그릴 때마다. 구름에 가린 칸은 지도에도 안 나옴.
 import { MAP_SKIN } from './ui-look.js';
 import { en } from './en-glyph.js';
 const NS = 'http://www.w3.org/2000/svg', X0 = -12.5, X1 = 11, Y1 = 30.5, UP = 0.22;      // UP: 뒤에 있는 땅(z 가 작을수록 뒤)을 조금 위로 올려 그림
 export const MAP_CSS = `
-#bmap { position: absolute; left: 2cqw; bottom: 3.4cqh; width: 13.4cqw; padding: .5cqw; box-sizing: border-box; border-radius: 1.6cqw; background: #fff4dae8; }
+#bmap { position: absolute; left: 1.6cqw; top: 2.8cqh; width: 9.4cqw; padding: .5cqw; box-sizing: border-box; border-radius: 1.6cqw; background: #fff4dae8; }
 #bmap svg { display: block; width: 100%; height: auto; } #bmap div { position: absolute; inset: .5cqw; }
-#bmap i { position: absolute; display: grid; place-items: center; width: 1.7cqw; height: 1.7cqw; margin: -.85cqw; border: .2cqw solid #fff; border-radius: 50%; background: var(--c); color: #fff; font: .95cqw/1 'Kedu', sans-serif; }
+#bmap i { position: absolute; display: grid; place-items: center; width: 1.5cqw; height: 1.5cqw; margin: -.75cqw; border: .18cqw solid #fff; border-radius: 50%; background: var(--c); color: #fff; font: .85cqw/1 'Kedu', sans-serif; }
 #bmap i.on { width: 2.5cqw; height: 2.5cqw; margin: -1.25cqw; font-size: 1.4cqw; z-index: 1; }`;
 export function createMap(box, X, route, cats) {
   if (!document.getElementById('mapcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mapcss', textContent: MAP_CSS + MAP_SKIN }));

@@ -112,9 +112,9 @@ async def main():
             i = await turn_to(""); await roll(ph[i])
             if await ph[i].evaluate("document.querySelectorAll('#pad .fh').length >= 2"): break
             await go(ph[i]); await tv.wait_for_timeout(1500)
-        await tv.wait_for_function("document.querySelector('.bmark.end')", timeout=20000); await ph[i].screenshot(path=str(OUT / "pad_step.png"))
+        await tv.wait_for_function("window.__board.X.trail", timeout=20000); await ph[i].screenshot(path=str(OUT / "pad_step.png"))
         await ph[i].evaluate("[...document.querySelectorAll('#pad .fh')].find((b) => !b.classList.contains('end')).click()"); await tv.wait_for_timeout(2500)
-        want = await ph[i].evaluate("window.__join.step.state.sel"); check("발판을 누르면 TV에 몇 칸인지", await tv.evaluate("document.querySelector('.bmark.end em').innerHTML.includes('칸') && [...document.querySelectorAll('.bmark.end em svg')].map((e) => e.getAttribute('aria-label')).join('')"), str(want))
+        want = await ph[i].evaluate("window.__join.step.state.sel"); check("발판을 누르면 TV에 몇 칸인지", await tv.evaluate("window.__board.X.trail"), f"{want}칸")
         check("TV와 폰의 하트 수가 같음", await tv.evaluate("document.querySelectorAll('#bhp .hearts i').length"), await ph[i].evaluate("document.querySelectorAll('#pad .hearts i').length"))
         leak = await tv.evaluate("(() => { const B = window.__board, g = B.g, v = B.view(B.pending.slot), real = []; const walk = (l) => l.forEach((c) => { const e = B.route.edges[c.e]; if (c.cost != null && !g.S.known.has(c.e) && !e.vine && !e.bridge && !['shelf', 'front'].includes(B.route.nodes[c.id].kind)) real.push(c.e); walk(c.next); }); walk(v.step.path); return real; })()"); check("안 밟은 칸 체력은 안 보냄", leak, [])
         await tv.screenshot(path=str(OUT / "board.png")); await ph[i].screenshot(path=str(OUT / "pad_pick.png")); await ph[(i + 1) % 4].screenshot(path=str(OUT / "pad_wait.png"))

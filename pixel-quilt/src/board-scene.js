@@ -19,6 +19,7 @@ import { createDizzy, headOf, headTop } from './dizzy.js';
 import { mugshots } from './mugs.js';
 import { fxOf } from './juice.js';
 import { crowd } from './half/cats.js';
+import { createRoute, farK } from './route-mark.js';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cl = (a, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, a)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -29,7 +30,7 @@ export const loadTerrain = () => loadLand();
 
 const SUN = 2.2;   // 햇빛 세기(고양이·나무에 바로 듣고, 땅과 발판은 제 계산에서 1 로 봄)
 const NEAR = 0.72;   // 2026-12-23 사용자: 말판 화면을 확대(전보다 고양이를 1.4배쯤 크게). 섬 전체에서 어디인지는 작은 지도(board-map.js)로
-const SHIFT = 0.075, ROOM = 0.74;   // 왼쪽 점수 카드만큼 장면 가운데를 오른쪽으로 옮기고, 그 안에 들어오게 맞춤
+const SHIFT = 0.075, ROOM = 0.92, TALL = 0.80;   // 아래 한 줄 이름표(2026-12-27)만큼 장면 가운데를 위로 올리고, 남은 자리에 들어오게 맞춤
 const CROWN = (() => { const s = new THREE.Shape(); s.moveTo(-40, -6); for (const [x, y] of [[-47, 40], [-22, 21], [0, 53], [22, 21], [47, 40], [40, -6]]) s.lineTo(x, y); s.quadraticCurveTo(0, -16, -40, -6); return s; })();
 const crownGeo = new THREE.ExtrudeGeometry(CROWN, { depth: 16, bevelEnabled: true, bevelSize: 4, bevelThickness: 4, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -8).scale(0.0036, 0.0036, 0.0036);
 
@@ -321,7 +322,7 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     for (const yaw of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) for (const pit of [0.2, 0.36, 0.08, 0.55, 0.75]) {
       const dir = dirOf(yaw, pit), r = V(Math.cos(yaw), 0, -Math.sin(yaw)), w = V().crossVectors(dir, r); let hx = 0, hy = 0, near = 0;
       for (const p of pts) { v1.copy(p).sub(mid); hx = Math.max(hx, Math.abs(v1.dot(r))); hy = Math.max(hy, Math.abs(v1.dot(w))); near = Math.max(near, v1.dot(dir)); }
-      const d = Math.max(min, near + pad * Math.max((hy + 0.45) / tan, (hx + 0.5) / tan / cam.aspect / ROOM)), hid = pts.filter((p) => !seen(p, v2.copy(mid).addScaledVector(dir, d).sub(p).normalize().clone(), d)).length;
+      const d = Math.max(min, near + pad * Math.max((hy + 0.45) / tan / TALL, (hx + 0.5) / tan / cam.aspect / ROOM)), hid = pts.filter((p) => !seen(p, v2.copy(mid).addScaledVector(dir, d).sub(p).normalize().clone(), d)).length;
       const cost = hid * 3 + Math.abs(yaw) * 0.9 + Math.abs(pit - 0.2) * 0.9 + Math.abs(yaw - goal.yaw) * 0.25 + (T.high(mid.x + dir.x * d, mid.z + dir.z * d) > mid.y + dir.y * d - 0.5 ? 9 : 0);
       if (!best || cost < best.cost) best = { cost, yaw, pit, d, hid };
     }
@@ -335,9 +336,9 @@ export async function buildScene(renderer, tv, route, cats, clock) {
 
   // ───────── 칸 위 숫자 표 ─────────
   let marks = [];
-  /** list = [{id, text, on(고른 길), end(마지막 칸 위에 붙일 글)}] */
+  /** list = [{id, text, on(고른 길), low(고른 원판 앞 아래쪽에)}] */
   function showMarks(list) {
-    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.big ? ' big' : '') + (m.end ? ' end' : ''); e.dataset.id = m.id; e.innerHTML = `<i>${m.text === '?' ? '?' : en(String(m.text))}</i>${m.end ? `<em>${String(m.end).replace(/[0-9]+/g, (d) => en(d))}</em>` : ''}`; box.append(e); return { e, p: m.at || stand(m.id).add(V(0, m.big ? 0.62 : m.text === '?' ? 0.5 : 0.02, 0.2)) }; });
+    const box = tv.querySelector('#bmarks'); box.innerHTML = ''; marks = list.map((m) => { const e = document.createElement('div'); e.className = 'bmark' + (m.on ? ' on' : '') + (m.big ? ' big' : ''); e.dataset.id = m.id; e.innerHTML = `<i>${m.text === '?' ? '?' : en(String(m.text))}</i>`; box.append(e); return { e, low: m.low && !m.at, p: m.at || stand(m.id).add(m.low ? V() : V(0, m.big ? 0.62 : m.text === '?' ? 0.5 : 0.02, 0.2)) }; });
   }
 
   const sR = V().crossVectors(V(0, 1, 0), toSun).normalize(), sU = V().crossVectors(toSun, sR).normalize(), clouds = [];
@@ -352,18 +353,21 @@ export async function buildScene(renderer, tv, route, cats, clock) {
     const k = 1 - Math.exp(-ease * dt); now.p.lerp(goal.p, k); now.d = Math.exp(lerp(Math.log(now.d), Math.log(goal.d), k)); now.yaw = lerp(now.yaw, goal.yaw, k); now.pit = lerp(now.pit, goal.pit, k);
     cam.position.copy(now.p).addScaledVector(dirOf(now.yaw, now.pit), now.d); cam.lookAt(now.p);
     const sh = t - shakeT; if (sh < 0.5) { const a = 0.05 * shakeK * (1 - sh * 2) ** 2; cam.position.x += a * Math.sin(sh * 60); cam.position.y += a * Math.sin(sh * 47); } else shakeK = 1;
-    if (Math.abs(shift - shiftTo) > 1e-4) { shift = lerp(shift, shiftTo, k); cam.setViewOffset(vw, vh, -shift * vw, 0, vw, vh); }
+    if (Math.abs(shift - shiftTo) > 1e-4) { shift = lerp(shift, shiftTo, k); cam.setViewOffset(vw, vh, 0, shift * vh, vw, vh); }
     cam.updateMatrixWorld(); T.update(t); tower?.update(t, cam); v1.set(cam.position.x - Math.sin(now.yaw) * 390, cam.position.y, cam.position.z - Math.cos(now.yaw) * 390).project(cam); sky.uHorizon.value = v1.y * 0.5 + 0.5;
     fitShadow(now.p, cl(now.d * 0.62, 7, 34));
     fight.update(now.yaw); for (const c of C) { drawCat(c); stars.set(c.i, c.dizzy > 0 ? headTop(heads[c.i], 0.15, v1) : v1, c.dizzy, t, cam); }
-    for (const m of marks) { v1.copy(m.p).project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%)`; }
-    T.trim(cam); set.trim(cam);
-    if (look) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shade = !shade; film.render(scene, cam, now.d); tower?.over(renderer, cam); cool?.(); cool = null; }
+    for (const m of marks) { const z = m.low ? farK(cam.position.distanceTo(m.p)) : 1; if (m.low) { v1.set(0, -0.12 - 0.24 * (z - 1), 0.42 + 0.2 * (z - 1)).add(m.p); } else v1.copy(m.p); v1.project(cam); m.e.style.transform = `translate(${((v1.x * 0.5 + 0.5) * tv.clientWidth).toFixed(1)}px, ${((0.5 - v1.y * 0.5) * tv.clientHeight).toFixed(1)}px) translate(-50%, -50%) scale(${(1 - 0.25 * (z - 1)).toFixed(2)})`; }
+    path.update(t); if (cool) warmed.on(); T.trim(cam); set.trim(cam);
+    if (look) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shade = !shade; film.render(scene, cam, now.d); tower?.over(renderer, cam); if (cool) { cool(); warmed.off(); cool = null; } }
   }
-  const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름을 미리 준비
+  const film = createFilm(renderer, sky); let cool = fight.warm(C, V(-0.5, 10.4, -9).lerp(stand(route.start), 0.5));      // 첫 장(가려져 있을 때)에 싸움구름과 고른 길을 미리 준비
+  await document.fonts.load('100px Kedu', '칸').catch(() => {}); const path = createRoute({ scene, cam, stand, high: T.high, dots: set.lend, sunk: (id, from) => set.F[id]?.pull0 > from }), warmed = path.warm(stand(route.start).add(V(0, 0.4, 0)));
+  /** 차례인 고양이 머리 위: 남은 칸 수(없으면 다시 이름표) */
+  function count(i, n) { const e = C[i].pin, on = n > 0; if (on && e.dataset.n === String(n)) return; e.dataset.n = on ? n : ''; e.classList.toggle('go', on); e.innerHTML = on ? en(String(n)) : en(`${C[i].slot + 1}P`); if (on) e.firstChild.animate([{ scale: 0.5 }, { scale: 1.35, offset: 0.35 }, { scale: 0.92, offset: 0.65 }, { scale: 1 }], { duration: 420, easing: 'ease-out' }); }
   let shift = SHIFT, shiftTo = SHIFT, vw = 16, vh = 9;
-  function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, -shift * w, 0, w, h); sky.uRes.value.set(w * pr, h * pr); }
-  function dispose() { renderer.shadowMap.autoUpdate = true; scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
+  function resize(w, h, pr) { vw = w; vh = h; cam.aspect = w / h; cam.setViewOffset(w, h, 0, shift * h, w, h); sky.uRes.value.set(w * pr, h * pr); }
+  function dispose() { renderer.shadowMap.autoUpdate = true; scene.remove(T.group); tower?.dispose(); C.forEach((c) => { c.root.visible = true; c.rest?.P.off(); }); film.dispose(); cage.dispose(); fight.dispose(); path.dispose(); stars.dispose(); plants.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); board.traverse((o) => o.geometry?.dispose()); sun.shadow.map?.dispose(); C.forEach((c) => { c.pin.remove(); c.root.remove(c.doll.object); }); showMarks([]); }
   return {
-    mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, feel: (i, ...a) => feel(C[i], ...a), stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
+    mugs: () => mugshots(renderer, scene, C, CAT_H, S0), scene, cam, C, feel: (i, ...a) => feel(C[i], ...a), stand, links: data.links, high: T.high, run, wait, hop, fall, place, cheer, sit, towerUp, towerSeat, get tower() { return tower; }, center: () => { shiftTo = 0; }, push: (k, e) => { goal.d *= k; ease = e; }, cage, frame, overview, follow, showMarks, path: (i, L, end) => { path.show(C[i], L, end); for (const c of C) c.pin.classList.toggle('shy', !!path.text && c !== C[i]); }, get trail() { return path.text; }, ring: (i) => path.ring(i == null ? null : C[i]), count, mark: (id) => tv.querySelector(`#bmarks [data-id="${id}"]`), addCrown: set.addCrown, takeCrown: set.takeCrown, scare: set.scare, brew: set.brew, setFog: set.setFog, setSigns: set.setSigns, cloudAt: set.cloudAt, set, throwYarn, rock, brawl, proud, draw, resize, dispose, now, goal, seen: (id) => { const p = stand(id); return seen(p, dirOf(0, 0.2), 12); }, puff };
 }

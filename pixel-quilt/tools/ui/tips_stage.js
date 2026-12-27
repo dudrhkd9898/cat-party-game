@@ -7,8 +7,8 @@
     .tap { position: absolute; width: 90px; height: 90px; margin: -45px; border-radius: 50%; background: #fff9; border: 8px solid #fff; box-shadow: 0 0 0 5px #2b214566; z-index: 99; pointer-events: none; }`; document.head.append(css); X.center(); X.showMarks([]); $('bitem').classList.remove('on');
   const C = X.C.map((c, i) => ({ slot: i, name: CATS[i][1], color: CATS[i][2] }));
   /** 휴대폰 하나. swing(초) = 흔드는 동안 on(몇 번째) 을 1초에 5번 */
-  function phone(cls = '', i = 0) {
-    const e = document.createElement('div'); e.className = `ph ${cls}`; tv.append(e); const s = createPadScreen(e, () => {}); let base = 0;
+  function phone(cls = '', i = 0, hear = () => {}) {
+    const e = document.createElement('div'); e.className = `ph ${cls}`; tv.append(e); const s = createPadScreen(e, hear); let base = 0;
     return { e, s, show: (v) => s.show({ id: ++base, ...C[i], stam: 6, crowns: '0/3', ...v }), off: () => X.run(0.25, (u) => { e.style.translate = `0 ${u * u * 420}px`; }),
       async tap(sel) { const b = e.querySelector(sel), r = b.getBoundingClientRect(), q = e.getBoundingClientRect(), k = q.width / 884, d = document.createElement('div'); d.className = 'tap'; d.style.left = `${(r.left + r.width / 2 - q.left) / k - 20}px`; d.style.top = `${(r.top + r.height * 0.6 - q.top) / k - 20}px`; e.append(d); await X.run(0.45, (u) => { d.style.scale = 1.5 - 0.5 * Math.min(1, u * 1.6); d.style.opacity = Math.min(1, u * 3); }); b.click(); await X.run(0.25, (u) => { d.style.scale = 1 + u * 0.6; d.style.opacity = 1 - u; }); d.remove(); },
       swing: (sec, on, k = 9) => { let n = 0; return X.run(sec, (u, t) => { e.style.rotate = `${k * Math.sin(t * 15) * Math.min(1, (1 - u) * 5)}deg`; if (t * 5 > n) { n++; on?.(n); } }); } };
@@ -16,6 +16,14 @@
   const card = (name, desc = '', pic = '', { mid = false, img = '' } = {}) => { const e = $('bitem'); e.classList.toggle('on', name != null); if (name == null) return; e.classList.toggle('mid', mid); e.classList.toggle('shot', !!img); e.innerHTML = `${img ? `<img alt="" src="${img}">` : icon(pic)}<b>${mix(name)}</b><span>${mix(desc)}</span>`; };
   const press = (p) => { const b = p.e.querySelector('.thing'); b.setPointerCapture = () => {}; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })); };
   const S = {
+  async dice() { /* 영상 */
+    X.place(0, 0); const ids = [27, 28, 29], way = (n) => X.path(0, ids.slice(0, n).map((id, k) => ({ id, n: k + 1 }))), node = (k) => ({ id: ids[k], e: `e${k}`, x: +X.stand(ids[k]).x.toFixed(2), cost: null, lo: 1, hi: 4, steps: 1, crown: false, next: k < 2 ? [node(k + 1)] : [] }); X.ring(0); fr([at(0), at(29, 0.6), at(28, -2.6)], 5.4, 1);
+    let go = false; const p = phone('big', 0, (m) => { if (m.path) way(m.path.length); if (m.t === 'act') go = true; }); p.e.style.scale = 0.6; p.show({ stam: 8, step: { dice: 3, path: [node(0)] } });
+    /** 손가락으로 주사위를 당겼다 놓음 */
+    const pull = async () => { const b = p.e.querySelector('.die'), r = b.getBoundingClientRect(), q = p.e.getBoundingClientRect(), k = q.width / 884, d = document.createElement('div'), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2; d.className = 'tap'; p.e.append(d); b.setPointerCapture = () => {}; const ev = (t, x, y) => b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: x, clientY: y })), to = (x, y) => { d.style.left = `${(x - q.left) / k - 20}px`; d.style.top = `${(y - q.top) / k - 20}px`; };
+      to(x0, y0); await X.run(0.35, (u) => { d.style.scale = 1.5 - 0.5 * u; d.style.opacity = u; }); ev('pointerdown', x0, y0); await X.run(0.75, (u) => { const e = u * u * (3 - 2 * u), x = x0 - 92 * e, y = y0 + 34 * e; to(x, y); ev('pointermove', x, y); }); await wait(0.3); ev('pointerup', x0 - 92, y0 + 34); await X.run(0.2, (u) => { d.style.scale = 1 + u * 0.6; d.style.opacity = 1 - u; }); d.remove(); };
+    return async () => { await wait(0.25); await pull(); await wait(3.55); await p.tap('.fh:nth-of-type(2)'); await wait(0.65); await p.tap('.die'); await wait(0.3); await p.tap('.die'); await wait(0.35); p.off(); X.follow(0, 5.2); await X.hop(0, 27); await X.hop(0, 28); X.path(0); X.feel(0, 'joy', 2); await wait(0.7); };
+  },
   async box() { /* 영상 */
     X.place(0, 29); fr([at(29), at(29, 0.8).add(V(1.7, 0, 0))], 4.6); const p = phone('big'); p.show({ box: { need: 10 } });
     return async () => { await wait(0.3); await p.swing(2.1, (n) => { if (n <= 10) press(p); }); await wait(0.75); X.feel(0, 'joy', 3); X.cheer(0); p.show({ got: true, head: '츄르', sub: ITEMS.churu.desc }); await wait(1.7); };

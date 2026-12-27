@@ -1,0 +1,1 @@
+export{t as runDyeGame}from"./dye-game-A1z0g6sM.js";
