@@ -30,7 +30,7 @@ async def main():
         await tv.wait_for_function(f"{T}.phase !== 'demo'", timeout=20000); check("모두 준비하면 건너뜀", True, True); check("준비 소리가 차례로 올라감", await tv.evaluate(RINGS), "ready1 ready2 ready3")
         await ph[0].wait_for_function("document.querySelector('.mn.play')", timeout=20000); await tv.wait_for_function(f"{T}.phase === 'go'", timeout=60000); await tv.wait_for_timeout(500); check("장작 소리가 깔림", await tv.evaluate("window.__sfx.loops.join()"), "loop-fire")
         check("새 판은 처음부터", await tv.evaluate(f"{T}.G.S.t < 1 && {T}.G.S.players.every((p) => p.alive)"), True)
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S; {T}.G.S.__keep = setInterval(() => {{ if (S.pot) {{ S.pot.fuse = 999; }} }}, 50); }})()")   # 확인하는 동안 안 터지게
+        await tv.evaluate(f"(() => {{ const S = {T}.G.S; {T}.G.S.__keep = setInterval(() => {{ if (S.pot) {{ S.pot.fuse = 999; }} Object.assign(S.players[3], {{ x: 2.2, y: -1.7, vx: 0, vy: 0 }}); }}, 50); }})()")   # 확인하는 동안 안 터지게, 컴퓨터 고양이가 와서 부딪치지 않게
         # 1P 만 왼쪽으로: 2P·3P 는 가만히
         await tv.evaluate(f"(() => {{ const S = {T}.G.S; S.players[1].x = 1.2; S.players[1].y = -1.1; S.players[2].x = 1.9; S.players[2].y = -1.1; S.players[0].x = 0; S.players[0].y = -1.0; }})()")
         a = [await me(i) for i in range(3)]; box = await ph[0].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2

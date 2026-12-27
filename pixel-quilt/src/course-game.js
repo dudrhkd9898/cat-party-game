@@ -2,18 +2,16 @@
 // 모양은 임시(재미를 본 뒤 꾸미기): 통나무·판자·나무는 있는 소품, 회전판·버섯·캣닙·투석기는 코드로 빚음. 개울과 폭포 = 층 폭포 물길(water/layerfall.js) 그대로, 바다 = 바다 부품.
 // 한 화면: 평행 카메라가 S.top(앞선 고양이)을 따라 올라가고, 뒤가 벌어지면 VIEW.max 까지만 멀어짐. 그보다 뒤처지면 규칙이 투석기로 보냄.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { runMini, W } from './mini-kit.js';
 import { createCourse, courseBot, up, RUN as N } from './game/course-rules.js';
-import { loadProps, prop } from './props.js';
+import { loadProps, prop, one, shroomShape, shroomPress } from './props.js';
 import { createLayerStream } from './water/layerfall.js';
 import { softRock } from './mini-land.js';
 import { tinted } from './fish-scene.js';
 import { clamp, clamp01, lerp, smooth, turn, TAU, rng } from './game/mini-util.js';
 
 const SIZE = 0.56, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (h) => new THREE.Color(h), SIN = Math.sin(N.PITCH / 180 * Math.PI), COS = Math.cos(N.PITCH / 180 * Math.PI), VIEW = { min: 4.35, max: N.SPAN + N.AHEAD + 0.35 };
-const one = (L) => mergeGeometries(L.map((g) => { const q = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'color'].includes(k)) q.deleteAttribute(k); return q; }));
 const baked = (m) => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); };
 
 async function build(K) {
@@ -45,7 +43,7 @@ async function build(K) {
     let g = null; const add = (geo) => { const m = new THREE.Mesh(geo, K.mat); m.castShadow = m.receiveShadow = true; g ??= new THREE.Group(); g.add(m); return m; };
     if (s.kind === 'raft') add(G.raft ??= raftG(s.w, s.d)); if (s.kind === 'beam') { const m = add(logs[s.id % 5]); m.rotation.y = Math.PI / 2; m.scale.set(s.d / 1.63, 1.9, s.w / 0.17); m.position.y = -0.12; } if (s.kind === 'disc') add(G[`d${s.r}`] ??= discG(s.r));
     if (s.kind === 'log') { const q = prop(BT, 'Log', K.mat); q.geometry.computeBoundingBox(); const b = q.geometry.boundingBox; const m = add(q.geometry); m.scale.set((s.w + 0.1) / (b.max.x - b.min.x), 1, (s.d + 0.04) / (b.max.z - b.min.z)); m.userData.top = b; m.position.y = -0.17; } if (s.kind === 'shelf') add(G[`s${s.w}`] ??= one([...[-1, 0, 1].map((i) => { const m = new THREE.Mesh(logs[(i + 2) % 5]); m.scale.set((s.w + 0.05) / 1.63, 1.3, (s.d + 0.04) / 3 / 0.17); m.position.set(0, -0.08, i * (s.d + 0.04) / 3); return baked(m); })])); if (s.kind === 'crag') { add(G.crag ??= one([tinted(new RoundedBoxGeometry(s.w + 0.08, 0.42, s.d + 0.08, 5, 0.13).translate(0, -0.21, 0), '#eddccf'), tinted(new RoundedBoxGeometry(s.w - 0.08, 0.3, s.d - 0.08, 4, 0.1).translate(0, -0.44, 0), '#b79ac8')])); }
-    if (s.kind === 'shroom') { g = new THREE.Group(); const stem = tinted(new THREE.CylinderGeometry(0.12, 0.17, 0.42, 20).translate(0, -0.24, 0), '#fff1dc'), cap = [tinted(new THREE.SphereGeometry(0.36, 28, 16, 0, TAU, 0, Math.PI * 0.55).scale(1, 0.62, 1).translate(0, -0.2, 0), '#f2788f')]; for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.3, r = 0.22; cap.push(tinted(new THREE.SphereGeometry(0.05, 12, 8).scale(1, 0.4, 1).translate(Math.cos(a) * r, -0.03, Math.sin(a) * r), '#fff6ea')); } cap.push(tinted(new THREE.SphereGeometry(0.065, 12, 8).scale(1, 0.4, 1).translate(0, 0.02, 0), '#fff6ea')); const base = K.mesh(softRock({ w: 0.95, h: 0.8, d: 0.85, y: -1.2, p: 4, seed: s.id }), '#ffffff'); base.geometry.dispose(); base.geometry = softRock({ w: 0.95, h: 0.8, d: 0.85, y: -1.2, p: 4, seed: s.id }); g.add(new THREE.Mesh(stem, K.mat)); const c = new THREE.Mesh(one(cap), K.mat); c.castShadow = true; g.add(c, ...(s.zone === 1 ? [base] : [])); g.userData.cap = c; }
+    if (s.kind === 'shroom') { g = new THREE.Group(); const { stem, cap } = shroomShape(), base = K.mesh(softRock({ w: 0.95, h: 0.8, d: 0.85, y: -1.2, p: 4, seed: s.id }), '#ffffff'); base.geometry.dispose(); base.geometry = softRock({ w: 0.95, h: 0.8, d: 0.85, y: -1.2, p: 4, seed: s.id }); g.add(new THREE.Mesh(stem, K.mat)); const c = new THREE.Mesh(cap, K.mat); c.castShadow = true; g.add(c, ...(s.zone === 1 ? [base] : [])); g.userData.cap = c; }
     if (g) { scene.add(g); items.push({ s, g }); }
   }
   // ───────── 캣닙 ─────────
@@ -75,7 +73,7 @@ async function build(K) {
     for (const { s, g } of items) {
       const a = K.G.at(s), vis = Math.abs(a.y - cam.y) < 6.5; g.visible = vis; if (!vis) continue; let h = a.z; const u = t - (s.hit ?? -9), dip = u < 0.5 && !s.solid ? -0.05 * Math.sin(clamp01(u / 0.5) * Math.PI) : 0;
       if (s.kind === 'raft') { g.position.copy(W(a.x, a.y, h + dip + 0.015 * Math.sin(T * 1.4 + s.id))); g.rotation.set(Math.atan(s.ty), 0, Math.atan(s.tx)); continue; } if (s.spin) g.rotation.y = s.turn; if (s.kind === 'log') { g.rotation.x = 0.06 * Math.sin(T * 2 + s.id); h -= 0; }
-      if (s.kind === 'shroom') { const k = u < 0.55 ? 1 - 0.5 * Math.exp(-u * 6) * Math.cos(u * 24) : 1 + 0.03 * Math.sin(T * 3); g.userData.cap.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k)); }
+      if (s.kind === 'shroom') shroomPress(g.userData.cap, u, T);
       g.position.copy(W(a.x, a.y, h + (s.kind === 'crag' ? 0 : dip)));
     }
     for (const q of nips) { const s = CO.L[q.m.on], a = K.G.at(s), on = t >= q.m.gone && Math.abs(a.y - cam.y) < 6.5; q.g.visible = q.halo.visible = on; if (!on) continue; q.g.position.copy(W(a.x + q.m.dx, a.y + q.m.dy, a.z + 0.1 + 0.05 * Math.sin(T * 3 + q.m.id))); q.g.rotation.y = T * 1.4; const k = t - q.m.gone < 0.4 && q.m.gone ? (t - q.m.gone) / 0.4 : 1; q.g.scale.setScalar(1.15 * k); q.halo.position.copy(W(a.x + q.m.dx, a.y + q.m.dy, a.z + 0.03)); q.halo.scale.setScalar(1 + 0.12 * Math.sin(T * 5)); }

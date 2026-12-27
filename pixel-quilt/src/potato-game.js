@@ -13,6 +13,7 @@ import { crowd } from './half/cats.js';
 import { createPotato, potatoBot, POTATO } from './game/potato-rules.js';
 import { buildMap, applyLight } from './map-view.js';
 import { buildCamp, placeGameCam, PITCH } from './camp-scene.js';
+import { loadProps, propMaterial, prop, shroomShape, shroomPress } from './props.js';
 import { createMiniHud } from './mini-hud.js';
 import { createPace, dots } from './mini-pace.js';
 
@@ -71,10 +72,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const hud = document.createElement('div'); hud.className = 'cave-hud'; wrap.appendChild(hud);
   const mh = team ? createMiniHud(wrap, team, kinds, { demo: !!team.demo && !again, zoom: 2.8 }) : null; if (mh) { hud.remove(); wrap.querySelector('.mh .top').style.cssText = 'top: auto; bottom: 3cqh'; }      // 이름표 줄은 아래로: 언덕 위의 고양이를 가리지 않게
   const scene = new THREE.Scene(), way = (a) => W(Math.cos(a), Math.sin(a)); juiceLook(scene, { dust: '#fdeccd' });
-  let camp = null, mv = null;
+  let camp = null, mv = null, shroom = null, ball = null;
   if (CAMP) {
     hud.innerHTML = '<div class="cbig" style="font-size:22px">캠프로 가는 중…</div>';
     camp = await buildCamp(scene, { touch: TOUCH }); U = camp.U;
+    // 방방 버섯과 털실 뭉치(털실 = 털실 한 줄 등반의 것)
+    const mat = propMaterial(U), { stem, cap } = shroomShape(), k = 0.85, m = G.S.mush; shroom = new THREE.Group(); shroom.position.copy(W(m.x, m.y, 0.42 * k)); shroom.scale.setScalar(k); shroom.userData.cap = new THREE.Mesh(cap, mat); shroom.add(new THREE.Mesh(stem, mat), shroom.userData.cap); shroom.traverse((o) => { o.castShadow = o.receiveShadow = !!o.isMesh; }); scene.add(shroom);
+    ball = prop(await loadProps('ball'), 'BallBlue', mat); ball.geometry.translate(0, -0.3, 0); scene.add(ball);
   } else {
     mv = buildMap(MAP); scene.add(mv.group);
     const hemi = new THREE.HemisphereLight('#fff3e0', '#4a5a30', 0.9); scene.add(hemi);
@@ -211,6 +215,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   }
   const fireBig = () => (G.S.fireR0 ? 1 + (POTATO.FIRE_SIZE - 1) * (G.S.fireR - G.S.fireR0) / (POTATO.FIRE_R1 - G.S.fireR0) : 1), fireTop = () => 0.42 * fireBig();      // 불꽃의 크기(2026-12-24 사용자: 1.5배 더 크게). 못 들어가는 둘레 fireR 은 그보다 조금만 큼
   const stop = createStop();      // 부딪힌 순간 아주 잠깐 멈춤(juice.js)
+  const rollAxis = V(0, 0, 0), rollQ = new THREE.Quaternion(), ballAt = V(0, 0, 0); let ballT = -9, dustT = 0;
   let shakeT = -9, shakeK = 1, popText = null, flash = -9, windT = -9, collapseT = -9;
   const pop = (text, color = '#fff') => { if (mh) { mh.pop(text); return; } popText = { text, color, at: performance.now() }; };
   // ---------- 조작 ----------
@@ -228,7 +233,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   if (team) { /* 조작은 휴대폰(team.read)에서 */ } else if (human) {
     pad.innerHTML = `<div class="cave-pad"><div class="stick"><div class="knob"></div></div>
       <div class="cbtns"><button class="cpush ppush" style="background:${COLOR[human]}">점프<small style="color:#fff">폴짝</small><i></i></button></div>
-      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 🍠 들고 있으면 다른 고양이에게 닿아서 넘기기 · 버튼 = 점프, 언덕 위로도 올라감 · 텐트 문 앞에 1초 서 있으면 반대쪽 텐트로</p></div>`;
+      <p class="chint"><i class="dot" style="background:${COLOR[human]}"></i>${NAMES[human]} · 🍠 들고 있으면 다른 고양이에게 닿아서 넘기기 · 버튼 = 점프, 언덕 위로도 올라감 · 버섯 = 높이 튀어 오름 · 언덕 위의 털실 = 밀면 굴러 내려감 · 텐트 문 앞에 1초 서 있으면 반대쪽 텐트로</p></div>`;
   } else pad.innerHTML = `<h3>관전 중</h3><p>컴퓨터 고양이들이 군고구마를 돌려요</p>`;
   const stick = pad?.querySelector('.stick'), knob = pad?.querySelector('.knob'), btn = pad?.querySelector('.ppush');
   let stickId = null, sx = 0, sy = 0;
@@ -254,7 +259,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   let mem = Object.fromEntries(kinds.map((k) => [k, {}]));
   /** 시연이 끝나면 처음 상태로 되돌리고 진짜 판을 시작 */
   function restart() {
-    G = createPotato(kinds, { seed: seed + 1, map: CAMP ? null : map }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; steamAcc = 0; shakeT = flash = windT = collapseT = -9;
+    G = createPotato(kinds, { seed: seed + 1, map: CAMP ? null : map }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; steamAcc = 0; shakeT = flash = windT = collapseT = ballT = -9; dustT = 0;
     for (const f of fx) { scene.remove(f.mesh); f.mesh.geometry.dispose(); } fx.length = 0; for (const m of sparkMeshes.values()) scene.remove(m); sparkMeshes.clear();
     for (const k of kinds) unGhost(cats[k]); phase = 'count'; t0 = performance.now(); mh.start();
   }
@@ -262,11 +267,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   let phase = team?.demo && !again ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0, steamAcc = 0;
   // 시연 장면. 터지는 것은 마지막 장면까지 미룸
   const on = (x, y, h = 0.2) => () => frac(W(x, y, h).project(cam)), onCat = (k) => () => frac(cats[k].object.position.clone().setY(cats[k].object.position.y + 0.38).project(cam));
-  let climb = null; const calm = () => { if (G.S.pot) G.S.pot.fuse = 99; }, holder = () => G.S.pot?.state === 'held' && P(G.S.pot.holder);
+  let climb = null, roll = null; const calm = () => { if (G.S.pot) G.S.pot.fuse = 99; }, holder = () => G.S.pot?.state === 'held' && P(G.S.pot.holder);
+  const put = (p, x, y, z = 0) => Object.assign(p, { x, y, z, vx: 0, vy: 0, vz: 0, kx: 0, ky: 0, stun: 0, air: false, hidden: false, tent: null });
   const SC = createScenes(again ? null : team, [
     { s: '뜨거운 고구마가 아무에게나 날아와요', set: () => { G.S.nextPotAt = G.S.t + 0.4; }, now: calm, see: (e) => e.type === 'give' && onCat(e.who) },
     { s: '다른 고양이에게 닿으면 넘어가고 서로 튕겨요', now: calm, see: (e) => e.type === 'tag' && on(e.x, e.y), max: 12 },
-    { s: '점프로 언덕 위까지 올라갈 수 있어요', set: () => { const h = holder(); climb = G.S.players.find((q) => q !== h && q.alive); Object.assign(climb, { x: -2.6, y: 1.95, z: 0, vx: 0, vy: 0, kx: 0, ky: 0, air: false, hidden: false, tent: null }); }, now: calm, input: (k, q) => (k === climb?.kind ? { x: 0, y: 1, act: G.S.t - climb.wall < 0.05 } : { x: 0, y: 0 }), see: (e) => e.type === 'land' && e.z > 0.3 && onCat(e.who), max: 8 },
+    { s: '점프하거나 버섯을 밟아 언덕 위로 올라가요', set: () => { const h = holder(); climb = G.S.players.find((q) => q !== h && q.alive); put(climb, -0.6, 1.5); }, now: calm, input: (k) => ({ x: 0, y: k === climb?.kind && climb.y < 2.8 ? 1 : 0 }), see: (e) => e.type === 'land' && e.z > 1 && onCat(e.who), max: 8 },
+    { s: '언덕 위의 털실을 밀면 굴러 내려가 튕겨 내요', set: () => { const h = holder(); roll = G.S.players.find((q) => q !== h && q !== climb && q.alive); put(climb, -0.6, 3.0, 1.31); put(roll, 1.7, 0.5); }, now: calm, input: (k) => { const b = G.S.yarn, dx = b.x - roll.x, dy = b.y - roll.y, d = Math.hypot(dx, dy) || 1; return k === climb?.kind ? { x: 1, y: 0 } : k === roll?.kind && b.down ? { x: dx / d, y: dy / d } : { x: 0, y: 0 }; }, see: (e) => e.type === 'yarnHit' && on(e.x, e.y, e.z + 0.3), max: 8 },
     { s: '끝까지 남으면 1등', set: () => { const p = G.S.pot; if (p) p.fuse = G.S.t - p.born + 1.6; }, see: (e) => e.type === 'boom' && on(e.x, e.y) },
   ]);
   const hudHTML = () => {
@@ -283,11 +290,17 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   return new Promise((resolve) => {
     function onEvent(e, nowMs) {
       miniSfx('potato', e, G.S);
-      const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'bump') { team.buzz(e.a, 30); team.buzz(e.b, 30); } if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
+      const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120, mush: 50, yarnHit: 220 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'bump') { team.buzz(e.a, 30); team.buzz(e.b, 30); } if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
       if (e.type === 'spawn') { const f = G.S.fire; burst(f.x, f.y, 0.3, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.3, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
       if (e.type === 'give') { pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.08, 0.6, HOT, 0.5); }
       if (e.type === 'bump') { const a = P(e.a), b = P(e.b), d = Math.atan2(b.y - a.y, b.x - a.x); cats[e.a].hit?.({ dir: way(d + Math.PI), k: 0.55 }); cats[e.b].hit?.({ dir: way(d), k: 0.55 }); stop.hit(0.03); puff(e.x, e.y, e.z + 0.3, '#ffffff', 7, 0.045); ringFx(e.x, e.y, 0.06, 0.45, '#ffffff', 0.25); }
       if (e.type === 'jump') puff(e.x, e.y, e.z + 0.03, '#f3dcb6', 4, 0.03); if (e.type === 'land') puff(e.x, e.y, e.z + 0.03, '#f3dcb6', 6, 0.035);
+      if (e.type === 'mush') { fxOf(scene).pop(W(e.x, e.y, 0.4), 12, 0.7, { c: ['#f2788f', '#ffffff', '#ffd6dd'], s: 0.03, up: 2.4 }); cats[e.who].feel?.('joy', 1.2); }
+      if (e.type === 'yarnPush') { puff(e.x, e.y, e.z + 0.1, '#ffffff', 6, 0.045); cats[e.who].feel?.('joy', 1.5); }
+      if (e.type === 'yarnLand') { puff(e.x, e.y, e.z + 0.05, '#f3dcb6', 9, 0.06); if (e.v > 3) { shakeT = G.S.t; shakeK = 0.5; } }
+      if (e.type === 'yarnWall') puff(e.x, e.y, e.z + 0.3, '#ffffff', 5, 0.04);
+      if (e.type === 'yarnGone' || e.type === 'yarnBack') { puff(e.x, e.y, e.z + 0.34, '#ffffff', 10, 0.08); if (e.type === 'yarnBack') ballT = G.S.t; }
+      if (e.type === 'yarnHit') { stop.hit(HIT.strong.stop); shakeT = G.S.t; shakeK = 1; cats[e.who].hit?.({ dir: way(Math.atan2(p.ky, p.kx)), k: HIT.strong.k, hold: HIT.strong.stop + 0.02 }); cats[e.who].feel?.('wow', 1.2); fxOf(scene).impact(W(e.x, e.y, e.z + 0.35), 1, 1.4); ringFx(e.x, e.y, 0.1, 0.9, '#ffffff', 0.35); }
       if (e.type === 'tentIn') { puff(p.x, p.y, p.z + 0.2, '#fff6ee', 6, 0.05); }
       if (e.type === 'tentOut') { puff(e.x, e.y, e.z + 0.2, '#fff6ee', 6, 0.05); if (e.who === human) pop('반대쪽 텐트로 쏙!', '#fff'); }
       if (e.type === 'haunt') { ringFx(e.x, e.y, 0.05, 0.35, '#b9a8ff', 0.5); puff(e.x, e.y, Z(e.x, e.y) + 0.35, '#d8ccff', 5, 0.04); if (e.target === human) pop('👻 유령이 붙잡았다! 느려져…', '#d8ccff'); else if (e.who === human) pop('👻 붙잡았다!', '#d8ccff'); }
@@ -351,6 +364,13 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           rk.position.y = -sink * 0.35; rk.scale.setScalar(1 - sink * 0.6); rk.visible = sink < 1;
         }
       } else if (mv) mv.update(nowMs);
+      // ---- 버섯과 털실 ----
+      if (shroom) {
+        shroomPress(shroom.userData.cap, St - G.S.mush.hit, St);
+        const b = G.S.yarn, now = W(b.x, b.y, b.z + b.r), dx = now.x - ballAt.x, dz = now.z - ballAt.z, d = Math.hypot(dx, dz); ball.visible = b.state !== 'gone';
+        if (b.state === 'roll' && d > 1e-5) { ball.quaternion.premultiply(rollQ.setFromAxisAngle(rollAxis.set(dz / d, 0, -dx / d), d / b.r)); if (b.vz === 0 && St > dustT) { dustT = St + 0.1; puff(b.x, b.y, b.z + 0.03, '#f3dcb6', 1, 0.04); } }
+        const u = clamp01((St - ballT) / 0.4); ball.scale.setScalar((b.r / 0.3) * (1 - (1 - u) ** 2 * (1 - 3 * u))); ball.position.copy(now); ballAt.copy(now);      // 새로 생길 때는 조금 부풀었다가 제 크기로
+      }
       // ---- 판자 ----
       for (const o of palletObjs) {
         const b = o.b, since = St - b.at;

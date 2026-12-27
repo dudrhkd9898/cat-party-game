@@ -1,1 +1,0 @@
-import"./modulepreload-polyfill-P2Xu9kJm.js";import{a as e,n as t,t as n}from"./board-mini-DzI4KjCI.js";document.getElementById(`list`).innerHTML=t.map(t=>`<a href="./${t.v}-game.html"><img alt="" src="${e(t.v)}"><b>${t.b}</b><small>${n(t)}</small></a>`).join(``);

@@ -5,13 +5,13 @@ import { makeUniforms } from './camp-scene.js';
 import { dayColors, SEA_LOOK } from './raft-scene.js';
 import { createOcean, floatOn } from './water/ocean.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadProps, propMaterial, prop } from './props.js';
+import { loadProps, propMaterial, prop, tinted } from './props.js';
 import { rand, plainAO } from './hide-scene.js';
 import { loadBoss, BOSS_TALL } from './boss.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const TINT = [{ light: '#a9c4e6', mid: '#6f97c8', dark: '#4f74a8' }, { light: '#f0b3a6', mid: '#dd7a6a', dark: '#b85a52' }];
 /** 색 하나로 칠한 모양(소품과 같은 재질을 쓰게 점 색을 넣음) */
-export function tinted(g, hex, ao = 1) { const k = new THREE.Color(hex), n = g.attributes.position.count, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) c.set([k.r, k.g, k.b, ao], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g; }
+export { tinted };
 export async function buildFishScene(scene, deck) {
   const U = makeUniforms(), R = rand(11); plainAO(U); dayColors(U); const [F, P, H, boss] = await Promise.all([loadProps('fish'), loadProps('plants'), loadProps('shop'), loadBoss(U)]), mat = propMaterial(U);
   const mesh = (g, hex, ao) => { const m = new THREE.Mesh(tinted(g, hex, ao), mat); m.castShadow = m.receiveShadow = true; return m; }, put = (to, G, n, x, y, h = 0, r = 0, s = 1) => { const m = prop(G, n, mat); m.position.set(x, h, -y); m.rotation.y = r; m.scale.setScalar(s); to.add(m); return m; };
