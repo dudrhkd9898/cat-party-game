@@ -1,0 +1,1 @@
+export{n as runPotatoGame}from"./potato-game-D_S42x5F.js";

@@ -93,12 +93,12 @@ class HalfDoll extends THREE.Group {
   // ───────── 손맛(juice.js) ─────────
   /** 돌진: {dir 세계 방향(없으면 보는 쪽), k 세기 0.5~1.4, wind 젖히는 초, dust·lines 끄기} */
   dash(o = {}) { this.ds = new Dash(o); this.top = 0; }
-  /** 맞음: {dir 밀리는 쪽, k 세기, hold 납작한 채 버티는 초, down 위에서 눌림}. 몸이 찌그러졌다 튕기고 기우뚱, 부딪힌 자리에 빛줄기 */
-  hit({ dir = null, k = 1, hold = .05, down = false } = {}) { this.wantHit = { dir, k, hold, down }; }
+  /** 맞음: {dir 밀리는 쪽, k 세기, hold 납작한 채 버티는 초, down 위에서 눌림, lines 부딪힌 자리의 빛줄기}. 몸이 찌그러졌다 튕기고 기우뚱 */
+  hit({ dir = null, k = 1, hold = .05, down = false, lines = true } = {}) { this.wantHit = { dir, k, hold, down, lines }; }
   juice(dt, now) {
     const b = (this.jb ??= { wp: V(), fwd: V(0, 0, 1), shown: V() }); b.wp.copy(this.wp); b.shown.copy(this.wp); b.fwd.set(Math.sin(this.yaw || 0), 0, Math.cos(this.yaw || 0)); const H = b.H = TALL * this.s, R = (this.jr = this.parent ? rootOf(this) : null); if (!R?.isScene) { this.ds = this.sq = null; return; }
     const F = fxOf(R), c = this.c, fly = this.m.fly && c.mode === 'code', limp = c.mode !== 'code'; F.tick(now);
-    if (this.wantHit) { const { dir, k, hold, down } = this.wantHit; this.wantHit = null; this.sq = new Squash({ dir: dir && dir.clone().setY(0).normalize(), k, hold, down }); this.wasLimp = limp; F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
+    if (this.wantHit) { const { dir, k, hold, down, lines } = this.wantHit; this.wantHit = null; this.sq = new Squash({ dir: dir && dir.clone().setY(0).normalize(), k, hold, down }); this.wasLimp = limp; if (lines) F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, k); if (!limp) c.stagger(dir ? dir.clone().setY(0).normalize() : b.fwd.clone().negate(), k); c.kick(-3.2 * k); }
     if (limp && !this.wasLimp && !this.soft) { F.impact(this.wp.clone().addScaledVector(UP, H * .5), H, 1.15); this.ds = new Dash({ k: .7, wind: .05, lines: false, dust: false, back: 0 }); } this.wasLimp = limp;
     if (fly && !this.wasFly && !this.ds) F.puff(this.wp, 3, H, { k: .55 }); if (!fly && this.wasFly && !limp && !this.grip) { F.puff(this.wp, 7, H, { k: .8 }); F.stones(this.wp, 2, H, { k: .6 }); } this.wasFly = fly;
     { const v = this.m.v; if (v > 2.3 && !fly && !limp && !this.grip && !this.soft && !this.ds && F.look.steps && Math.abs(this.m.vy) < .4) { if (now - (this.stepT || 0) > .19 || now < this.stepT) { this.stepT = now; F.puff(this.wp.clone().addScaledVector(b.fwd, -H * .12), 1, H, { dir: b.fwd.clone().negate(), k: .5, up: .35 }); } } }      // 달리는 발밑의 작은 먼지

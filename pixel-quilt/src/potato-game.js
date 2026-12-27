@@ -36,6 +36,27 @@ function makePotato() {
   g.userData.skin = skin; g.userData.inner = inner.material;
   return g;
 }
+/** 넘어가는 고구마: 떡처럼 a 와 b 두 끝에 붙어 길게 늘어난 덩어리. 가늘어진 가운데로 노란 속이 보임 */
+function makeGoo() {
+  const N = 48, M = 18, g = new THREE.BufferGeometry(), P = new Float32Array((N + 1) * M * 3), K = new Float32Array((N + 1) * M * 3), I = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * M + j, b = i * M + (j + 1) % M; I.push(a, b, a + M, b, b + M, a + M); }
+  g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), d = V(0, 0, 0), u = V(0, 0, 0), w = V(0, 0, 0), q = V(0, 0, 0), c = new THREE.Color(), IN = new THREE.Color('#ffc63d');
+  m.castShadow = true; m.frustumCulled = false; m.visible = false;
+  /** ra·rb = 두 끝 덩어리의 반지름, n = 가운데 굵기, skin = 껍질 색 */
+  m.pull = (a, b, ra, rb, n, skin) => {
+    d.subVectors(b, a); const L = d.length() || 1e-4; d.divideScalar(L); u.set(-d.z, 0, d.x); if (u.lengthSq() < 1e-4) u.set(1, 0, 0); u.normalize(); w.crossVectors(u, d);
+    const x0 = Math.min(-ra, L - rb), x1 = Math.max(ra, L + rb), wa = ra + 0.22 * L, wb = rb + 0.22 * L;
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(Math.PI * i / N)), t = clamp01(x / L), e = Math.sqrt(Math.max(0, ra * ra - x * x)), f = Math.sqrt(Math.max(0, rb * rb - (x - L) ** 2));
+      const k = x > 0 && x < L ? n + (ra - n) * 0.92 * Math.exp(-3 * (x / wa) ** 1.5) + (rb - n) * 0.92 * Math.exp(-3 * ((L - x) / wb) ** 1.5) : 0, r = Math.max(e, f, k);      // 덩어리에서 목으로 떡처럼 서서히 가늘어짐
+      q.copy(a).addScaledVector(d, x); q.y -= 0.09 * L * 4 * t * (1 - t); c.copy(skin).lerp(IN, clamp01(1.4 - (r - n) / (0.4 * Math.min(ra, rb))) * clamp01(L / (ra + rb) - 0.8));
+      for (let j = 0; j < M; j++) { const h = j / M * Math.PI * 2, o = (i * M + j) * 3, cs = Math.cos(h) * r, sn = Math.sin(h) * r; P[o] = q.x + u.x * cs + w.x * sn; P[o + 1] = q.y + u.y * cs + w.y * sn; P[o + 2] = q.z + u.z * cs + w.z * sn; K[o] = c.r; K[o + 1] = c.g; K[o + 2] = c.b; }
+    }
+    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; g.computeVertexNormals();
+  };
+  return m;
+}
 /** 부채꼴(시간 표시): frac = 0~1 */
 function pieGeo(r0, r1, frac) { return new THREE.RingGeometry(r0, r1, 28, 1, Math.PI / 2, Math.max(0.001, frac) * Math.PI * 2); }
 
@@ -91,8 +112,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     applyLight(MAP.env.light, hemi, sun, scene, MAP.env.bg);
   }
   fit();
-  const sp = CAMP ? createSplasher({ scale: 1 / 8, getHeight: () => POTATO.SEA }, scene, { crownSize: 2.6, dropSize: 0.24 }) : null;      // 바다에 빠질 때의 물보라(바다 부품의 것)
-  const potObj = makePotato(); potObj.visible = false; scene.add(potObj);
+  const sp = CAMP ? createSplasher({ scale: 1 / 8, getHeight: () => POTATO.SEA }, scene, { crownSize: 2.6, dropSize: 0.24 }) : null;      // 털실이 바다에 빠질 때의 물보라(바다 부품의 것)
+  const potObj = makePotato(); potObj.visible = false; scene.add(potObj); const goo = makeGoo(); scene.add(goo);
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#4a2a30', transparent: true, opacity: 0.28, depthWrite: false });
   const potShadow = new THREE.Mesh(new THREE.CircleGeometry(0.07 * BIG, 16), shadowMat);
   potShadow.rotation.x = -Math.PI / 2; potShadow.visible = false; scene.add(potShadow);
@@ -100,7 +121,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const spot = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.34, 40), new THREE.MeshBasicMaterial({ color: HOT, transparent: true, depthWrite: false }));
   spot.rotation.x = -Math.PI / 2; spot.visible = false; scene.add(spot);
   // 텐트 문 앞: 1초 기다리는 동안 차오르는 고리
-  const Z = (x, y) => Math.max(0, G.level?.(x, y) || 0), wet = (p) => !!G.edge && G.level(p.x, p.y) < 0;      // 그 자리의 땅 높이(언덕), 바다 위인지
+  const Z = (x, y) => Math.max(0, G.level?.(x, y) || 0);      // 그 자리의 땅 높이(언덕)
   const doors = (G.S.tents || []).map((tn) => {
     const base = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.32, 32), new THREE.MeshBasicMaterial({ color: '#fff7e6', transparent: true, opacity: 0.35, depthWrite: false }));
     base.rotation.x = -Math.PI / 2; base.position.copy(W(tn.door[0], tn.door[1], Z(...tn.door) + 0.025)); scene.add(base);
@@ -206,8 +227,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffc75a' });
   const sparkGlowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const sparkMeshes = new Map();
-  // 고구마의 두근거림: 터질 때가 가까울수록(마지막 HOT_T 초) 크고 빨갛고 빠르게. beat = 지금까지 뛴 횟수. 넘어갈 때는 머리에서 머리로 폴짝 뛰어(HOP 초) 철퍼덕 눌렸다가 돌아옴
-  const HOT_T = 7, HOP = 0.2, hopFrom = V(0, 0, 0), C0 = new THREE.Color('#9a4a5e'), C1 = new THREE.Color('#e8452a'); let beat = 0, hopT = -9, landed = true, potTop = 0;
+  // 고구마의 두근거림: 터질 때가 가까울수록(마지막 HOT_T 초) 크고 빨갛고 빠르게. beat = 지금까지 뛴 횟수. 넘어갈 때는(2026-12-27 사용자: 떡처럼) 두 고양이의 머리 사이에서 길게 늘어났다가 LET 초에 준 쪽이 떨어져 HOP 초에 받은 쪽으로 뭉침, 그 뒤 출렁
+  const HOT_T = 7, HOP = 0.4, LET = 0.18, gooA = V(0, 0, 0), C0 = new THREE.Color('#9a4a5e'), C1 = new THREE.Color('#e8452a'); let beat = 0, giver = null, hopT = -9, landed = true, potTop = 0;
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkGlowTex, color: '#ff6a2a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); halo.visible = false; scene.add(halo);
   /** 불똥이 나오기 전 불꽃의 또잉또잉(+ 납작, - 길쭉): 작게 한 번, 크게 한 번, 푹 움츠렸다가 퐁 하고 길쭉해져 떨림 */
   function boing(t) {
@@ -266,21 +287,20 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   /** 시연이 끝나면 처음 상태로 되돌리고 진짜 판을 시작 */
   function restart() {
     G = createPotato(kinds, { seed: seed + 1, map: CAMP ? null : map }); mem = Object.fromEntries(kinds.map((k) => [k, {}])); acc = 0; steamAcc = 0; beat = 0; hopT = -9; landed = true; shakeT = flash = windT = collapseT = ballT = -9; dustT = 0;
-    for (const k of kinds) cats[k].sea = false; for (const f of fx) { scene.remove(f.mesh); f.mesh.geometry.dispose(); } fx.length = 0; for (const m of sparkMeshes.values()) scene.remove(m); sparkMeshes.clear();
+    for (const f of fx) { scene.remove(f.mesh); f.mesh.geometry.dispose(); } fx.length = 0; for (const m of sparkMeshes.values()) scene.remove(m); sparkMeshes.clear();
     for (const k of kinds) unGhost(cats[k]); phase = 'count'; t0 = performance.now(); mh.start();
   }
   const speed = team?.speed || 1; let opened = false;
   let phase = team?.demo && !again ? 'demo' : 'count', t0 = performance.now(), last = performance.now(), acc = 0, endAt = 0, steamAcc = 0;
   // 시연 장면. 터지는 것은 마지막 장면까지 미룸
   const on = (x, y, h = 0.2) => () => frac(W(x, y, h).project(cam)), onCat = (k) => () => frac(cats[k].object.position.clone().setY(cats[k].object.position.y + 0.38).project(cam));
-  let climb = null, roll = null, push = null, dive = null; const calm = () => { if (G.S.pot) G.S.pot.fuse = 99; }, holder = () => G.S.pot?.state === 'held' && P(G.S.pot.holder);
+  let climb = null, roll = null; const calm = () => { if (G.S.pot) G.S.pot.fuse = 99; }, holder = () => G.S.pot?.state === 'held' && P(G.S.pot.holder);
   const put = (p, x, y, z = 0) => Object.assign(p, { x, y, z, vx: 0, vy: 0, vz: 0, kx: 0, ky: 0, stun: 0, air: false, hidden: false, tent: null });
   const SC = createScenes(again ? null : team, [
     { s: '뜨거운 고구마가 아무에게나 날아와요', set: () => { G.S.nextPotAt = G.S.t + 0.4; }, now: calm, see: (e) => e.type === 'give' && onCat(e.who) },
-    { s: '다른 고양이에게 닿으면 넘어가고 서로 튕겨요', now: calm, see: (e) => e.type === 'tag' && on(e.x, e.y), max: 12 },
+    { s: '다른 고양이에게 닿으면 넘어가고 서로 튕겨요', set: () => { roll = holder(); if (roll) { put(roll, -1, -1.85); put(G.S.players.find((q) => q !== roll && q.alive), 0.1, -1.85); } }, input: (k) => ({ x: k === roll?.kind && holder() === roll ? 1 : 0, y: 0 }), now: () => { calm(); const a = G.S.t - hopT, h = holder(); return h && giver && a > 0.13 && a < HOP && on((giver.x + h.x) / 2, h.y, 0.75); } },      // 고구마가 길게 늘어난 순간
     { s: '점프하거나 버섯을 밟아 언덕 위로 올라가요', set: () => { const h = holder(); climb = G.S.players.find((q) => q !== h && q.alive); put(climb, -0.6, 1.5); }, now: calm, input: (k) => ({ x: 0, y: k === climb?.kind && climb.y < 2.8 ? 1 : 0 }), see: (e) => e.type === 'land' && e.z > 1 && onCat(e.who), max: 8 },
     { s: '언덕 위의 털실을 밀면 굴러 내려가 튕겨 내요', set: () => { const h = holder(); roll = G.S.players.find((q) => q !== h && q !== climb && q.alive); put(climb, -0.6, 2.9, 1.31); put(roll, 1.7, 0.5); }, now: calm, input: (k) => { const b = G.S.yarn, dx = b.x - roll.x, dy = b.y - roll.y, d = Math.hypot(dx, dy) || 1; return k === climb?.kind ? { x: 1, y: 0 } : k === roll?.kind && b.down ? { x: dx / d, y: dy / d } : { x: 0, y: 0 }; }, see: (e) => e.type === 'yarnHit' && on(e.x, e.y, e.z + 0.3), max: 8 },
-    { s: '바다에 빠지면 탈락이에요', set: () => { calm(); [push, dive] = G.S.players.filter((q) => q.alive && q !== holder()); if (climb && push !== climb && dive !== climb) push = climb; put(push, 3.1, -1.2); put(dive, 3.9, -1.2); }, now: calm, input: (k) => ({ x: k === push?.kind && dive.z > -0.1 && dive.alive ? 1 : 0, y: 0 }), see: (e) => e.type === 'sea' && on(e.x, e.y, POTATO.SEA + 0.5), max: 6 },
     { s: '크게 두근거리면 곧 터져요. 끝까지 남으면 1등', set: () => { const p = G.S.pot; if (p) p.fuse = G.S.t - p.born + 2.6; }, see: (e) => e.type === 'boom' && on(e.x, e.y, e.z + 0.3) },
   ]);
   const hudHTML = () => {
@@ -297,7 +317,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   return new Promise((resolve) => {
     function onEvent(e, nowMs) {
       miniSfx('potato', e, G.S);
-      const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120, mush: 50, yarnHit: 220, sea: 350 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'bump') { team.buzz(e.a, 30); team.buzz(e.b, 30); } if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
+      const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120, mush: 50, yarnHit: 220 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'bump') { team.buzz(e.a, 30); team.buzz(e.b, 30); } if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
       if (e.type === 'spawn') { const f = G.S.fire; burst(f.x, f.y, 0.3, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.3, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
       if (e.type === 'give') { hopT = G.S.t - HOP; landed = true; pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.08, 0.6, HOT, 0.5); }
       if (e.type === 'bump') { const a = P(e.a), b = P(e.b), d = Math.atan2(b.y - a.y, b.x - a.x); cats[e.a].hit?.({ dir: way(d + Math.PI), k: HIT.weak.k }); cats[e.b].hit?.({ dir: way(d), k: HIT.weak.k }); stop.hit(HIT.weak.stop); puff(e.x, e.y, e.z + 0.3, '#ffffff', 7, 0.045); ringFx(e.x, e.y, 0.06, 0.45, '#ffffff', 0.25); }
@@ -315,16 +335,15 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       if (e.type === 'collapse') { collapseT = G.S.t; shakeT = G.S.t; shakeK = 1; burst(e.x, e.y, 0.35, '#ffd04a', 16, 0.03, 0.8, 1.6); burst(e.x, e.y, 0.35, '#ff5a2b', 12, 0.025, 0.7, 1.4); pop('🔥 장작이 무너졌다! 불길이 커진다!', HOT); }
       if (e.type === 'sparkUp') { const f = G.S.fire, h = fireTop(); burst(f.x, f.y, h, '#ffd04a', 9, 0.026, 0.55, 1.0); puff(f.x, f.y, h, '#fff0c8', 6, 0.06); }      // ♪ 퐁
       if (e.type === 'burn') { burst(e.x, e.y, 0.05, '#ffb347', 8, 0.018, 0.35, 0.9); if (e.who === human) pop('앗 뜨거! 불똥!', HOT); }
-      if (e.type === 'tag') { hopFrom.copy(potObj.position); hopT = G.S.t; landed = false; stop.hit(HIT.mid.stop); cats[e.who].hit?.({ dir: way(Math.atan2(P(e.who).y - P(e.target).y, P(e.who).x - P(e.target).x)), k: HIT.weak.k }); cats[e.target].hit?.({ dir: way(Math.atan2(P(e.target).y - P(e.who).y, P(e.target).x - P(e.who).x)), k: HIT.mid.k, hold: HIT.mid.stop + 0.02 }); fxOf(scene).impact(W(e.x, e.y, e.z + 0.38), 0.8, 1.2); if (e.target === human) pop('앗 뜨거!', HOT); else if (e.who === human) pop('넘겼다!', '#fff'); }
+      if (e.type === 'tag') { giver = P(e.who); hopT = G.S.t; landed = false; stop.hit(HIT.mid.stop); cats[e.who].hit?.({ dir: way(Math.atan2(P(e.who).y - P(e.target).y, P(e.who).x - P(e.target).x)), k: HIT.weak.k, lines: false }); cats[e.target].hit?.({ dir: way(Math.atan2(P(e.target).y - P(e.who).y, P(e.target).x - P(e.who).x)), k: HIT.mid.k, hold: HIT.mid.stop + 0.02, lines: false }); if (e.target === human) pop('앗 뜨거!', HOT); else if (e.who === human) pop('넘겼다!', '#fff'); }
       if (e.type === 'palletDown') { if (e.who === human) pop('판자 쿵! 길을 막았다', '#fff'); }
       if (e.type === 'palletHit') { shakeT = G.S.t; shakeK = 1; burst(e.x, e.y, 0.2, '#e8c49a', 8, 0.025, 0.3); if (e.who === human) pop('판자에 깔렸다! 어질…', '#fff'); }
       if (e.type === 'palletUp') { const b = G.S.pallets[e.i]; puff(b.x, b.y, 0.2, '#fff6ee', 5, 0.04); }
-      if (e.type === 'slip') cats[e.who].feel?.('wow', 1);
-      if (e.type === 'sea' || e.type === 'yarnSea') { sp?.splash(e.x, -e.y, 1); if (e.who) { cats[e.who].outT = G.S.t; cats[e.who].sea = true; pop(`🌊 ${NAMES[e.who]} 풍덩!`, '#bfeeff'); } }
+      if (e.type === 'yarnSea') sp?.splash(e.x, -e.y, 1);
       if (e.type === 'boom') { const f = fxOf(scene), o = W(e.x, e.y, e.z + 0.38); f.impact(o, 1.1, 1.6, '#ffb347'); f.puff(W(e.x, e.y, e.z + 0.1), 12, 0.9, { k: 2, c: '#6b5648' }); f.stones(o, 8, 0.6, { c: '#7a4a2a' });
         burst(e.x, e.y, e.z + 0.38, '#ffd04a', 14, 0.035, 0.7, 1.2); burst(e.x, e.y, e.z + 0.38, '#ff5a2b', 10, 0.03, 0.6, 1.0); burst(e.x, e.y, e.z + 0.38, '#3a2a20', 12, 0.03, 0.5, 0.8);
         ringFx(e.x, e.y, 0.15, 1.35, HOT, 0.5); shakeT = G.S.t; shakeK = 1; flash = nowMs;
-        cats[e.who].outT = G.S.t; cats[e.who].sea = false;
+        cats[e.who].outT = G.S.t;
         pop(`펑!! ${NAMES[e.who]} 탈락 → 👻`, HOT);
       }
     }
@@ -402,20 +421,23 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       }
       // ---- 군고구마 ----
       const pt = G.S.pot;
-      potObj.visible = !!pt; potShadow.visible = spot.visible = halo.visible = false;
+      potObj.visible = !!pt; goo.visible = potShadow.visible = spot.visible = halo.visible = false;
       if (pt) {
         const held = pt.state === 'held', left = held ? pt.fuse - (St - pt.born) : 99, heat = held ? clamp01((St - pt.born) / pt.fuse) : 0, hot = clamp01(1 - left / HOT_T);
         const n0 = Math.floor(beat); beat += dt / (1 - 0.66 * hot); if (held && hot > 0 && Math.floor(beat) > n0) { miniSfx('potato', { type: 'beat', hot }, G.S); if (team && phase === 'go') team.buzz(pt.holder, 15 + 35 * hot); }
         const u = beat % 1, thump = Math.exp(-4.5 * u) * Math.sin(u * Math.PI * 3), flashK = Math.exp(-5 * u), a = St - hopT, q = clamp01(a / HOP), swell = clamp01(1 - left / 0.45);
-        const jelly = q < 1 ? -0.22 : 0.5 * Math.exp(-6 * (a - HOP)) * Math.cos((a - HOP) * 15), sy = Math.max(0.45, 1 + (0.1 + 0.3 * hot) * thump - jelly - 0.2 * swell), sx = 1 / Math.sqrt(sy);
+        const jelly = q < 1 ? 0 : 0.55 * Math.exp(-4.2 * (a - HOP)) * Math.cos((a - HOP) * 13), sy = Math.max(0.45, 1 + (0.1 + 0.3 * hot) * thump - jelly - 0.2 * swell), sx = 1 / Math.sqrt(sy);
         const k = BIG * (1.5 + 0.3 * heat + 0.65 * hot * hot) * (1 + 0.1 * hot * flashK + 0.35 * swell * swell), half = 0.055 * k * sy; let h = 0;
         if (held) {
           const p = P(pt.holder); h = p.z + 0.58 + half; potTop = h + half;
-          spot.visible = !p.hidden && !wet(p); spot.position.copy(W(p.x, p.y, Z(p.x, p.y) + 0.02)); spot.scale.setScalar(1 + (0.12 + 0.35 * hot) * flashK); spot.material.opacity = 0.6 + 0.4 * flashK;
+          spot.visible = !p.hidden; spot.position.copy(W(p.x, p.y, Z(p.x, p.y) + 0.02)); spot.scale.setScalar(1 + (0.12 + 0.35 * hot) * flashK); spot.material.opacity = 0.6 + 0.4 * flashK;
         } else { const t = clamp01((St - pt.spawnT) / POTATO.SPAWN_T); h = 0.3 + (0.58 + half + P(pt.target).z - 0.3) * t + 4 * 1.1 * t * (1 - t); }
         potObj.position.copy(W(pt.x, pt.y, h));
-        if (q < 1) potObj.position.lerpVectors(hopFrom, potObj.position, q).y += 0.4 * 4 * q * (1 - q);
-        else if (!landed) { landed = true; const p = P(pt.holder); puff(p.x, p.y, p.z + 0.6, '#fff6ee', 8, 0.05); ringFx(p.x, p.y, 0.25, 0.95, HOT, 0.4); }
+        if (q < 1) {
+          const R = 0.084 * k, off = clamp01((a - LET) / (HOP - LET)), m = clamp01(a / LET), end = potObj.position; potObj.visible = false; goo.visible = true;
+          gooA.copy(W(giver.x + Math.cos(giver.face) * 0.1, giver.y + Math.sin(giver.face) * 0.1, giver.z + 0.58 + half)).lerp(end, off * off * off);
+          goo.pull(gooA, end, R * (1 - 0.45 * m - 0.2 * off), R * (0.45 + 0.35 * m + 0.2 * off), R * Math.min(0.75, 0.24 / (gooA.distanceTo(end) + 0.05)) + 0.014, potObj.userData.skin.color);
+        } else if (!landed) { landed = true; cats[pt.holder]?.hit?.({ k: HIT.weak.k, down: true, lines: false }); }
         if (held) potObj.rotation.set(0.3, 0.35 * Math.sin(nowMs / 900), Math.sin(beat * Math.PI) * 0.1); else potObj.rotation.z -= dt * 12;
         potObj.scale.set(k * sx, k * sy, k * sx);
         const skin = potObj.userData.skin, g = hot * (0.45 + 0.55 * flashK); skin.color.lerpColors(C0, C1, hot); skin.emissive.setRGB(0.12 * heat + 0.6 * g, 0.02 * heat + 0.17 * g, 0); potObj.userData.inner.emissive.setRGB(0.1 + 0.8 * g, 0.04 + 0.5 * g, 0.05 * g);
@@ -439,11 +461,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         { const hot = p.alive && !!pt && pt.state === 'held' && pt.holder === p.kind; if (hot !== !!c.hot) { c.hot = hot; c.feel?.(hot ? 'fluster' : null, 99); } }      // 뜨거운 것을 들고 있는 동안 당황
         if (!p.alive) {
           const q = clamp01((St - c.outT) / 0.9);
-          if (q < 1 && c.sea) {
-            // 바다에 빠짐: 물속으로 사라졌다가 유령이 되어 떠오름
-            const u = clamp01(q * 2 - 1); if (u > 0 && !c.ghosted) { toGhost(c); c.feel?.('sad', 3); } o.visible = u > 0;
-            o.position.copy(W(p.x, p.y, (POTATO.SEA - 0.4) * (1 - u) * (1 - u) + 0.24)); o.rotation.set(0, Math.atan2(Math.cos(p.face), -Math.sin(p.face)), 0); o.scale.setScalar(S * 0.95); c.poseMix([['Idle_Loop', 0, 1]]);
-          } else if (q < 1) {
+          if (q < 1) {
             // 펑! 하고 그 자리에서 빙글 튀어 오름 → 유령이 됨
             o.position.copy(W(p.x, p.y, p.z + 4 * 0.7 * q * (1 - q))); o.rotation.set(0, q * 12, 0); o.scale.setScalar(S);
             c.poseMix([['Hit_Knockback', 0.3, 1]]);
@@ -475,7 +493,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
         else mix = [['Idle_Loop', tt * (holding ? 3 : 1), 1]];
         c.poseMix(mix.map(([n, t, w]) => [n, Math.floor(t * 12) / 12, w]));
         c.swish?.(St, 1);
-        c.ring.visible = !p.hidden && !wet(p);
+        c.ring.visible = !p.hidden;
         c.ring.position.copy(W(p.x, p.y, Z(p.x, p.y) + 0.012)); c.ring.material.opacity = holding ? 1 : 0.6;
         c.ring.material.color.set(St < p.slowUntil ? '#b9a8ff' : COLOR[p.kind]);
         if (c.mark) { c.mark.visible = !p.hidden; c.mark.position.copy(W(p.x, p.y, (holding ? potTop + 0.12 : p.z + 0.84) + 0.03 * Math.sin(nowMs / 150))); }
