@@ -49,7 +49,7 @@ float clayAO = 1.0;`)
       .replace('#include <shadowmap_pars_fragment>', SOFT_SHADOW)
       .replace('void main() {', `${hill ? GL.replace(/varying [^\n]*\n/, 'vec3 vLp, vLn; vec4 vLc;\n') : ''}void main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-${hill ? 'vLp = vClayWp + vec3(0.0, 3.2, 0.0); vLn = normalize(vClayWn); vLc = vec4(0.0); diffuseColor.rgb = pow(lRock(), vec3(2.2));' : ''}
+${hill ? 'vLp = vClayWp + vec3(0.0, 3.2 + min(vClayWp.y, 0.0) * 1.6, 0.0); vLn = normalize(vClayWn); vLc = vec4(0.0); diffuseColor.rgb = pow(lRock(), vec3(2.2));' : ''}
 clayAO = vColor.a; diffuseColor.a = 1.0; diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));
 #ifdef CLAY_GROUND
   { vec2 auv = vec2((vClayWp.x - uAoBox.x) / (uAoBox.z - uAoBox.x), (-vClayWp.z - uAoBox.y) / (uAoBox.w - uAoBox.y));

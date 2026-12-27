@@ -30,7 +30,7 @@ async def main():
         await tv.wait_for_function(f"{T}.phase !== 'demo'", timeout=20000); check("모두 준비하면 건너뜀", True, True); check("준비 소리가 차례로 올라감", await tv.evaluate(RINGS), "ready1 ready2 ready3")
         await ph[0].wait_for_function("document.querySelector('.mn.play')", timeout=20000); await tv.wait_for_function(f"{T}.phase === 'go'", timeout=60000); await tv.wait_for_timeout(500); check("장작 소리가 깔림", await tv.evaluate("window.__sfx.loops.join()"), "loop-fire")
         check("새 판은 처음부터", await tv.evaluate(f"{T}.G.S.t < 1 && {T}.G.S.players.every((p) => p.alive)"), True)
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S; {T}.G.S.__keep = setInterval(() => {{ if (S.pot) {{ S.pot.fuse = 999; }} Object.assign(S.players[3], {{ x: 2.2, y: -1.7, vx: 0, vy: 0 }}); }}, 50); }})()")   # 확인하는 동안 안 터지게, 컴퓨터 고양이가 와서 부딪치지 않게
+        await tv.evaluate(f"(() => {{ const S = {T}.G.S; {T}.G.S.__keep = setInterval(() => {{ if (S.pot) {{ S.pot.fuse = 999; }} Object.assign(S.players[3], {{ x: 3.3, y: 1.8, vx: 0, vy: 0 }}); }}, 50); }})()")   # 확인하는 동안 안 터지게, 컴퓨터 고양이가 와서 부딪치지 않게
         # 1P 만 왼쪽으로: 2P·3P 는 가만히
         await tv.evaluate(f"(() => {{ const S = {T}.G.S; S.players[1].x = 1.2; S.players[1].y = -1.1; S.players[2].x = 1.9; S.players[2].y = -1.1; S.players[0].x = 0; S.players[0].y = -1.0; }})()")
         a = [await me(i) for i in range(3)]; box = await ph[0].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -45,8 +45,8 @@ async def main():
         await tv.wait_for_function(f"{T}.G.S.pot", timeout=60000)
         await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '점프'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_jump.png"))
         await tv.evaluate(f"(() => {{ const p = {T}.G.S.players[1]; window.__top = 0; setInterval(() => {{ window.__top = Math.max(window.__top, p.z); }}, 10); }})()"); await ph[1].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function("window.__top > 0.4", timeout=30000); check("버튼으로 점프", True, True); await ph[1].locator(".mn .one").dispatch_event("pointerup"); await tv.wait_for_function(f"!{T}.G.S.players[1].air", timeout=30000)
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1], q = S.players[2]; S.pot.state = 'held'; S.pot.holder = 'p1'; S.pot.born = S.t; p.holdT = S.t - 2; p.x = -1.6; p.y = q.y = 0.4; q.x = -1.35; p.z = q.z = 0; }})()")
-        await tv.wait_for_function(f"{T}.G.S.pot.holder === 'p2'", timeout=30000); await tv.wait_for_timeout(1500); check("닿아서 넘김", True, True); check("서로 튕겨 나감", await tv.evaluate(f"(() => {{ const [, p, q] = {T}.G.S.players; return Math.hypot(p.x - q.x, p.y - q.y) > 0.5; }})()"), True)
+        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1], q = S.players[2]; S.pot.state = 'held'; S.pot.holder = 'p1'; S.pot.born = S.t; p.holdT = S.t - 2; p.x = -0.1; p.y = q.y = -1.8; q.x = 0.15; p.z = q.z = 0; }})()")
+        await tv.wait_for_function(f"{T}.G.S.pot.holder === 'p2'", timeout=30000); await tv.wait_for_timeout(1500); check("닿아서 넘김", True, True); check("서로 튕겨 나감", await tv.evaluate(f"(() => {{ const [, p, q] = {T}.G.S.players; return p.alive && q.alive && Math.hypot(p.x - q.x, p.y - q.y) > 2; }})()"), True)
         # 끊김: 컴퓨터가 대신 → 다시 들어오면 이어서
         await ph[2].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(2)", timeout=60000); await drop_out(tv, ph[0]); d = await me(2); await tv.wait_for_function(f"Math.hypot({T}.G.S.players[2].x - {d[0]}, {T}.G.S.players[2].y - {d[1]}) > 0.25", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
         await ph[2].goto(url); await ph[2].wait_for_function("document.querySelector('.mn.play')", timeout=40000); check("다시 들어오면 조작 화면", await tv.evaluate("window.__room.linked(2)"), True)
