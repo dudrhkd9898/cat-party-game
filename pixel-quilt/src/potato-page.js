@@ -1,4 +1,4 @@
 // 뜨거운 군고구마 단독 페이지: 말판에서 할 때와 같은 화면과 조작으로 혼자 해 보기, ?watch=1 바로 구경 (solo-page.js)
 import { soloPage } from './solo-page.js';
 import { runPotatoGame } from './potato-game.js';
-soloPage({ game: 'potato', run: runPotatoGame, classic: true, how: ['고구마는 언제 터질지 몰라요. 들고 있으면 다른 고양이에게 닿아서 넘겨요.', '받은 뒤 발밑의 고리가 다 차야 넘길 수 있어요.', '닿으면 서로 튕겨요. 버튼을 누르면 돌진해요.'], keys: '방향키로 움직이고 스페이스로 돌진해요' });
+soloPage({ game: 'potato', run: runPotatoGame, classic: true, how: ['고구마는 언제 터질지 몰라요. 들고 있으면 다른 고양이에게 닿아서 넘겨요.', '받은 뒤 발밑의 고리가 다 차야 넘길 수 있어요.', '닿으면 서로 튕겨요. 점프로 언덕 위까지 올라갈 수 있어요.'], keys: '방향키로 움직이고 스페이스로 점프해요' });

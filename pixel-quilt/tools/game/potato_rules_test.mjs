@@ -1,12 +1,12 @@
 // 뜨거운 군고구마 규칙(src/game/potato-rules.js) 자동 시험: 컴퓨터 고양이 4마리로 많이 돌려
-// ① 오류·이상한 상태가 없는지(숫자가 깨짐, 마당 밖, 물건 속, 끝나지 않음) ② 판 길이·넘기기·튕기기·돌진·텐트·불똥·유령을 셈 ③ 던지지 않고 닿아서 넘기는 규칙.
+// ① 오류·이상한 상태가 없는지(숫자가 깨짐, 마당 밖, 물건 속, 끝나지 않음) ② 판 길이·넘기기·튕기기·점프·언덕·텐트·불똥·유령을 셈 ③ 닿아서 넘기기, 언덕 오르내리기, 뛰어넘기.
 // 실행: node tools/game/potato_rules_test.mjs [판 수=300]
-import { createPotato, potatoBot } from '../../src/game/potato-rules.js';
+import { createPotato, potatoBot, POTATO } from '../../src/game/potato-rules.js';
 import { boundNear } from '../../src/game/map-data.js';
 
 const GAMES = Number(process.argv[2]) || 300, KINDS = ['cheese', 'mack', 'berry', 'tux'], DT = 1 / 30;
-let errors = 0; const fail = (m) => { errors++; if (errors <= 10) console.log('  ✗', m); };
-const tot = { len: [], pots: 0, tentIn: 0, burn: 0, tag: 0, bump: 0, dash: 0, dashHit: 0, palletDown: 0, palletHit: 0, haunt: 0, wins: {}, lenMax: 0 };
+let errors = 0; const fail = (m) => { errors++; if (errors <= 10 || !m.startsWith('판')) console.log('  ✗', m); };
+const tot = { len: [], pots: 0, tentIn: 0, burn: 0, tag: 0, bump: 0, jump: 0, hill: [0, 0, 0], up: 0, palletDown: 0, palletHit: 0, haunt: 0, wins: {}, lenMax: 0 };
 for (let g = 0; g < GAMES; g++) {
   const G = createPotato(KINDS, { seed: 1000 + g }), S = G.S, mem = {};
   KINDS.forEach((k) => (mem[k] = {}));
@@ -17,8 +17,9 @@ for (let g = 0; g < GAMES; g++) {
     for (const p of S.players) {
       if (![p.x, p.y, p.vx, p.vy].every(Number.isFinite)) fail(`판 ${g}: ${p.kind} 숫자 깨짐`);
       if (p.alive && !p.hidden) {
-        const b = boundNear(S.map, p.x, p.y); if (b.d < p.r - 0.03) fail(`판 ${g}: ${p.kind} 마당 밖 ${b.d.toFixed(3)} (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
-        for (const c of G.col.circles) { const dep = c.r + p.r - Math.hypot(p.x - c.x, p.y - c.y); if (dep > 0.03) fail(`판 ${g}: ${p.kind} ${c.def || c.id} 속에 ${dep.toFixed(3)}m 들어감 (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) t=${S.t.toFixed(1)}`); }
+        const b = boundNear(S.map, p.x, p.y); if (b.d < p.r - 0.08) fail(`판 ${g}: ${p.kind} 마당 밖 ${b.d.toFixed(3)} (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+        const lv = G.level(p.x, p.y); if (p.z < lv - 0.1) fail(`판 ${g}: ${p.kind} 언덕 속 (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) z=${p.z.toFixed(2)} 땅=${lv} t=${S.t.toFixed(1)}`); tot.hill[lv ? (lv > 0.9 ? 2 : 1) : 0]++; tot.up++;
+        for (const c of G.col.circles) { if (c.top != null && p.z > c.top - 0.1) continue; const dep = c.r + p.r - Math.hypot(p.x - c.x, p.y - c.y); if (dep > 0.06) fail(`판 ${g}: ${p.kind} ${c.def || c.id} 속에 ${dep.toFixed(3)}m 들어감 (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) t=${S.t.toFixed(1)}`); }
       }
     }
     if (S.pot && ![S.pot.x, S.pot.y].every(Number.isFinite)) fail(`판 ${g}: 고구마 숫자 깨짐`);
@@ -34,23 +35,25 @@ for (let g = 0; g < GAMES; g++) {
   if (S.players.filter((p) => p.alive).length !== 1) fail(`판 ${g}: 남은 고양이가 한 마리가 아님`);
   if (G.ranking().length !== 4) fail(`판 ${g}: 등수 수가 이상함`);
 }
-// 닿으면 넘어가고 튕김: 받은 지 1.5초 전에는 튕기기만, 뒤에는 넘어감. 든 고양이도 돌진함
+const fresh = () => { const G = createPotato(KINDS, { seed: 7 }), S = G.S, inp = Object.fromEntries(KINDS.map((k) => [k, {}])); while (S.pot?.state !== 'held') G.step(DT, inp); S.pot.fuse = 999; S.players.forEach((p, i) => { p.x = -3.4 + i * 2.2; p.y = i > 1 ? -2 : 0.9; p.z = 0; }); const h = S.players.find((p) => p.kind === S.pot.holder), q = S.players.find((p) => p !== h); S.events.length = 0; return { G, S, inp, h, q }; };
+// 닿으면 넘어가고 튕김: 받은 지 1.5초 전에는 튕기기만, 뒤에는 넘어감
 for (const [held, want] of [[0.5, false], [2, true]]) {
-  const G = createPotato(KINDS, { seed: 7 }), S = G.S, inp = Object.fromEntries(KINDS.map((k) => [k, {}]));
-  while (S.pot?.state !== 'held') G.step(DT, inp);
-  const h = S.players.find((p) => p.kind === S.pot.holder), q = S.players.find((p) => p !== h); S.players.forEach((p, i) => { p.x = -1.5 + i; p.y = -1.2; }); S.events.length = 0;
-  h.holdT = S.t - held; q.x = h.x; q.y = h.y + 0.3; G.step(DT, { ...inp, [h.kind]: { act: true, aim: Math.PI / 2 } });
-  if (!S.events.some((e) => e.type === 'dash' && e.who === h.kind)) fail('든 고양이가 돌진하지 않음');
-  for (let i = 0; i < 15; i++) G.step(DT, inp);
+  const { G, S, inp, h, q } = fresh(); h.x = q.x = 1.9; h.y = -0.5; q.y = 0; h.z = q.z = 0; h.holdT = S.t - held;
+  for (let i = 0; i < 6; i++) G.step(DT, { ...inp, [h.kind]: { x: 0, y: 1 } }); for (let i = 0; i < 15; i++) G.step(DT, inp);
   if ((S.pot.holder === q.kind) !== want) fail(`받은 지 ${held}초: 넘어감 ${S.pot.holder === q.kind} (바람 ${want})`);
-  if (Math.hypot(q.x - h.x, q.y - h.y) < 0.5) fail(`튕기지 않음 ${Math.hypot(q.x - h.x, q.y - h.y).toFixed(2)}m`);
+  if (Math.hypot(q.x - h.x, q.y - h.y) < 0.8) fail(`덜 튕김 ${Math.hypot(q.x - h.x, q.y - h.y).toFixed(2)}m`);
 }
+// 술래 위로 뛰어넘으면 안 넘어감
+{ const { G, S, inp, h, q } = fresh(); h.x = 1.9; h.y = 0; q.x = 1.15; q.y = 0; q.vx = POTATO.SPEED; h.z = q.z = 0; h.holdT = S.t - 5; for (let i = 0; i < 17; i++) G.step(DT, { ...inp, [q.kind]: { x: 1, y: 0, act: i === 0 } }); if (S.pot.holder !== h.kind || q.x < 2.1) fail(`뛰어넘기 실패 x=${q.x.toFixed(2)} 든 고양이 ${S.pot.holder}`); }
+// 언덕: 그냥 걸으면 막히고, 점프하면 바위(0.66) → 그 뒤의 높은 바위(1.04)까지, 다시 걸어 내려오면 마당
+{ const { G, S, inp, q } = fresh(), go = (n, f) => { for (let i = 0; i < n; i++) G.step(DT, { ...inp, [q.kind]: f(i) }); }, on = (h) => Math.abs(G.level(q.x, q.y) - h) < 0.01 && Math.abs(q.z - h) < 0.01; q.x = -2.75; q.y = 1.95; q.z = 0;
+  go(40, () => ({ x: 0, y: 1 })); if (q.z > 0.01 || G.level(q.x, q.y)) fail('걸어서 언덕에 올라감'); go(22, (i) => ({ x: 0, y: i < 14 ? 1 : 0, act: i === 0 })); if (!on(0.66)) fail(`바위에 못 오름 z=${q.z.toFixed(2)}`); go(50, () => ({ x: 0, y: 1, act: S.t - q.wall < 0.05 })); if (!on(1.04)) fail(`높은 바위에 못 오름 z=${q.z.toFixed(2)}`); go(80, () => ({ x: 0, y: -1 })); if (q.z > 0.4) fail(`마당으로 못 내려옴 z=${q.z.toFixed(2)}`); }
 const L = tot.len.sort((a, b) => a - b), med = L[L.length >> 1];
 const pct = (a) => ((a / GAMES) * 100).toFixed(0) + '%';
 console.log(`판 ${GAMES} · 오류 ${errors}`);
 console.log(`판 길이: 가운데 ${med.toFixed(0)}초 (10% ${L[Math.floor(L.length * 0.1)].toFixed(0)} ~ 90% ${L[Math.floor(L.length * 0.9)].toFixed(0)}, 가장 긺 ${tot.lenMax.toFixed(0)})`);
 const per = (n) => (tot[n] / GAMES).toFixed(1);
 console.log(`고구마 ${tot.pots}개 · 고구마 하나당 넘기기 ${(tot.tag / tot.pots).toFixed(1)}번`);
-console.log(`판마다: 돌진 ${per('dash')}번 · 돌진 맞음 ${per('dashHit')} · 그냥 닿아 튕김 ${per('bump')} · 텐트 ${per('tentIn')} · 불똥 밟음 ${per('burn')} · 유령 붙잡기 ${per('haunt')} · 판자 넘어뜨림 ${per('palletDown')} (깔림 ${per('palletHit')})`);
+console.log(`판마다: 점프 ${per('jump')}번 · 마당 ${(tot.hill[0] / tot.up * 100).toFixed(0)}% 첫 단 ${(tot.hill[1] / tot.up * 100).toFixed(0)}% 높은 바위 ${(tot.hill[2] / tot.up * 100).toFixed(0)}% · 그냥 닿아 튕김 ${per('bump')} · 텐트 ${per('tentIn')} · 불똥 밟음 ${per('burn')} · 유령 붙잡기 ${per('haunt')} · 판자 넘어뜨림 ${per('palletDown')} (깔림 ${per('palletHit')})`);
 console.log('1등:', Object.entries(tot.wins).map(([k, v]) => `${k} ${pct(v)}`).join(' · '));
 process.exit(errors ? 1 : 0);

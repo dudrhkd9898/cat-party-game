@@ -41,11 +41,12 @@ async def main():
         await ph[0].evaluate("(async () => { Element.prototype.requestFullscreen = null; await document.exitFullscreen(); })()"); await ph[0].wait_for_timeout(400); await ph[0].set_viewport_size({"width": 760, "height": 390}); await ph[0].wait_for_timeout(300); await ph[0].screenshot(path=str(OUT / "pad_mini_wide.png")); box = await ph[0].locator(".mn .stick").bounding_box(); cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2; a = await me(0)
         await ph[0].mouse.move(cx, cy); await ph[0].mouse.down(); await ph[0].mouse.move(cx + 70, cy); await tv.wait_for_function(f"{T}.G.S.players[0].x > {a[0] + 0.25}", timeout=60000); check("가로로 눕히면 그대로", True, True)
         await ph[0].mouse.up(); await tv.wait_for_timeout(1500); s0 = await me(0); await tv.wait_for_timeout(1500); s1 = await me(0); check("손을 떼면 멈춤", abs(s1[0] - s0[0]) < 0.05, True)
-        # 버튼: 고구마를 든 2P 가 돌진해서 3P 에게 넘김, 둘 다 튕겨 나감
+        # 버튼 = 점프, 고구마를 든 2P 가 3P 에게 닿으면 넘어가고 둘 다 튕겨 나감
         await tv.wait_for_function(f"{T}.G.S.pot", timeout=60000)
-        await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '돌진'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_dash.png"))
-        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1], q = S.players[2]; S.pot.state = 'held'; S.pot.holder = 'p1'; S.pot.born = S.t; p.holdT = S.t - 2; p.x = 1.2; p.y = q.y = -1.1; q.x = 1.75; p.face = 0; p.dashCd = 0; }})()"); await ph[1].locator(".mn .one").dispatch_event("pointerdown")
-        await tv.wait_for_function(f"{T}.G.S.pot.holder === 'p2'", timeout=30000); await tv.wait_for_timeout(1500); check("든 채 돌진해서 넘김", True, True); check("서로 튕겨 나감", await tv.evaluate(f"(() => {{ const [, p, q] = {T}.G.S.players; return Math.hypot(p.x - q.x, p.y - q.y) > 0.5; }})()"), True)
+        await ph[1].wait_for_function("document.querySelector('.mn .one').textContent === '점프'", timeout=60000); await ph[1].screenshot(path=str(OUT / "pad_mini_jump.png"))
+        await tv.evaluate(f"(() => {{ const p = {T}.G.S.players[1]; window.__top = 0; setInterval(() => {{ window.__top = Math.max(window.__top, p.z); }}, 10); }})()"); await ph[1].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function("window.__top > 0.4", timeout=30000); check("버튼으로 점프", True, True); await ph[1].locator(".mn .one").dispatch_event("pointerup"); await tv.wait_for_function(f"!{T}.G.S.players[1].air", timeout=30000)
+        await tv.evaluate(f"(() => {{ const S = {T}.G.S, p = S.players[1], q = S.players[2]; S.pot.state = 'held'; S.pot.holder = 'p1'; S.pot.born = S.t; p.holdT = S.t - 2; p.x = -1.6; p.y = q.y = 0.4; q.x = -1.35; p.z = q.z = 0; }})()")
+        await tv.wait_for_function(f"{T}.G.S.pot.holder === 'p2'", timeout=30000); await tv.wait_for_timeout(1500); check("닿아서 넘김", True, True); check("서로 튕겨 나감", await tv.evaluate(f"(() => {{ const [, p, q] = {T}.G.S.players; return Math.hypot(p.x - q.x, p.y - q.y) > 0.5; }})()"), True)
         # 끊김: 컴퓨터가 대신 → 다시 들어오면 이어서
         await ph[2].goto("about:blank"); await tv.wait_for_function("!window.__room.linked(2)", timeout=60000); await drop_out(tv, ph[0]); d = await me(2); await tv.wait_for_function(f"Math.hypot({T}.G.S.players[2].x - {d[0]}, {T}.G.S.players[2].y - {d[1]}) > 0.25", timeout=90000); check("끊기면 컴퓨터가 대신", True, True)
         await ph[2].goto(url); await ph[2].wait_for_function("document.querySelector('.mn.play')", timeout=40000); check("다시 들어오면 조작 화면", await tv.evaluate("window.__room.linked(2)"), True)
@@ -54,7 +55,8 @@ async def main():
         await tv.wait_for_function(f"{T}.phase === 'end'", timeout=400000); rank = await tv.evaluate(f"{T}.G.ranking().filter((k) => k[0] === 'p').join()"); await tv.wait_for_timeout(800); check("끝나면 장작 소리도 꺼짐", await tv.evaluate("window.__sfx.loops.includes('loop-fire')"), False); await tv.screenshot(path=str(OUT / "mini_end.png"))
         await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000)
         check("사람끼리 등수", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.kind).join()"), rank); check("체력", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.stam)"), [10, 9, 8])
-        await ph[0].wait_for_function("document.querySelector('#pad h2')?.offsetParent", timeout=30000); await ph[0].screenshot(path=str(OUT / "pad_mini_after.png")); check("휴대폰은 말판 화면으로", True, True)
+        # 꼴찌면 상자 화면(.th)이 먼저 나옴
+        await ph[0].wait_for_function("[...document.querySelectorAll('#pad h2, #pad .th')].some((e) => e.offsetParent)", timeout=30000); await ph[0].screenshot(path=str(OUT / "pad_mini_after.png")); check("휴대폰은 말판 화면으로", True, True)
         print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}"); await b.close(); return not bad and not errs
 async def raft():
     """바다 뗏목: 휴대폰 2대. 버튼 둘(점프, 밀치기)·위로 휘두르기 = 점프·빠지면 물귀신 버튼 하나·사람끼리 등수"""
@@ -84,7 +86,7 @@ async def raft():
         await tv.evaluate(f"(() => {{ {P}[1].ghostCd = 0; }})()"); await ph[1].locator(".mn .one").dispatch_event("pointerdown"); await tv.wait_for_function(f"{T}.G.S.ripples.length > 0", timeout=30000); check("물귀신이 물결을 일으킴", True, True)
         await tv.evaluate(f"(() => {{ clearInterval(window.__iv); const S = {T}.G.S; S.dur = S.t + 0.2; }})()"); await tv.wait_for_function(f"{T}.phase === 'end'", timeout=60000); await tv.wait_for_timeout(600); await tv.screenshot(path=str(OUT / "raft_end.png"))
         await tv.wait_for_function("!document.getElementById('mini').firstChild && window.__board.g.S.players.every((p) => p.rank)", timeout=60000); check("사람끼리 등수와 체력", await tv.evaluate("[...window.__board.g.S.players].sort((a, b) => a.rank - b.rank).map((p) => p.kind + p.stam).join()"), "p010,p19")
-        await ph[0].wait_for_function("document.querySelector('#pad h2')?.offsetParent", timeout=30000); check("휴대폰은 말판 화면으로", True, True)
+        await ph[0].wait_for_function("[...document.querySelectorAll('#pad h2, #pad .th')].some((e) => e.offsetParent)", timeout=30000); check("휴대폰은 말판 화면으로", True, True)
         print("errors", errs); print("모두 통과" if not bad and not errs else f"실패 {bad}"); await b.close(); return not bad and not errs
 ARGS = ["--disable-features=WebRtcHideLocalIpsWithMdns", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 async def team(game):

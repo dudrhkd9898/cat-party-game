@@ -1,14 +1,15 @@
 // 개인전 미니게임 "뜨거운 군고구마" 규칙 (화면과 따로) — 5판 2026-12-19 (기획서 9장, 2026-12-18 사용자 결정 반영)
 // 좌표는 마당 가운데 기준 m (x 오른쪽, y 뒤쪽 = 화면 위쪽).
 // - 새 군고구마는 모닥불에서 펑 튀어나와 무작위 한 마리 머리 위로(0.9초, 그동안 시간 안 감). 8~15초(안 보임) 뒤 펑! 그때 들고 있던 고양이 탈락.
-// - (2026-12-27 사용자) **던지기 없음.** 고구마는 몸이 닿으면 넘어간다(받은 뒤 1.5초가 지나야 넘길 수 있음). 던지기에 딸린 규칙(빗나감, 옆에 있으면 같이 펑)도 없음.
-// - 냥! = 앞으로 돌진. 고구마를 든 고양이도 함. 들고 있는 고양이가 조금 더 빠름(1.25 대 1.15 m/s).
-// - 닿으면 두 고양이가 서로 튕겨 나감(BUMP_V, 넘길 때는 더 세게 PASS_V, 돌진에 맞은 고양이는 PUSH_V 로 밀리고 잠깐 못 움직임). 움직임은 바로 됨.
+// - (2026-12-27 사용자) **던지기도 돌진도 없음.** 고구마는 몸이 닿으면 넘어간다(받은 뒤 1.5초가 지나야 넘길 수 있음). 들고 있는 고양이가 조금 더 빠름.
+// - 닿으면 두 고양이가 서로 튕겨 나감(BUMP_V, 넘길 때는 더 세게 PASS_V). 움직임은 바로 됨.
+// - (2026-12-27 사용자) **언덕 두 단과 점프.** 단(맵 tiers)의 앞 벽은 막히고, 점프하면 한 단씩 올라섬. 내려올 때는 그냥 걸어 떨어짐. 그루터기·바위·통나무 의자·쓰러진 판자(top 이 있는 물건)도 점프로 올라서거나 넘음.
+//   높이가 TOUCH_Z 넘게 다르면 닿지 않음: 점프로 술래를 뛰어넘을 수 있음.
 // - 탈락한 고양이는 **유령**: 마당을 떠다니며 냥!으로 앞의 고양이를 1초 붙잡아 느리게(5초에 한 번). 고구마는 못 받음.
 // - 텐트 두 개(맵에 있으면): 문 앞에 1초 서 있으면 들어가서 반대쪽 텐트로 튀어나옴.
 // - 판 중간 사건: 약 20초에 바람이 불어 장작이 모닥불로 쓰러지고 불길이 커짐(모닥불 둘레 막힘이 넓어짐).
 //   그 뒤 몇 초마다 불똥이 튀어 바닥에 떨어지고, 밟으면 불똥은 사라지고 1초 화들짝(못 움직임).
-// - (2026-12-19) 판자 2곳(데바데처럼): 고구마를 안 든 고양이가 옆을 지나며 냥! 하면 쓰러져 길을 막음.
+// - (2026-12-19) 판자 2곳(데바데처럼): 고구마를 안 든 고양이가 옆에서 누르면(점프 버튼이 그 자리에서만 바뀜) 쓰러져 길을 막음.
 //   쓰러질 때 밑에 있던 고양이는 1.2초 화들짝, 8초 뒤 다시 세워짐.
 // - 시간 제한 없음: 마지막 한 마리가 남을 때까지. 등수 = 늦게 탈락할수록 높음.
 import { makeRng } from './board-rules.js';
@@ -16,19 +17,18 @@ import { defaultPotatoMap, normalizeMap, collidersOf, pushOut, freeSpot, boundNe
 import { CAMP } from './camp-layout.js';
 
 export const POTATO = {
-  R: 0.12,
-  SPEED: 1.15, HOLD_SPEED: 1.25, ACCEL: 10, FRICTION: 6,
+  R: 0.18,                                                     // 2026-12-27 사용자: 고양이와 물건 크기를 같은 비율로 1.5배. 아래 거리들도 함께 1.5배
+  SPEED: 2.3, HOLD_SPEED: 2.5, ACCEL: 10, FRICTION: 6,
   FUSE_MIN: 11, FUSE_MAX: 18, HOLD_MIN: 1.5,                   // HOLD_MIN = 받은 뒤 못 넘기는 시간
-  DASH_T: 0.35, DASH_CD: 2.0, DASH_SPEED: 2.7,
-  PUSH_V: 2.16, PUSH_STUN: 0.35,          // 돌진에 맞으면 밀림(2026-12-25 사용자: 조금 더, 1.8 → 2.16)
-  BUMP_V: 1.5, PASS_V: 2.3, BUMP_CD: 0.25,                     // 닿으면 서로 튕김, 고구마가 넘어갈 때는 더 세게. BUMP_CD = 같은 둘이 다시 튕기기까지
-  GHOST_SPEED: 1.1, GHOST_R: 0.45, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
-  TENT_WAIT: 1.0, TENT_R: 0.25, TENT_GO: 0.35, TENT_OUT: 0.3,
-  WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.35, FIRE_R1: 0.48, FIRE_SIZE: 2.65, RACK_GONE: 0.45,
-  SPARK_GAP0: 2.2, SPARK_GAP1: 3.8, SPARK_WIND: 0.8, SPARK_FLY: 0.8, SPARK_LIFE: 9, SPARK_MAX: 5, SPARK_D0: 0.85, SPARK_D1: 2.4, SPARK_R: 0.07, BURN_T: 1.0,
+  JUMP_V: 5.55, GRAV: 17.9, STEP: 0.09, TOUCH_Z: 0.36,          // 점프 꼭대기 0.86m · 떠 있는 시간 0.62초. STEP = 걸어서 올라가는 턱, TOUCH_Z = 서로 닿는 높이 차이
+  BUMP_V: 3.0, PASS_V: 4.6, BUMP_CD: 0.25,                     // 닿으면 서로 튕김, 고구마가 넘어갈 때는 더 세게(2026-12-27 사용자: 2배). BUMP_CD = 같은 둘이 다시 튕기기까지
+  GHOST_SPEED: 2.2, GHOST_R: 0.67, GHOST_CONE: 1.2, GHOST_CD: 5.0, GHOST_SLOW_T: 1.0, GHOST_SLOW: 0.35,
+  TENT_WAIT: 1.0, TENT_R: 0.37, TENT_GO: 0.35, TENT_OUT: 0.45,
+  WIND_T: 19.2, COLLAPSE_T: 20.0, FIRE_GROW_T: 0.35, FIRE_R1: 0.72, FIRE_SIZE: 2.65, RACK_GONE: 0.45,
+  SPARK_GAP0: 2.2, SPARK_GAP1: 3.8, SPARK_WIND: 0.8, SPARK_FLY: 0.8, SPARK_LIFE: 9, SPARK_MAX: 5, SPARK_D0: 1.1, SPARK_D1: 2.6, SPARK_R: 0.1, BURN_T: 1.0,
   GAP: 1.6, SPAWN_T: 0.9,
-  TAG_R: 0.03,                                                  // 닿았다고 보는 거리: 반지름 합 + 이만큼
-  PALLET_R: 0.5, PALLET_HY: 0.07, PALLET_DOWN: 8.0, PALLET_STUN: 1.2, PALLET_FALL: 0.25,
+  TAG_R: 0.045,                                                 // 닿았다고 보는 거리: 반지름 합 + 이만큼
+  PALLET_R: 0.75, PALLET_HY: 0.1, PALLET_DOWN: 8.0, PALLET_STUN: 1.2, PALLET_FALL: 0.25,
 };
 
 /** 바닷가 언덕 캠프 맵(규칙용): tools/maps/make_camp.py 가 쓴 자리 값으로 만듦 */
@@ -39,7 +39,7 @@ export function campMap() {
     w: Math.max(Math.abs(x0), Math.abs(x1)) * 2 + 0.2, h: Math.max(Math.abs(y0), Math.abs(y1)) * 2 + 0.2,
     env: { ground: 'd', fence: false, bg: '#e9c2b2', light: 'dusk', grassEdge: false },
     bound: CAMP.bound, extra: { circles: CAMP.circles, boxes: CAMP.boxes }, tents: CAMP.tents,
-    pallets: CAMP.pallets || [],
+    pallets: CAMP.pallets || [], tiers: CAMP.tiers || [],
     objects: [{ id: 'fire', def: 'fire', x: CAMP.fire.x, y: CAMP.fire.y, s: (CAMP.fire.r * 2) / 0.52 }],
   });
 }
@@ -50,14 +50,28 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
   const fo = M.objects.find((o) => o.def === 'fire'), FIRE = fo ? { x: fo.x, y: fo.y } : { x: 0, y: 0 };
   const fireC = col.circles.find((c) => c.def === 'fire'), FIRE_R0 = fireC ? fireC.r : 0;
   const TENTS = M.tents || [];
+  // 언덕: 그 자리의 땅 높이. solid(z) = 높이 z 에 있는 고양이를 막는 물건만, 단의 벽은 pushTiers
+  const TIERS = (M.tiers || []).map((t) => ({ h: t.h, bound: t.poly })), level = (x, y) => TIERS.reduce((h, t) => (boundNear(t, x, y).d >= 0 ? Math.max(h, t.h) : h), 0);
+  const low = (o, z) => o.top != null && o.top <= z + POTATO.STEP, solid = (z, soft) => ({ circles: col.circles.filter((o) => (o.top != null) === soft && !low(o, z)), boxes: col.boxes.filter((o) => (o.top != null) === soft && !low(o, z)), segs: soft ? [] : col.segs });      // soft = 점프로 올라설 수 있는 것
+  const inBox = (b, x, y, m = 0) => { const c = Math.cos(b.rot), s = Math.sin(b.rot); return Math.abs((x - b.x) * c + (y - b.y) * s) < b.hx + m && Math.abs(-(x - b.x) * s + (y - b.y) * c) < b.hy + m; };
+  /** 높이 z 에서 발이 닿는 바닥: 땅이나, 그 위에 올라선 물건 */
+  function floor(x, y, z) {
+    let h = level(x, y); for (const o of col.circles) if (low(o, z) && Math.hypot(x - o.x, y - o.y) < o.r + 0.05) h = Math.max(h, o.top); for (const b of col.boxes) if (low(b, z) && inBox(b, x, y, 0.05)) h = Math.max(h, b.top);
+    for (const b of pallets) if (b.state === 'down' && b.top <= z + POTATO.STEP && inBox(b, x, y, 0.05)) h = Math.max(h, b.top); return h;
+  }
+  /** 단의 벽: 아직 그 높이가 아니면 앞 모서리 밖에 머묾 */
+  function pushTiers(p, r) { let hit = null; for (const t of TIERS) { if (t.h <= p.z + POTATO.STEP) continue; const b = boundNear(t, p.x, p.y); if (b.d > -r) { p.x = b.qx - b.nx * r; p.y = b.qy - b.ny * r; hit = [-b.nx, -b.ny]; } } return hit; }
+  const FREE = M.bound ? { ...M, bound: null, w: 99, h: 99 } : M;      // 물건만 볼 때: 마당 끝에 닿은 것은 점프로 넘을 것이 아님
+  /** 벽과 물건 밖으로. 막혔으면 막은 면의 방향. p.wall = 점프로 넘을 수 있는 것에 막힌 때(컴퓨터 고양이가 봄) */
+  function collide(p) { const t = pushTiers(p, p.r), a = pushOut(FREE, solid(p.z, true), p, p.r) || pushPallets(p, p.r), h = pushOut(M, solid(p.z, false), p, p.r, { water: true }); if (t && (a || h)) pushTiers(p, p.r); if (t || a) p.wall = S.t; return h || a || t; }
   // 판자: state 'up'(세워 둠) | 'down'(쓰러져 길을 막음)
   const PALLETS = (map ? map.pallets : campMap().pallets || []) || [];
-  const pallets = PALLETS.map((q, i) => ({ i, x: q.x, y: q.y, rot: q.rot, hx: q.len / 2 + 0.04, hy: POTATO.PALLET_HY, state: 'up', at: -9 }));
+  const pallets = PALLETS.map((q, i) => ({ i, x: q.x, y: q.y, rot: q.rot, hx: q.len / 2 + 0.06, hy: POTATO.PALLET_HY, top: level(q.x, q.y) + 0.4, state: 'up', at: -9 }));
   /** 쓰러진 판자 밖으로 밀어냄 */
   function pushPallets(p, r) {
     let hit = null;
     for (const b of pallets) {
-      if (b.state !== 'down' || S.t - b.at < POTATO.PALLET_FALL) continue;
+      if (b.state !== 'down' || S.t - b.at < POTATO.PALLET_FALL || b.top <= p.z + POTATO.STEP) continue;
       const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = (p.x - b.x) * c + (p.y - b.y) * s, ly = -(p.x - b.x) * s + (p.y - b.y) * c;
       const qx = Math.max(-b.hx, Math.min(b.hx, lx)), qy = Math.max(-b.hy, Math.min(b.hy, ly));
       let dx = lx - qx, dy = ly - qy, d = Math.hypot(dx, dy);
@@ -68,15 +82,16 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     }
     return hit;
   }
-  const start = [];
+  const clear = (x, y) => !TIERS.length || (level(x, y) === 0 && !pushTiers({ x, y, z: 0 }, 0.25)), start = [];
   for (let i = 0; i < kinds.length; i++) {
     let sp;
-    for (let k = 0; k < 60; k++) { sp = freeSpot(M, col, rng, 0.25); if (start.every((q) => Math.hypot(q[0] - sp[0], q[1] - sp[1]) > 0.8) && Math.hypot(sp[0] - FIRE.x, sp[1] - FIRE.y) > 0.9) break; }
+    for (let k = 0; k < 60; k++) { sp = freeSpot(M, col, rng, 0.25); if (start.every((q) => Math.hypot(q[0] - sp[0], q[1] - sp[1]) > 1.2) && Math.hypot(sp[0] - FIRE.x, sp[1] - FIRE.y) > 1.2 && clear(...sp)) break; }
     start.push(sp);
   }
   const players = kinds.map((k, i) => ({ kind: k, r: POTATO.R, x: start[i][0], y: start[i][1], vx: 0, vy: 0, kx: 0, ky: 0,
     face: Math.atan2(FIRE.y - start[i][1], FIRE.x - start[i][0]),
-    alive: true, ghost: false, out: -1, dashT: -9, dashCd: 0, dashHit: null, stun: 0, burnT: -9, slowUntil: -9, holdT: -9,
+    z: 0, vz: 0, air: false, wall: -9,
+    alive: true, ghost: false, out: -1, stun: 0, burnT: -9, slowUntil: -9, holdT: -9,
     ghostCd: 0, tentWait: 0, tentAt: -1, tent: null, hidden: false, gives: 0, catches: 0, held: 0 }));
   // 고구마: state = 'spawn' | 'held'
   const S = { t: 0, players, events: [], over: false, outOrder: [], pot: null, nextPotAt: 1.0, n: 0, map: M, fire: FIRE, fireR: FIRE_R0, fireR0: FIRE_R0,
@@ -94,21 +109,21 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
   }
   /** from 이 들고 있던 고구마가 p 에게 넘어감 */
   function pass(from, p) {
-    S.pot.holder = p.kind; p.holdT = S.t; p.catches++; from.gives++; from.dashT = -9;
-    ev({ type: 'tag', who: from.kind, target: p.kind, x: (p.x + from.x) / 2, y: (p.y + from.y) / 2 });
+    S.pot.holder = p.kind; p.holdT = S.t; p.catches++; from.gives++;
+    ev({ type: 'tag', who: from.kind, target: p.kind, x: (p.x + from.x) / 2, y: (p.y + from.y) / 2, z: (p.z + from.z) / 2 });
   }
   const bumped = new Map();
-  /** 닿은 두 고양이를 서로 반대쪽으로 튕김(a 는 va, b 는 vb). 서로 다가오던 속도는 지움. 방금 튕긴 둘이면 false */
-  function bounce(a, b, va, vb) {
+  /** 닿은 두 고양이를 서로 반대쪽으로 튕김. 서로 다가오던 속도는 지움. 방금 튕긴 둘이면 false */
+  function bounce(a, b, v) {
     const key = a.kind + b.kind; if (S.t - (bumped.get(key) ?? -9) < POTATO.BUMP_CD) return false; bumped.set(key, S.t);
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
-    for (const [p, s, v] of [[a, -1, va], [b, 1, vb]]) { const w = Math.min(0, (p.vx * nx + p.vy * ny) * s); p.vx -= w * nx * s; p.vy -= w * ny * s; p.kx += nx * s * v; p.ky += ny * s * v; }
+    for (const [p, s] of [[a, -1], [b, 1]]) { const w = Math.min(0, (p.vx * nx + p.vy * ny) * s); p.vx -= w * nx * s; p.vy -= w * ny * s; p.kx += nx * s * v; p.ky += ny * s * v; }
     return true;
   }
   function die(victim) {
     victim.alive = false; victim.ghost = true; victim.out = S.t; victim.stun = 0; victim.hidden = false; victim.tent = null;
     S.outOrder.push(victim.kind);
-    ev({ type: 'boom', who: victim.kind, x: S.pot ? S.pot.x : victim.x, y: S.pot ? S.pot.y : victim.y });
+    ev({ type: 'boom', who: victim.kind, x: S.pot ? S.pot.x : victim.x, y: S.pot ? S.pot.y : victim.y, z: victim.z });
     S.pot = null; S.nextPotAt = S.t + POTATO.GAP;
     if (alive().length <= 1) { S.over = true; ev({ type: 'over', winner: alive()[0]?.kind }); }
   }
@@ -116,12 +131,12 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     for (let i = 0; i < 40; i++) {
       const a = rng() * Math.PI * 2, d = POTATO.SPARK_D0 + rng() * (POTATO.SPARK_D1 - POTATO.SPARK_D0);
       const x = FIRE.x + Math.cos(a) * d, y = FIRE.y + Math.sin(a) * d, q = { x, y };
-      if (!pushOut(M, col, q, 0.1, { water: true })) return [x, y];
+      if (!pushOut(M, col, q, 0.1, { water: true }) && clear(x, y)) return [x, y];
     }
     return null;
   }
 
-  /** inputs[kind] = {x, y, act(누른 순간: 돌진·판자·유령 붙잡기), aim(보는 방향, 컴퓨터용)} */
+  /** inputs[kind] = {x, y, act(누른 순간: 점프·판자·유령 붙잡기), aim(보는 방향, 컴퓨터용)} */
   function step(dt, inputs) {
     if (S.over) return;
     S.t += dt;
@@ -153,14 +168,14 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
       const inp = inputs[p.kind] || {};
       if (p.ghost) { stepGhost(p, inp, dt); continue; }
       if (!p.alive) continue;
-      p.dashCd = Math.max(0, p.dashCd - dt); p.stun = Math.max(0, p.stun - dt);
+      p.stun = Math.max(0, p.stun - dt);
       // 텐트 안을 지나는 중: 잠깐 안 보이고, 반대쪽 텐트 문 앞으로 튀어나옴
       if (p.tent) {
         if (S.t - p.tent.t0 >= POTATO.TENT_GO) {
           const to = TENTS[p.tent.to], d = [Math.cos(to.face), Math.sin(to.face)];
-          p.x = to.door[0] + d[0] * POTATO.TENT_OUT; p.y = to.door[1] + d[1] * POTATO.TENT_OUT; p.face = to.face;
+          p.x = to.door[0] + d[0] * POTATO.TENT_OUT; p.y = to.door[1] + d[1] * POTATO.TENT_OUT; p.z = level(p.x, p.y); p.vz = 0; p.air = false; p.face = to.face;
           p.vx = d[0] * 0.6; p.vy = d[1] * 0.6; p.kx = p.ky = 0; p.tent = null; p.hidden = false; p.tentWait = 0;
-          ev({ type: 'tentOut', who: p.kind, tent: to.name, x: p.x, y: p.y });
+          ev({ type: 'tentOut', who: p.kind, tent: to.name, x: p.x, y: p.y, z: p.z });
         } else continue;
       }
       const holding = pot && pot.state === 'held' && pot.holder === p.kind;
@@ -173,39 +188,36 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
       p.vx += (ix * sp - p.vx) * a; p.vy += (iy * sp - p.vy) * a;
       if (p.stun <= 0 && Math.hypot(ix, iy) > 0.2) p.face = Math.atan2(iy, ix);
       if (inp.aim != null && p.stun <= 0) p.face = inp.aim;
-      if (inp.act && !holding && p.stun <= 0 && pallets.some((b) => b.state === 'up' && Math.hypot(p.x - b.x, p.y - b.y) < POTATO.PALLET_R)) {
-        const b = pallets.filter((q) => q.state === 'up').sort((a, c) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(p.x - c.x, p.y - c.y))[0];
+      if (inp.act && p.stun <= 0 && !p.air && !holding && nearPallet(p)) {
+        const b = nearPallet(p);
         b.state = 'down'; b.at = S.t; b.by = p.kind;
         ev({ type: 'palletDown', who: p.kind, i: b.i, x: b.x, y: b.y });
         // 밑에 있던 고양이는 화들짝 + 판자 밖으로 (넘어뜨린 고양이는 자기 쪽으로 비켜남)
         for (const q of players) {
-          if (!q.alive || q.hidden) continue;
+          if (!q.alive || q.hidden || q.z > b.top - 0.1) continue;
           const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = (q.x - b.x) * c + (q.y - b.y) * s, ly = -(q.x - b.x) * s + (q.y - b.y) * c;
           if (Math.abs(lx) < b.hx + q.r * 0.5 && Math.abs(ly) < b.hy + q.r) {
             const side = q === p ? (ly >= 0 ? 1 : -1) || 1 : (ly >= 0 ? 1 : -1) || 1, nly = side * (b.hy + q.r + 0.01);
             q.x = b.x + lx * c - nly * s; q.y = b.y + lx * s + nly * c;
-            if (q !== p) { q.stun = Math.max(q.stun, POTATO.PALLET_STUN); q.dashT = -9; ev({ type: 'palletHit', who: q.kind, x: q.x, y: q.y }); }
+            if (q !== p) { q.stun = Math.max(q.stun, POTATO.PALLET_STUN); ev({ type: 'palletHit', who: q.kind, x: q.x, y: q.y }); }
           }
         }
-      } else if (inp.act && p.dashCd <= 0 && p.stun <= 0) {
-        p.dashT = S.t; p.dashCd = POTATO.DASH_CD; p.dashHit = new Set();
-        ev({ type: 'dash', who: p.kind, x: p.x, y: p.y, face: p.face });
-      }
-      if (S.t - p.dashT < POTATO.DASH_T) { p.vx = Math.cos(p.face) * POTATO.DASH_SPEED; p.vy = Math.sin(p.face) * POTATO.DASH_SPEED; }
+      } else if (inp.act && p.stun <= 0 && !p.air) { p.vz = POTATO.JUMP_V; p.air = true; ev({ type: 'jump', who: p.kind, x: p.x, y: p.y, z: p.z }); }
       const f = Math.exp(-POTATO.FRICTION * dt); p.kx *= f; p.ky *= f;
       p.x += (p.vx + p.kx) * dt; p.y += (p.vy + p.ky) * dt;
-      const hit = pushOut(M, col, p, p.r, { water: true }) || pushPallets(p, p.r);
+      const hit = collide(p);      // 옆으로 막는 것은 떨어지기 전의 높이로(빠르게 떨어질 때 바위 속으로 들어갔다 밀려나지 않게)
+      { const h = floor(p.x, p.y, p.z); if (p.air) { p.vz -= POTATO.GRAV * dt; p.z += p.vz * dt; if (p.vz <= 0 && p.z <= h) { if (p.vz < -1) ev({ type: 'land', who: p.kind, x: p.x, y: p.y, z: h }); p.z = h; p.vz = 0; p.air = false; } } else if (p.z > h + POTATO.STEP) p.air = true; else p.z = h; }
       if (hit) { const kn = p.kx * hit[0] + p.ky * hit[1]; if (kn < 0) { p.kx -= kn * hit[0]; p.ky -= kn * hit[1]; } }
       // 불똥 밟기: 불똥은 사라지고 1초 화들짝
       for (const s of S.sparks) {
-        if (s.state === 'lie' && Math.hypot(p.x - s.x, p.y - s.y) < p.r + POTATO.SPARK_R) {
-          s.state = 'gone'; p.stun = Math.max(p.stun, POTATO.BURN_T); p.burnT = S.t; p.dashT = -9;
+        if (s.state === 'lie' && p.z < 0.15 && Math.hypot(p.x - s.x, p.y - s.y) < p.r + POTATO.SPARK_R) {
+          s.state = 'gone'; p.stun = Math.max(p.stun, POTATO.BURN_T); p.burnT = S.t;
           ev({ type: 'burn', who: p.kind, x: s.x, y: s.y });
         }
       }
       // 텐트 문 앞에 1초 서 있으면 들어감
       let at = -1;
-      TENTS.forEach((tn, i) => { if (Math.hypot(p.x - tn.door[0], p.y - tn.door[1]) < POTATO.TENT_R) at = i; });
+      if (!p.air) TENTS.forEach((tn, i) => { if (Math.hypot(p.x - tn.door[0], p.y - tn.door[1]) < POTATO.TENT_R) at = i; });
       if (at >= 0 && TENTS.length > 1 && p.stun <= 0) {
         if (p.tentAt !== at) { p.tentAt = at; p.tentWait = 0; }
         p.tentWait += dt;
@@ -219,19 +231,14 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     const al = alive().filter((p) => !p.hidden), h = pot && pot.state === 'held' && P(pot.holder);
     for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
       const a = al[i], b = al[j], dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy), mm = a.r + b.r;
-      if (dd >= mm + POTATO.TAG_R || dd < 1e-6) continue;
+      if (dd >= mm + POTATO.TAG_R || dd < 1e-6 || Math.abs(a.z - b.z) > POTATO.TOUCH_Z) continue;
       if (dd < mm) { const o = (mm - dd) / 2; a.x -= (dx / dd) * o; a.y -= (dy / dd) * o; b.x += (dx / dd) * o; b.y += (dy / dd) * o; }
       const from = h && pot.holder === h.kind && S.t - h.holdT >= POTATO.HOLD_MIN ? (h === a ? a : h === b ? b : null) : null;
-      if (from) { bumped.delete(a.kind + b.kind); bounce(a, b, POTATO.PASS_V, POTATO.PASS_V); pass(from, from === a ? b : a); continue; }
-      const dash = (p) => S.t - p.dashT < POTATO.DASH_T, da = dash(a), db = dash(b);
-      if (da || db) bumped.delete(a.kind + b.kind);
-      if (!bounce(a, b, db ? POTATO.PUSH_V : POTATO.BUMP_V, da ? POTATO.PUSH_V : POTATO.BUMP_V)) continue;
-      a.dashT = b.dashT = -9;
-      if (!da && !db) ev({ type: 'bump', a: a.kind, b: b.kind, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-      for (const [p, q, on] of [[a, b, da], [b, a, db]]) if (on) { q.stun = Math.max(q.stun, POTATO.PUSH_STUN); ev({ type: 'dashHit', who: p.kind, target: q.kind, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); }
+      if (from) { bumped.delete(a.kind + b.kind); bounce(a, b, POTATO.PASS_V); pass(from, from === a ? b : a); }
+      else if (bounce(a, b, POTATO.BUMP_V)) ev({ type: 'bump', a: a.kind, b: b.kind, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
     }
     // 서로 밀다가 물건 속으로 들어가지 않게 한 번 더 (두 번 돌려 끼인 곳도 풀어 줌)
-    for (const p of al) for (let k = 0; k < 2; k++) { pushPallets(p, p.r); pushOut(M, col, p, p.r, { water: true }); }
+    for (const p of al) for (let k = 0; k < 2; k++) collide(p);
     // ---- 고구마 ----
     const pt = S.pot;
     if (!pt) return;
@@ -250,6 +257,10 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     if (pt.state === 'held' && S.t - pt.born >= pt.fuse) die(P(pt.holder));
   }
 
+  // 컴퓨터 고양이가 도망쳐 올라갈 자리: 마당에서 한 번에 오를 수 있는 바위마다 가운데쯤
+  const steps = TIERS.filter((t) => t.h < 0.85).map((t) => { const q = []; for (let x = -4; x <= 4; x += 0.15) for (let y = 0; y <= 4; y += 0.15) if (level(x, y) === t.h && boundNear(M, x, y).d > 0.25) q.push([x, y]); return q.reduce((a, b) => [a[0] + b[0] / q.length, a[1] + b[1] / q.length], [0, 0]); });
+  const nearPallet = (p) => pallets.filter((b) => b.state === 'up' && Math.abs(level(b.x, b.y) - p.z) < 0.2 && Math.hypot(p.x - b.x, p.y - b.y) < POTATO.PALLET_R).sort((a, c) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(p.x - c.x, p.y - c.y))[0];
+
   function stepGhost(p, inp, dt) {
     p.ghostCd = Math.max(0, p.ghostCd - dt);
     let ix = inp.x || 0, iy = inp.y || 0; const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
@@ -260,6 +271,7 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (M.bound) { const b = boundNear(M, p.x, p.y); if (b.d < 0.05) { p.x = b.qx + b.nx * 0.05; p.y = b.qy + b.ny * 0.05; } }
     else { p.x = Math.max(-M.w / 2, Math.min(M.w / 2, p.x)); p.y = Math.max(-M.h / 2, Math.min(M.h / 2, p.y)); }
+    p.z += (level(p.x, p.y) - p.z) * Math.min(1, 8 * dt); p.air = false;
     if (inp.act && p.ghostCd <= 0) {
       // 앞의 가장 가까운 고양이를 붙잡아 1초 느리게
       let best = null, bd = 1e9;
@@ -276,11 +288,11 @@ export function createPotato(kinds, { seed = Date.now(), map = null } = {}) {
   }
 
   const ranking = () => [...alive().map((p) => p.kind), ...S.outOrder.slice().reverse()];
-  return { S, step, ranking, rng, col };
+  return { S, step, ranking, rng, col, level, nearPallet, steps };
 }
 
 // ───────────────────────── 컴퓨터 고양이 ─────────────────────────
-export const POTATO_BOT = { LAG0: 0.2, LAG1: 0.25, DASH_DIST: 0.9, DODGE_P: 0.05, TENT_P: 0.5 };
+export const POTATO_BOT = { LAG0: 0.2, LAG1: 0.25, JUMP_P: 0.2, DODGE_P: 0.05, TENT_P: 0.5, HILL_P: 0.02 };
 
 export function potatoBot(G, kind, mem, B = POTATO_BOT) {
   const S = G.S, p = S.players.find((q) => q.kind === kind), pot = S.pot;
@@ -302,14 +314,14 @@ export function potatoBot(G, kind, mem, B = POTATO_BOT) {
     return out;
   }
   if (!p.alive || p.hidden) return out;
-  const others = live.filter((q) => q !== p);
+  const others = live.filter((q) => q !== p), blocked = () => !p.air && S.t - p.wall < 0.05;
   if (pot && pot.state === 'held' && pot.holder === kind) {
     // 들고 있음: 가장 가까운 고양이를 쫓아가 닿음. 넘길 수 있고 가까우면 돌진
     let tg = null, bd = 1e9; for (const q of others) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; tg = q; } }
     if (!tg) return out;
     const dx = tg.x - p.x, dy = tg.y - p.y, d = Math.hypot(dx, dy) || 1;
     out.x = dx / d; out.y = dy / d;
-    if (S.t - p.holdT >= POTATO.HOLD_MIN && d < B.DASH_DIST && p.dashCd <= 0 && G.rng() < 0.03 + mem.skill * 0.08) { out.act = true; out.aim = Math.atan2(dy + tg.vy * 0.2, dx + tg.vx * 0.2); }
+if (blocked()) out.act = G.rng() < B.JUMP_P * (0.5 + mem.skill);      // 단이나 물건에 막히면 점프
     return out;
   }
   // 안 들고 있음: 위협에서 멀어짐 + 테두리·불똥 피하기 + 가끔 텐트로 빠져나가기
@@ -319,17 +331,22 @@ export function potatoBot(G, kind, mem, B = POTATO_BOT) {
     const tx = threat.x, ty = threat.y, d = Math.hypot(p.x - tx, p.y - ty) || 0.01;
     
     fx += ((p.x - tx) / d) / Math.max(0.3, d); fy += ((p.y - ty) / d) / Math.max(0.3, d);
-    if (threat.state === 'held' && d < 0.45 && p.dashCd <= 0 && G.rng() < B.DODGE_P * mem.skill) { out.act = true; out.aim = Math.atan2(p.y - ty, p.x - tx); }
+    if (threat.state === 'held' && d < 0.8 && !p.air && G.rng() < B.DODGE_P * mem.skill) out.act = true;      // 바짝 붙으면 뛰어넘어 보기
+    // 언덕: 쫓기는데 바위가 가까우면 점프로 올라감
+    if (threat.state === 'held' && G.steps.length) {
+      if (!mem.climb && d < 2.2 && d > 0.7 && !G.level(p.x, p.y) && G.rng() < B.HILL_P * (0.5 + mem.skill)) mem.climb = G.steps.filter((q) => Math.hypot(q[0] - p.x, q[1] - p.y) < 2.6).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+      if (mem.climb) { const dx = mem.climb[0] - p.x, dy = mem.climb[1] - p.y, dd = Math.hypot(dx, dy); if (dd < 0.2 || d < 0.45) mem.climb = null; else { out.x = dx / dd; out.y = dy / dd; if (blocked()) out.act = G.rng() < B.JUMP_P * 1.5; return out; } }
+    } else mem.climb = null;
     // 텐트: 쫓기는데 문이 가까우면 문 앞에 서서 빠져나감
     if (threat.state === 'held' && S.tents.length > 1) {
-      if (mem.tent == null && d < 1.1 && G.rng() < 0.02 * B.TENT_P * 10 * mem.skill) {
-        let bt = -1, bdd = 0.9; S.tents.forEach((tn, i) => { const dd = Math.hypot(tn.door[0] - p.x, tn.door[1] - p.y); if (dd < bdd) { bdd = dd; bt = i; } });
+      if (mem.tent == null && d < 1.6 && G.rng() < 0.02 * B.TENT_P * 10 * mem.skill) {
+        let bt = -1, bdd = 1.4; S.tents.forEach((tn, i) => { const dd = Math.hypot(tn.door[0] - p.x, tn.door[1] - p.y); if (dd < bdd) { bdd = dd; bt = i; } });
         if (bt >= 0) mem.tent = bt;
       }
       if (mem.tent != null) {
         const tn = S.tents[mem.tent], dx = tn.door[0] - p.x, dy = tn.door[1] - p.y, dd = Math.hypot(dx, dy);
-        if (dd > 0.08) { out.x = dx / dd; out.y = dy / dd; } else { out.x = 0; out.y = 0; }
-        if (d < 0.3) mem.tent = null;   // 너무 바짝 붙으면 포기
+        if (dd > 0.12) { out.x = dx / dd; out.y = dy / dd; } else { out.x = 0; out.y = 0; }
+        if (d < 0.45) mem.tent = null;   // 너무 바짝 붙으면 포기
         return out;
       }
     } else mem.tent = null;
@@ -337,17 +354,18 @@ export function potatoBot(G, kind, mem, B = POTATO_BOT) {
   // 판자: 쫓기는 중에 세워진 판자 옆을 지나면 넘어뜨림
   if (threat && threat.state === 'held' && !out.act) {
     const near = S.pallets.find((b) => b.state === 'up' && Math.hypot(p.x - b.x, p.y - b.y) < POTATO.PALLET_R * 0.9);
-    if (near && Math.hypot(p.x - threat.x, p.y - threat.y) < 1.8 && G.rng() < 0.15 * mem.skill) out.act = true;
+    if (near && Math.hypot(p.x - threat.x, p.y - threat.y) < 2.4 && G.rng() < 0.15 * mem.skill) out.act = true;
   }
   // 테두리에서 밀어냄
   const M = S.map;
-  if (M.bound) { const b = boundNear(M, p.x, p.y); if (b.d < 0.6) { fx += b.nx * (0.6 - b.d) * 3; fy += b.ny * (0.6 - b.d) * 3; } }
+  if (M.bound) { const b = boundNear(M, p.x, p.y); if (b.d < 0.8) { fx += b.nx * (0.8 - b.d) * 3; fy += b.ny * (0.8 - b.d) * 3; } }
   // 모닥불·불똥 피하기
-  { const dx = p.x - S.fire.x, dy = p.y - S.fire.y, d = Math.hypot(dx, dy) || 0.01; if (d < S.fireR + 0.4) { fx += (dx / d) * 0.8; fy += (dy / d) * 0.8; } }
-  for (const s of S.sparks) { if (s.state === 'gone' || s.state === 'wind') continue; const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.45) { fx += (dx / d) * (0.5 - d) * 2 * mem.skill; fy += (dy / d) * (0.5 - d) * 2 * mem.skill; } }
-  for (const q of others) { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.5) { fx += (dx / d) * 0.4; fy += (dy / d) * 0.4; } }
+  { const dx = p.x - S.fire.x, dy = p.y - S.fire.y, d = Math.hypot(dx, dy) || 0.01; if (d < S.fireR + 0.5) { fx += (dx / d) * 0.8; fy += (dy / d) * 0.8; } }
+  for (const s of S.sparks) { if (s.state === 'gone' || s.state === 'wind') continue; const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.6) { fx += (dx / d) * (0.65 - d) * 2 * mem.skill; fy += (dy / d) * (0.65 - d) * 2 * mem.skill; } }
+  for (const q of others) { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 0.01; if (d < 0.7) { fx += (dx / d) * 0.4; fy += (dy / d) * 0.4; } }
   if (!mem.dir || S.t >= mem.next) { mem.dir = [fx, fy]; mem.next = S.t + B.LAG0 + G.rng() * B.LAG1; }
   const l = Math.hypot(mem.dir[0], mem.dir[1]);
+  if (blocked() && G.rng() < B.JUMP_P * (0.4 + mem.skill)) out.act = true;
   if (l > 0.15) { out.x = (mem.dir[0] / l) * Math.min(1, l); out.y = (mem.dir[1] / l) * Math.min(1, l); }
   return out;
 }

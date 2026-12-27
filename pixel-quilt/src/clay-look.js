@@ -2,6 +2,7 @@
 // 모델은 tools/maps/clay.py 가 빚은 것: 무늬 그림 없이 점 색(COLOR_0) + 둘레 가림(알파)만 가짐.
 // 여기서는 빛(해·하늘빛·보조빛), 부드러운 그림자, 구석 그늘, 바다·하늘, 불꽃을 맡는다.
 import * as THREE from 'three';
+import { GL } from './board-rock.js';
 
 const NOISE = /* glsl */`
 float cHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -32,7 +33,7 @@ export const LOOK = {
 /** 찰흙 재질. kind: 'ground'|'grass' 면 땅의 구석 그늘 지도를 읽음 */
 const AO_K = { leaf: 0.5, cloth: 0.85 };
 export function clayMaterial(kind, shared) {
-  const ground = kind === 'ground' || kind === 'grass';
+  const ground = kind === 'ground' || kind === 'grass', hill = kind === 'hill';      // hill = 말판과 같은 연보라 바위 + 지층 줄(점 색은 안 씀)
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.defines = { CLAY: 1 }; if (ground) m.defines.CLAY_GROUND = 1;
   m.onBeforeCompile = (sh) => {
@@ -46,7 +47,9 @@ varying vec3 vClayWp; varying vec3 vClayWn;
 uniform sampler2D uAoMap; uniform vec4 uAoBox; uniform vec3 uAoTint; uniform float uWrap; uniform float uAoK;
 float clayAO = 1.0;`)
       .replace('#include <shadowmap_pars_fragment>', SOFT_SHADOW)
+      .replace('void main() {', `${hill ? GL.replace(/varying [^\n]*\n/, 'vec3 vLp, vLn; vec4 vLc;\n') : ''}void main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+${hill ? 'vLp = vClayWp + vec3(0.0, 3.2, 0.0); vLn = normalize(vClayWn); vLc = vec4(0.0); diffuseColor.rgb = pow(lRock(), vec3(2.2));' : ''}
 clayAO = vColor.a; diffuseColor.a = 1.0; diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));
 #ifdef CLAY_GROUND
   { vec2 auv = vec2((vClayWp.x - uAoBox.x) / (uAoBox.z - uAoBox.x), (-vClayWp.z - uAoBox.y) / (uAoBox.w - uAoBox.y));

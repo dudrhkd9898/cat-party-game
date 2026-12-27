@@ -56,7 +56,7 @@ export async function buildCamp(scene, o = {}) {
       const fm = makeFlame(g, info.fire, U);
       flame = pivoted(fm, info.fire.center[0], -info.fire.center[1]); flame.userData.mesh = fm; world.add(flame); return;
     }
-    const mesh = new THREE.Mesh(g, mats[kind] || (mats[kind] = clayMaterial(kind === 'rack' ? 'wood' : kind, U)));
+    const mesh = new THREE.Mesh(g, mats[kind] || (mats[kind] = clayMaterial({ rack: 'wood', rock: 'hill' }[kind] || kind, U)));
     mesh.name = kind; mesh.castShadow = true; mesh.receiveShadow = true;
     if (kind === 'rack') {
       g.computeBoundingBox(); const b = g.boundingBox;
