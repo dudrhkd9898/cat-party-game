@@ -58,7 +58,7 @@ export function openTitleRoom(on, { min = 2, playing = false, only = 0 } = {}) {
           const pic = s ? s.pic : old[i] && old[i][0] === m.id ? !!old[i][2] : m.pic === true; seats[i] = { id: m.id, cat, pic, ready: !!s && s.ready, conn, seen: Date.now(), lost: 0 };
           if (before && before !== conn) try { before.close(); } catch { /* 이미 닫힘 */ }
           if (isNew) on.join(i, cat, pic); else on.link(i, true);
-          sync(); if (stage === 'play' && views[i]) conn.send({ t: 'view', v: views[i] }); if (held || stage === 'play') conn.send(card(i)); return;
+          sync(); if (stage === 'play') for (const v of [views[i], views[`g${i}`]]) if (v) conn.send({ t: 'view', v }); if (held || stage === 'play') conn.send(card(i)); return;
         }
         const me = seats[i] && seats[i].conn === conn ? seats[i] : null;
         if (m.t === 'pick' && me && !me.ready && stage === 'pick') {
@@ -85,7 +85,7 @@ export function openTitleRoom(on, { min = 2, playing = false, only = 0 } = {}) {
   /** 다시 고르기로(다음 화면이 생기면 게임이 끝난 뒤 돌아올 때 씀) */
   const arrive = () => { if (stage === 'go' && only) { stage = 'play'; len = only; views = {}; sync(); on.start(len); } else if (stage === 'go') { stage = 'len'; on.len(len); sync(); } };   // 섬에 다 왔음
   const back = () => { stage = 'pick'; seats.forEach((s, i) => { if (s && s.ready) { s.ready = false; on.ready(i, false); } }); sync(); };
-  const view = (i, v) => { views[i] = v; const c = seats[i] && seats[i].conn; if (c && c.open) c.send({ t: 'view', v }); };
+  const view = (i, v) => { views[v.guide == null ? i : `g${i}`] = v; const c = seats[i] && seats[i].conn; if (c && c.open) c.send({ t: 'view', v }); };
   /** 멈춤 화면(tv-menu.js)을 모든 휴대폰에. null = 닫음 */
   const menu = (m) => { held = m; seats.forEach((s, i) => { if (s?.conn?.open) s.conn.send(card(i)); }); };
   const scene = (i, d) => { const c = seats[i] && seats[i].conn; if (c && c.open && !(c.dataChannel?.bufferedAmount > 60000)) c.send({ t: 'sync', d }); };      // 밀려 있으면 건너뜀

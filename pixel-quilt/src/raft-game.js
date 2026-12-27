@@ -15,7 +15,7 @@ import { crowd } from './half/cats.js';
 import { createRaft, raftBot, RAFT } from './game/raft-rules.js';
 import { buildRaftScene, placeRaftCam } from './raft-scene.js';
 import { clayMaterial } from './clay-look.js';
-import { createMiniHud } from './mini-hud.js';
+import { createMiniHud, START, countOf } from './mini-hud.js';
 import { WaterTrail } from './water/ocean.js';
 import { createSplasher } from './water/splash.js';
 import { createPace, dots } from './mini-pace.js';
@@ -291,7 +291,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
   ]);
   const hudHTML = () => {
     const nowMs = performance.now();
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
+    const big = phase === 'count' ? `<div class="cbig">${countOf((nowMs - t0)) || '시작'}</div>`
       : phase === 'go' && G.S.t < 0.9 ? '<div class="cbig">버텨라!</div>'
       : popText && nowMs - popText.at < 1300 ? `<div class="cbig" style="font-size:24px;color:${popText.color}">${popText.text}</div>` : '';
     const list = kinds.map((k) => { const p = P(k), out = p.ghost || p.sinkT >= 0; return `<span class="${out ? 'out' : ''}"><i style="background:${COLOR[k]}"></i>${out ? '👻' : ''}${NAMES[k]}</span>`; }).join('');
@@ -364,7 +364,7 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
     function frame() {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) { if (team.more) { cleanup(); resolve(team.more()); return; } restart(); } }
       if (phase === 'go' || phase === 'demo') {
         acc += stop.take(phase === 'demo' && SC ? SC.tick(dt) : dt);
@@ -612,8 +612,8 @@ export async function runRaftGame({ host, pad, kinds, human = null, rig, fabrics
       ocean.setMarks(marks); ocean.setRidges(ridges);
       R.unseen.length = 1; if (!ridges.some((r) => r.curl)) for (const p of G.S.players) if (!p.ghost && p.sinkT < 0 && G.onRaft(p.x, p.y)) R.unseen.push(cats[p.kind].object);
       R.render(renderer, cam); pace.tick(nowMs);
-      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
-      if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: !p.out && !p.ghost && p.sinkT < 0 })), holder: null, ranking: rank, at: (p) => { const c = cats[p.kind].object.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } }); else hud.innerHTML = hudHTML();
+      flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)), left: G.S.dur - G.S.t });
+      if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, count: countOf((nowMs - t0) * speed), players: G.S.players.map((p) => ({ kind: p.kind, alive: !p.out && !p.ghost && p.sinkT < 0 })), holder: null, ranking: rank, at: (p) => { const c = cats[p.kind].object.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
       if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3000)) { cleanup(); resolve(rank); return; }
       raf = requestAnimationFrame(frame);

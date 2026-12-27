@@ -20,7 +20,7 @@ import { createFog, fogBot, FOG_ROLE, dirOf } from './game/fog-rules.js';
 import { buildFogScene, makeBeam, FOG_PAL } from './fog-scene.js';
 import { miniCat } from './mini-cat.js';
 import { createPace } from './mini-pace.js';
-import { createMiniHud, INFO, tidy } from './mini-hud.js';
+import { createMiniHud, INFO, tidy, START, countOf } from './mini-hud.js';
 import { mix as num } from './pad-view.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -350,7 +350,7 @@ export async function runFogGame(o) {
   let hudLast = '';
   const hudHTML = (hw2, h) => {
     const nowMs = performance.now();
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>` : '';
+    const big = phase === 'count' ? `<div class="cbig">${countOf((nowMs - t0)) || '시작'}</div>` : '';
     let end = '';
     if (phase === 'end') {
       const r = G.result(), why = { escape: '탈출 성공!', catch: '두 번 잡았다!', time: '시간 끝! 아직 미로 안' }[r.why];
@@ -422,8 +422,8 @@ export async function runFogGame(o) {
     const html = hudHTML(hw2, h); if (html !== hudLast) { hud.innerHTML = html; hudLast = html; }
     if (team && phase === 'go' && S.near > 0) teams[0].forEach((k, i) => { if (nowMs - buzzT[i] > 900 - S.near * 600) { buzzT[i] = nowMs; team.buzz(k, Math.round(40 + S.near * 60)); } });      // 유령이 가까우면 탈출 팀 두 휴대폰이 떨림
     if (phase === 'go' && S.near > 0.05 && nowMs - boo > 9000) { boo = nowMs; sfx('ghost', { v: 0.6 }); }      // 유령이 가까이 오면 으스스
-    flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: S.dur - S.t });
-    if (mh) { mh.draw({ phase, scene: SN?.view, t: S.t, left: S.dur - S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? G.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); } }
+    flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)), left: S.dur - S.t });
+    if (mh) { mh.draw({ phase, scene: SN?.view, t: S.t, left: S.dur - S.t, count: countOf((nowMs - t0) * speed), ranking: phase === 'end' ? G.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); } }
   }
 
   if (RM) {
@@ -438,7 +438,7 @@ export async function runFogGame(o) {
     function frame() {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SN || SN.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runFogGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
       if (phase === 'go' || phase === 'demo') {

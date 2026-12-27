@@ -14,7 +14,7 @@ import { thrift, trimScene } from './thrift.js';
 import { reach } from './limbs.js';
 import { createHide, hideBot, HIDE } from './game/hide-rules.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createMiniHud } from './mini-hud.js';
+import { createMiniHud, START, countOf } from './mini-hud.js';
 import { miniCat } from './mini-cat.js';
 import { buildHideScene } from './hide-scene.js';
 import { createPace, dots } from './mini-pace.js';
@@ -246,7 +246,7 @@ export async function runHideGame(o) {
   const light = { amb: 1, sun: 1.6, bg: 0.62 };
   const hudHTML = () => {
     const t = G.S.t, left = Math.max(0, G.S.dur - t);
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((performance.now() - t0) / 800))}</div>`
+    const big = phase === 'count' ? `<div class="cbig">${countOf((performance.now() - t0)) || '시작'}</div>`
       : phase === 'go' && t < HIDE.HEAD ? `<div class="cbig" style="font-size:26px">🐭 왕이 숨는 중… ${Math.ceil(HIDE.HEAD - t)}</div>`
       : popText && performance.now() - popText.at < popText.ms ? `<div class="cbig" style="font-size:24px">${popText.text}</div>` : '';
     const marks = Array.from({ length: HIDE.FINDS }, (_, i) => `<span style="opacity:${i < G.S.finds ? 1 : 0.25}">🔨</span>`).join('');
@@ -271,7 +271,7 @@ export async function runHideGame(o) {
       pace.tick(performance.now());
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runHideGame({ ...o, seed: seed + 1, again: true })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const p of G.S.players) if (LOOK[p.kind].slot != null) { padOf(p); if (phase === 'count') team.read(p.kind); }
       if (phase === 'go' || phase === 'demo') {
@@ -384,9 +384,9 @@ export async function runHideGame(o) {
       placeCam(Math.max(0, 1 - (G.S.t - shakeT) / 0.4) * HIT.strong.shake);
       big ??= trimScene(scene); big(cam); renderer.render(scene, cam);
       if (team && phase === 'go') for (const q of hunters) if (LOOK[q].slot != null) { const nv = G.near(q), gap = nv > 0.66 ? 300 : nv > 0.33 ? 600 : nv > 0.05 ? 1100 : 0; if (gap && nowMs - (buzzT[q] || 0) > gap) { buzzT[q] = nowMs; team.buzz(q, Math.round(20 + nv * 60)); } }
-      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: G.S.dur - G.S.t });
+      flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)), left: G.S.dur - G.S.t });
       if (mh) {
-        mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, note: `${icon({ day: 'sun', sunset: 'dusk', night: 'moon' }[G.S.phase])}&nbsp;${row(G.S.finds, HIDE.FINDS, 'hammer')}`, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
+        mh.draw({ phase, scene: SC?.view, t: G.S.t, left: G.S.dur - G.S.t, note: `${icon({ day: 'sun', sunset: 'dusk', night: 'moon' }[G.S.phase])}&nbsp;${row(G.S.finds, HIDE.FINDS, 'hammer')}`, count: countOf((nowMs - t0) * speed), players: G.S.players.map((p) => ({ kind: p.kind, alive: true, hidden: p.king && !G.kingShown() })), ranking: phase === 'end' ? G.result() : null,
           at: (p) => { const q = G.S.players.find((r) => r.kind === p.kind); return V(0, 0, 0).copy(W(q.x, q.y, q.king ? 0.34 : 0.56)).project(cam); } });
         if (!opened) { opened = true; t0 = performance.now(); team.open(); }
       } else hud.innerHTML = hudHTML();

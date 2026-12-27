@@ -15,7 +15,7 @@ import { buildMap, applyLight } from './map-view.js';
 import { buildCamp, placeGameCam, PITCH } from './camp-scene.js';
 import { loadProps, propMaterial, prop, shroomShape, shroomPress } from './props.js';
 import { createSplasher } from './water/splash.js';
-import { createMiniHud } from './mini-hud.js';
+import { createMiniHud, START, countOf } from './mini-hud.js';
 import { createPace, dots } from './mini-pace.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -305,7 +305,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
   ]);
   const hudHTML = () => {
     const nowMs = performance.now(), pot = G.S.pot;
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
+    const big = phase === 'count' ? `<div class="cbig">${countOf((nowMs - t0)) || '시작'}</div>`
       : phase === 'go' && G.S.t < 0.9 ? `<div class="cbig">뜨거워! 넘겨!</div>`
       : popText && nowMs - popText.at < 1300 ? `<div class="cbig" style="font-size:24px;color:${popText.color}">${popText.text}</div>` : '';
     const list = kinds.map((k) => { const p = P(k), has = pot && pot.state === 'held' && pot.holder === k; return `<span class="${p.alive ? '' : 'out'}"><i style="background:${COLOR[k]}"></i>${p.alive ? '' : '👻'}${NAMES[k]}${has ? ' 🍠' : ''}</span>`; }).join('');
@@ -350,7 +350,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
     function frame() {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || G.S.over || (SC ? SC.done : nowMs - t0 > team.demo * 1000 / speed)) { if (team.more) { cleanup(); resolve(team.more()); return; } restart(); } }
       const me = human && P(human);
       if (phase === 'go' || phase === 'demo') {
@@ -515,8 +515,8 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       sp?.update(dt); placeCam(Math.max(0, 1 - (St - shakeT) / 0.5) * shakeK);
       renderer.render(scene, cam);
       wrap.style.filter = nowMs - flash < 90 ? 'brightness(1.5)' : '';
-      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)) });
-      if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: G.S.players, holder: pt && pt.state === 'held' ? pt.holder : null, ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position, v = V(c.x, pt?.holder === p.kind ? potTop + 0.12 : c.y + 0.52 * BIG, c.z).project(cam); if (v.y > 0.9) v.y = 0.9; return v; } }); else hud.innerHTML = hudHTML();
+      flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)) });
+      if (mh) mh.draw({ phase, scene: SC?.view, t: G.S.t, count: countOf((nowMs - t0) * speed), players: G.S.players, holder: pt && pt.state === 'held' ? pt.holder : null, ranking: phase === 'end' ? G.ranking() : null, at: (p) => { const c = cats[p.kind].object.position, v = V(c.x, pt?.holder === p.kind ? potTop + 0.12 : c.y + 0.52 * BIG, c.z).project(cam); if (v.y > 0.9) v.y = 0.9; return v; } }); else hud.innerHTML = hudHTML();
       if (!opened) { opened = true; t0 = performance.now(); team?.open?.(); }
       if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(G.ranking()); return; }
       pace.tick(performance.now()); raf = requestAnimationFrame(frame);

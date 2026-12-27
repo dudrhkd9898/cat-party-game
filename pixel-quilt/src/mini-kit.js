@@ -20,7 +20,7 @@ import { createSplasher } from './water/splash.js';
 import { miniCat } from './mini-cat.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
 import { createPace, dots } from './mini-pace.js';
-import { createMiniHud, INFO } from './mini-hud.js';
+import { createMiniHud, INFO, START, countOf } from './mini-hud.js';
 import { createFlow, miniSfx, miniLoop } from './mini-sfx.js';
 import { icon, iconPath } from './mini-icons.js';
 import { createScenes, frac } from './mini-scenes.js';
@@ -144,7 +144,7 @@ export async function runMini(o, D) {
   const tick = (h) => { const q = {}; for (const p of S.players) { const k = p.kind; q[k] = k === human ? rot(input.take()) : (phase === 'go' && phone(k)) || D.bot(G, k, mem[k] ??= {}); if (SC && phase === 'demo') q[k] = SC.input(k, q[k]); } G.step(h, q); for (const e of S.events) { if (!attract) miniSfx(D.game, e, S); view.on?.(e); if (phase === 'demo') SC?.on(e); } S.events.length = 0; };
   const draw = (dt) => { clock += dt; U.uT.value = clock; if (phase === 'intro') { introT += dt; if (DEMO && team.dots) { const [n, all] = team.dots(); if (n >= all) skip = true; } if (view.intro(introT, dt) || skip) { phase = DEMO ? 'demo' : 'count'; t0 = performance.now(); wrap.classList.remove('intro'); off.forEach((f) => f()); view.introEnd?.(); view.draw(0); } } else view.draw(dt); bits.update(dt); if (ocean) { ocean.update(dt, cam, cam === lens ? new THREE.Vector2(lens.position.x, lens.position.z) : new THREE.Vector2(0, 0)); sp.update(dt); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; const V = view.views?.(); if (V) { const w = wrap.clientWidth, h = wrap.clientHeight; for (const q of V) { q.pre?.(); big(q.cam); ocean.render(renderer, scene, q.cam, { x: 0, y: Math.round((1 - q.y - q.h) * h), w, h: Math.round(q.h * h) }); } renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h); } else { big(cam); ocean.render(renderer, scene, cam); } } else { big(cam); renderer.render(scene, cam); } };
   const hud = () => { if (attract || phase === 'intro') return; pads();
-    const count = Math.max(1, 3 - Math.floor((now - t0) * team.speed / 800)), left = view.left ? view.left() : S.dur - S.t; flow(phase, { count, left });
+    const count = countOf((now - t0) * team.speed), left = view.left ? view.left() : S.dur - S.t; flow(phase, { count, left });
     mh.draw({ phase, scene: SC?.view, t: S.t, left, count, note: view.note?.() || '', holder: view.holder?.() ?? null, ranking: result, players: S.players.map((p) => ({ kind: p.kind, alive: true, hidden: false, num: p.score, ...view.hud?.(p) })), at: (p) => { const c = K.cats[p.kind], g = c.g.position; return tmp.set(g.x, g.y + (D.size ?? 0.5) * 1.13 + (c.doll.lift?.() || 0) + (view.over?.(p.kind) || 0), g.z), view.screen ? view.screen(tmp) : tmp.project(cam); } });
     if (input) { const me = S.players.find((p) => p.kind === human); input.show(D.own ? D.own.state(me, S, LOOK) : D.buttons(me, S).map((b) => ({ t: info.btn[b.mode], ...b }))); }
   };
@@ -155,7 +155,7 @@ export async function runMini(o, D) {
       now = performance.now(); pace.tick(now); const dt = Math.min(0.1, (now - last) / 1000) * team.speed; last = now; if (team.stop) { close(); return; } if (first) { first = false; t0 = now; team.open?.(); }
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || S.over || ((!SC || SC.done) && now - t0 > team.demo * 1000 / team.speed)) { close(); ok(team.more ? team.more() : runMini({ ...o, seed: seed + 1, again: true, roles: team.begin() }, D)); return; } }
       if (phase === 'demo') { acc += stop.take(SC ? SC.tick(dt) : dt); while (acc >= 1 / 60) { if (SC?.hold) { acc = 0; break; } acc -= 1 / 60; tick(1 / 60); if (S.over) break; } }
-      if (phase === 'count' && (attract || (now - t0) * team.speed > 2400)) { phase = 'go'; input?.take(); }
+      if (phase === 'count' && (attract || (now - t0) * team.speed > START)) { phase = 'go'; input?.take(); }
       if (phase === 'go') { acc += stop.take(dt); while (acc >= 1 / 60) { acc -= 1 / 60; tick(1 / 60); if (S.over) { phase = 'end'; endAt = now; acc = 0; result = D.result ? D.result(G) : G.rank(); const win = Array.isArray(result) ? result.slice(0, 1) : result.win ? result.win : result.kingWin ? [team.king] : result.hunters; for (const k of kinds) K.feel(k, win.includes(k) ? 'joy' : 'sad', 7, true); break; } } }
       draw(phase === 'demo' && SC?.hold ? 0 : dt); hud(); if (phase === 'end' && now - endAt > 7000 / team.speed) { close(); ok(result); return; } raf = requestAnimationFrame(frame);
     }

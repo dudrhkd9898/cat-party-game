@@ -104,6 +104,8 @@ const CSS = `
 .tg .fdz { position: absolute; transform: translate(-50%, -100%); } .tg .fdz b { display: block; position: relative; width: 6cqw; height: 1cqw; border-radius: 9cqw; overflow: hidden; background: #0a0c14; } .tg .fdz i { position: absolute; left: 0; top: 0; bottom: 0; background: #9af08a; }
 .tg .fgrabmark { position: absolute; transform: translate(-50%, -50%); width: 5cqw; height: 5cqw; border-radius: 50%; display: grid; place-items: center; background: #ffd44c; color: var(--ink); font-size: 2.6cqw; box-shadow: 0 0 0 .5cqw #ffd44c55; }`;
 /** 진행 표시(HTML)에서 그림 문자와 느낌표를 뺌 */
+/** 셋·둘·하나에 이어 '시작' 글자까지 사라진 뒤에 게임이 시작됨(ms). countOf = 시작한 지 ms 일 때의 숫자, 0 이면 '시작' (2026-12-27 사용자: 글자가 게임을 가림) */
+export const START = 3300, countOf = (ms) => Math.max(0, 3 - Math.floor(ms / 800));
 export const tidy = (h) => h.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/!+|…/g, '');
 /** 휴대폰에서 게임 장면을 그릴 때도 같은 모양 */
 export function useHudCss() { if (!document.getElementById('mhcss')) document.head.append(Object.assign(document.createElement('style'), { id: 'mhcss', textContent: CSS + HUD_SKIN })); paints(); }      // paints = 하트 색(없으면 하트 속이 비어 보임)
@@ -142,12 +144,12 @@ export function createMiniHud(host, team, kinds, { pins: PIN = true, names = tru
       if (phase === 'demo') { demoView(scene); return; } if (trial) { if (beat !== 'try') { beat = 'try'; panel.querySelector('.beat').innerHTML = `<ul>${[info.goal, ...info.how].filter(Boolean).map((s) => `<li>${mix(s)}</li>`).join('')}</ul>`; panel.querySelector('.dots').innerHTML = ''; panel.querySelector('.rdy').outerHTML = '<p class="rdy">연습이에요. 휴대폰에서 준비를 누르면 시작해요</p>'; } crewView(); }
       const W = el.clientWidth, H = el.clientHeight, sec = left == null ? '' : Math.max(0, Math.ceil(left)); if (clock.dataset.s !== `${sec}`) { clock.dataset.s = `${sec}`; clock.innerHTML = sec === '' ? '' : mix(sec); clock.classList.toggle('hot', sec !== '' && sec <= 10); } if (noteEl.dataset.n !== note) { noteEl.dataset.n = note; noteEl.innerHTML = note; }
       players?.forEach((p, i) => { if (names) tops[i].className = `cat${p.alive ? '' : ' out'}${holder === p.kind ? ' has' : ''}`; if (names && p.num != null && nums[i] !== p.num) { const q = tops[i]; q.innerHTML = `${label[i]}<em>${icon(info.unit || 'bell')}<u>${mix(p.num)}</u></em>`; if (nums[i] != null) q.animate([{ scale: 1 }, { scale: 1.3, offset: 0.3 }, { scale: 0.95, offset: 0.65 }, { scale: 1 }], 480); nums[i] = p.num; } if (!PIN) return; const v = pos(p); pins[i].style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - v.y * 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`; pins[i].style.opacity = p.hidden || L[p.kind].slot == null ? 0 : p.alive ? 1 : 0.6; });
-      if (phase === 'count') once(`n${count}`, () => bigText(el, String(count), { size: 24, ms: 620 / team.speed }));
+      if (phase === 'count') once(`n${count}`, () => (count ? bigText(el, String(count), { size: 17, ms: 620 / team.speed }) : bigText(el, '시작', { size: 15, ms: 600 / team.speed })));
       else if (phase === 'end' && trial) once('end', () => { team.result(ranking); bigText(el, '한 번 더', { size: 18, ms: 1500 / team.speed }); });
       else if (phase === 'end') once('end', () => {
         tips = []; tipOn?.remove(); const R = team.result(ranking), got = info.teams ? {} : Object.fromEntries((players || []).filter((p) => p.num != null).map((p) => [p.kind, p.num])), scored = Object.keys(got).length > 0;      // got = 모은 개수나 점수: 등수 옆에 bigText(el, '끝', { size: 24, ms: 1000 / team.speed }); sfx('drum', { d: 0.75 / team.speed }); duck(6 / team.speed);
         setTimeout(() => { if (!el.isConnected) return; sfx('fanfare'); bigText(el, R.big, { size: Math.min(11, 74 / R.big.length), ms: 0, low: true }); const c = document.createElement('div'); c.className = `card end${scored ? ' scored' : ''}`; el.classList.add('fin'); c.innerHTML = R.rows.map((r, i) => `<div class="row${i ? '' : ' first'}" style="--c:${r.color};--n:${R.rows.length - 1 - i}"><b>${mix(r.label)}</b><i>${r.mug ? `<img alt="" src="${r.mug}">` : face(0, r.color)}</i><span>${mix(r.who)}</span>${scored ? `<span class="got">${got[r.k] == null ? '' : `${icon(info.unit || 'bell')}${mix(got[r.k])}`}</span>` : ''}<span class="hp">${HEARTS}${mix(r.stam)}</span></div>`).join(''); el.append(c); }, 2600 / team.speed);      // 끝 → 북소리 → 등수
-      }); else if (was !== 'go' && phase === 'go') once('go', () => bigText(el, '시작', { size: 22, ms: 850 / team.speed }));
+      });
     },
   };
 }

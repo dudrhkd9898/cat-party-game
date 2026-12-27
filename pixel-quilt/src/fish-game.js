@@ -12,7 +12,7 @@ import { createScenes, frac } from './mini-scenes.js';
 import * as THREE from 'three';
 import { thrift } from './thrift.js';
 import { createFish, fishBot, FISH, CW, CH, cellCenter, magnetOn, stormTilt } from './game/fish-rules.js';
-import { createMiniHud, INFO, tidy } from './mini-hud.js';
+import { createMiniHud, INFO, tidy, START, countOf } from './mini-hud.js';
 import { createPace, dots } from './mini-pace.js';
 import { mix } from './pad-view.js';
 import { miniCat } from './mini-cat.js';
@@ -376,7 +376,7 @@ export async function runFishGame(o) {
   const padOf = (k) => { const p = P[k], q = M.S.players.find((r) => r.team === p.team && r !== p), hot = q.press > 0 && M.S.t - q.press < FISH.HOP_WIN; team.button(k, [{ mode: hot ? 'hopnow' : 'hop', hot, left: Math.max(0, M.S.trays[p.team].hopCd + FISH.HOP_CD - M.S.t), of: FISH.HOP_CD }], { ctl: p.axis === 'x' ? 'barh' : 'barv', role: p.axis === 'x' ? '좌우' : '앞뒤' }); };
   const hudHTML = () => {
     const t = M.S.t, left = Math.max(0, M.S.dur - t), nowMs = performance.now();
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
+    const big = phase === 'count' ? `<div class="cbig">${countOf((nowMs - t0)) || '시작'}</div>`
       : phase === 'go' && t < 0.8 ? `<div class="cbig">레버를 잡아!</div>`
       : t >= FISH.BREAK_AT && t < FISH.BREAK_AT + FISH.BREAK_T ? `<div class="cbig" style="font-size:26px">푸슉! 기계가 덜덜…</div>`
       : nowMs - swapAt < 1600 ? `<div class="cbig" style="font-size:28px">🔁 레버 바꿔!</div>`
@@ -413,7 +413,7 @@ export async function runFishGame(o) {
       pace.tick(performance.now());
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runFishGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { padOf(k); if (phase === 'count') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
@@ -537,10 +537,10 @@ export async function runFishGame(o) {
       for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], q = (M.S.t - f.t0) / f.dur; if (q >= 1) { f.parent.remove(f.mesh); fx.splice(i, 1); } else f.update(q, M.S.t - f.t0); }
       placeCam(Math.max(0, 1 - (M.S.t - shakeT) / 0.35) + (breaking ? 0.5 : 0) + (stormTilt(M.S)[0] || stormTilt(M.S)[1] ? 0.35 : 0));
       LK.update(nowMs / 1000, dt, cam); LK.render(renderer, cam);
-      flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)), left: M.S.dur - M.S.t });
+      flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)), left: M.S.dur - M.S.t });
       if (mh) {
         const h = teamHTML(); if (h !== hud._h) hud.innerHTML = hud._h = h;
-        mh.draw({ phase, scene: SC?.view, t: M.S.t, left: M.S.dur - M.S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
+        mh.draw({ phase, scene: SC?.view, t: M.S.t, left: M.S.dur - M.S.t, count: countOf((nowMs - t0) * speed), players: M.S.players.map((p) => ({ kind: p.kind, alive: true })), ranking: phase === 'end' ? M.result() : null, at: (p) => { const c = cats[p.kind].g.getWorldPosition(V(0, 0, 0)); c.y += 0.52; return c.project(cam); } });
         if (!opened) { opened = true; t0 = performance.now(); team.open(); }
       } else hud.innerHTML = hudHTML();
       if (phase === 'end' && nowMs - endAt > (team ? 6500 / speed : 3200)) { cleanup(); resolve(M.result()); return; }

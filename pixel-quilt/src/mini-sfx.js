@@ -76,5 +76,5 @@ export const miniLoop = (game, on) => { const n = { boat: 'water', potato: 'fire
 export function createFlow(game, solo) {
   let was = ''; const once = (k, f) => { if (was !== k) { was = k; f(); } };
   return (phase, { count, left } = {}) => { if (!was && (game === 'potato' || game === 'grill') && phase !== 'end') miniLoop(game, true);      // 장작은 시연부터 끝까지
-    if (phase === 'count') once(`n${count}`, () => sfx('count')); else if (phase === 'end') once('end', () => { sfx('end'); if (game !== 'boat') miniLoop(game, false); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; sfx('go'); miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
+    if (phase === 'count') once(`n${count}`, () => sfx(count ? 'count' : 'go')); else if (phase === 'end') once('end', () => { sfx('end'); if (game !== 'boat') miniLoop(game, false); if (solo) sfx('fanfare', { d: 0.9 }); }); else if (phase === 'go') { const s = left == null ? 99 : Math.ceil(left); if (!was.startsWith('g')) { was = 'g99'; miniLoop(game, true); } else if (s <= 10 && s > 0) once(`g${s}`, () => sfx(s % 2 ? 'tick1' : 'tick2')); } };
 }

@@ -21,7 +21,7 @@ import { buildBoatScene } from './boat-scene.js';
 import { createBoat, boatBot, BOAT } from './game/boat-rules.js';
 import { createLayerStream } from './water/layerfall.js';
 import { SPOTS } from './pointing.js';
-import { createMiniHud, INFO, tidy } from './mini-hud.js';
+import { createMiniHud, INFO, tidy, START, countOf } from './mini-hud.js';
 import { createPace, dots } from './mini-pace.js';
 import { mix as num } from './pad-view.js';
 import { createDizzy, headOf, headTop } from './dizzy.js';
@@ -552,7 +552,7 @@ export async function runBoatGame(o) {
   };
   const hudHTML = () => {
     const nowMs = performance.now(), Wd = wrap.clientWidth, Hd = wrap.clientHeight;
-    const big = phase === 'count' ? `<div class="cbig">${Math.max(1, 3 - Math.floor((nowMs - t0) / 800))}</div>`
+    const big = phase === 'count' ? `<div class="cbig">${countOf((nowMs - t0)) || '시작'}</div>`
       : S.pre > 0 ? `<div class="cbig bpre">연습! 풍선을 쏴 보세요 <b>${Math.ceil(S.pre)}</b></div>` : '';
     const dots = S.boats.map((b) => { const [x, y] = mapSvg.P2(b.x, b.y); return `<circle cx="${x}" cy="${y}" r="4.5" fill="${BOAT_TEAM[b.team].color}" stroke="#fff" stroke-width="1.5"/>`; }).join('');
     const map = `<svg class="bmap" viewBox="0 0 ${mapSvg.w.toFixed(0)} ${mapSvg.h.toFixed(0)}" width="${(mapSvg.w * 0.8).toFixed(0)}" height="${(mapSvg.h * 0.8).toFixed(0)}">${mapSvg.lines}${dots}</svg>`;
@@ -664,8 +664,8 @@ export async function runBoatGame(o) {
       LK.sky(cams[ti], S.t); renderer.render(scene, cams[ti]);
     }
     hud.innerHTML = hudHTML();
-    flow(phase, { count: Math.max(1, 3 - Math.floor((nowMs - t0) * (team?.speed || 1) / 800)) });
-    if (mh) { mh.draw({ phase, scene: SC?.view, t: S.t, count: Math.max(1, 3 - Math.floor((nowMs - t0) * speed / 800)), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
+    flow(phase, { count: countOf((nowMs - t0) * (team?.speed || 1)) });
+    if (mh) { mh.draw({ phase, scene: SC?.view, t: S.t, count: countOf((nowMs - t0) * speed), ranking: phase === 'end' ? B.result() : null }); if (!opened) { opened = true; t0 = performance.now(); team.open(); if (phase === 'cal') calStart(); } }
   }
 
   // 시연 장면: 배를 그 자리에 놓고 시작
@@ -685,7 +685,7 @@ export async function runBoatGame(o) {
       const nowMs = performance.now(); const dt = Math.min(0.1, (nowMs - last) / 1000) * speed; last = nowMs;
       if (team?.stop) { cleanup(); return; }
       if (phase === 'cal' && opened && calDone()) { phase = 'count'; t0 = nowMs; }
-      if (phase === 'count' && nowMs - t0 > 2400 / speed) phase = 'go';
+      if (phase === 'count' && nowMs - t0 > START / speed) phase = 'go';
       if (phase === 'demo') { const [n, all] = team.ready(); if (n >= all || ((!SC || SC.done) && nowMs - t0 > team.demo * 1000 / speed)) { (team.more ? team.more() : runBoatGame({ ...o, seed: seed + 1, again: true, roles: team.begin() })).then(resolve); cleanup(); return; } }
       if (team && !DEMO && phase !== 'end') for (const k of kinds) if (LOOK[k].slot != null) { if (phase === 'cal' && !(opened && (cal[k]?.done ?? true))) continue; padOf(k); if (phase !== 'go') team.read(k); }
       if (phase === 'go' || phase === 'demo') {
