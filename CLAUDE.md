@@ -94,6 +94,7 @@
 | `pixel-quilt/src/pause.js`, `tv-menu.js`, `role-pick.js`, `mugs.js`, `tools/ui/shots.py` | **멈춤·설정·역할 고르기·얼굴 사진**(2026-12-24 밤): `pause.js` = 게임의 시계를 통째로 세움. **TV 에서 도는 파일이 `performance`·`requestAnimationFrame`·`setTimeout` 을 쓰면 반드시 여기서 가져올 것**(안 그러면 멈춰도 혼자 감). `tv-menu.js` = 멈춤 화면(음악·효과음 크기, 전체 화면, 처음 화면으로, 만든 사람들 `CREDITS`: 새로 빌려 쓴 것은 여기에 적음), 휴대폰은 `pad-screen.js` `pauseView`(왼쪽 위 이름표). `role-pick.js` = 팀 게임 역할 고르기(가운데 1P~4P, 위아래 두 팀, 왼쪽과 오른쪽 역할: 사용자). `mugs.js` = 이름표·차례 띠·결과의 고양이 얼굴(모형을 그 자리에서 찍으므로 새 고양이가 오면 저절로 바뀜). 미니게임 룰렛 사진 `public/mini/*.webp` 는 고양이나 게임 그림이 바뀌면 `python3 tools/ui/shots.py` 로 다시 찍음 |
 | `pixel-quilt/src/solo-team.js` | **미니게임 바로 보기 화면**(2026-12-24): `<게임>-game.html?watch=1`(boat·raft·fish·fog·hide·bell)이 말판에서와 같은 화면·결과를 쓰게 하는 휴대폰 없는 team. 새 미니게임의 단독 페이지도 `soloTeam(이름, {kinds, teams, king})` 을 넘기고 `watching(바로 보기인지)` 을 부를 것. 결과 계산은 `board-mini.js` `verdict` 하나 |
 | `tests/connection_test.py` | TV-휴대폰 연결 자동 테스트 |
+| `tests/smooth_test.py` | **매끄러운 기기처럼 돌려 보기**(2026-12-27): `python3 tests/smooth_test.py [게임 …] [초]`. 시계를 한 장에 1/60초씩만 보내 구경하기로 돌림. 여기 컴퓨터는 느려서 놓치는 오류(한 장에 한 걸음일 때만 남)를 찾음. **미니게임 화면을 고친 뒤에는 꼭 돌릴 것** |
 | `docs/기획서.md` | 기획서 |
 | `docs/진행기록.md` | 날짜순 작업 기록(필요할 때만 읽음, 새 기록은 맨 아래에) |
 | `docs/스킬-냥봉섬-벽과-풀밭.md` | **나머지 암벽·풀밭 만드는 순서**(2026-12-11, 스킬 `nyangbong-walls-grass`의 원본: 고칠 때는 둘 다). 만들어 본 종류(높이 0.8~1.9m 낮은 선반 벽과 그 풀밭)만 만들고, **처음 보는 종류의 벽·땅을 만나면 멈추고 사용자에게 알린다**(사용자 규칙) |

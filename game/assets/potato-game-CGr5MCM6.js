@@ -1,0 +1,1 @@
+export{n as runPotatoGame}from"./potato-game-Ms0_BnPM.js";

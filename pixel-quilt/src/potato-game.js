@@ -319,7 +319,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
       miniSfx('potato', e, G.S);
       const p = e.who && P(e.who); if (team && phase !== 'demo') { const z = { give: [60, 40, 60], boom: 350, burn: 120, palletHit: 120, mush: 50, yarnHit: 220 }[e.type]; if (z) team.buzz(e.who, z); if (e.type === 'bump') { team.buzz(e.a, 30); team.buzz(e.b, 30); } if (e.type === 'tag' || e.type === 'dashHit' || e.type === 'haunt') team.buzz(e.target, [60, 40, 60]); }
       if (e.type === 'spawn') { const f = G.S.fire; burst(f.x, f.y, 0.3, '#ffd04a', 12, 0.025, 0.4, 1.4); burst(f.x, f.y, 0.3, '#ff5a2b', 8, 0.02, 0.3, 1.2); pop('🔥 모닥불에서 펑!', HOT); }
-      if (e.type === 'give') { hopT = G.S.t - HOP; landed = true; pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.08, 0.6, HOT, 0.5); }
+      if (e.type === 'give') { giver = null; hopT = G.S.t - HOP; landed = true; pop(`🍠 ${NAMES[e.who]} 머리 위에 군고구마!`, HOT); ringFx(p.x, p.y, 0.08, 0.6, HOT, 0.5); }
       if (e.type === 'bump') { const a = P(e.a), b = P(e.b), d = Math.atan2(b.y - a.y, b.x - a.x); cats[e.a].hit?.({ dir: way(d + Math.PI), k: HIT.weak.k }); cats[e.b].hit?.({ dir: way(d), k: HIT.weak.k }); stop.hit(HIT.weak.stop); puff(e.x, e.y, e.z + 0.3, '#ffffff', 7, 0.045); ringFx(e.x, e.y, 0.06, 0.45, '#ffffff', 0.25); }
       if (e.type === 'jump') puff(e.x, e.y, e.z + 0.03, '#f3dcb6', 4, 0.03); if (e.type === 'land') puff(e.x, e.y, e.z + 0.03, '#f3dcb6', 6, 0.035);
       if (e.type === 'mush') { fxOf(scene).pop(W(e.x, e.y, 0.4), 12, 0.7, { c: ['#f2788f', '#ffffff', '#ffd6dd'], s: 0.03, up: 2.4 }); cats[e.who].feel?.('joy', 1.2); }
@@ -433,7 +433,7 @@ export async function runPotatoGame({ host, pad, kinds, human = null, rig, fabri
           spot.visible = !p.hidden; spot.position.copy(W(p.x, p.y, Z(p.x, p.y) + 0.02)); spot.scale.setScalar(1 + (0.12 + 0.35 * hot) * flashK); spot.material.opacity = 0.6 + 0.4 * flashK;
         } else { const t = clamp01((St - pt.spawnT) / POTATO.SPAWN_T); h = 0.3 + (0.58 + half + P(pt.target).z - 0.3) * t + 4 * 1.1 * t * (1 - t); }
         potObj.position.copy(W(pt.x, pt.y, h));
-        if (q < 1) {
+        if (q < 1 && giver) {      // giver 없음 = 모닥불에서 막 도착(소수점 때문에 q 가 1 보다 아주 조금 작게 나올 수 있음)
           const R = 0.084 * k, off = clamp01((a - LET) / (HOP - LET)), m = clamp01(a / LET), end = potObj.position; potObj.visible = false; goo.visible = true;
           gooA.copy(W(giver.x + Math.cos(giver.face) * 0.1, giver.y + Math.sin(giver.face) * 0.1, giver.z + 0.58 + half)).lerp(end, off * off * off);
           goo.pull(gooA, end, R * (1 - 0.45 * m - 0.2 * off), R * (0.45 + 0.35 * m + 0.2 * off), R * Math.min(0.75, 0.24 / (gooA.distanceTo(end) + 0.05)) + 0.014, potObj.userData.skin.color);
