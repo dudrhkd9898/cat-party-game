@@ -24,7 +24,7 @@ async function act() {
   if (vis('desk')) return solve();
   if (vis('write')) {
     if (__w.busy) { await zz(25); return; } if (__w.live) { mark('drill-' + __w.letter); const b = __w.boxes[0]; await stroke(b.c, __w.shape(__w.alone(__w.letter))[b.S.length]); await zz(40); return; }
-    if (B.slow > 0) { B.slow -= .03; return; } const w0 = __w.want?.[0], title = $('wTitle').textContent; let w = w0; if (!w0 && __w2.fill) { const { a, k } = __w2.fill; w = B.word9[a + k]?.shift() || [...WORDS9[a][k]][Math.floor(Math.random() * 4)]; } else if (!w0) { mark('bonus'); w = B.free.shift(); if (!w) { (press('그만 쓰기') || press('그만하기'))?.click(); return; } } mark('write-' + w);
+    if (B.slow > 0) { B.slow -= .03; return; } const w0 = __w.want?.[0], title = $('wTitle').textContent; let w = w0; if (!w0 && window.__mim) w = window.__mim(B.kbad > 0); else if (!w0 && __w2.fill) { const { a, k } = __w2.fill; w = B.word9[a + k]?.shift() || [...WORDS9[a][k]][Math.floor(Math.random() * 4)]; } else if (!w0) { mark('bonus'); w = B.free.shift(); if (!w) { (press('그만 쓰기') || press('그만하기'))?.click(); return; } } mark('write-' + w);
     if (__w.want && B.alt?.[w]) w = B.alt[w];
     if (B.bad[w]?.length) { const x = B.bad[w].shift(); if (x === '획순') await word(w, true); else if (x === '도움') { for (let i = 0; i < 5; i++) { press('도와줘')?.click(); await zz(30); mark('help-' + $('wMsg').textContent); } if (!press('도와줘')) { B.bad[w].unshift('도움'); __w.boxes.length && await word(w === '짧다' ? '갈다' : '가다'); } } else { await word(x); mark('bad-' + x); } } else await word(w); await zz(10); press('다 썼어요')?.click(); await zz(40); const m = $('wMsg').textContent; if (vis('write') && !/^(다시 듣고|한 칸에|한 번에)/.test(m)) mark('msg-' + m); return;
   }
@@ -32,6 +32,8 @@ async function act() {
   if (vis('big')) { const n = $('big').firstElementChild.textContent; mark('big-' + n); if (!$('big').classList.contains('dn')) { if (B.miss?.[n] > 0) { B.miss[n] -= B.dt * B.n; return; } $('big').click(); } return; }
   if (G.carry) { mark('carry'); if (!B.held) { B.held = 1; key('keydown', B.wrongWay ? 'ArrowRight' : 'ArrowLeft'); if (my() !== 1) key('keydown', 'ArrowDown'); } if (B.wrongWay && (B.wrongWay -= B.dt * B.n) <= 0) { B.wrongWay = 0; key('keyup', 'ArrowRight'); B.held = 0; } if (G.me && G.me.y < -1.9) { key('keyup', 'ArrowDown'); } return; } if (B.held) { B.held = 0; for (const c of ['ArrowLeft', 'ArrowDown', 'ArrowRight']) key('keyup', c); }
   if (vis('act')) { mark('act-' + $('act').textContent); $('act').click(); return; }
+  if (window.__cl?.cur) { mark('climb-' + $('goalText').textContent); window.__cl.cur.auto(B.abad > 0 && B.abad-- > 0); await zz(80); return; }
+  if (window.__a?.cur && G.me) { mark('arena-' + $('goalText').textContent); window.__a.cur.auto(B.abad > 0 && B.abad-- > 0); return; }
   if (G.on && G.me && !B.lost) { const p = guide.now()?.at?.(); mark('goal-' + $('goalText').textContent); if (p && !G.me.path) { G.me.path = route(G.me, p[0], p[1]); if (G.me.path.length) G.me.path.push([p[0], p[1]]); } }
 }
 /** #desk 의 놀이들 */

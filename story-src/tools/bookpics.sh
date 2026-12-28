@@ -1,0 +1,17 @@
+#!/bin/bash
+# 이야기 지도 그림을 모두 다시 찍음: bookpics.sh [챕터 번호들] — 줄마다 챕터 장면 카메라 기다릴초
+while read -r c st cam sec; do [ -z "$c" ] && continue; [ -n "$1" ] && ! [[ " $* " == *" $c "* ]] && continue; for k in 1 2 3; do rm -f ../shots/bk$c.png; timeout 130 python3 bookpic.py $c $st "$cam" $sec >/tmp/bp.txt 2>&1; [ -f ../shots/bk$c.png ] && break; done; [ -f ../shots/bk$c.png ] && echo "$c 됨" || echo "$c 안 됨 $(tail -1 /tmp/bp.txt | cut -c1-200)"; done <<'L'
+3 ask {"x":-1.6,"y":-0.3,"h":0.4,"w":4.8,"pit":21} 2
+4 team {"x":-1.0,"y":0.3,"h":0.6,"w":6.0,"pit":18} 3
+5 mimic {"x":7.7,"y":0.2,"h":0.5,"w":4.6,"pit":22} 3
+6 why {"x":1.7,"y":-1.2,"h":0.6,"w":4.4,"pit":16} 3
+7 mind {"x":-0.7,"y":0.9,"h":1.2,"w":6.2,"pit":11} 3
+8 come {"x":-0.7,"y":0.7,"h":0.7,"w":5.4,"pit":17} 5
+9 jump {"x":-1.0,"y":1.0,"h":0.8,"w":5.8,"pit":15} 2
+10 read {"x":-1.4,"y":1.1,"h":1.1,"w":6.2,"pit":11} 2
+11 book {"x":-0.6,"y":1.2,"h":1.1,"w":6.0,"pit":11} 2
+12 six {"x":0.3,"y":-0.4,"h":0.7,"w":4.8,"pit":16} 3
+13 cross {"x":-3.4,"y":-0.1,"h":0.4,"w":6.6,"pit":20} 3
+14 mind {"x":-0.9,"y":0.5,"h":1.0,"w":6.6,"pit":14} 3
+15 light {"x":-0.1,"y":1.6,"h":1.3,"w":5.6,"pit":12} 3
+L

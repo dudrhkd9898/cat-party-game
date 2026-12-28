@@ -1,0 +1,24 @@
+// 고양이 얼굴 벽(10~12챕터): 벽의 커다란 얼굴, 시계탑, 등불 책방
+import { prop, solid, mesh, G, THREE, sheet, group, signpost, slab } from './tale.js';
+import { tinted, clay } from './look.js';
+export const SPOT = [-.6, 2.45];
+/** 벽에 그려진 얼굴. eyes(열린 만큼 0~1) */
+export function wallFace(P) {
+  let open = 0; const f = sheet(7.4, .5, (g, w, h) => { g.lineCap = 'round'; g.strokeStyle = '#6b3f45'; g.fillStyle = '#6b3f45'; const E = [w * .27, w * .73], y = h * .40; for (const x of E) { if (open > .1) { g.save(); g.shadowColor = '#ffd36b'; g.shadowBlur = 50; g.fillStyle = '#ffd36b'; g.beginPath(); g.ellipse(x, y, 80, 76 * open, 0, 0, 7); g.fill(); g.restore(); g.fillStyle = '#5a3338'; g.beginPath(); g.ellipse(x, y, 20, 66 * open, 0, 0, 7); g.fill(); } else { g.lineWidth = 17; g.beginPath(); g.arc(x, y - 34, 74, .18 * Math.PI, .82 * Math.PI); g.stroke(); } } g.fillStyle = '#d8706a'; g.beginPath(); g.moveTo(w / 2 - 38, h * .56); g.quadraticCurveTo(w / 2, h * .53, w / 2 + 38, h * .56); g.quadraticCurveTo(w / 2 + 14, h * .66, w / 2, h * .66); g.quadraticCurveTo(w / 2 - 14, h * .66, w / 2 - 38, h * .56); g.fill(); g.lineWidth = 13; g.strokeStyle = '#6b3f45'; g.beginPath(); g.moveTo(w / 2, h * .66); g.lineTo(w / 2, h * .70); g.arc(w / 2 - 46, h * .70, 46, 0, Math.PI * .8); g.moveTo(w / 2, h * .70); g.arc(w / 2 + 46, h * .70, 46, Math.PI, Math.PI * .2, true); g.stroke(); g.lineWidth = 9; for (const k of [-1, 1]) for (const d of [-1, 0, 1]) { g.beginPath(); g.moveTo(w / 2 + k * w * .16, h * (.66 + d * .05)); g.lineTo(w / 2 + k * w * .42, h * (.64 + d * .10)); g.stroke(); } }, { size: 1024, two: false });
+  f.position.set(0, 2.85, -4.30); f.material.fog = false; G.scene.add(f); P.face = { f, eyes(v) { open = v; f.userData.paint(); } }; return P.face;
+}
+/** 시계탑. P.clock(시, 분) 으로 바늘을 돌림(시는 4.5 처럼) */
+export function tower(P, SPOT = [-2.5, 2.3]) {
+  const [x, y] = SPOT, t = P.tower = prop('Tower', x, y, { s: 1.45 }); solid(x, y, .95); const d = sheet(.74, 1, (g, w) => { g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(w / 2, w / 2, w * .48, 0, 7); g.fill(); g.fillStyle = '#5a3624'; g.font = '64px Jua, sans-serif'; for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; g.fillText(i, w / 2 + Math.sin(a) * w * .37, w / 2 - Math.cos(a) * w * .37 + 4); } }, { two: false }); d.position.set(0, 1.42, .566); t.add(d); const hand = (l, w, c, z) => { const o = new THREE.Group(), m = slab(c, w, l, .02); m.position.y = -.03; o.add(m); o.position.set(0, 1.42, z); t.add(o); return o; }, H = hand(.20, .045, '#5a3624', .575), M = hand(.30, .032, '#e0605a', .60); P.clock = (h, m) => { H.rotation.z = -h * Math.PI / 6; M.rotation.z = -m * Math.PI / 30; }; P.clock(12, 0); return t;
+}
+const LC = { 빨: '#ef6f68', 노: '#ffc83d', 파: '#5a9fe0', 초: '#6fbf6a', 보: '#a98ad0' };
+/** 색 등불 하나 */
+export const lamp = (k, s = 1) => { const g = new THREE.Group(), b = new THREE.Mesh(tinted(new THREE.SphereGeometry(.12, 20, 14).scale(1, 1.12, 1), LC[k] || '#cfc6dc'), clay('prop', { glow: k ? .85 : .1 })), c = slab('#7a4f38', .12, .03, .12), e = slab('#7a4f38', .10, .03, .10); c.position.y = .115; e.position.y = -.145; g.add(b, c, e); g.scale.setScalar(s); g.userData.k = 1.3 * s; g.userData.top = .62; return g; };
+/** 등불 책방: 큰 집, 책 더미, 등불 줄 셋(P.light(줄, [색…])) */
+export function bookshop(P) {
+  const [x, y] = SPOT; P.shop = prop('HouseD', x, y + .1, { s: 1.75 }); solid(x, y, 1.1); const sg = sheet(1.0, .3, (g, w, h) => { g.fillStyle = '#8f6bb0'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 40); g.fill(); g.fillStyle = '#fff6e0'; g.font = '92px Jua, sans-serif'; g.fillText('등불 책방', w / 2, h / 2 + 6); }, { two: false }); sg.position.set(0, .73, .60); P.shop.add(sg);
+  const BC = ['#e0605a', '#4a93c8', '#6fa58c', '#e8a52c', '#9b7fd0']; for (const [a, b, n] of [[-2.4, 1.7, 5], [-2.8, 1.35, 3], [1.15, 1.75, 4], [4.4, 1.6, 6], [4.9, 1.2, 3], [-4.6, 1.5, 4]]) { const g = group(...Array.from({ length: n }, (_, i) => { const q = slab(BC[(i + n) % 5], .42, .09, .30); q.position.y = i * .095; q.rotation.y = (i * 1.7) % .7 - .3; return q; })); prop(g, a, b); solid(a, b, .24); }
+  const S = P.strings = [[-4.2, 2.35], [-1.9, 1.95], [2.6, 2.3]].map(([a, h], i) => { const g = new THREE.Group(), L = []; for (let k = 0; k < 8; k++) { const o = lamp(null, .9); o.position.set(a + k * .36, h - Math.sin(k / 7 * Math.PI) * .22, -(1.15 + i * .25)); g.add(o); L.push(o); } G.scene.add(g); return { g, L, a, h, z: -(1.15 + i * .25) }; }); S.forEach((q, i) => { const c = new THREE.CatmullRomCurve3(q.L.map((o) => o.position.clone().add(new THREE.Vector3(0, .14, 0)))), t = new THREE.Mesh(tinted(new THREE.TubeGeometry(c, 30, .008, 5), '#7a4f38'), clay('prop')); q.g.add(t); q.g.visible = i > 1 ? true : true; });
+  P.light = (i, C) => S[i].L.forEach((o, k) => { const n = lamp(C[k] || null, .9); n.position.copy(o.position); S[i].g.remove(o); S[i].g.add(n); S[i].L[k] = n; }); return P;
+}
+void signpost; void mesh;

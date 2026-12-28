@@ -1,15 +1,18 @@
 # 새 화면마다 네 기기를 한꺼번에 찍어 한 장에 모음. python3 co_tour.py '{"step":"wake","until":"raft","shots":"t1","max":30}'
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 from PIL import Image, ImageDraw, ImageFont
-o=json.loads(sys.argv[1]); CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count guess islet mill clay hen carry fix chart trip crown dict cards flock end free'.split(); D='/home/claude/ch1/shots/'+o['shots']; os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
+o=json.loads(sys.argv[1]); CATS=['삼색이','턱시도','하양이']; N=[]; D='/home/claude/ch1/shots/'+o['shots']; os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
 f=ImageFont.truetype('/home/claude/ch1/tools/Jua.ttf',20); H=o.get('h',330)
 with sync_playwright() as p:
     pads=tuple(tuple(q) for q in o.get('size',((800,1165),(1165,800),(800,1165))))[:o.get('pads',3)]; c=Class(p,'V'+str(int(time.time())%1000000),tv=tuple(o.get('tvsize',(1280,720))) if o.get('tv',True) else None,pads=pads,step=o.get('step'),extra=o.get('extra','')); t0=time.time()
-    for g in c.G: g.wait_for_function("window.__t && document.querySelector('#load').hidden",timeout=170000); g.evaluate("__t.G.blind=true")
+    for g in c.G: g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%int(os.environ.get('CH','1')),timeout=170000)
+    c.G[0].wait_for_timeout(3500)
+    for g in c.G: g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%int(os.environ.get('CH','1')),timeout=170000); g.evaluate("__t.G.blind=true")
     P=[g for g,n in zip(c.G,c.names) if n!='tv']; P[0].wait_for_timeout(2200)
     for g in P: g.wait_for_function('__t.my()>=0',timeout=20000); g.click(f'#pickList button[data-n="{CATS[g.evaluate("__t.my()")]}"]'); g.wait_for_timeout(100); g.click('#pickGo')
     P[0].wait_for_timeout(800); (c['tv'] if 'tv' in c.names else P[0]).evaluate("document.querySelector('#hGo').click()" if 'tv' in c.names else "document.querySelector('#pickGo').click()")
     for g in c.G: g.wait_for_function('__t.G.playing',timeout=60000)
+    N[:]=[q[0] for q in c.G[0].evaluate('__t.SCENES')]
     for g in c.G: g.evaluate("async()=>{ await import('./bot.js'); bot.gap=6; bot.n=2; bot.tour=true; }")
     P.sort(key=lambda g:g.evaluate('__t.my()')); order=([c['tv']] if 'tv' in c.names else [])+P
     for g,b in zip(P,o.get('bots',[{},{},{}])): g.evaluate('b=>Object.assign(bot,b)',b)
