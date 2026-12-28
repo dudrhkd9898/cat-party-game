@@ -9,6 +9,7 @@ import { goal, tip, tipAll } from './talk.js';
 import { guide, glance, progress } from './guide.js';
 import { fxOf } from '../nb/juice.js';
 import { KIND } from './actors.js';
+import { lone } from './ko.js';
 const $ = (i) => document.getElementById(i);
 
 // ───────── 누가 있는지 ─────────
@@ -22,7 +23,7 @@ export const my = () => (TV() ? -1 : slotOf(me.id));
 export const claimed = (s) => !!X.get('slot' + s)?.cat;
 /** 그 자리의 아이가 지금 함께 있는지(패드가 이어져 있고, 화면이 켜져 있고, 선생님이 '치즈가 대신'으로 하지 않았음) */
 export const present = (s) => { const o = X.get('slot' + s); if (!o?.cat || X.get('~away' + s)) return false; if (o.id === me.id) return true; const p = peers.get(o.id); return !!p && online(o.id) && p.up && !p.z; };
-export const kids = () => [0, 1, 2].filter(claimed), live = () => [0, 1, 2].filter(present); G.away = (s) => !present(s);
+export const kids = () => [0, 1, 2].filter(claimed), live = () => [0, 1, 2].filter(present); G.away = (s) => !present(s); lone.on = () => !TV() && !tvOn() && kids().length < 2;
 export const cats = () => G.team.filter(Boolean);
 /** 셋이 나누어 맡는 일. n = 몇 번째인지(맡은 일이 돌아감). → 일마다 맡은 자리. 없는 아이의 일은 있는 아이가 나누어 맡음(도중에 나가거나 들어와도 바로 바뀜) */
 export const duty = (n = 0) => { const L = live(); return [0, 1, 2].map((k) => { const s = (k + 3 - n % 3) % 3; return !L.length ? -1 : L.includes(s) ? s : L[(k + n) % L.length]; }); };

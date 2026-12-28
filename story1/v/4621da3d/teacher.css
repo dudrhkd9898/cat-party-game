@@ -13,3 +13,4 @@ table{border-collapse:collapse;width:100%}th{text-align:left;color:var(--soft);f
 .miss{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}.miss small{color:var(--soft)}.miss p{display:flex;flex-wrap:wrap;gap:2px 16px}.inks{display:flex;gap:8px}.inks canvas{background:#fff;border:1px solid var(--line);border-radius:8px}
 .jamo{display:flex;flex-wrap:wrap;gap:10px}.jamo div{background:#f3e4c9;border-radius:14px;padding:8px 14px;display:grid;justify-items:center}.jamo b{font-size:30px}.jamo small{color:var(--soft)}figure{margin:0;display:grid;gap:4px}figure img{max-width:100%;border:1px solid var(--line);border-radius:12px;background:#fff}figcaption{color:var(--soft)}
 @media print{body{background:#fff;padding:0;font-size:12pt}#top,.no-print{display:none!important}.rep{box-shadow:none;padding:0;gap:16px}.miss,.tip,tr,figure{break-inside:avoid}}
+.how{margin:0;padding-left:1.4em;display:grid;gap:6px}

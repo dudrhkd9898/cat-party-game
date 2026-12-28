@@ -57,4 +57,6 @@ export const SKILL = {
 };
 /** 놀이터(이야기 차례에는 들지 않음) */
 export const PLAY = { n: 16, title: '놀이터', pic: 'book17', P: [['play', '놀이터', '국·수', '혼자', '섞어서', 'mix']] }, story = (n) => BOOK[n] || (n === 16 ? PLAY : null);
-export const problem = (ch, st) => story(ch)?.P.find((p) => p[0] === st) || null;
+/** 한 문제를 두 장면에서 푸는 곳(1챕터 ③은 흙과 닭 두 장면): 장면 이름 → 표의 이름 */
+export const spotOf = (ch, st) => (ch === 1 && (st === 'clay' || st === 'hen') ? 'mill' : st);
+export const problem = (ch, st) => story(ch)?.P.find((p) => p[0] === spotOf(ch, st)) || null;

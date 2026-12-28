@@ -3,6 +3,7 @@
 import { S, save } from './store.js';
 import { G } from './stage.js';
 import { L } from './lines.js';
+import { mono } from './ko.js';
 import { beats, chirp, tune } from './babble.js';
 let AC = null, out = null, gS = null, gV = null, gM = null, sfxA = null, sfxT = null, vA = null, vT = null, bA = null, bab = null, now = null, song = null; const buf = {}, vbuf = new Map(), turn = {}, songs = {}; export const heard = [];
 /** ch = 챕터. 둘째 챕터부터는 그 챕터의 목소리(audio/voice2 …)를 뒤에 이어 붙임 */
@@ -24,7 +25,7 @@ const duck = (v, s) => gM.gain.setTargetAtTime(S.set.music ? v : 0, AC.currentTi
 /** 대사를 읽음(여러 줄이면 차례로, must = 목소리를 꺼 두어도). 끝나면(또는 끊기면) 풀리는 약속: 진짜 말로 읽었으면 true, 옹알옹알이거나 못 읽었으면 false(읽을 시간을 따로 주어야 함) */
 export async function voice(ids, must = false) {
   hush(); const me = now = {}; let read = false;
-  for (const id of [ids].flat()) {
+  for (const id of [ids].flat()) { if (vT?.[id] && L[id] && mono(L[id][1]) !== L[id][1]) continue;      // 혼자 할 때 '친구에게 말해 줘' 같은 말은 건너뜀
     if (AC && vT && !vT[id] && L[id] && bab && S.set.voice && AC.state === 'running') { duck(.20, .1); me.s = chirp(AC, gV, bab, beats(L[id][1], L[id][0])); await me.s.done; me.s = null; if (now !== me) return false; duck(.30, .5); continue; }
     if (!AC || !vT?.[id] || !(S.set.voice || must)) break; let b = vbuf.get(id); if (!b) { b = await dec(vA, vT[id]); vbuf.set(id, b); if (vbuf.size > 50) vbuf.delete(vbuf.keys().next().value); } if (now !== me || !b || AC.state !== 'running') break; read = true;
     gM.gain.setTargetAtTime(S.set.music ? .13 : 0, AC.currentTime, .1); await new Promise((ok) => { const s = me.s = AC.createBufferSource(); s.buffer = b; s.connect(gV); s.onended = ok; s.start(); }); if (now !== me) return true;

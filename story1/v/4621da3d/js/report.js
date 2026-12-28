@@ -12,10 +12,10 @@ const SIDE = new Set(['획순', '도움', '막힘', '듣기', '글자 돌', '자
 export function study(k, from = 0) {
   const L = (V.notes[k] || []).filter((o) => o.t >= from).sort((a, b) => a.t - b.t), T = {}, stroke = {}; let easy = 0, stuck = 0;
   for (const o of L) {
-    if (o.kind === '획순') { if (!o.ok) { const s = stroke[o.target] ??= { n: 0, why: {} }; s.n++; s.why[o.why] = (s.why[o.why] || 0) + 1; } continue; } const p = problem(o.ch, o.st); if (!p) continue; const key = `${o.ch}|${o.st}|${SIDE.has(o.kind) ? '' : (o.q || o.kind) + (o.target ?? '')}|${Math.floor(o.t / DAY)}`;
-    if (o.kind === '쉬운 문제') { easy++; (T[`e|${o.ch}|${o.st}`] ??= { side: 1, p, ch: o.ch, easy: 0 }).easy++; continue; } if (o.kind === '막힘') { stuck++; continue; } if (o.kind === '도움') { (T[`h|${o.ch}|${o.st}`] ??= { side: 1, p, ch: o.ch, help: 0 }).help = ((T[`h|${o.ch}|${o.st}`]).help || 0) + 1; continue; }
+    if (o.kind === '획순') { if (!o.ok) { const s = stroke[o.target] ??= { n: 0, why: {} }; s.n++; s.why[o.why] = (s.why[o.why] || 0) + 1; } continue; } const p = problem(o.ch, o.st); if (!p) continue; const key = `${o.ch}|${p[0]}|${SIDE.has(o.kind) ? '' : (o.q || o.kind) + (o.target ?? '')}|${Math.floor(o.t / DAY)}`;
+    if (o.kind === '쉬운 문제') { easy++; (T[`e|${o.ch}|${p[0]}`] ??= { side: 1, p, ch: o.ch, easy: 0 }).easy++; continue; } if (o.kind === '막힘') { stuck++; continue; } if (o.kind === '도움') { (T[`h|${o.ch}|${p[0]}`] ??= { side: 1, p, ch: o.ch, help: 0 }).help = ((T[`h|${o.ch}|${p[0]}`]).help || 0) + 1; continue; }
     if (o.kind === '오독') { const back = L.filter((x) => x.t <= o.t && x.kind === '쓰기' && x.read === o.read && x.ok === false).pop(); if (back) back.mis = 1; continue; } if (SIDE.has(o.kind)) continue;
-    const t = T[key] ??= { p, ch: o.ch, st: o.st, sk: o.sk || p[5], target: o.target, kind: o.kind, joint: JOINT.has(o.kind) || !!o.joint, bad: [], ok: false, e: 0, t: o.t, t1: o.t }; t.t1 = o.t; if (o.e) t.e = 1; if (o.ok) { t.ok = true; t.ink = o.s || t.ink; } else if (o.ok === false) t.bad.push(o);
+    const t = T[key] ??= { p, ch: o.ch, st: p[0], sk: o.sk || p[5], target: o.target, kind: o.kind, joint: JOINT.has(o.kind) || !!o.joint, bad: [], ok: false, e: 0, t: o.t, t1: o.t }; t.t1 = o.t; if (o.e) t.e = 1; if (o.ok) { t.ok = true; t.ink = o.s || t.ink; } else if (o.ok === false) t.bad.push(o);
   }
   const A = Object.values(T).filter((t) => !t.side); for (const t of A) { t.bad = t.bad.filter((o) => !o.mis); const n = t.bad.length; t.score = t.e ? .3 : !t.ok ? .1 : n === 0 ? 1 : n === 1 ? .7 : n === 2 ? .45 : .25; }
   const S = {}; for (const t of A) { const s = S[t.sk] ??= { sk: t.sk, L: [], joint: [], sum: 0 }; if (t.joint) s.joint.push(t); else { s.L.push(t); } }

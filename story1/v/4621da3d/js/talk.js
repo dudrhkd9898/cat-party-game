@@ -2,6 +2,7 @@
 import { L, WHO } from './lines.js';
 import { voice, hush, sfx } from './sound.js';
 import { beats } from './babble.js';
+import { mono } from './ko.js';
 import './store.js';
 import { G } from './stage.js';
 import { lead } from './net.js';
@@ -38,5 +39,5 @@ export const tipOff = () => { tipT++; $('tip').classList.remove('on'); };
 /** 단추로 고르기. L = [[글, 값, 꾸밈]…] */
 export const ask = (list) => new Promise((ok) => { const b = $('asks'); b.replaceChildren(...list.map(([t, v, c]) => { const q = el('button', c || '', t); q.onclick = () => { sfx('tap', { v: .6 }); b.hidden = true; ok(v); }; return q; })); b.hidden = false; });
 /** 할 일 한 줄 */
-let goalId = null; export function goal(text, id = null) { const g = $('goal'); goalId = id; g.hidden = !text; if (!text) return; $('goalText').textContent = text; g.classList.remove('new'); void g.offsetWidth; g.classList.add('new'); }
+let goalId = null; export function goal(text, id = null) { const g = $('goal'); goalId = id; g.hidden = !text; if (!text) return; $('goalText').textContent = mono(text); g.classList.remove('new'); void g.offsetWidth; g.classList.add('new'); }
 $('goal').onclick = () => { if (goalId) voice(goalId); };

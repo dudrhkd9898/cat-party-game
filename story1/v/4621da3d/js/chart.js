@@ -1,6 +1,7 @@
 // 조각난 바다 지도(혼자)와 지도 보고 노 젓기(함께)
 // 5번: 한 줄에 열 칸인 지도에서 가운데 수만 보고 위·왼쪽·오른쪽·아래 칸의 수를 되살림. 6번: 깃발의 수를 듣고 아래로 몇 칸(10씩), 오른쪽으로 몇 칸(1씩) 갈지 나누어 정함
 // 수학 1-2 '100까지의 수'의 수 배열표: 옆으로 1씩, 아래로 10씩
+import { mono } from './ko.js';
 import { G, wait } from './stage.js';
 import { sfx, voice } from './sound.js';
 import { el } from './talk.js';
@@ -65,7 +66,7 @@ function helm(q, t, from, to) {
   const D = desk('helm'), me = my(), K = `lg.${q}.${t}`, box = el('div', 'secs'), M = asPad() ? null : sea(known()); if (M) { M.ship(from); D.d.append(M.d); D.d.classList.add('map'); if (isEasy('⑥ 노 젓기 ' + (q + 1))) M.reveal(Array.from({ length: 100 }, (_, i) => i + 1)); } __h.map = M; D.d.append(box); let sig = ''; const val = (k) => fact(`${K}.${k}`), nag = idle(26, (n) => { const w = duty(q); if (w[0] === me) voice(n % 2 ? 'h18' : 'h28', true); else voice(n % 2 ? 'h28' : 'h27', true); });
   const go = el('button', 'go', '출발!'); go.onclick = () => { nag.go(); const a = val('d'), b = val('r'); if (a == null || b == null) { bad(go); D.msg(`${a == null ? '아래로' : '오른쪽으로'} 몇 칸 갈지 아직 정하지 않았어요.`); return; } if (!a && !b) { bad(go); D.msg('0칸이면 제자리예요. 몇 칸 갈지 다시 정해요.'); return; } sfx('go'); note({ kind: '노 젓기', target: `${from}에서 ${to}`, read: `아래 ${a}, 오른쪽 ${b}`, ok: from + a * 10 + b === to, tries: t + 1 }); put(K + '.p', 1); };
   const off = each(() => {
-    const w = duty(q), z = w.map((s) => +(s === me)).join(); if (z !== sig) { sig = z; box.replaceChildren(...[0, 1, 2].filter((k) => w[k] === me).map((k) => { const s = el('div', 'sec s' + k); if (!k) { const f = el('div', 'fl'); f.append(pic('flag', '깃발'), el('b', '', String(to))); s.append(el('h3', '', '깃발의 수'), f, el('p', '', '친구들에게 말해 줘요! 다 정하면 출발해요.'), go); } else { const c = 'dr'[k - 1], r = el('div', 'nums'), h = el('h3'); h.innerHTML = ARR[c] + `<span>${JOB[k]} 몇 칸?</span>`; r.append(...[0, 1, 2, 3, 4, 5, 6].map((n) => { const b = el('button', 'n', String(n)); b.dataset.v = c + n; b.onclick = () => { nag.go(); sfx('tap'); put(`${K}.${c}`, n); }; return b; })); s.append(h, r); } return s; }));
+    const w = duty(q), z = w.map((s) => +(s === me)).join(); if (z !== sig) { sig = z; box.replaceChildren(...[0, 1, 2].filter((k) => w[k] === me).map((k) => { const s = el('div', 'sec s' + k); if (!k) { const f = el('div', 'fl'); f.append(pic('flag', '깃발'), el('b', '', String(to))); s.append(el('h3', '', '깃발의 수'), f, el('p', '', mono('친구들에게 말해 줘요! 다 정하면 출발해요.')), go); } else { const c = 'dr'[k - 1], r = el('div', 'nums'), h = el('h3'); h.innerHTML = ARR[c] + `<span>${JOB[k]} 몇 칸?</span>`; r.append(...[0, 1, 2, 3, 4, 5, 6].map((n) => { const b = el('button', 'n', String(n)); b.dataset.v = c + n; b.onclick = () => { nag.go(); sfx('tap'); put(`${K}.${c}`, n); }; return b; })); s.append(h, r); } return s; }));
       D.msg(w[0] === me ? (w.filter((s) => s === me).length > 1 ? '깃발의 수를 보고, 몇 칸 갈지 정해요.' : L.h18[1]) : `뗏목은 지금 ${from}에 있어요. 깃발의 수를 친구에게 물어봐요.`, w[0] === me ? 'h18' : null, t > 0); }
     for (const b of box.querySelectorAll('.n')) b.classList.toggle('on', val(b.dataset.v[0]) === +b.dataset.v.slice(1)); go.classList.toggle('hey', val('d') != null && val('r') != null); M?.path(from, val('d'), val('r'));
   });

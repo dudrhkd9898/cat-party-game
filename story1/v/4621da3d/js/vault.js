@@ -34,10 +34,10 @@ function keep(d, E) { const L = LOG.get(d) || LOG.set(d, { max: 0, ev: new Map()
 const disk = (L) => { if (db) try { const s = db.transaction('ev', 'readwrite').objectStore('ev'); for (const [d, E] of L) s.put(E, d + ':' + E[0]); } catch { /* 다음에 */ } mirror(); };
 /** 일 하나를 적음 */
 export function add(type, data) { const E = [++seq, last = Math.max(now(), last + 1), type, data]; keep(DEV, E); sign(); disk([[DEV, E]]); cast({ k: 've', dv: DEV, ev: [E] }); for (const f of subs) f(type, data); return E; }
-let mt = 0; const mirror = () => { if (!mt) mt = setTimeout(mirrorNow, 900); };
+let mt = 0, cost = 0; const mirror = () => { if (!mt) mt = setTimeout(mirrorNow, Math.max(900, Math.min(20000, cost * 80))); };      // 저장이 커져서 오래 걸리면 덜 자주 적음(IndexedDB 에는 늘 바로 적음)
 /** 두 번째 저장: 가벼운 것 모두와 요즘 기록. 너무 크면 글씨와 오래된 기록부터 뺌 */
 export function mirrorNow() {
-  clearTimeout(mt); mt = 0; const all = [...LOG].map(([d, L]) => [d, [...L.ev.values()]]); for (const cut of [0, 1, 2]) { const o = JSON.stringify(all.map(([d, L]) => [d, cut ? L.filter((e) => e[2] !== 'note' || (cut < 2 && e[1] > now() - 20 * 864e5)).map((e) => (e[3].S || e[3].ink ? [e[0], e[1], e[2], { ...e[3], S: undefined, ink: undefined }] : e)) : L])); if (o.length > 2.2e6 && cut < 2) continue; try { localStorage.setItem(LS, o); return; } catch { /* 자리가 모자람: 더 줄임 */ } }
+  clearTimeout(mt); mt = 0; const t0 = performance.now(), all = [...LOG].map(([d, L]) => [d, [...L.ev.values()]]); for (const cut of [0, 1, 2]) { const o = JSON.stringify(all.map(([d, L]) => [d, cut ? L.filter((e) => e[2] !== 'note' || (cut < 2 && e[1] > now() - 20 * 864e5)).map((e) => ((e[2] === 'note' && (e[3].s || e[3].pg)) || e[3].ink ? [e[0], e[1], e[2], { ...e[3], s: undefined, pg: undefined, ink: undefined }] : e)) : L])); if (o.length > 2.2e6 && cut < 2) continue; try { localStorage.setItem(LS, o); cost = performance.now() - t0; return; } catch { /* 자리가 모자람: 더 줄임 */ } }
 }
 addEventListener('pagehide', () => { if (mt) mirrorNow(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && mt) mirrorNow(); });
 

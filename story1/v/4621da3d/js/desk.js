@@ -4,11 +4,12 @@ import { sfx, voice, chatter } from './sound.js';
 import { L } from './lines.js';
 import { G, screen } from './stage.js';
 import { each } from './co.js';
+import { mono } from './ko.js';
 const $ = (i) => document.getElementById(i); let gen = 0;
 /** 화면을 엶. cls = 놀이 이름(꾸밈), half = 오른쪽 반만 덮어서 왼쪽에 섬이 보임. → {d, msg(글 | null, 소리 이름), shut} */
 export function desk(cls, { half = false } = {}) {
   const d = $('desk'), me = ++gen, m = el('p', 'msg'); m.setAttribute('role', 'status'); d.className = cls + (half ? ' half' : ''); d.replaceChildren(m); d.hidden = false; G.cover = !half; document.body.classList.toggle('writing', half);
-  return { d, m, get on() { return me === gen && !d.hidden; }, msg(t, id, quiet) { if (me !== gen) return; m.textContent = t || L[id][1]; m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop'); if (!quiet) return id ? voice(id) : chatter(m.textContent); }, shut() { if (me !== gen) return; gen++; d.hidden = true; d.replaceChildren(); G.cover = false; document.body.classList.remove('writing'); } };
+  return { d, m, get on() { return me === gen && !d.hidden; }, msg(t, id, quiet) { if (me !== gen) return; const s0 = t || L[id][1], s1 = mono(s0); m.textContent = s1; m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop'); if (!quiet) return id && s0 === s1 ? voice(id) : chatter(s1); }, shut() { if (me !== gen) return; gen++; d.hidden = true; d.replaceChildren(); G.cover = false; document.body.classList.remove('writing'); } };
 }
 /** TV(또는 TV 가 없을 때의 패드)에 모두 보는 판 */
 export function board(cls, ...kids) { const b = $('board'); b.className = cls; b.replaceChildren(...kids); b.hidden = false; return { b, shut() { b.hidden = true; b.className = ''; b.replaceChildren(); } }; }
