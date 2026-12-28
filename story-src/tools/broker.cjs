@@ -1,0 +1,3 @@
+const http=require('http'),{WebSocketServer,createWebSocketStream}=require('ws');
+(async()=>{ const A=require('aedes'); const mk=async()=>A.Aedes?.createBroker?await A.Aedes.createBroker():(A.default?new A.default():A());
+for(const port of [9101,9102]){ const a=await mk(); a.on('clientError',(c,e)=>console.log('오류',e.message)); a.on('connectionError',(c,e)=>console.log('연결오류',e.message)); const s=http.createServer(); new WebSocketServer({server:s,handleProtocols:(p)=>p.has('mqtt')?'mqtt':false}).on('connection',(w,r)=>a.handle(createWebSocketStream(w),r)); s.listen(port,'127.0.0.1',()=>console.log('broker',port)); } })();
