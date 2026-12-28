@@ -1,4 +1,4 @@
-// 해변 한 곳: 땅·바다·하늘·빛·나무. 좌표는 규칙 (x 오른쪽, y 뒤) → three (x, 높이, -y)
+// 돌아다니는 곳 하나(해변 또는 place 로 받은 곳): 땅·바다·하늘·빛·나무. 좌표는 규칙 (x 오른쪽, y 뒤) → three (x, 높이, -y)
 import * as THREE from 'three';
 import { clay, unpack, U, C } from './look.js';
 export const at = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -34,8 +34,10 @@ const ROCK = [['RockA', -6.15, -2.35, 1.15, .4], ['RockC', -6.75, -2.85, 1.0, 1]
 const TUFT = [];
 { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (const [cx, cy, w, h, n] of [[-5.3, 1.6, .5, .9, 9], [-3.3, .85, 1.5, .18, 8], [-1.0, 2.5, .5, .7, 8], [-3.3, 3.75, 1.9, .2, 9], [2.6, 2.9, .5, .7, 9], [5.5, .5, .7, .7, 9], [-6.9, -1.2, .6, .5, 7], [-6.8, 1.0, .5, .7, 7], [-6.2, 3.2, .5, 1.2, 8], [-3.6, 4.7, 1.2, .5, 9], [.6, 4.7, 1.3, .5, 10], [2.7, 4.6, .6, .9, 8], [6.4, 1.8, 1.0, 1.1, 14], [8.3, 2.2, 1.2, 1.4, 12], [6.0, 4.4, .4, 1.2, 9], [8.2, 4.6, 1.4, 1.0, 12]]) for (let i = 0; i < n; i++) TUFT.push([r() < .72 ? (r() < .5 ? 'TuftS1' : 'TuftS2') : ['FlowerS1', 'FlowerS2', 'FlowerS3'][Math.floor(r() * 3)], cx + (r() * 2 - 1) * w, cy + (r() * 2 - 1) * h, .85 + r() * .5, r() * 6.28]); }
 
-export async function buildWorld(scene, load, { shadow = 2048 } = {}) {
-  const info = await load('beach'), G = unpack(info.geo); for (const p of await Promise.all(['have', 'new', 'more'].map(load))) Object.assign(G, unpack(p));
+/** 1챕터의 곳: 해변. 다른 챕터는 이것과 같은 모양의 표를 줌(glade.js) */
+export const BEACH = { data: 'beach', packs: ['have', 'new', 'more'], TREES, PALMS, BUSH, ROCK, TUFT, pool: true, sky: [[0, '#c9c3e6'], [.30, '#f3cfd6'], [.47, '#ffdccf'], [.5, '#ffe6cf'], [1, '#ffdccf']], fog: '#ffdccf', sun: '#ffeacb', hemi: ['#f3ecff', '#f2c7b4'], bound: [-4.6, 8.2, -4.4, 2.6] };
+export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } = {}) {
+  const { TREES, PALMS, BUSH, ROCK, TUFT } = place, info = await load(place.data), G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); U.uFog.value.set(place.fog);
   const [shoreT, walkT] = await Promise.all([png(info.shore), png(info.walk)]), W = pixels(walkT), [x0, x1, y0, y1] = info.box;
   const M = { prop: clay('prop'), leaf: clay('leaf'), rock: clay('rock'), sand: clay('sand') };
   // 땅 높이
@@ -49,12 +51,12 @@ export async function buildWorld(scene, load, { shadow = 2048 } = {}) {
   plant(TREES, 'leaf'); plant(PALMS, 'leaf'); plant(BUSH, 'leaf'); plant(ROCK, 'prop'); plant(TUFT, 'leaf', false);
   const blocks = [...PALMS.map(([, x, y]) => [x, y, .16]), ...BUSH.map(([, x, y, s]) => [x, y, .27 * s]), ...ROCK.map(([n, x, y, s]) => [x, y, (n === 'RockA' ? .3 : .16) * s])];
   const water = sea(info, shoreT, info.sea); scene.add(water);
-  { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); const pool = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#8fd0c6', transparent: true, opacity: .72, depthWrite: false })); pool.scale.set(.98, 1, .68); pool.position.copy(at(.95, 2.85, -.075)); pool.renderOrder = 1; scene.add(pool); }
+  if (place.pool) { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); const pool = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#8fd0c6', transparent: true, opacity: .72, depthWrite: false })); pool.scale.set(.98, 1, .68); pool.position.copy(at(.95, 2.85, -.075)); pool.renderOrder = 1; scene.add(pool); }
   // 하늘: 지평선 쪽이 밝은 새벽
-  { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, '#c9c3e6'); q.addColorStop(.30, '#f3cfd6'); q.addColorStop(.47, '#ffdccf'); q.addColorStop(.5, '#ffe6cf'); q.addColorStop(1, '#ffdccf'); g.fillStyle = q; g.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false })); s.renderOrder = -10; scene.add(s); }
-  const sun = new THREE.DirectionalLight('#ffeacb', 2.35), hemi = new THREE.HemisphereLight('#f3ecff', '#f2c7b4', 1.62); sun.castShadow = true; sun.shadow.mapSize.setScalar(shadow); sun.shadow.radius = 3; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; const R = 5.2; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 34 }); scene.add(sun, sun.target, hemi);
+  { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 256); for (const [k, c] of place.sky) q.addColorStop(k, c); g.fillStyle = q; g.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false })); s.renderOrder = -10; scene.add(s); }
+  const sun = new THREE.DirectionalLight(place.sun, 2.35), hemi = new THREE.HemisphereLight(...place.hemi, 1.62); sun.castShadow = true; sun.shadow.mapSize.setScalar(shadow); sun.shadow.radius = 3; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; const R = 5.2; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 34 }); scene.add(sun, sun.target, hemi);
   const DIR = new THREE.Vector3(-6.2, 7.6, 4.2).normalize();
-  const world = { G, M, mesh, hAt, free, blocks, water, sun, hemi, box: info.box, sea: info.sea,
+  const world = { place, G, M, mesh, hAt, free, blocks, water, sun, hemi, box: info.box, sea: info.sea,
     /** 해와 그림자를 보는 곳에 맞춤 */
     focus(p, r = 5.2) { U.uFoc.value.copy(p); const q = r * 2 / shadow * 8, x = Math.round(p.x / q) * q, z = Math.round(p.z / q) * q; sun.target.position.set(x, 0, z); sun.position.copy(sun.target.position).addScaledVector(DIR, 16); if (sun.shadow.camera.right !== r) { Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r }); sun.shadow.camera.updateProjectionMatrix(); } },
     tick(t) { U.uT.value = t; } };

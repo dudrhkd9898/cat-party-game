@@ -3,7 +3,7 @@ import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 CATS=['삼색이','턱시도','하양이']; D='/home/claude/ch1/shots/fin'; os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
 tvon=len(sys.argv)<2 or sys.argv[1]!='notv'
 with sync_playwright() as p:
-    c=Class(p,'F'+str(int(time.time())%1000000),step='fix' if len(sys.argv)<3 else sys.argv[2],tv=(1280,720) if tvon else None); t0=time.time()
+    c=Class(p,'F'+str(int(time.time())%1000000),step=(('fix' if os.environ.get('CH','1')=='1' else 'fill') if len(sys.argv)<3 else sys.argv[2]),tv=(1280,720) if tvon else None); t0=time.time()
     for g in c.G: g.wait_for_function("window.__t && document.querySelector('#load').hidden",timeout=170000); g.evaluate("__t.G.blind=true")
     P=[g for g,n in zip(c.G,c.names) if n!='tv']; P[0].wait_for_timeout(2200)
     for g in P: g.wait_for_function('__t.my()>=0',timeout=20000); g.click(f'#pickList button[data-n="{CATS[g.evaluate("__t.my()")]}"]'); g.wait_for_timeout(100); g.click('#pickGo')

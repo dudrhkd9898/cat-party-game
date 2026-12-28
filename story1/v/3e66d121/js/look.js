@@ -31,7 +31,7 @@ export function unpack(J) {
   const out = {};
   for (const k in J) { const g = J[k], G = new THREE.BufferGeometry(), p = B64(g.p, Int16Array), n = B64(g.m, Int8Array), c = B64(g.k, Uint8Array), P = new Float32Array(g.n * 3), N = new Float32Array(g.n * 3), K = new Uint16Array(g.n * 4);
     for (let i = 0; i < g.n; i++) { for (let a = 0; a < 3; a++) { P[i * 3 + a] = p[i * 3 + a] / 32767 * g.h[a] + g.c[a]; N[i * 3 + a] = n[i * 3 + a] / 127; K[i * 4 + a] = Math.round((c[i * 4 + a] / 255) ** 2 * 65535); } K[i * 4 + 3] = Math.round((c[i * 4 + 3] / 255) ** 2 * 65535); }
-    G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3)); G.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); G.setIndex(new THREE.BufferAttribute(B64(g.i, g.w ? Uint32Array : Uint16Array), 1)); G.computeBoundingBox(); G.computeBoundingSphere(); out[k] = G; }
+    G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3)); G.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); G.setIndex(new THREE.BufferAttribute(B64(g.i, g.w ? Uint32Array : Uint16Array), 1)); G.computeBoundingBox(); G.computeBoundingSphere(); if (g.bones) G.userData.rig = { ji: g.ji, jw: g.jw, bones: g.bones }; out[k] = G; }
   return out;
 }
 /** 모양에 한 색을 입힘 */

@@ -11,9 +11,9 @@ export const G = { t: 0, dt: 0, actors: [], every: [], blocks: [], me: null, on:
 let R, scene, cam, W, canvas; const ray = new THREE.Raycaster();
 /** 파일 받기. 올릴 때 tools/pack3.py 가 window.__v 에 파일마다 표식을 적어 두어, 파일이 바뀌면 옛것을 쓰지 않음 */
 export const get = async (u, how = 'json') => { const h = window.__v?.[u], r = await fetch(h ? `${u}?${h}` : u); if (!r.ok) throw new Error(u + ' ' + r.status); return r[how](); };
-export async function setup() {
+export async function setup(place) {
   canvas = $('gl'); R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(28, 1, .3, 220);
-  W = await buildWorld(scene, (n) => get(`data/${n}.json`), { shadow: 1536 }); G.blocks = W.blocks.map(([x, y, r]) => ({ x, y, r })); fit(); addEventListener('resize', fit); input(); Object.assign(G, { W, scene, cam, R }); return G;
+  W = await buildWorld(scene, (n) => get(`data/${n}.json`), { shadow: 1536, ...(place ? { place } : {}) }); G.blocks = W.blocks.map(([x, y, r]) => ({ x, y, r })); fit(); addEventListener('resize', fit); input(); Object.assign(G, { W, scene, cam, R }); return G;
 }
 // ── 화면 크기와 화질: 느리면 저절로 점 수를 줄이고, 그래도 느리면 그림자를 줄임 ──
 let q = 1, slow = 0, quick = 0; const TOP = 1.5e6;
@@ -25,9 +25,9 @@ function pace(ms) { if (G.manual) return; if (ms > 34) slow++; else if (ms < 22)
 export const view = { x: 0, y: 0, h: .3, w: 5.6, pit: 41, yaw: 0, px: 0, py: 0, min: 0 }, goal = { ...view }; let k = 3.2, follow = true, shakeT = -9, shakeK = 0; const v3 = new THREE.Vector3();
 /** 카메라를 정해진 곳으로. follow = 다시 고양이를 따라감. now = 바로 */
 export function shot(o, { now = false, speed = 3.2 } = {}) { k = speed; if (o === 'follow') { follow = true; Object.assign(goal, { w: 5.6, pit: 41, yaw: 0, h: .3, min: 0 }); (me.role === 'tv' ? aimAll : aim)(); } else { follow = false; Object.assign(goal, { yaw: 0, pit: 41, h: .3, min: 0 }, o); } if (now) Object.assign(view, goal, { px: view.px, py: view.py }); }
-const aim = () => { if (!G.me) return; const m = G.me; goal.x = clamp(m.x + (m.lead?.x || 0), -4.6, 8.2); goal.y = clamp(m.y + .15 + (m.lead?.y || 0), -4.4, 2.6); goal.h = .3 + Math.max(0, (m.h || 0) * .8); };
+const aim = () => { if (!G.me) return; const m = G.me; const [x0, x1, y0, y1] = W.place.bound; goal.x = clamp(m.x + (m.lead?.x || 0), x0, x1); goal.y = clamp(m.y + .15 + (m.lead?.y || 0), y0, y1); goal.h = .3 + Math.max(0, (m.h || 0) * .8); };
 /** TV: 세 고양이가 다 보이게 */
-function aimAll() { const L = G.team.filter((c) => c?.g.visible); if (!L.length) return; const x = L.map((c) => c.x), y = L.map((c) => c.y), a = Math.min(...x), b = Math.max(...x), c = Math.min(...y), d = Math.max(...y); goal.x = clamp((a + b) / 2, -3.4, 7.2); goal.y = clamp((c + d) / 2 + .35, -4.0, 2.0); goal.w = clamp(Math.max(b - a + 3.2, (d - c + 2.4) * 1.55), 6.4, 13.5); goal.pit = 43; goal.h = .3; }
+function aimAll() { const L = G.team.filter((c) => c?.g.visible); if (!L.length) return; const x = L.map((c) => c.x), y = L.map((c) => c.y), a = Math.min(...x), b = Math.max(...x), c = Math.min(...y), d = Math.max(...y); const [x0, x1, y0, y1] = W.place.bound; goal.x = clamp((a + b) / 2, x0 + 1.2, x1 - 1); goal.y = clamp((c + d) / 2 + .35, y0 + .4, y1 - .6); goal.w = clamp(Math.max(b - a + 3.2, (d - c + 2.4) * 1.55), 6.4, 13.5); goal.pit = 43; goal.h = .3; }
 export const shake = (s = 1) => { shakeT = G.t; shakeK = s; };
 function camera(dt) {
   const b = document.body.classList.contains('writing'), port = innerHeight > innerWidth; goal.px = b && !port ? .25 : document.body.classList.contains('chart') && !port ? -.23 : 0; goal.py = b && port ? .32 : !b && (document.body.classList.contains('talking') || document.body.classList.contains('low')) ? (me.role === 'tv' ? .14 : .10) + clamp((cam.aspect - 1.6) * .17, 0, .08) : 0; if (follow) (me.role === 'tv' ? aimAll : aim)(); const e = 1 - Math.exp(-dt * k); for (const n in view) view[n] += (goal[n] - view[n]) * e;

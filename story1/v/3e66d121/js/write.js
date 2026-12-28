@@ -1,7 +1,7 @@
 // 글자 쓰는 돌판. 보기 없이 쓰기 → 맷돌이 읽음 → 획의 차례가 틀린 낱자만 다시 쓰기. 도움은 소리 → 첫 자음자 → 회색 글자 → 글자 돌 고르기
 import { Hangul as H } from './hangul.js';
 import { L, HOW, PIC, howTo } from './lines.js';
-import { voice, sfx, hush, wake } from './sound.js';
+import { voice, sfx, hush, wake, chatter } from './sound.js';
 import { note, pack, S } from './store.js';
 export { shape, alone };
 import { el } from './talk.js';
@@ -87,19 +87,20 @@ const HARD = { 짧: '잛짤짭', 넓: '널넙넑', 밝: '박발밟', 굵: '국�
  * 낱말 쓰기. o = {n 칸 수, targets 맞는 낱말들(없으면 자유롭게), help {낱말: 소리 이름}, title 위에 보일 글, pic 그림들, line 받아쓰기 문장(□ 가 빈칸, · 는 아직 안 나온 말),
  *   halt 모두 끝나서 그만두라는 신호, small 덤으로 쓰는 것(획순 연습 없음),
  *   lead 처음 들려줄 소리, ask 처음에 보일 말, steps [소리 이름…] '도와줘'를 누를 때마다 하나씩 들려줄 말(다 쓰면 회색 글자), hear [[글, 소리]…] 받아쓰기 듣는 빠르기, focus 획순을 볼 낱자, wrong(읽은 글, 몇 번째) → 소리 이름, odd(읽은 글) → 그 물건이 맷돌에 있으면 참, stop 그만두기 단추 글}
+ *   head 위에 놓을 요소, wrong 은 {t: 글, id: 소리} 를 돌려줘도 됨, judge·onHelp·about = targets 없이 지킬 것만 있는 쓰기(change.js 의 빈 창고)}
  * → {word, S 글씨, tries} 또는 {odd: 쓴 낱말} 또는 {stop: true}
  */
 export async function writeWord(o) {
   panel.open(); const T = o.targets, free = !T; __w.want = T; const n = o.n || T[0].length; let tries = 0, lv = 0, over = null, rest = performance.now(), nudged = 0; const end = new Promise((r) => { over = r; });
-  $('wTitle').textContent = o.title || ''; $('wPic').replaceChildren(...(o.pic || []).map((p) => { const i = new Image(); i.src = `img/w-${PIC[p]}.webp`; i.alt = ''; i.dataset.w = p; return i; })); const ln = $('wLine'); ln.hidden = !o.line; if (o.line) { ln.replaceChildren(...[...o.line].map((c) => (c === '□' ? el('i') : c === '·' ? el('u', '', '·') : el('span', '', c)))); }
+  $('wTitle').textContent = o.title || ''; $('wPic').replaceChildren(...(o.head ? [o.head] : []), ...(o.pic || []).map((p) => { const i = new Image(); i.src = `img/w-${PIC[p]}.webp`; i.alt = ''; i.dataset.w = p; return i; })); const ln = $('wLine'); ln.hidden = !o.line; if (o.line) { ln.replaceChildren(...[...o.line].map((c) => (c === '□' ? el('i') : c === '·' ? el('u', '', '·') : el('span', '', c)))); }
   let hearId = o.lead; const hear = (id) => { hearId = id; $('wSay').hidden = !id; $('wSay').onclick = () => { if (!busy) { rest = performance.now(); voice(hearId, true); } }; }; hear(o.lead);
   $('wHear').hidden = !o.hear; $('wHear').replaceChildren(...(o.hear ? [el('span', '', '문장 듣기'), ...o.hear.map(([t, id]) => { const b = el('button', '', t); b.onclick = () => { if (busy) return; rest = performance.now(); note({ kind: '듣기', what: t }); voice(id, true); }; return b; })] : [])); $('wTools').hidden = false; setBoxes(n); busy = false; if (o.lead) voice(o.lead, true); $('wMsg').textContent = o.ask || (o.lead ? '다시 듣고 싶으면 단추를 눌러요.' : L.q1[1]);
-  const main = (x = []) => keys(!free && (tries + lv + nudged > 0 || o.easy) ? ['도와줘', help, nudged && !lv ? 'hey' : ''] : null, ...x, ['다 썼어요', check, 'go'], o.stop ? [o.stop, () => over({ stop: true }), 'quiet'] : null); main();
+  const main = (x = []) => keys((!free || o.onHelp) && (tries + lv + nudged > 0 || o.easy) ? ['도와줘', help, nudged && !lv ? 'hey' : ''] : null, ...x, ['다 썼어요', check, 'go'], o.stop ? [o.stop, () => over({ stop: true }), 'quiet'] : null); main();
   // 막혔을 때: 15초는 그냥 둠 → '도와줘'가 반짝 → 30초가 넘으면 낱말을 한 번 더 들려줌(획을 쓰거나 단추를 누르면 처음부터)
   const HELP = setInterval(() => { if (free || busy || live || !panel.on || document.hidden) return; if (pen) { rest = performance.now(); return; } if (idle > rest) rest = idle; const t = performance.now() - rest; if (t > 15000 && !nudged) { nudged = 1; main(); } if (t > 31000) { rest = performance.now() - 6000; note({ kind: '막힘', where: '쓰기 ' + T[0] }); const id = o.lead || o.help?.[T[0]]; if (id && T.length === 1) { hear(hearId || id); voice(id, true); } } }, 400);
   /** 뜻과 소리로 먼저 돕고(steps), 그다음에 첫 자음자, 회색 글자 */
   function help() {
-    lv++; rest = performance.now(); note({ kind: '도움', target: T[0], lv }); const w = T[0], id = o.steps?.[lv - 1], n = lv - (o.steps?.length || 0) + (o.steps ? 1 : 0); if (id) { hear(id); $('wMsg').textContent = L[id][1]; refit(); voice(id, true); main(tries > 3 ? [['글자 돌 고르기', tiles]] : []); return; }
+    lv++; rest = performance.now(); if (o.onHelp) { const t = o.onHelp(lv); note({ kind: '도움', target: o.about || '', lv }); $('wMsg').textContent = t; chatter(t); refit(); main(); return; } note({ kind: '도움', target: T[0], lv }); const w = T[0], id = o.steps?.[lv - 1], n = lv - (o.steps?.length || 0) + (o.steps ? 1 : 0); if (id) { hear(id); $('wMsg').textContent = L[id][1]; refit(); voice(id, true); main(tries > 3 ? [['글자 돌 고르기', tiles]] : []); return; }
     if (o.help?.[w]) { hear(hearId || o.help[w]); voice(o.help[w]); } else if (hearId) voice(hearId); if (n === 2) boxes.forEach((b, i) => { const Q = layout(w[i]); b.ghost = Q.slice(0, Q.lead).flatMap(shape); b.draw(); }); if (n >= 3) { boxes.forEach((b, i) => { b.ghost = layout(w[i]).flatMap(shape); b.draw(); }); msg('q8'); } main(tries > 3 ? [['글자 돌 고르기', tiles]] : []);
   }
   /** 글씨를 계속 못 읽을 때: 글자 돌을 골라 넣기 */
@@ -110,8 +111,11 @@ export async function writeWord(o) {
     if (boxes.every((b) => !b.S.length) || (!free && boxes.some((b) => !b.S.length))) { msg('q7'); return; } busy = true; await wait(30); for (const w of T || []) { const R = readAll(w); if (R.every((r, i) => r.ch === w[i])) { busy = false; return accept(w, R); } }
     const used = boxes.filter((b) => b.S.length), R = used.map((b) => H.read(b.S, b.size)), txt = R.map((r) => r.ch || '?').join(''); busy = false; rest = performance.now(); if (!free && !txt.includes('?') && o.odd?.(txt)) { note({ kind: '쓰기', target: T[0], read: txt, ok: false, odd: true, by: used[0].type, S: used.map((b) => pack(b.S, b.size)) }); over({ odd: txt }); return; } const last = note({ kind: free ? '자유' : '쓰기', target: T?.[0] || '', read: txt, ok: false, d: R.map((r) => +r.d.toFixed(3)), by: used[0].type, S: used.map((b) => pack(b.S, b.size)) }); tries++;
     if (txt.includes('?')) { sfx('cloud', { v: .5 }); msg('q2'); used.forEach((b, i) => { if (!R[i].ch) clear(b); }); return main(tries > 3 && !free ? [['글자 돌 고르기', tiles]] : []); }
+    if (free && o.judge) {      // 무엇을 쓸지 정해지지 않았지만 지킬 것이 있는 쓰기: judge(읽은 글, 이 낱말로도 읽히는지) → {ok: 낱말} 또는 {t: 할 말}
+      busy = true; keys(); const j = await o.judge(txt, (w) => [...w].length === used.length && used.every((b, i) => H.read(b.S, b.size, w[i]).ch === w[i]), (t) => { $('wMsg').textContent = t; refit(); }); busy = false; if (!panel.on || o.halt?.aborted) return; if (j.ok) { last.ok = true; last.read = j.ok; return accept(j.ok, R, true); } tries++; sfx('cloud', { v: .5 }); $('wMsg').textContent = j.t; chatter(j.t); refit(); used.forEach(clear); return main();
+    }
     if (free) { last.ok = true; return accept(txt, R, true); }
-    const w = T.reduce((a, c) => ([...c].filter((x, i) => x === txt[i]).length > [...a].filter((x, i) => x === txt[i]).length ? c : a), T[0]); sfx('cloud', { v: .5 }); const v = o.wrong?.(txt, tries); $('wMsg').textContent = `맷돌이 ‘${txt}’로 읽었어요.` + (v ? ` ${L[v][1]}` : ''); if (!hearId && o.help?.[w]) hear(o.help[w]); voice(v || 'd8'); if (!v) $('wMsg').textContent += ' ' + L.d8[1]; refit(); boxes.forEach((b, i) => { if (txt[i] !== w[i]) { clear(b); if (tries >= 3) { b.ghost = layout(w[i]).flatMap(shape); b.draw(); } } });
+    const w = T.reduce((a, c) => ([...c].filter((x, i) => x === txt[i]).length > [...a].filter((x, i) => x === txt[i]).length ? c : a), T[0]); sfx('cloud', { v: .5 }); const v = o.wrong?.(txt, tries); if (v?.t) { $('wMsg').textContent = v.t; if (v.id) voice(v.id); else chatter(v.t); } else { $('wMsg').textContent = `맷돌이 ‘${txt}’로 읽었어요.` + (v ? ` ${L[v][1]}` : ''); if (!hearId && o.help?.[w]) hear(o.help[w]); voice(v || 'd8'); if (!v) $('wMsg').textContent += ' ' + L.d8[1]; } refit(); boxes.forEach((b, i) => { if (txt[i] !== w[i]) { clear(b); if (tries >= 3) { b.ghost = layout(w[i]).flatMap(shape); b.draw(); } } });
     main([['나는 그렇게 안 썼어요', () => { last.mis = true; tries--; $('wMsg').textContent = '미안해요! 잘못 읽었나 봐요. 다시 써 줄래요?'; main(); }], tries > 3 ? ['글자 돌 고르기', tiles] : null].filter(Boolean));
   }
   async function accept(w, R, isFree) { live = null; busy = true; idle = 0; clearInterval(auto); const Sx = boxes.filter((b) => b.S.length).map((b) => pack(b.S, b.size)), parts = R.flatMap((r) => r.parts || []), bad = parts.filter((p) => H.ALL[p.j] && !H.order(p.j, p.S).ok).map((p) => p.j); if (!isFree) note({ kind: '쓰기', target: w, read: w, ok: true, first: !tries && !lv, order: bad, by: boxes[0].type, S: Sx }); keys(); boxes.forEach((b, i) => { b.ghost = []; b.lit = true; b.draw(); setTimeout(() => sfx('bell-score' + (i + 1), { v: .7 }), i * 130); }); await wait(520 + boxes.length * 120); if (!isFree && parts.length && !o.halt?.aborted) await drill(parts, o.focus || 'ㅂㅁㄴ'); done(w, Sx); }

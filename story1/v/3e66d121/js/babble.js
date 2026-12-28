@@ -3,7 +3,7 @@
 const CELL = .22, PAD = .026, ROWS = 10, COLS = 7;      // 칸 길이, 칸 앞의 빈 소리, 첫소리 수, 모음 수
 const CHO = [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 7, 0, 8, 8, 8, 1, 3, 6, 9], JUNG = [0, 6, 0, 6, 1, 6, 1, 6, 2, 0, 6, 6, 2, 3, 1, 6, 5, 3, 4, 5, 5];      // ㄱㄲㄴ… → ㅇㄱㄴㄷㄹㅁㅂㅅㅈㅎ, ㅏㅐㅑ… → ㅏㅓㅗㅜㅡㅣㅔ
 /** 누가: 목소리 줄, 글자 사이(초), 높이(반음), 글자마다 흔들리는 폭 */
-const WHO = { 치: { row: 0, step: .074, up: 0, sway: 1.5 }, 섬: { row: 1, step: .094, up: 0, sway: 1.0 }, 길: { row: 0, step: .078, up: -4, sway: .8 }, 닭: { row: 0, step: .066, up: 5, sway: 2.4 } };
+const WHO = { 치: { row: 0, step: .074, up: 0, sway: 1.5 }, 섬: { row: 1, step: .094, up: 0, sway: 1.0 }, 길: { row: 0, step: .078, up: -4, sway: .8 }, 닭: { row: 0, step: .066, up: 5, sway: 2.4 }, 곰: { row: 1, step: .100, up: -4.5, sway: 1.3 } };
 /** 한 글자 → [낱소리 번호, 받침이 있는지]. 소리 낼 글자가 아니면 null */
 function sound(c) { const n = c.charCodeAt(0) - 0xac00; if (n >= 0 && n < 11172) return [CHO[Math.floor(n / 588)] * COLS + JUNG[Math.floor(n % 588 / 28)], n % 28 > 0]; const j = 'ㅏㅓㅗㅜㅡㅣㅔ'.indexOf(c); if (j >= 0) return [j, false]; const k = 'ㅇㄱㄴㄷㄹㅁㅂㅅㅈㅎ'.indexOf(c); return k >= 0 ? [k * COLS + 4, false] : null; }
 /** 글 → 글자마다 나타날 때(초)와 소리들 */

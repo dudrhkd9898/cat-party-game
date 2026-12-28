@@ -5,7 +5,8 @@ import { G } from './stage.js';
 import { L } from './lines.js';
 import { beats, chirp, tune } from './babble.js';
 let AC = null, out = null, gS = null, gV = null, gM = null, sfxA = null, sfxT = null, vA = null, vT = null, bA = null, bab = null, now = null, song = null; const buf = {}, vbuf = new Map(), turn = {}, songs = {}; export const heard = [];
-export async function loadSound(get) { const [a, b, c, d, e] = await Promise.all([get('audio/sfx.mp3', 'arrayBuffer'), get('audio/sfx.json', 'json'), get('audio/voice.mp3', 'arrayBuffer'), get('audio/voice.json', 'json'), get('audio/babble.mp3', 'arrayBuffer')]); sfxA = a; sfxT = b; vA = c; vT = d; bA = e; if (AC) prime(); }
+/** ch = 챕터. 둘째 챕터부터는 그 챕터의 목소리(audio/voice2 …)를 뒤에 이어 붙임 */
+export async function loadSound(get, ch = 1) { const more = ch > 1 ? Promise.all([get(`audio/voice${ch}.mp3`, 'arrayBuffer'), get(`audio/voice${ch}.json`, 'json')]) : null; const [a, b, c, d, e] = await Promise.all([get('audio/sfx.mp3', 'arrayBuffer'), get('audio/sfx.json', 'json'), get('audio/voice.mp3', 'arrayBuffer'), get('audio/voice.json', 'json'), get('audio/babble.mp3', 'arrayBuffer')]); sfxA = a; sfxT = b; vA = c; vT = d; bA = e; if (more) { const [m, t] = await more, q = new Uint8Array(vA.byteLength + m.byteLength); q.set(new Uint8Array(vA)); q.set(new Uint8Array(m), vA.byteLength); for (const k in t) vT[k] = [t[k][0] + vA.byteLength, ...t[k].slice(1)]; vA = q.buffer; } if (AC) prime(); }
 const dec = (A, [s, n]) => new Promise((ok) => { try { AC.decodeAudioData(A.slice(s, s + n), ok, () => ok(null)); } catch { ok(null); } });
 const prime = () => { if (!sfxT || prime.on) return; prime.on = true; dec(bA, [0, bA.byteLength]).then((b) => { if (b) tune(b); bab = b; }); for (const n in sfxT) dec(sfxA, sfxT[n]).then((b) => { buf[n] = b; if (n === 'loop-island') sea(); }); };
 export function wake() {

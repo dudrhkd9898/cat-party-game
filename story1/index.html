@@ -2,16 +2,16 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>떠내려온 뗏목</title>
+<title>냥봉섬 이야기</title>
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<!-- 냥봉섬 학년말 복습 게임 1챕터(2026-12-28). TV 한 대와 패드 세 대로 함께 함. 짜임은 js/net.js(연결)와 js/co.js(함께 하기), 이야기는 js/story.js -->
+<!-- 냥봉섬 학년말 복습 게임 1·2챕터(2026-12-28). TV 한 대와 패드 세 대로 함께 함. 짜임은 js/net.js(연결)와 js/co.js(함께 하기), 이야기는 js/story.js(1챕터)와 js/story2.js(2챕터) -->
 <link rel="preload" href="fonts/Jua.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v/c77f7fc6/style.css">
+<link rel="stylesheet" href="v/3e66d121/style.css">
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
 <body>
-<canvas id="gl" aria-label="냥봉섬 해변"></canvas>
+<canvas id="gl" aria-label="냥봉섬"></canvas>
 <div id="fade"></div>
 <div id="lids" hidden><i></i><i></i></div>
 
@@ -23,6 +23,7 @@
   <svg id="hLogo" viewBox="0 0 620 210" role="img" aria-label="냥봉섬 이야기 하나, 떠내려온 뗏목"><g class="logo"><text class="s" x="310" y="56">냥봉섬 이야기 1</text><text class="b" x="310" y="164">떠내려온 뗏목</text></g></svg>
   <div id="hJoin"><div id="hQr" role="img" aria-label="패드로 찍는 네모 그림"></div><div><h2>패드로 이 그림을 찍어요</h2><p id="hUrl"></p></div></div>
   <div id="hSeats"></div>
+  <div id="hBook" role="group" aria-label="이야기 고르기"></div>
   <p id="hWhere"></p>
   <div id="hKeys"><button id="hGo" class="go" disabled>패드를 기다려요</button><button id="hNew" hidden>처음부터 하기</button></div>
   <p id="hNote"></p>
@@ -54,6 +55,7 @@
 <div id="tip" role="status"></div>
 <div id="talk" hidden><b id="talkName"></b><p id="talkText"></p><i id="talkGo"></i><span class="skipmk"></span></div>
 <div id="asks" hidden></div>
+<div id="ballot" hidden></div>
 
 <!-- 패드: 이야기는 TV 에서 -->
 <section id="tvcard" hidden><div class="tv"><img id="tvWho" src="img/cat-orange.webp" alt=""></div><h2>TV를 봐요!</h2><button id="tvSkip" hidden><span>넘기기</span><span class="skipmk"></span></button></section>
@@ -86,7 +88,7 @@
 <div id="lost" role="status" hidden>인터넷이 끊겼어요. 다시 잇는 중이에요.</div>
 <button id="sndOn" class="go" hidden>소리 켜기</button>
 
-<script>window.__v={"data/more.json":"79111464","data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/have.json":"9c519a3b","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/cat-tux.json":"87c2d1c0","audio/sfx.mp3":"22ed1f8f","audio/music-board.mp3":"ab89d97b","audio/music-win.mp3":"f1198974","audio/music-fun.mp3":"9545d0ce","audio/babble.mp3":"338ee4b4","audio/voice.mp3":"39790274","audio/voice.json":"ac8abe12","audio/music-title.mp3":"a22abc0c","audio/sfx.json":"926c3bdc"}</script>
-<script type="module" src="v/c77f7fc6/js/main.js"></script>
+<script>window.__v={"data/more.json":"79111464","data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/have.json":"9c519a3b","data/two.json":"7c8487f7","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/glade.json":"1dd7333a","data/cat-tux.json":"87c2d1c0","audio/sfx.mp3":"22ed1f8f","audio/music-board.mp3":"ab89d97b","audio/music-win.mp3":"f1198974","audio/music-fun.mp3":"9545d0ce","audio/voice2.json":"0f7672ad","audio/babble.mp3":"338ee4b4","audio/voice.mp3":"39790274","audio/voice2.mp3":"88f7a2b0","audio/voice.json":"ac8abe12","audio/music-title.mp3":"a22abc0c","audio/sfx.json":"926c3bdc"}</script>
+<script type="module" src="v/3e66d121/js/main.js"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ import { asPad, my, share, has, until, live, marks } from './co.js';
 const $ = (i) => document.getElementById(i), wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now();
 export const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 export const talkState = { on: false, id: null, who: null, mask: null, quick: false };      // mask = 아직 누구인지 모를 때의 이름, quick = 시험할 때 기다리지 않음
-let next = null; const FACE = { 치: 'img/cat-orange.webp', 섬: 'img/cat-manul.webp', 닭: 'img/w-hen.webp', 길: 'img/mill.webp' };
+let next = null; const FACE = { 치: 'img/cat-orange.webp', 섬: 'img/cat-manul.webp', 닭: 'img/w-hen.webp', 곰: 'img/w-bear.webp', 길: 'img/mill.webp' };
 for (const i of ['talk', 'tvcard']) $(i).addEventListener('pointerup', (e) => { e.stopPropagation(); next?.(); }); addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && next) { e.preventDefault(); next(); } });
 /** 말하는 이를 카메라와 몸짓이 알 수 있게 알림 */
 let onSay = () => {}; export const setOnSay = (f) => { onSay = f; };
