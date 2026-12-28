@@ -52,7 +52,7 @@ let lightNo = 0; export const light = (sun, hemi, sec) => { const n = ++lightNo,
 export function opening() { P = G.P = dress(); ch = new Cat(G.W, G.scene, 'orange', { x: .25, y: -1.0, face: .15 }); G.actors.push(ch); G.every.push(() => { if (ch.tag?.who === G.mid && !T().length) ch.tag = null; }); return ch; }
 /** 자리 하나의 고양이를 만듦(고른 고양이가 바뀌면 다시) */
 export async function seatCat(s) {
-  const o = X.get('slot' + s), kind = o?.cat && KIND[o.cat], c = G.team[s]; if (c && (!kind || c.kind !== kind)) { G.actors.splice(G.actors.indexOf(c), 1); G.scene.remove(c.g, c.mark); if (G.me === c) G.me = null; G.team[s] = null; } if (!kind) return; await loadHalf([kind]); if (!G.team[s] && X.get('slot' + s)?.cat && KIND[X.get('slot' + s).cat] === kind) { const q = badge(new Cat(G.W, G.scene, kind, G.playing ? { x: G.mid.x + (s - 1) * .5, y: G.mid.y - .4 } : { x: -.95 + s * .55, y: -1.25 - (s % 2) * .2 }), s, G.scene, TV()); if (!G.playing) { sfx('appear-up', { v: .5 }); stars(q.x, q.y, .5, 10, SHAPE[s].c); q.feel('joy', 3, true); } G.team[s] = q; G.actors.push(q); } if (my() === s) G.me = G.team[s];
+  const o = X.get('slot' + s), kind = o?.cat && KIND[o.cat], c = G.team[s]; if (c && (!kind || c.kind !== kind)) { G.actors.splice(G.actors.indexOf(c), 1); G.scene.remove(c.g, c.mark); if (G.me === c) G.me = null; G.team[s] = null; } if (!kind) return; await loadHalf([kind]); if (!G.team[s] && X.get('slot' + s)?.cat && KIND[X.get('slot' + s).cat] === kind) { const q = badge(new Cat(G.W, G.scene, kind, G.playing ? { x: G.mid.x + (s - 1) * .5, y: G.mid.y - .4 } : { x: -.95 + s * .55, y: -1.25 - (s % 2) * .2 }), s, G.scene, TV()); if (!G.playing) { sfx('appear-up', { v: .5 }); stars(q.x, q.y, .5, 10, SHAPE[s].c); q.feel('joy', 3, true); } G.team[s] = q; G.actors.push(q); G.onSeat?.(s); } if (my() === s) G.me = G.team[s];
 }
 const START = {      // 장면마다 처음 서는 자리: 세 고양이, 치즈
   wake: [[-1.2, -2.32], [-.52, -2.42], [.14, -2.28], [9, 9]], raft: [[.9, -1.9], [.3, -2.1], [1.5, -2.15], [1.0, -1.45]], combs: [[-2.5, -2.2], [-2.0, -1.85], [-2.75, -1.7], [-3.4, -1.8]], count: [[-2.60, -2.0], [-1.08, -2.1], [.44, -2.0], [1.82, -1.95]], guess: [[-2.60, -2.0], [-1.08, -2.1], [.44, -2.0], [1.82, -1.95]], islet: [[.8, -1.7], [.2, -1.5], [1.2, -2.1], [1.7, -1.5]], mill: [[4.0, -1.5], [3.6, -1.9], [4.5, -1.75], [3.4, -1.3]], clay: [...MILLSPOT], hen: [...MILLSPOT], carry: [...MILLSPOT],
@@ -255,7 +255,7 @@ export async function freeMill(card, where = [MX - 1.6, MY - 1.7]) {
     if (TV()) { $('tvStop').hidden = false; $('tvStop').onclick = () => { X.set(key('quit'), 1); }; } await until('free', () => has('quit') || done('bye')); halt.abort(); await mine; goal(null); $('tvStop').hidden = true; stopT(); hands(false); await fade(true); await endCard(card);
 }
 /** 자유 맷돌에서 그림으로 귀띔하는 낱말(아직 안 만든 것 가운데 셋) */
-const IDEA = '닭 달 흙 오리 비버 바구니 조개 소라 게 바나나 포도 토마토 오이 우유 고구마 피자 무 버스 기차 토끼 개구리 거미 소 고래'.split(' ');
+export const IDEA = '닭 달 흙 오리 비버 바구니 조개 소라 게 바나나 포도 토마토 오이 우유 고구마 피자 무 버스 기차 토끼 개구리 거미 소 고래'.split(' ');
 
 // ───────── 장면에 딸린 것들 ─────────
 /** 모래 속에서 빗이 우수수 나와 그 고양이에게 */

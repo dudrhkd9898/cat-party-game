@@ -9,6 +9,8 @@ const enc = (s) => new TextEncoder().encode(s), dec = (u) => new TextDecoder().d
 const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } }, tab = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } };
 export { kept, tab };
 
+/** 혼자 하기: 아이의 이름표(없으면 빈 글자). 혼자 할 때는 교실과 이야기를 나누지 않고, 지워지지 않는 저장(vv, ve)만 주고받음 */
+export const SOLO = (tab.get('nb-solo') && tab.get('nb-kid')) || '';
 export const me = { id: '', role: 'pad', up: false, z: false };      // up = 놀이가 돌아가는 중, z = 화면이 꺼졌거나 가려짐
 export let ROOM = '';
 export const peers = new Map();      // 다른 기기: 이름표 → {role, up, z, seen, …}
@@ -24,7 +26,7 @@ function put(k, v, s, a) {
   const o = M.get(k); if (o && (o.s > s || (o.s === s && o.a <= a))) return false; clock = Math.max(clock, s); if (old(k)) return false; if (o) sum = (sum - o.h) >>> 0; const h = h32(k + '|' + s + '|' + a); M.set(k, { v, s, a, h, r: now() }); sum = (sum + h) >>> 0;
   if (k === 'at') for (const [q, e] of [...M]) if (old(q)) { M.delete(q); sum = (sum - e.h) >>> 0; } if (lasting(k)) save(); for (const f of subs) f(k, v, o?.v, a); return true;
 }
-const store = () => { clearTimeout(saving); saving = 0; kept.set('nb-co2-' + ROOM, JSON.stringify({ ep, e: [...M].filter(([k]) => lasting(k)).map(([k, e]) => [k, e.v, e.s, e.a]) })); }, save = () => { if (!saving) saving = setTimeout(store, 400); };
+const SPOT = () => (SOLO ? 'solo-' + SOLO : ROOM), store = () => { clearTimeout(saving); saving = 0; kept.set('nb-co2-' + SPOT(), JSON.stringify({ ep, e: [...M].filter(([k]) => lasting(k)).map(([k, e]) => [k, e.v, e.s, e.a]) })); }, save = () => { if (!saving) saving = setTimeout(store, 400); };
 const flush = () => { flushing = false; const e = out; out = []; for (const c of cut(e)) cast({ k: 's', ep, e: c }); };
 /** 너무 길지 않게 나눔 */
 function cut(e) { const L = [[]]; let n = 0; for (const q of e) { const w = JSON.stringify(q).length; if (n + w > 9000 && L[L.length - 1].length) { L.push([]); n = 0; } L[L.length - 1].push(q); n += w; } return L; }
@@ -43,8 +45,11 @@ let fullAt = -1e9; const full = () => { const t = now(); if (t - fullAt < 1500) 
 // ───────── 누가 있는지 ─────────
 const LATE = 5200;
 /** 지금 이어져 있는지 */
-export const online = (id) => { if (id === me.id) return true; const p = peers.get(id); return !!p && !p.gone && now() - p.seen < (p.d.B ? LATE : LATE + 2500); };
+const alive = (p) => !!p && !p.gone && now() - p.seen < (p.d.B ? LATE : LATE + 2500), apart = (p) => !!SOLO || p?.role === 'solo';
+export const online = (id) => { if (id === me.id) return true; const p = peers.get(id); return alive(p) && !apart(p); };
 export const others = () => [...peers.values()].filter((p) => online(p.id));
+/** 혼자 하는 기기까지 모두(저장을 나눌 때, 선생님 화면) */
+export const linked = () => [...peers.values()].filter(alive);
 export const tvs = () => [...(me.role === 'tv' ? [me] : []), ...others().filter((p) => p.role === 'tv')].filter((p) => p.up && !p.z);
 export const slotOf = (id) => [0, 1, 2].find((s) => X.get('slot' + s)?.id === id) ?? -1;
 /** 앞장: 다 같이 넘어갈 때를 정하는 기기. TV 가 있으면 TV, 없으면 가장 앞 자리의 패드 */
@@ -58,6 +63,7 @@ const seal = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)
 const sent = new Map();      // 서버를 여러 곳 거치므로 같은 것이 두 번 옴: 번호로 한 번만 받음
 /** 모두에게. fast = 금방 낡는 것(고양이 자리): 늦은 길로는 가끔만 */
 export function cast(o, fast = false) {
+  if (SOLO && o.k !== 'vv' && o.k !== 've') return;
   const m = mark(o); let relay = false; for (const p of peers.values()) { if (p.gone) continue; if (p.d.B) p.d.B.tell(m); else if (now() - p.seen < 9000) relay = true; } if (!peers.size) relay = !fast; if (!relay) return; if (fast) { const t = now(); if (t - fastAt < 130) return; fastAt = t; const B = BUS.find((q) => q.ok && [...peers.values()].some((p) => !p.d.B && t - (p.ch[q.name] || -1e9) < 6000)) || BUS.find((q) => q.ok); B?.tell(m); return; } for (const B of BUS) B.tell(m);
 }
 function mqtt(name, url, user) {
@@ -69,15 +75,15 @@ function mqtt(name, url, user) {
   B.open = () => { B.t0 = now(); try { ws = new WebSocket(url, 'mqtt'); } catch { B.err = '못 엶'; return; } ws.binaryType = 'arraybuffer'; B.kill = setTimeout(() => { B.err = '늦음'; ws.close(); }, 12000); ws.onopen = () => ws.send(pkt(0x10, [...str('MQTT'), 4, user ? 0xc2 : 2, 0, 40, ...str('nb' + me.id + rid(2)), ...(user ? [...str(user), ...str(user)] : [])])); ws.onmessage = (e) => { const a = new Uint8Array(e.data), m = new Uint8Array(buf.length + a.length); m.set(buf); m.set(a, buf.length); buf = m; read(); }; ws.onclose = () => { clearTimeout(B.kill); clearInterval(beat); buf = new Uint8Array(0); B.ok = false; setTimeout(B.open, Math.min(20000, 2500 * ++tries)); }; };
   BUS.push(B);
 }
-const hi = () => ({ k: 'h', r: me.role, u: me.up, z: me.z, ep, c: M.size, m: sum, t: Math.round(now()) });
+const hi = () => ({ k: 'h', r: SOLO ? 'solo' : me.role, kd: SOLO || undefined, u: me.up, z: me.z, ep, c: M.size, m: sum, t: Math.round(now()) });
 let beatAt = -1e9; const beatAll = () => { beatAt = now(); const o = mark(hi()); for (const B of BUS) B.tell(o); for (const p of peers.values()) p.d.B?.tell(o); };
 export { beatAll as beat };
 function hear(o, via) {
   if (!o?.i || o.i === me.id) return; const t = now(); let p = peers.get(o.i); if (o.k === 'by') { if (p && p.j === o.j) { p.gone = true; hangup(p); relead(); for (const f of H.bye || []) f(p); } return; }
   let first = false; if (!p) { p = { id: o.i, j: o.j, role: 'pad', up: false, z: false, born: t, ch: {}, d: { n: 0, at: -1e9 }, diff: 0, ms: null }; peers.set(o.i, p); first = true; } else if (p.past?.has(o.j)) return; else if (o.j && p.j !== o.j) { if (via !== 'd' && o.k !== 'h') return; hangup(p); (p.past ??= new Set()).add(p.j); p.j = o.j; sent.delete(o.i); first = true; } if (first) setTimeout(beatAll, 40); const back = p.gone; p.gone = false; p.seen = t; if (via !== 'd') p.ch[via] = t;
   const Z = sent.get(o.i) || sent.set(o.i, { max: 0, seen: new Set() }).get(o.i); if (o.n != null) { if (o.n < Z.max - 400 || Z.seen.has(o.n)) return; Z.seen.add(o.n); Z.max = Math.max(Z.max, o.n); if (Z.seen.size > 900) for (const n of Z.seen) if (n < Z.max - 400) Z.seen.delete(n); }
-  if (o.k === 'h') { const w = p.up + '|' + p.z + '|' + p.role; p.role = o.r; p.up = o.u; p.z = o.z; if (w !== p.up + '|' + p.z + '|' + p.role) relead(); if (p.d.B && via === 'd') p.d.B.tell({ k: 'po', q: o.t, i: me.id, j: me.sid }); const same = o.ep === ep && o.c === M.size && o.m === sum; if (same) p.diff = 0; else { p.diff ||= t; if ((t - p.diff > 700 || back || first) && ep >= o.ep && M.size) full(); } return; }
-  if (o.k === 'po') { p.ms = p.ms == null ? t - o.q : p.ms * .7 + (t - o.q) * .3; return; } if (o.k === 's') { heard(o); return; } if (o.k === 'of') { if (o.to === me.id) offered(p, o).catch(() => {}); return; } if (o.k === 'an') { if (o.to === me.id) answered(p, o).catch(() => {}); return; } for (const f of H[o.k] || []) f(o, p);
+  if (o.k === 'h') { const w = p.up + '|' + p.z + '|' + p.role; p.role = o.r; p.kd = o.kd; p.up = o.u; p.z = o.z; if (w !== p.up + '|' + p.z + '|' + p.role) relead(); if (p.d.B && via === 'd') p.d.B.tell({ k: 'po', q: o.t, i: me.id, j: me.sid }); if (apart(p)) return; const same = o.ep === ep && o.c === M.size && o.m === sum; if (same) p.diff = 0; else { p.diff ||= t; if ((t - p.diff > 700 || back || first) && ep >= o.ep && M.size) full(); } return; }
+  if (o.k === 'po') { p.ms = p.ms == null ? t - o.q : p.ms * .7 + (t - o.q) * .3; return; } if (apart(p) && o.k !== 'of' && o.k !== 'an' && o.k !== 'vv' && o.k !== 've') return; if (o.k === 's') { heard(o); return; } if (o.k === 'of') { if (o.to === me.id) offered(p, o).catch(() => {}); return; } if (o.k === 'an') { if (o.to === me.id) answered(p, o).catch(() => {}); return; } for (const f of H[o.k] || []) f(o, p);
 }
 // ── 바로 가는 길: 이름표가 앞선 쪽이 전화를 겁니다. 바깥 주소를 알려 주는 서버(STUN)만 쓰고 중계는 안 씀 ──
 const ICE = Q.get('nodirect') ? { iceTransportPolicy: 'relay', iceServers: [] } : { iceServers: Q.get('b') ? [] : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] };
@@ -88,8 +94,8 @@ async function dial(p) { const d = p.d, g = ++d.n; d.at = now(); d.offer = null;
 async function offered(p, o) { const d = p.d; if (d.g === o.g) { if (d.ans) all(d.ans); return; } d.g = o.g; d.ans = null; const pc = line(p); pc.ondatachannel = (e) => wire(p, e.channel); await pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); if (d.pc !== pc || p.d !== d) return; d.ans = { k: 'an', to: p.id, g: o.g, sdp: pc.localDescription.sdp }; all(d.ans); }
 async function answered(p, o) { const d = p.d; if (o.g !== me.sid + d.n || d.pc?.signalingState !== 'have-local-offer') return; d.offer = null; await d.pc.setRemoteDescription({ type: 'answer', sdp: o.sdp }); }
 function tick() {
-  const t = now(), far = [...peers.values()].some((p) => !p.d.B && online(p.id)); if (t - beatAt > (far || !peers.size ? 1000 : 2000)) beatAll(); else for (const p of peers.values()) if (p.d.B && t - (p.d.last || 0) > 800) { p.d.last = t; p.d.B.tell(mark(hi())); }
-  for (const p of peers.values()) { if (t - p.seen > 60000) { p.d.pc?.close(); peers.delete(p.id); continue; } if (!online(p.id) || !window.RTCPeerConnection || p.d.B || !(me.id < p.id)) continue; const d = p.d; if (!d.n || t - d.at > (d.n < 6 ? 11000 : 40000)) dial(p).catch(() => {}); else if (d.offer && t - d.sent > 2200) { d.sent = t; all(d.offer); } }
+  const t = now(), far = [...peers.values()].some((p) => !p.d.B && alive(p)); if (t - beatAt > (far || !peers.size ? 1000 : 2000)) beatAll(); else for (const p of peers.values()) if (p.d.B && t - (p.d.last || 0) > 800) { p.d.last = t; p.d.B.tell(mark(hi())); }
+  for (const p of peers.values()) { if (t - p.seen > 60000) { p.d.pc?.close(); peers.delete(p.id); continue; } if (!alive(p) || !window.RTCPeerConnection || p.d.B || !(me.id < p.id)) continue; const d = p.d; if (!d.n || t - d.at > (d.n < 6 ? 11000 : 40000)) dial(p).catch(() => {}); else if (d.offer && t - d.sent > 2200) { d.sent = t; all(d.offer); } }
 }
 
 // ───────── 이름표와 방 ─────────
@@ -100,10 +106,10 @@ async function identity() {
 const NAMES = 'abcdefghjkmnpqrstuvwxyz23456789';
 export async function join(role) {
   me.role = role; me.id = await identity(); me.sid = rid(3); me.z = document.hidden; ROOM = (Q.get('r') || '').replace(/[^\w-]/g, '').slice(0, 24) || kept.get('nb-co-room') || Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => NAMES[b % NAMES.length]).join(''); kept.set('nb-co-room', ROOM);
-  try { const o = JSON.parse(kept.get('nb-co2-' + ROOM)); if (o?.e) { ep = o.ep; for (const [k, v, s, a] of o.e) put(k, v, s, a); } } catch { /* 처음 */ }
+  try { const o = JSON.parse(kept.get('nb-co2-' + SPOT())); if (o?.e) { ep = o.ep; for (const [k, v, s, a] of o.e) put(k, v, s, a); } } catch { /* 처음 */ }
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc('nyangbong story ' + ROOM))); HASH = hex(h.slice(0, 8)); KEY = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']);
   const own = Q.get('b'); if (own) own.split(',').forEach((u, k) => mqtt('b' + (k + 1), u)); else { mqtt('s443', 'wss://public.cloud.shiftr.io/', 'public'); mqtt('q8084', 'wss://broker.emqx.io:8084/mqtt'); mqtt('h8884', 'wss://broker.hivemq.com:8884/mqtt'); mqtt('m8081', 'wss://test.mosquitto.org:8081/mqtt'); } for (const B of BUS) B.open(); setInterval(tick, 250);
   document.addEventListener('visibilitychange', () => { me.z = document.hidden; relead(); beatAll(); }); addEventListener('pagehide', () => { const o = { k: 'by', i: me.id, j: me.sid }; for (const p of peers.values()) p.d.B?.tell(o); for (const B of BUS) B.tell(o); });
 }
 /** 상태 한 줄(시험과 선생님 메뉴) */
-export const status = () => ({ room: ROOM, id: me.id, ep, n: M.size, bus: BUS.map((B) => B.name + (B.ok ? ' O' : ' X' + B.err)), peers: [...peers.values()].map((p) => ({ id: p.id, role: p.role, on: online(p.id), direct: !!p.d.B, ms: p.ms && Math.round(p.ms) })), up: BUS.some((B) => B.ok), age: now() - T0 });
+export const status = () => ({ room: ROOM, id: me.id, ep, n: M.size, bus: BUS.map((B) => B.name + (B.ok ? ' O' : ' X' + B.err)), peers: [...peers.values()].map((p) => ({ id: p.id, role: p.role, on: alive(p), direct: !!p.d.B, ms: p.ms && Math.round(p.ms) })), up: BUS.some((B) => B.ok), age: now() - T0 });

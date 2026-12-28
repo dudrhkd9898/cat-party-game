@@ -17,7 +17,7 @@ const press = (t) => [...$('wKeys').children].find((b) => b.textContent === t), 
 const type = async (v) => { for (const c of String(v)) DA('.nkeys button').find((b) => b.textContent === c).click(); await zz(5); D('.npad .go').click(); await zz(20); }, note = () => mark('msg-' + (D('.msg')?.textContent || ''));
 async function act() {
   if (TV() || my() < 0 || !G.playing || B.pause) return;
-  if (vis('end')) { mark('end' + S.step); if (S.step >= T.SCENES.length - 2 && B.more !== false) $('end').querySelector('.go').click(); return; }
+  if (vis('end')) { mark('end' + S.step); if (S.step >= T.SCENES.length - 2 && B.more !== false) [...$('end').querySelectorAll('.keys button')].pop().click(); return; }
   if (vis('wakeTap')) { mark('wakeTap'); if (!B.sleepy) $('wakeTap').click(); return; }
   if (B.easy) { WAIT.sec = .4; if (vis('ez')) { mark('ez-' + B.t.toFixed(0)); $('ez').click(); return; } if (doing()) { await zz(60); return; } }
   if (vis('ballot') && !B.hold?.includes('ballot')) { mark('ballot-' + $('ballot').querySelector('b').textContent); $('ballot').querySelectorAll('button')[B.vote ? 0 : 1].click(); return; }
@@ -31,7 +31,7 @@ async function act() {
   if (vis('spin')) { mark('spin'); ev('pointerdown', 600, 300, $('spin')); ev('pointerup', 600, 300, $('spin')); return; }
   if (vis('big')) { const n = $('big').firstElementChild.textContent; mark('big-' + n); if (!$('big').classList.contains('dn')) { if (B.miss?.[n] > 0) { B.miss[n] -= B.dt * B.n; return; } $('big').click(); } return; }
   if (G.carry) { mark('carry'); if (!B.held) { B.held = 1; key('keydown', B.wrongWay ? 'ArrowRight' : 'ArrowLeft'); if (my() !== 1) key('keydown', 'ArrowDown'); } if (B.wrongWay && (B.wrongWay -= B.dt * B.n) <= 0) { B.wrongWay = 0; key('keyup', 'ArrowRight'); B.held = 0; } if (G.me && G.me.y < -1.9) { key('keyup', 'ArrowDown'); } return; } if (B.held) { B.held = 0; for (const c of ['ArrowLeft', 'ArrowDown', 'ArrowRight']) key('keyup', c); }
-  if (vis('act')) { mark('act-' + $('act').textContent); $('act').click(); return; }
+  if ((!B.still && vis('act'))) { mark('act-' + $('act').textContent); $('act').click(); return; }
   if (window.__cl?.cur) { mark('climb-' + $('goalText').textContent); window.__cl.cur.auto(B.abad > 0 && B.abad-- > 0); await zz(80); return; }
   if (window.__a?.cur && G.me) { mark('arena-' + $('goalText').textContent); window.__a.cur.auto(B.abad > 0 && B.abad-- > 0); return; }
   if (G.on && G.me && !B.lost) { const p = guide.now()?.at?.(); mark('goal-' + $('goalText').textContent); if (p && !G.me.path) { G.me.path = route(G.me, p[0], p[1]); if (G.me.path.length) G.me.path.push([p[0], p[1]]); } }

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <!-- 냥봉섬 학년말 복습 게임 1·2챕터(2026-12-28). TV 한 대와 패드 세 대로 함께 함. 짜임은 js/net.js(연결)와 js/co.js(함께 하기), 이야기는 js/story.js(1챕터)와 js/story2.js(2챕터) -->
 <link rel="preload" href="fonts/Jua.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v/18976c58/style.css">
+<link rel="stylesheet" href="v/df633869/style.css">
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
 <body>
@@ -36,6 +36,11 @@
 <section id="atlas" hidden><div class="card"></div></section>
 
 <!-- 패드: 자리와 고양이 고르기 -->
+<section id="home" hidden><div class="card"></div></section>
+<!-- 상점과 옷장, 도감, 새로 얻은 것 -->
+<section id="shop" hidden></section>
+<section id="album" hidden><div class="card"></div></section>
+<section id="prize" hidden></section>
 <section id="pick" hidden>
   <h2 id="pickHead">친구들을 찾는 중이에요</h2>
   <div id="pickSub"></div>
@@ -43,15 +48,21 @@
   <div id="pickList" hidden></div>
   <button id="pickGo" class="go" hidden>준비 끝!</button>
   <div id="pickBook" hidden></div>
+  <div id="pickSolo" class="two"></div>
   <div class="two"><button id="pickBack" class="quiet" hidden>고양이 바꾸기</button><button id="pickOut" class="quiet" hidden>다른 별명으로 들어가기</button></div>
 </section>
 
 <div id="mineMk" hidden></div>
+<div id="purse" hidden></div>
 <button id="goal" hidden><svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c4-3 8 3 13 0v9c-5 3-9-3-13 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="goalText"></span></button>
 <button id="gear" aria-label="메뉴" hidden><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
 <div id="here" hidden></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="call" hidden>여기 봐!</button>
+<!-- 감정 표현 -->
+<button id="emoB" aria-label="감정 표현" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#ffd65a" stroke="#8a6248" stroke-width="1.800"/><path d="M7.500 10q1.500-2 3 0M13.500 10q1.500-2 3 0" fill="none" stroke="#5a3624" stroke-width="1.700" stroke-linecap="round"/><path d="M7.500 13.500q4.500 5.500 9 0z" fill="#c2453f"/></svg></button><div id="emoP" hidden></div>
+<!-- 혼자 할 때, 교실 TV 가 켜져 있으면 -->
+<button id="joinB" hidden>친구들과 함께 하기</button>
 <button id="act" hidden></button>
 <div id="edge" hidden><svg viewBox="0 0 24 24"><path d="M5 12h13m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div id="ping" hidden></div>
@@ -97,7 +108,7 @@
 <div id="lost" role="status" hidden>인터넷이 끊겼어요. 다시 잇는 중이에요.</div>
 <button id="sndOn" class="go" hidden>소리 켜기</button>
 
-<script>window.__v={"data/fall.json":"13c4db19","data/altar.json":"c960f028","data/bridge.json":"0cf9d914","data/more.json":"79111464","data/foot.json":"cbb6e6b8","data/face.json":"0478448a","data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/dog.json":"b7756cb0","data/altarday.json":"347fa1f7","data/have.json":"9c519a3b","data/two.json":"7c8487f7","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/village.json":"a8082bb3","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/kit3.json":"80c66df0","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/glade.json":"1dd7333a","data/market.json":"fa831c91","data/cat-tux.json":"87c2d1c0","audio/voice10.mp3":"5fee6b9d","audio/voice11.mp3":"318f87e7","audio/sfx.mp3":"22ed1f8f","audio/voice11.json":"2e239689","audio/music-board.mp3":"ab89d97b","audio/voice12.json":"9b639967","audio/voice6.json":"7bc213ef","audio/voice9.json":"31b477fc","audio/music-win.mp3":"f1198974","audio/voice12.mp3":"37c5ad80","audio/music-fun.mp3":"9545d0ce","audio/voice4.json":"2d655fc8","audio/voice9.mp3":"b4884e9c","audio/voice13.mp3":"0ecc95c7","audio/voice8.mp3":"4f7dfe37","audio/voice2.json":"0f7672ad","audio/babble.mp3":"338ee4b4","audio/voice8.json":"49ade0e1","audio/voice15.mp3":"cc1b1d9c","audio/voice7.json":"4dacf100","audio/voice14.json":"68f33190","audio/voice.mp3":"39790274","audio/voice14.mp3":"afdbe284","audio/voice5.mp3":"9832a71c","audio/voice2.mp3":"88f7a2b0","audio/voice3.json":"f0244aab","audio/voice10.json":"1ee7355c","audio/voice.json":"ac8abe12","audio/voice15.json":"c71fef37","audio/music-title.mp3":"a22abc0c","audio/voice4.mp3":"2964beaf","audio/voice5.json":"f67ee434","audio/voice6.mp3":"9ba0e248","audio/sfx.json":"926c3bdc","audio/voice13.json":"bc205c07","audio/voice3.mp3":"d2f8421f","audio/voice7.mp3":"3ed88eeb"}</script>
-<script type="module" src="v/18976c58/js/main.js"></script>
+<script>window.__v={"data/fall.json":"13c4db19","data/altar.json":"c960f028","data/bridge.json":"0cf9d914","data/play.json":"6330f30f","data/more.json":"79111464","data/foot.json":"cbb6e6b8","data/face.json":"0478448a","data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/dog.json":"b7756cb0","data/altarday.json":"347fa1f7","data/have.json":"9c519a3b","data/two.json":"7c8487f7","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/village.json":"a8082bb3","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/kit3.json":"80c66df0","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/glade.json":"1dd7333a","data/market.json":"fa831c91","data/cat-tux.json":"87c2d1c0","audio/voice10.mp3":"5fee6b9d","audio/voice11.mp3":"318f87e7","audio/sfx.mp3":"22ed1f8f","audio/voice11.json":"2e239689","audio/music-board.mp3":"ab89d97b","audio/voice12.json":"9b639967","audio/voice6.json":"7bc213ef","audio/voice9.json":"31b477fc","audio/music-win.mp3":"f1198974","audio/voice12.mp3":"37c5ad80","audio/music-fun.mp3":"9545d0ce","audio/voice4.json":"2d655fc8","audio/voice9.mp3":"b4884e9c","audio/voice13.mp3":"0ecc95c7","audio/voice8.mp3":"4f7dfe37","audio/voice2.json":"0f7672ad","audio/babble.mp3":"338ee4b4","audio/voice8.json":"49ade0e1","audio/voice15.mp3":"cc1b1d9c","audio/voice7.json":"4dacf100","audio/voice14.json":"68f33190","audio/voice.mp3":"39790274","audio/voice14.mp3":"afdbe284","audio/voice5.mp3":"9832a71c","audio/voice2.mp3":"88f7a2b0","audio/voice3.json":"f0244aab","audio/voice10.json":"1ee7355c","audio/voice.json":"ac8abe12","audio/voice15.json":"c71fef37","audio/music-title.mp3":"a22abc0c","audio/voice4.mp3":"2964beaf","audio/voice5.json":"f67ee434","audio/voice6.mp3":"9ba0e248","audio/sfx.json":"926c3bdc","audio/voice13.json":"bc205c07","audio/voice3.mp3":"d2f8421f","audio/voice7.mp3":"3ed88eeb"}</script>
+<script type="module" src="v/df633869/js/main.js"></script>
 </body>
 </html>

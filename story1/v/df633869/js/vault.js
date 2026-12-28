@@ -3,7 +3,7 @@
 //    → TV 와 패드 세 대가 모두 똑같은 저장을 갖게 되어, 한 대에서 지워져도 다른 기기에서 되살아남. 새 챕터가 생기거나 '처음부터'를 눌러도 그대로
 //  · 이 기기에는 두 곳(IndexedDB 와 localStorage)에 적음. 불러올 때는 둘을 합침. 선생님은 파일로도 받아 둘 수 있음(dump / restore)
 //  · 방 이름과 상관없이 이어짐: TV 컴퓨터가 바뀌어 방이 새로 생겨도, 패드가 들어오면 저장이 옮겨 감
-import { cast, on, others, kept, me } from './net.js';
+import { cast, on, linked as others, kept, me } from './net.js';
 const DB = 'nb-vault', LS = 'nb-vault', now = () => Date.now(), LOG = new Map(), subs = [];
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ('0' + b.toString(16)).slice(-2)).join('');
 /** 이 기기의 이름표(저장에만 씀)와 마지막 번호. 내가 적은 것이 하나라도 비면 번호가 겹치지 않게 이름표를 새로 지음 */

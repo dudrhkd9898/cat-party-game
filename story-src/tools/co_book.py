@@ -7,7 +7,7 @@ with sync_playwright() as p:
     for g in c.G: ch(g,1); g.evaluate("__t.G.blind=true")
     P=[g for g in c.G if g is not tv]; P[0].wait_for_timeout(2200)
     for g in P: g.wait_for_function('__t.my()>=0',timeout=20000); g.click(f'#pickList button[data-n="{CATS[g.evaluate("__t.my()")]}"]'); g.wait_for_timeout(100); g.click('#pickGo')
-    tv.wait_for_timeout(1200); c.snap(tv,D+'/a.png'); print('QR',tv.evaluate("document.querySelector('#hUrl').textContent")); tv.click('#hBook button'); tv.wait_for_timeout(300); tv.click('.mp >> nth=1'); tv.wait_for_timeout(200); tv.click('#atlas .one .go')
+    tv.wait_for_timeout(1200); c.snap(tv,D+'/a.png'); print('QR',tv.evaluate("document.querySelector('#hUrl').textContent")); tv.click('#hBook button'); tv.wait_for_timeout(300); tv.click('.mp >> nth=2'); tv.wait_for_timeout(200); tv.click('#atlas .one .go')
     for g in c.G: ch(g,2)
     tv.wait_for_timeout(2500); print('2챕터로',[g.evaluate("[__t.ch,__t.my(),__t.live().length,__t.X.get('at')]") for g in c.G]); c.snap(tv,D+'/b.png'); c.snap(P[0],D+'/c.png'); tv.evaluate("document.querySelector('#hGo').click()")
     for g in c.G: g.wait_for_function('__t.G.playing',timeout=60000)

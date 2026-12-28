@@ -55,4 +55,6 @@ export const SKILL = {
   live: { s: '국', n: '겪은 일 쓰기', at: '국어 1-2 ③·⑥', tip: '언제, 어디에서, 누구와, 무엇을 했는지 말로 먼저 하고, 그때의 마음을 한 문장 덧붙이게 해요.' },
   stroke: { s: '국', n: '획의 차례와 방향', at: '국어 1-1 한글 놀이', tip: '틀린 낱자만 골라 크게 두세 번 써 보게 해요. 위에서 아래로, 왼쪽에서 오른쪽으로 쓰는 것을 말로 하며 써요.' },
 };
-export const problem = (ch, st) => BOOK[ch]?.P.find((p) => p[0] === st) || null;
+/** 놀이터(이야기 차례에는 들지 않음) */
+export const PLAY = { n: 16, title: '놀이터', pic: 'book17', P: [['play', '놀이터', '국·수', '혼자', '섞어서', 'mix']] }, story = (n) => BOOK[n] || (n === 16 ? PLAY : null);
+export const problem = (ch, st) => story(ch)?.P.find((p) => p[0] === st) || null;
