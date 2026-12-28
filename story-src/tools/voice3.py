@@ -5,7 +5,7 @@ from gen import say, hear
 J=json.loads(subprocess.run(['node','--input-type=module','-e',"import {L,spoken,REAL} from '/home/claude/ch1/co/js/lines.js'; const o={}; for(const k in L) if(REAL(k)) o[k]=[L[k][0],spoken(k)]; console.log(JSON.stringify(o))"],capture_output=True,text=True).stdout)
 OLD=json.load(open('v/cache.json')); QUICK='-q' in sys.argv      # -q = 예전에 만든 줄(v/)은 그대로 씀(녹음 파일이 오기 전까지의 임시 목소리)
 CAST={'치':(1,.86,1.17),'섬':(8,.92,.97),'길':(3,.95,1.06)}; SR=44100; os.makedirs('w',exist_ok=True)
-SLOW={'d0':.84,'d0s':.66,'d0p':.74,'d1':.72,'d2':.72,'d3':.72}; EQ='equalizer=f=220:t=q:w=1:g=-3,equalizer=f=3200:t=q:w=0.9:g=3,alimiter=limit=0.95'
+SLOW={'d0':.84,'d0s':.66,'d0p':.74,'d1':.74,'d2':.74,'d3':.74,'d4':.74,'of1':.88,'of2':.88,'of3':.88}; EQ='equalizer=f=220:t=q:w=1:g=-3,equalizer=f=3200:t=q:w=0.9:g=3,alimiter=limit=0.95'
 norm=lambda s:re.sub(r'[^가-힣0-9]','',s); DIG=dict(zip('하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉 열'.split(),'1 2 3 4 5 6 7 8 9 10'.split()))
 def clean(x,short):
     a=np.abs(x); on=np.where(a>(.004 if short else .010))[0]; x=x[max(0,on[0]-int((.06 if short else .03)*SR)):on[-1]+int(.11*SR)].copy(); f=int(.013*SR); x[:f]*=np.linspace(0,1,f); x[-f:]*=np.linspace(1,0,f); r=np.sqrt((x[np.abs(x)>.02]**2).mean()); return np.clip(x*(.125/max(r,1e-4)),-.98,.98)
@@ -23,14 +23,19 @@ def one(t,w,k):
     return best[1],best[2],best[3]
 def make(k,w,t):
     if k!='d0p': return one(t,w,k)
-    L=[];Y=[];R=[]
-    for q in ('바다에','배가','가요'): x,y,r=one(q,w,k); L+=[x,np.zeros(int(.85*SR))]; Y.append(y); R.append(r)
+    L=[];Y=[];R=[]      # 끊어 읽기는 어절마다 만든 것(d1~d4)을 그대로 이어서, 한 어절씩 들을 때와 똑같이 들리게 함
+    for q in ('d1','d2','d3','d4'): x,y,r=ready(q); L+=[x,np.zeros(int(.85*SR))]; Y.append(y); R.append(r)
     return np.concatenate(L[:-1]),' '.join(Y),min(R)
 C=json.load(open('w/cache.json')) if os.path.exists('w/cache.json') else {}; tab,blob,bad={},b'',[]; n=0
+def key_(k,w,t): return hashlib.md5(f'{w}|{t}|{CAST[w]}|{SLOW.get(k)}|{"이음" if k=="d0p" else False}'.encode()).hexdigest()[:10]
+def ready(k):
+    w,t=J[k]; h=key_(k,w,t)
+    if h in C and os.path.exists(f'w/{h}.wav'): return sf.read(f'w/{h}.wav')[0],C[h][1],C[h][0]
+    x,y,r=one(t,w,k); sf.write(f'w/{h}.wav',x,SR); C[h]=[round(float(r),2),y,round(len(x)/SR,2)]; return x,y,r
 for k,(w,t) in J.items():
-    h=hashlib.md5(f'{w}|{t}|{CAST[w]}|{SLOW.get(k)}|{k=="d0p"}'.encode()).hexdigest()[:10]; f=f'w/{h}'
+    h=key_(k,w,t); f=f'w/{h}'
     if QUICK and h not in C:
-        g=hashlib.md5(f'{w}|{t}|{CAST[w]}|{k in ("d0","d1","d2","d3")}'.encode()).hexdigest()[:10]
+        g=hashlib.md5(f'{w}|{t}|{CAST[w]}|False'.encode()).hexdigest()[:10]
         if g in OLD and os.path.exists(f'v/{g}.mp3'): b=open(f'v/{g}.mp3','rb').read(); tab[k]=[len(blob),len(b),OLD[g][2]]; blob+=b; continue
     if h not in C or not os.path.exists(f+'.wav'): x,y,r=make(k,w,t); sf.write(f+'.wav',x,SR); C[h]=[round(float(r),2),y,round(len(x)/SR,2)]; n+=1; (n%20==0) and json.dump(C,open('w/cache.json','w'),ensure_ascii=False)
     if not os.path.exists(f+'.mp3'): subprocess.run(['ffmpeg','-y','-i',f+'.wav','-af',EQ,'-ar','32000','-ac','1','-b:a','56k',f+'.mp3'],capture_output=True)

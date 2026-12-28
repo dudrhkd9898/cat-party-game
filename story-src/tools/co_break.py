@@ -1,6 +1,6 @@
 # 끊기고 다시 들어오는 것 시험. 장면마다: 도중에 한 패드를 새로 열기 / 한 패드를 아예 닫기 / TV 를 새로 열기 / TV 닫기
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
-o=json.loads(sys.argv[1]) if len(sys.argv)>1 else {}; CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count islet mill no namu carry sail trip pear crown dict gulls end free'.split(); how=o.get('how','pad'); extra=o.get('extra','')
+o=json.loads(sys.argv[1]) if len(sys.argv)>1 else {}; CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count guess islet mill clay hen carry fix chart trip crown dict cards flock end free'.split(); how=o.get('how','pad'); extra=o.get('extra','')
 def bots(g,b={}): g.evaluate("async()=>{ if(!window.bot) await import('./bot.js'); }"); g.evaluate('b=>Object.assign(bot,b)',b)
 def ready(g): g.wait_for_function("window.__t && document.querySelector('#load').hidden",timeout=170000); g.evaluate("__t.G.blind=true")
 with sync_playwright() as p:
@@ -29,7 +29,8 @@ with sync_playwright() as p:
         if sig!=prev: prev=sig; stuck=time.time()
         if time.time()-stuck>25: print('멈춤!'); [print('   #',n,g.evaluate("""JSON.stringify([__t.X.dump().filter(q=>/^\\d+\\/(who|comb|gd|gv|cv|cd|cr|up|tap|go|ride|k)/.test(q[0])).map(q=>q[0]+'='+JSON.stringify(q[1])).join(' ').slice(0,900), __t.G.P?.combs?.map((o,i)=>[i,o.visible?1:0,+o.userData.x.toFixed(2),+o.userData.y.toFixed(2)].join(',')).join(' '), __t.G.me?.path])""")) for g,n in zip(c.G,c.names) if not g.is_closed()]; break
         if end and s['step']>N.index(end): print('다 함'); break
-        if st=='free' and s['t']>4: print('끝까지 감'); break
+        if st=='free': tf=globals().setdefault('tf',time.time())
+        if st=='free' and (s['t']>4 or time.time()-tf>6): print('끝까지 감'); break
         if any(e[1].startswith('ERR') for e in c.err): break
     for g,n in zip(c.G,c.names):
         if not g.is_closed(): print(n,json.dumps(g.evaluate('bot.state()'),ensure_ascii=False))

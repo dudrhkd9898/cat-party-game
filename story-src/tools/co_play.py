@@ -1,6 +1,6 @@
 # 봇 셋과 TV 로 끝까지. python3 co_play.py [옵션 json] — {"step":"mill","until":"trip","pads":3,"tv":true,"bots":[{…},{…},{…}],"lim":280,"shots":"폴더","every":6}
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
-o=json.loads(sys.argv[1]) if len(sys.argv)>1 else {}; CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count islet mill no namu carry sail trip pear crown dict gulls end free'.split()
+o=json.loads(sys.argv[1]) if len(sys.argv)>1 else {}; CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count guess islet mill clay hen carry fix chart trip crown dict cards flock end free'.split()
 D='/home/claude/ch1/shots/'+o.get('shots','co'); os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
 with sync_playwright() as p:
     pads=((800,1165),(1165,800),(800,1165))[:o.get('pads',3)]; c=Class(p,'P'+str(int(time.time())%1000000),tv=(1280,720) if o.get('tv',True) else None,pads=pads,step=o.get('step'),extra=o.get('extra','')); t0=time.time()

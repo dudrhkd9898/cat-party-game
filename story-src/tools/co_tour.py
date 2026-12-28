@@ -1,7 +1,7 @@
 # 새 화면마다 네 기기를 한꺼번에 찍어 한 장에 모음. python3 co_tour.py '{"step":"wake","until":"raft","shots":"t1","max":30}'
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 from PIL import Image, ImageDraw, ImageFont
-o=json.loads(sys.argv[1]); CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count islet mill no namu carry sail trip pear crown dict gulls end free'.split(); D='/home/claude/ch1/shots/'+o['shots']; os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
+o=json.loads(sys.argv[1]); CATS=['삼색이','턱시도','하양이']; N='intro wake raft combs count guess islet mill clay hen carry fix chart trip crown dict cards flock end free'.split(); D='/home/claude/ch1/shots/'+o['shots']; os.makedirs(D,exist_ok=True); [os.remove(f) for f in glob.glob(D+'/*')]
 f=ImageFont.truetype('/home/claude/ch1/tools/Jua.ttf',20); H=o.get('h',330)
 with sync_playwright() as p:
     pads=tuple(tuple(q) for q in o.get('size',((800,1165),(1165,800),(800,1165))))[:o.get('pads',3)]; c=Class(p,'V'+str(int(time.time())%1000000),tv=tuple(o.get('tvsize',(1280,720))) if o.get('tv',True) else None,pads=pads,step=o.get('step'),extra=o.get('extra','')); t0=time.time()

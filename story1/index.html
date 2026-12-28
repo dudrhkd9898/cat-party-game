@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <!-- 냥봉섬 학년말 복습 게임 1챕터(2026-12-28). TV 한 대와 패드 세 대로 함께 함. 짜임은 js/net.js(연결)와 js/co.js(함께 하기), 이야기는 js/story.js -->
 <link rel="preload" href="fonts/Jua.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v/f8317f52/style.css">
+<link rel="stylesheet" href="v/c77f7fc6/style.css">
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
 <body>
@@ -48,6 +48,7 @@
 <button id="act" hidden></button>
 <div id="edge" hidden><svg viewBox="0 0 24 24"><path d="M5 12h13m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div id="ping" hidden></div>
+<div id="tags"></div>
 
 <button id="wakeTap" hidden><b>톡톡 두드려 깨워요</b><span><i></i><i></i><i></i></span></button>
 <div id="tip" role="status"></div>
@@ -65,37 +66,18 @@
   <div id="wKeys"></div>
 </section>
 
-<!-- 패드: 글자 맞추기 -->
-<section id="fit" class="slabbox" hidden>
-  <header><img id="fPic" alt=""><p id="fTitle"></p><button id="fSay" aria-label="낱말 듣기"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.6L13 19V5L7.600 9.500z" fill="currentColor"/><path d="M16 8.500a5 5 0 0 1 0 7M18.600 5.800a9 9 0 0 1 0 12.400" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg><span>듣기</span></button></header>
-  <div id="fCells"></div>
-  <p id="fMsg" role="status"></p>
-  <div id="fTray"></div>
-</section>
-
-<!-- 패드: 내 빗 세기 -->
-<section id="mine" hidden><p id="mMsg" role="status"></p><div id="mRug"></div><div id="mKeys"></div></section>
-<!-- 패드: 그림 고르기 -->
-<section id="choose" hidden><h2>마음에 드는 그림을 골라요</h2><div id="chooseList"></div></section>
+<!-- 패드: 문제를 푸는 화면(js/desk.js 가 놀이마다 안을 새로 채움) -->
+<section id="desk" hidden></section>
 
 <!-- 다 같이 보는 판 -->
 <div id="board" hidden></div>
 <div id="slabs" hidden></div>
 <div id="locks" hidden></div>
-<div id="tally" hidden></div>
 <div id="ring" hidden><i></i><div></div></div>
 <button id="tvStop" hidden>그만하기</button>
 
 <div id="spin" hidden><div id="spinBar"><b>빙글빙글</b></div></div>
 <button id="big" hidden><b></b><span class="marks"></span></button>
-<button id="stop" hidden>잠깐!</button>
-<div id="num" hidden></div>
-<div id="stones" hidden></div>
-<div id="row" hidden></div>
-
-<button id="order" hidden><b>섬지기</b><span id="orderText"></span><span id="orderNo"></span></button>
-<div id="feed" hidden><div id="fish" hidden></div><button id="bDone">다 줬어요</button><button id="bThrow" class="go">던지기</button></div>
-<div id="nth" hidden></div>
 
 <div id="map" hidden><canvas width="1200" height="936"></canvas></div>
 <section id="end" hidden></section>
@@ -104,7 +86,7 @@
 <div id="lost" role="status" hidden>인터넷이 끊겼어요. 다시 잇는 중이에요.</div>
 <button id="sndOn" class="go" hidden>소리 켜기</button>
 
-<script>window.__v={"data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/have.json":"9c519a3b","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/cat-tux.json":"87c2d1c0","audio/sfx.mp3":"22ed1f8f","audio/music-board.mp3":"ab89d97b","audio/music-win.mp3":"f1198974","audio/music-fun.mp3":"9545d0ce","audio/babble.mp3":"338ee4b4","audio/voice.mp3":"0c7f2500","audio/voice.json":"9470a59c","audio/music-title.mp3":"a22abc0c","audio/sfx.json":"926c3bdc"}</script>
-<script type="module" src="v/f8317f52/js/main.js"></script>
+<script>window.__v={"data/more.json":"79111464","data/cat-fold_cream.json":"de98f76c","data/cat-orange.json":"87f17a43","data/have.json":"9c519a3b","data/cat-fold_white.json":"1fba1efe","data/cat-sand.json":"96ee7b10","data/beach.json":"f70aeed9","data/cat-manul.json":"a0752947","data/new.json":"a72a4268","data/cat-calico.json":"7e86b5f4","data/cat-hood.json":"c4f5234d","data/cat-fold_gray.json":"cb55acf8","data/cat-tux.json":"87c2d1c0","audio/sfx.mp3":"22ed1f8f","audio/music-board.mp3":"ab89d97b","audio/music-win.mp3":"f1198974","audio/music-fun.mp3":"9545d0ce","audio/babble.mp3":"338ee4b4","audio/voice.mp3":"39790274","audio/voice.json":"ac8abe12","audio/music-title.mp3":"a22abc0c","audio/sfx.json":"926c3bdc"}</script>
+<script type="module" src="v/c77f7fc6/js/main.js"></script>
 </body>
 </html>
