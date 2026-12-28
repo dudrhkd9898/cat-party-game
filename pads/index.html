@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>패드 연결 시험</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- 교실 패드 세 대가 서로 이어지는지 보는 시험 화면(2026-12-28, 학년말 복습 게임용). 게임과는 따로 돌아감. 코드는 link.js -->
+<style>
+@font-face{font-family:Jua;src:url(Jua.woff2) format("woff2");font-display:swap}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1.12fr) minmax(0,1fr);gap:12px 18px;padding:14px 20px 10px;background:#ffe9cf;color:#49324a;font:22px/1.32 Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
+h1,h2,p{margin:0;font-weight:400}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+h1{font-size:24px}
+#no{background:#ffc440;border-radius:18px;padding:5px 20px;font-size:26px;box-shadow:0 4px 0 #d8921a}
+#sum{grid-column:1/-1;background:#5a4a72;color:#fff7e8;border-radius:24px;padding:12px 24px;font-size:clamp(23px,3vw,36px);line-height:1.22;text-align:center;min-height:2.1em;display:grid;place-items:center}
+#sum.good{background:#5f8a2c}#sum.bad{background:#c4523f}
+#yard{position:relative;overflow:hidden;border-radius:30px;background:linear-gradient(#5cbcc4 0 17%,#fff7e8 17% 18.5%,#f3d6a6 18.500% 100%);touch-action:none;cursor:grab;min-height:220px}
+#yard p{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:20px;color:#7d5b3c}
+.cat{position:absolute;left:0;top:0;width:130px;margin:-84px 0 0 -65px;text-align:center;pointer-events:none;will-change:transform}
+.cat img{width:112px;height:112px;object-fit:contain;display:block;margin:0 auto -4px}
+.cat b{display:inline-block;font-weight:400;font-size:21px;line-height:1;background:#fffaf0;border-radius:12px;padding:6px 12px 5px}
+.cat.me b{background:#ffc440}
+#ways{display:grid;gap:14px;align-content:stretch}
+.way{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 20px;align-items:center;background:#fffaf0;border-radius:28px;padding:14px 22px;box-shadow:0 6px 0 #e6cda6}
+.mark{width:clamp(84px,9.5vw,124px);height:clamp(84px,9.5vw,124px)}
+.mark path,.mark circle{fill:none;stroke-width:15;stroke-linecap:round;display:none}
+.mark .w{stroke:#d9c6ae;stroke-dasharray:1 30;display:inline;transform-origin:50% 50%;animation:turn 2.4s linear infinite}
+.ok .w,.no .w,.half .w{display:none}
+.ok .o{display:inline;stroke:#6f9a2f}.no .x{display:inline;stroke:#e0604d}.half .t{display:inline;stroke:#e59a1c;stroke-linejoin:round}
+@keyframes turn{to{transform:rotate(360deg)}}
+.way h2{font-size:clamp(25px,2.9vw,34px);line-height:1.15}
+.way small{display:block;font-size:18px;color:#8a6f86}
+.way ul{list-style:none;margin:6px 0 0;padding:0;font-size:clamp(20px,2.1vw,25px)}
+.way li.y{color:#4f7d1f}.way li.n{color:#c04a36}
+#fine{grid-column:1/-1;font:13px/1.35 "Noto Sans KR",sans-serif;color:#8a6f86;word-break:break-all;min-height:2.7em}
+@media (orientation:portrait){body{grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr)}}
+@media (max-height:560px){body{gap:8px 14px;padding:8px 14px 6px}h1{font-size:20px}#no{font-size:21px;padding:3px 16px}#sum{font-size:22px;padding:7px 18px;border-radius:18px}.way{padding:8px 16px}#ways{gap:10px}#yard{min-height:150px}.cat img{width:84px;height:84px}.cat{margin-top:-66px}#yard p{font-size:17px;bottom:7px}.mark{width:72px;height:72px}}
+</style>
+</head>
+<body>
+<header><h1>패드 연결 시험</h1><span id="no">이 패드</span></header>
+<p id="sum" role="status">다른 패드를 찾고 있어요</p>
+<div id="yard"><p>손가락으로 고양이를 끌어 보세요. 다른 패드에서도 움직여요.</p></div>
+<div id="ways">
+  <section class="way" id="w1"><svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><circle class="w" cx="60" cy="60" r="43"/><circle class="o" cx="60" cy="60" r="43"/><path class="x" d="M24 24 96 96M96 24 24 96"/><path class="t" d="M60 20 102 96H18Z"/></svg><div><h2>바로 가는 길</h2><small>패드끼리 직접</small><ul></ul></div></section>
+  <section class="way" id="w2"><svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><circle class="w" cx="60" cy="60" r="43"/><circle class="o" cx="60" cy="60" r="43"/><path class="x" d="M24 24 96 96M96 24 24 96"/><path class="t" d="M60 20 102 96H18Z"/></svg><div><h2>돌아가는 길</h2><small>인터넷 서버를 거쳐서</small><ul></ul></div></section>
+</div>
+<p id="fine"></p>
+<script src="link.js?v=1"></script>
+</body>
+</html>
