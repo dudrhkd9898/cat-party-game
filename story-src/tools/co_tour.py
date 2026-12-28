@@ -29,7 +29,13 @@ with sync_playwright() as p:
         if time.time()-quiet>22: print('멈춤',[json.dumps(g.evaluate('bot.state()'),ensure_ascii=False) for g in order]); break
         if any('ERR' in e[1] for e in c.err): break
     print(len(R),'장',round(time.time()-t0),'초', '마지막 장면',order[0].evaluate('__t.G.scene_')); c.close()
-os.path.exists(D+'/a.png') and os.remove(D+'/a.png'); K=o.get('per',5)
+os.path.exists(D+'/a.png') and os.remove(D+'/a.png')
+if o.get('only')=='tv':      # TV 화면만 바둑판으로
+    C=o.get('cols',4); T=[]
+    for V,h,m in R: v=V[0].resize((420,int(V[0].height*420/V[0].width)),Image.LANCZOS); im=Image.new('RGB',(424,v.height+22),'#222'); im.paste(v,(0,22)); ImageDraw.Draw(im).text((4,1),f"{m[0]} {' '.join(z for z in (h[0] or [])[1:] if z)[:34]}",fill='#fff',font=f); T.append(im)
+    for s in range(0,len(T),C*6): P_=T[s:s+C*6]; im=Image.new('RGB',(424*C,T[0].height*((len(P_)+C-1)//C)),'#222'); [im.paste(t,(424*(i%C),T[0].height*(i//C))) for i,t in enumerate(P_)]; im.save(f'{D}/tv{s//(C*6):02d}.jpg',quality=84)
+    sys.exit()
+K=o.get('per',5)
 for s in range(0,len(R),K):
     rows=[]
     for V,h,m in R[s:s+K]: L=[v.resize((int(v.width*H/v.height),H),Image.LANCZOS) for v in V]; W=sum(i.width+6 for i in L); im=Image.new('RGB',(W,H+26),'#222'); x=0; [(im.paste(i,(x2,26))) for i,x2 in zip(L,[sum(q.width+6 for q in L[:k]) for k in range(len(L))])]; d=ImageDraw.Draw(im); d.text((6,2),f"{m[0]} {m[1]}  "+'  /  '.join(('·' if not q else ' '.join(z for z in q[1:] if z)[:46]) for q in h),fill='#fff',font=f); rows.append(im)
