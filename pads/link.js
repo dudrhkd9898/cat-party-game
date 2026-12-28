@@ -2,7 +2,7 @@
 //  바로 가는 길 = WebRTC 직접 연결(중계 서버 없음)
 //  돌아가는 길 = 웹소켓으로 인터넷 서버를 거침. 시험에는 가입 없이 쓰는 공개 시험 서버(MQTT)를 빌림
 // 보내는 것은 고양이 자리와 연결에 필요한 정보뿐이고, 내용은 잠가서(AES-GCM) 보냄.
-// 시험용 주소: ?r=방 이름 · ?b=ws://…(서버 바꾸기) · ?p=ws://…(소개 서버 바꾸기) · ?nodirect=1(바로 가는 길 막기)
+// 시험용 주소: ?r=방 이름 · ?b=ws://…(서버 바꾸기) · ?nodirect=1(바로 가는 길 막기)
 (function () {
   'use strict';
   const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), now = () => performance.now(), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -16,10 +16,10 @@
   const seal = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, KEY, enc(JSON.stringify(o)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return u; };
   const unseal = async (u) => JSON.parse(dec(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, KEY, u.slice(12)))));
   const full = (o) => Object.assign({ i: ME, t: T0 }, o);
-  const take = (B, u, src) => { unseal(u).then((o) => hear(B, o, src), () => {}); };
+  const take = (B, u) => { unseal(u).then((o) => hear(B, o), () => {}); };
 
-  // ── 돌아가는 길 1: MQTT 3.1.1(웹소켓) ──
-  function mqtt(name, url) {
+  // ── 돌아가는 길: MQTT 3.1.1(웹소켓) ──
+  function mqtt(name, url, user) {
     const B = { name, ok: false, err: '', every: 1000 }; let ws = null, buf = new Uint8Array(0), beat = 0;
     const str = (s) => { const b = enc(s); return [b.length >> 8, b.length & 255].concat(Array.from(b)); };
     const pkt = (head, body) => { let n = body.length; const L = []; do { let d = n & 127; n >>= 7; if (n) d |= 128; L.push(d); } while (n); const u = new Uint8Array(1 + L.length + body.length); u[0] = head; u.set(L, 1); u.set(body, 1 + L.length); return u; };
@@ -36,35 +36,20 @@
     };
     B.open = () => {
       B.t0 = now(); try { ws = new WebSocket(url, 'mqtt'); } catch (e) { B.err = '못 엶'; return; } ws.binaryType = 'arraybuffer'; B.kill = setTimeout(() => { B.err = '늦음'; ws.close(); }, 12000);
-      ws.onopen = () => ws.send(pkt(0x10, str('MQTT').concat([4, 2, 0, 40], str('nb' + ME))));
+      ws.onopen = () => ws.send(pkt(0x10, str('MQTT').concat([4, user ? 0xc2 : 2, 0, 40], str('nb' + ME), user ? str(user).concat(str(user)) : [])));
       ws.onmessage = (e) => { const a = new Uint8Array(e.data), m = new Uint8Array(buf.length + a.length); m.set(buf); m.set(a, buf.length); buf = m; read(); };
       ws.onclose = () => { clearTimeout(B.kill); clearInterval(beat); buf = new Uint8Array(0); if (!B.err) B.err = B.ok ? '끊김' : '막힘'; B.ok = false; setTimeout(B.open, 4000); };
     };
     BUS.push(B);
   }
-  // ── 돌아가는 길 2: 지금 냥봉섬이 쓰는 소개 서버(PeerJS). 서로 찾는 데만 천천히 씀 ──
-  function intro(url) {
-    const B = { name: 'p', ok: false, err: '', every: 3000 }, N = 6; let ws = null, slot = 1 + Math.floor(Math.random() * N), beat = 0; const id = (s) => 'nbpads-' + HASH + '-' + s;
-    B.tell = (o, src) => { if (B.ok) seal(full(o)).then((u) => { if (!B.ok || ws.readyState !== 1) return; let s = ''; for (const c of u) s += String.fromCharCode(c); const payload = btoa(s); for (let k = 1; k <= N; k++) if (k !== slot && (!src || src === id(k))) ws.send(JSON.stringify({ type: 'CANDIDATE', dst: id(k), payload })); }); };
-    B.open = () => {
-      B.t0 = now(); try { ws = new WebSocket(url + '?key=peerjs&id=' + id(slot) + '&token=' + rid() + '&version=1.5.4'); } catch (e) { B.err = '못 엶'; return; } B.kill = setTimeout(() => { B.err = '늦음'; ws.close(); }, 12000); let again = 4000;
-      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-        if (m.type === 'OPEN') { clearTimeout(B.kill); B.ok = true; B.err = ''; B.ms = Math.round(now() - B.t0); clearInterval(beat); beat = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"HEARTBEAT"}'); }, 5000); hello(B); }
-        else if (m.type === 'ID-TAKEN') { slot = slot % N + 1; again = 150; B.err = '자리'; ws.close(); }
-        else if (m.type === 'CANDIDATE' && typeof m.payload === 'string') { try { take(B, Uint8Array.from(atob(m.payload), (c) => c.charCodeAt(0)), m.src); } catch (x) { /* 남의 것 */ } } };
-      ws.onclose = () => { clearTimeout(B.kill); clearInterval(beat); if (!B.err) B.err = B.ok ? '끊김' : '막힘'; B.ok = false; setTimeout(B.open, again); };
-    };
-    BUS.push(B);
-  }
-
   // ── 주고받기 ──
   const hello = (B) => { B.last = now(); B.tell({ k: 'hi', x: me.x, y: me.y, s: me.s, q: now() }); };
   const all = (o) => { for (const B of BUS) B.tell(o); };
-  function hear(B, o, src) {
+  function hear(B, o) {
     if (!o || !o.i || o.i === ME) return; const t = now(); let p = P[o.i]; if (o.k === 'by') { if (p) drop(p); return; }
     if (!p) { p = P[o.i] = { i: o.i, t: o.t, born: t, x: o.x || .5, y: o.y || .6, X: .5, Y: .6, s: -1, ch: {}, dir: { n: 0, at: 0 } }; }
     p.seen = t; const c = p.ch[B.name] || (p.ch[B.name] = { r: [], at: -1e9 });
-    if (o.k === 'hi') { if (o.s >= p.s) { p.s = o.s; p.X = o.x; p.Y = o.y; } if (o.q != null) B.tell({ k: 'po', to: o.i, q: o.q }, src); }
+    if (o.k === 'hi') { if (o.s >= p.s) { p.s = o.s; p.X = o.x; p.Y = o.y; } if (o.q != null) B.tell({ k: 'po', to: o.i, q: o.q }); }
     else if (o.to !== ME) return;
     else if (o.k === 'po') { if (o.q < p.born) return; c.r.push(t - o.q); if (c.r.length > 9) c.r.shift(); c.at = t; }
     else if (o.k === 'of') offered(p, o).catch(() => {}); else if (o.k === 'an') answered(p, o).catch(() => {});
@@ -107,14 +92,14 @@
   function draw() {
     const O = order(), n = O.length, my = O.findIndex((a) => !a[2]) + 1, L = O.filter((a) => a[2]).map((a) => a[2]), nums = O.map((a, k) => [a, k + 1]).filter((a) => a[0][2]).map((a) => a[1]), up = BUS.some((B) => B.ok), late = now() - start;
     set($('no'), '이 패드는 ' + my + '번'); dress(mine, my, true); L.forEach((p, k) => { if (!p.el) p.el = make(false); dress(p.el, nums[k], false); }); if (!placed && late > 1800) { placed = true; me.x = [.22, .5, .78, .36][(my - 1) % 4]; me.s++; move(true); }
-    const none = up || late < 14000 ? { st: 'wait', t: '다른 패드를 기다리는 중' } : { st: 'no', t: '서버에 닿지 못함' }, a = way($('w1'), L, nums, direct, up || late < 14000 ? none : { st: 'wait', t: '시험하지 못함' }), b = way($('w2'), L, nums, around, none);
+    const G = google.s[0], cut = !up && late > 14000, none = !cut ? { st: 'wait', t: '다른 패드를 기다리는 중' } : G === 'O' ? { st: 'half', t: '시험 서버에는 닿지 못함' } : { st: 'no', t: '서버에 닿지 못함' }, a = way($('w1'), L, nums, direct, cut ? { st: 'wait', t: '시험하지 못함' } : none), b = way($('w2'), L, nums, around, none); set($('goo'), G === 'O' ? '구글 서버에 닿음' : G === 'X' ? '구글 서버에 닿지 못함' : '인터넷 서버를 거쳐서');
     const sum = $('sum'); let s, cls = ''; done = L.length > 0 && a !== 'wait' && b !== 'wait';
-    if (!L.length) { if (late < 7000) s = '다른 패드를 찾고 있어요'; else if (up || late < 14000) s = '지금은 이 패드만 보여요. 다른 패드에서도 같은 주소를 열어 주세요'; else { s = '이 패드가 인터넷 서버에 닿지 못했어요. 이 화면을 사진으로 찍어 주세요'; cls = 'bad'; } }
+    if (!L.length) { if (late < 7000) s = '다른 패드를 찾고 있어요'; else if (up || late < 14000) s = '지금은 이 패드만 보여요. 다른 패드에서도 같은 주소를 열어 주세요'; else { s = (G === 'O' ? '시험 서버는 막혔지만 구글 서버에는 닿아요.' : '이 패드가 인터넷 서버에 닿지 못했어요.') + ' 이 화면을 사진으로 찍어 주세요'; cls = G === 'O' ? '' : 'bad'; } }
     else if (!done) s = `패드 ${COUNT[n] || n} 대가 보여요. 30초쯤 기다려 주세요`;
     else { const g = a === 'ok' && b === 'ok' ? '두 길 모두 돼요!' : a === 'ok' ? '바로 가는 길이 돼요!' : b === 'ok' ? '돌아가는 길이 돼요!' : a === 'half' || b === 'half' ? '일부 패드만 이어졌어요.' : '이어지지 않았어요.'; cls = a === 'ok' || b === 'ok' ? 'good' : 'bad'; s = g + (n < 3 ? ' 패드를 한 대 더 열어 주세요' : ' 이 화면을 사진으로 찍어 주세요'); }
     set(sum, s); if (sum.className !== cls) sum.className = cls;
   }
-  function fine() { const D = others().map((p) => (p.dir.kind || (p.dir.pc ? p.dir.pc.iceConnectionState : '-')) + (p.ch.d ? ' ' + Math.round(mid(p.ch.d.r) || 0) : '')), S = BUS.map((B) => B.name + (B.ok ? ' O' + B.ms : ' X' + B.err) + others().map((p) => (p.ch[B.name] && p.ch[B.name].r.length ? '/' + Math.round(mid(p.ch[B.name].r)) : '/-')).join('')); set($('fine'), '기록 v1 · 서버 ' + S.join(', ') + ' · 구글 ' + google.s + ' · 바로 ' + (D.join(', ') || '-') + ' · ' + SPEC.join(' · ')); }
+  function fine() { const D = others().map((p) => (p.dir.kind || (p.dir.pc ? p.dir.pc.iceConnectionState : '-')) + (p.ch.d ? ' ' + Math.round(mid(p.ch.d.r) || 0) : '')), S = BUS.map((B) => B.name + (B.ok ? ' O' + B.ms : ' X' + B.err) + others().map((p) => (p.ch[B.name] && p.ch[B.name].r.length ? '/' + Math.round(mid(p.ch[B.name].r)) : '/-')).join('')); set($('fine'), '기록 v2 · 서버 ' + S.join(', ') + ' · 구글 ' + google.s + ' · 바로 ' + (D.join(', ') || '-') + ' · ' + SPEC.join(' · ')); }
   const SPEC = [];
   (async () => {
     const u = navigator.userAgent, m = /SamsungBrowser\/([\d.]+)/.exec(u) || /Whale\/([\d.]+)/.exec(u) || /Edg\/(\d+)/.exec(u) || /Chrome\/(\d+)/.exec(u) || /Version\/([\d.]+)/.exec(u); let os = (/Android [\d.]+|CPU (?:iPhone )?OS [\d_]+|Windows NT [\d.]+|CrOS|Mac OS X [\d_]+/.exec(u) || ['?'])[0], model = '';
@@ -140,8 +125,9 @@
   addEventListener('pagehide', () => { for (const p of others()) if (p.dir.B) p.dir.B.tell({ k: 'by' }); all({ k: 'by' }); });
   (async () => {
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc('nyangbong pads ' + ROOM))); HASH = hex(h.slice(0, 8)); KEY = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    const own = Q.get('b'); if (own) own.split(',').forEach((u, k) => mqtt('b' + (k + 1), u)); else { mqtt('e', 'wss://mqtt.eclipseprojects.io:443/mqtt'); mqtt('h', 'wss://broker.hivemq.com:8884/mqtt'); mqtt('q', 'wss://broker.emqx.io:8084/mqtt'); }
-    intro(Q.get('p') || 'wss://0.peerjs.com/peerjs'); for (const B of BUS) B.open(); reach(); loop(); draw(); setInterval(tick, 250); setInterval(fine, 1000); fine();
+    // s 만 443번 문(웹사이트와 같은 문)을 씀. 나머지는 막힌 곳이 많아 견주려고 둠
+    const own = Q.get('b'); if (own) own.split(',').forEach((u, k) => mqtt('b' + (k + 1), u)); else { mqtt('s443', 'wss://public.cloud.shiftr.io/', 'public'); mqtt('q8084', 'wss://broker.emqx.io:8084/mqtt'); mqtt('h8884', 'wss://broker.hivemq.com:8884/mqtt'); mqtt('m8081', 'wss://test.mosquitto.org:8081/mqtt'); }
+    for (const B of BUS) B.open(); reach(); loop(); draw(); setInterval(tick, 250); setInterval(fine, 1000); fine();
   })().catch((e) => { $('sum').textContent = '이 브라우저에서는 시험할 수 없어요. 크롬으로 열어 주세요'; $('sum').className = 'bad'; $('fine').textContent = String(e) + ' ' + navigator.userAgent; });
   window.__pads = { P, BUS, me, direct, around, order, get done() { return done; } };
 })();
