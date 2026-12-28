@@ -80,7 +80,7 @@
   // ── 그리기 ──
   const yard = $('yard'), COUNT = ['', '한', '두', '세', '네', '다섯', '여섯'];
   const make = (mine) => { const e = document.createElement('div'); e.className = 'cat' + (mine ? ' me' : ''); e.append(document.createElement('img'), document.createElement('b')); e.firstChild.alt = ''; yard.append(e); return e; };
-  const mine = make(true), set = (e, s) => { if (e.textContent !== s) e.textContent = s; }; let placed = false, done = false;
+  const mine = make(true), set = (e, s) => { if (e.textContent !== s) e.textContent = s; }; let placed = 0, held1 = false, done = false;   // placed = 몇 번 자리에 세웠는지, held1 = 손으로 끌었는지
   function dress(el, n, my) { const src = ((n - 1) % 4 + 1) + '.webp'; if (el.dataset.n !== String(n)) { el.dataset.n = n; el.firstChild.src = src; } set(el.lastChild, n + '번' + (my ? ' (나)' : '')); }
   function way(el, L, nums, f, none) {
     const R = L.map((p) => f(p)), ok = R.filter((r) => r.st === 'ok').length, wait = R.filter((r) => r.st === 'wait').length, st = !L.length ? none.st : wait ? (ok ? 'wait' : 'wait') : ok === L.length ? 'ok' : ok ? 'half' : 'no';
@@ -91,7 +91,7 @@
   const sec = (ms) => (ms < 10 ? '0.01초' : (ms / 1000).toFixed(2) + '초');
   function draw() {
     const O = order(), n = O.length, my = O.findIndex((a) => !a[2]) + 1, L = O.filter((a) => a[2]).map((a) => a[2]), nums = O.map((a, k) => [a, k + 1]).filter((a) => a[0][2]).map((a) => a[1]), up = BUS.some((B) => B.ok), late = now() - start;
-    set($('no'), '이 패드는 ' + my + '번'); dress(mine, my, true); L.forEach((p, k) => { if (!p.el) p.el = make(false); dress(p.el, nums[k], false); }); if (!placed && late > 1800) { placed = true; me.x = [.22, .5, .78, .36][(my - 1) % 4]; me.s++; move(true); }
+    set($('no'), '이 패드는 ' + my + '번'); dress(mine, my, true); L.forEach((p, k) => { if (!p.el) p.el = make(false); dress(p.el, nums[k], false); }); if (!held1 && placed !== my && late > 1200) { placed = my; me.x = [.22, .5, .78, .36][(my - 1) % 4]; me.s++; move(true); }   // 손대기 전에는 번호가 바뀌면 자리도 옮김(서로 겹치지 않게)
     const G = google.s[0], cut = !up && late > 14000, none = !cut ? { st: 'wait', t: '다른 패드를 기다리는 중' } : G === 'O' ? { st: 'half', t: '시험 서버에는 닿지 못함' } : { st: 'no', t: '서버에 닿지 못함' }, a = way($('w1'), L, nums, direct, cut ? { st: 'wait', t: '시험하지 못함' } : none), b = way($('w2'), L, nums, around, none); set($('goo'), G === 'O' ? '구글 서버에 닿음' : G === 'X' ? '구글 서버에 닿지 못함' : '인터넷 서버를 거쳐서');
     const sum = $('sum'); let s, cls = ''; done = L.length > 0 && a !== 'wait' && b !== 'wait';
     if (!L.length) { if (late < 7000) s = '다른 패드를 찾고 있어요'; else if (up || late < 14000) s = '지금은 이 패드만 보여요. 다른 패드에서도 같은 주소를 열어 주세요'; else { s = (G === 'O' ? '시험 서버는 막혔지만 구글 서버에는 닿아요.' : '이 패드가 인터넷 서버에 닿지 못했어요.') + ' 이 화면을 사진으로 찍어 주세요'; cls = G === 'O' ? '' : 'bad'; } }
@@ -99,7 +99,7 @@
     else { const g = a === 'ok' && b === 'ok' ? '두 길 모두 돼요!' : a === 'ok' ? '바로 가는 길이 돼요!' : b === 'ok' ? '돌아가는 길이 돼요!' : a === 'half' || b === 'half' ? '일부 패드만 이어졌어요.' : '이어지지 않았어요.'; cls = a === 'ok' || b === 'ok' ? 'good' : 'bad'; s = g + (n < 3 ? ' 패드를 한 대 더 열어 주세요' : ' 이 화면을 사진으로 찍어 주세요'); }
     set(sum, s); if (sum.className !== cls) sum.className = cls;
   }
-  function fine() { const D = others().map((p) => (p.dir.kind || (p.dir.pc ? p.dir.pc.iceConnectionState : '-')) + (p.ch.d ? ' ' + Math.round(mid(p.ch.d.r) || 0) : '')), S = BUS.map((B) => B.name + (B.ok ? ' O' + B.ms : ' X' + B.err) + others().map((p) => (p.ch[B.name] && p.ch[B.name].r.length ? '/' + Math.round(mid(p.ch[B.name].r)) : '/-')).join('')); set($('fine'), '기록 v2 · 서버 ' + S.join(', ') + ' · 구글 ' + google.s + ' · 바로 ' + (D.join(', ') || '-') + ' · ' + SPEC.join(' · ')); }
+  function fine() { const D = others().map((p) => (p.dir.kind || (p.dir.pc ? p.dir.pc.iceConnectionState : '-')) + (p.ch.d ? ' ' + Math.round(mid(p.ch.d.r) || 0) : '')), S = BUS.map((B) => B.name + (B.ok ? ' O' + B.ms : ' X' + B.err) + others().map((p) => (p.ch[B.name] && p.ch[B.name].r.length ? '/' + Math.round(mid(p.ch[B.name].r)) : '/-')).join('')); set($('fine'), '기록 v3 · 서버 ' + S.join(', ') + ' · 구글 ' + google.s + ' · 바로 ' + (D.join(', ') || '-') + ' · ' + SPEC.join(' · ')); }
   const SPEC = [];
   (async () => {
     const u = navigator.userAgent, m = /SamsungBrowser\/([\d.]+)/.exec(u) || /Whale\/([\d.]+)/.exec(u) || /Edg\/(\d+)/.exec(u) || /Chrome\/(\d+)/.exec(u) || /Version\/([\d.]+)/.exec(u); let os = (/Android [\d.]+|CPU (?:iPhone )?OS [\d_]+|Windows NT [\d.]+|CrOS|Mac OS X [\d_]+/.exec(u) || ['?'])[0], model = '';
@@ -111,7 +111,7 @@
   // ── 고양이 끌기 ──
   let sentB = 0, sentD = 0; function move(force) { const t = now(), o = { k: 'hi', x: +me.x.toFixed(3), y: +me.y.toFixed(3), s: me.s }; if (force || t - sentB > 110) { sentB = t; for (const B of BUS) if (B.every <= 1000) B.tell(o); } if (force || t - sentD > 45) { sentD = t; for (const p of others()) if (p.dir.B) p.dir.B.tell(o); } }
   const pull = (e) => { const r = yard.getBoundingClientRect(); me.x = clamp((e.clientX - r.left) / r.width, .07, .93); me.y = clamp((e.clientY - r.top) / r.height, .3, .9); me.s++; move(); }; let held = null;
-  yard.addEventListener('pointerdown', (e) => { held = e.pointerId; try { yard.setPointerCapture(held); } catch (x) { /* 괜찮음 */ } placed = true; pull(e); }); yard.addEventListener('pointermove', (e) => { if (e.pointerId === held) pull(e); }); const up = (e) => { if (e.pointerId === held) { held = null; move(true); } }; yard.addEventListener('pointerup', up); yard.addEventListener('pointercancel', up);
+  yard.addEventListener('pointerdown', (e) => { held = e.pointerId; try { yard.setPointerCapture(held); } catch (x) { /* 괜찮음 */ } held1 = true; pull(e); }); yard.addEventListener('pointermove', (e) => { if (e.pointerId === held) pull(e); }); const up = (e) => { if (e.pointerId === held) { held = null; move(true); } }; yard.addEventListener('pointerup', up); yard.addEventListener('pointercancel', up);
   let mx = .5, my = .62; const put = (el, x, y) => { el.style.transform = `translate(${x * yard.clientWidth}px,${y * yard.clientHeight}px)`; el.style.zIndex = Math.round(y * 100); };
   const loop = () => { requestAnimationFrame(loop); mx += (me.x - mx) * .35; my += (me.y - my) * .35; put(mine, mx, my); for (const p of others()) if (p.el) { p.x += (p.X - p.x) * .3; p.y += (p.Y - p.y) * .3; put(p.el, p.x, p.y); } };
 
