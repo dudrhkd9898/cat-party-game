@@ -9,6 +9,7 @@ import { note } from './store.js';
 import { desk, board, speaker, idle, bad, pic } from './desk.js';
 import { TV, my, has, fact, put, share, until, each, hands, live, kids, duty, mark, solo, asPad, key, X } from './co.js';
 import { slabs } from './count.js';
+import { eased, easeAll, isEasy } from './ease.js';
 const ms = (t) => new Promise((r) => setTimeout(r, t));
 export const __s = { wall: null, mend: null, marks: null, win: null };      // 시험할 때 쓰는 손잡이
 export const NAME = { s: '□', t: '△', o: '○' }, KS = ['s', 't', 'o'];
@@ -38,12 +39,13 @@ export function wallTexture(i) {
 /** 저마다 자기 벽의 □, △, ○ 를 세어 못의 수를 적음 */
 export async function countWalls(fill) {
   const close = slabs('저마다 벽의 모양을 세는 중', (s) => { const v = fact('solo.wall.' + s); if (v == null) return null; const d = el('div', 'sum3'); d.innerHTML = COUNTS[s].map((n, i) => `<span>${sign(KS[i])}<b>${n}</b></span>`).join(''); return d; });
-  const v = await solo({ id: 'wall', fill, wait: '못을 다 박았어요! 친구들을 기다려요', run: (halt) => wallPad(my(), halt) }); hands(false); close(); return v;
+  const v = await solo({ id: 'wall', fill, wait: '못을 다 박았어요! 친구들을 기다려요', run: (halt) => eased('② 벽 그림 세기', halt, (e, h) => wallPad(my(), h, e)) }); hands(false); close(); return v;
 }
-export function wallPad(w, halt) {
+const PLAIN = { s: '#3fa7a6', t: '#f6b52c', o: '#ee6f5c' };
+export function wallPad(w, halt, easy = false) {
   return new Promise((ok) => {
     const D = desk('wall'), want = COUNTS[w], S = WALLS[w], box = el('div', 'wallbox'), side = el('div', 'wside'), rows = el('div', 'rows3'), keys = el('div', 'nkeys'), go = el('button', 'go', '못 박기'), val = ['', '', '']; let at = 0, tries = 0, busy = false, shut = false; __s.wall = { want, get at() { return at; } };
-    box.innerHTML = `<svg viewBox="0 0 ${WW} ${WH}">${S.map((d, i) => `<g data-i="${i}" transform="translate(${d.x.toFixed(0)} ${d.y.toFixed(0)})" style="--c:${d.c}">${shapeSvg(d.k, d.s, d.a, d.v, 'fig')}<g class="ck"><circle r="36"/><path d="M-15 1-4 13 16-12"/></g><g class="nl"><circle r="30"/><circle r="11" cx="-8" cy="-9"/></g></g>`).join('')}</svg>`; const G_ = [...box.querySelectorAll('g[data-i]')];
+    box.innerHTML = `<svg viewBox="0 0 ${WW} ${WH}">${S.map((d, i) => `<g data-i="${i}" transform="translate(${d.x.toFixed(0)} ${d.y.toFixed(0)})" style="--c:${easy ? PLAIN[d.k] : d.c}">${shapeSvg(d.k, d.s, d.a, d.v, 'fig')}<g class="ck"><circle r="36"/><path d="M-15 1-4 13 16-12"/></g><g class="nl"><circle r="30"/><circle r="11" cx="-8" cy="-9"/></g></g>`).join('')}</svg>`; const G_ = [...box.querySelectorAll('g[data-i]')];
     for (const g of G_) g.addEventListener('pointerup', () => { if (busy) return; nag.go(); g.classList.toggle('on'); sfx('tap', { v: .5, r: g.classList.contains('on') ? 1.15 : .95 }); });
     const R = KS.map((k, i) => { const b = el('button', 'row3'); b.innerHTML = `${sign(k)}<span>못</span><b></b><span>개</span>`; b.onclick = () => { if (busy) return; at = i; sfx('tap', { v: .5 }); show(); }; rows.append(b); return b; }), show = () => { R.forEach((b, i) => { b.classList.toggle('on', i === at && !busy); b.querySelector('b').textContent = val[i]; }); go.disabled = val.some((v) => v === ''); };
     const type = (n) => { if (busy) return; nag.go(); sfx('tap', { v: .5 }); if (n == null) val[at] = ''; else { val[at] = String(n); R[at].classList.remove('bad'); const j = [1, 2, 0].map((d) => (at + d) % 3).find((q) => val[q] === ''); if (j != null) at = j; } show(); }; for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) { const b = el('button', '', n); b.onclick = () => type(n); keys.append(b); } const z = el('button', 'del', '지우기'), o = el('button', '', '0'); z.onclick = () => type(null); o.onclick = () => type(0); keys.append(z, o);
@@ -57,7 +59,7 @@ export function wallPad(w, halt) {
       const i = V.findIndex((v, n) => v !== want[n]), less = V[i] < want[i]; at = i; R[i].classList.add('bad'); bad(R[i]); sfx('cloud', { v: .5 }); if (less) G_.forEach((g, n) => { if (S[n].k === KS[i] && !g.classList.contains('nail') && tries > 1) g.classList.add('miss'); });
       await D.msg(less ? `${NAME[KS[i]]} 못이 모자라요. 못이 안 박힌 ${NAME[KS[i]]} 모양이 있어요!` : `${NAME[KS[i]]} 못이 ${left[i]}개 남았어요. ${tries > 2 ? '같이 세어 봐요.' : '두 번 센 것이 있나 봐요.'}`, less ? 'Ra4' : 'Ra5'); await ms(tries > 1 ? 400 : 900); if (shut) return; if (tries > 2) await together(i); G_.forEach((g) => g.classList.remove('nail', 'miss')); val[i] = ''; busy = false; show(); nag.go();
     };
-    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __s.wall = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else D.msg(null, 'Ra1');
+    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __s.wall = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else if (easy) D.msg('같은 모양은 색이 같아요. 색깔마다 몇 개인지 세어 봐요.'); else D.msg(null, 'Ra1');
   });
 }
 
@@ -69,8 +71,8 @@ const tri = (s) => `M${-s / 2} ${s * .2887}L${s / 2} ${s * .2887}L0 ${-s * .5774
 const wallSvg = () => `<svg viewBox="-20 -20 1450 960"><rect x="0" y="0" width="1410" height="920" rx="22" class="pl"/>${[1, 2, 3, 4, 5].map((i) => `<path class="ln" d="M${i * 235} 6V914"/>`).join('')}${HOLES.map((h, i) => `<g class="ho" data-i="${i}" transform="translate(${place(h).join(' ')})"><g transform="rotate(${-h[4]})" class="hs">${solid(h[0], h[1] * PX + 12)}</g><g transform="rotate(${-h[4]})" class="hf" style="--c:${PC[h[0]]}">${solid(h[0], h[1] * PX - 6)}</g><g class="who"></g></g>`).join('')}</svg>`;
 /** 셋이 두 조각씩 들고 구멍 여섯을 메움. onFill(조각 번호, 자리) 는 모든 기기에서 */
 export async function mendWall(onFill) {
-  if (has('mend')) { HOLES.forEach((h, i) => onFill(i, -1, true)); return until('mend'); } hands(true); const seen = {}, D = my() >= 0 ? mendPad() : null, off = each(() => { HOLES.forEach((h, i) => { const s = fact('bit.' + i); if (s != null && !seen[i]) { seen[i] = 1; onFill(i, s); } }); });
-  await until('mend', () => HOLES.every((h, i) => has('bit.' + i))); await ms(700); off(); HOLES.forEach((h, i) => { if (!seen[i]) onFill(i, -1, true); }); D?.off(); hands(false);
+  if (has('mend')) { HOLES.forEach((h, i) => onFill(i, -1, true)); return until('mend'); } hands(true); const seen = {}, D = my() >= 0 ? mendPad() : null, ez = easeAll('③ 뚫린 담', () => D?.easy()), off = each(() => { HOLES.forEach((h, i) => { const s = fact('bit.' + i); if (s != null && !seen[i]) { seen[i] = 1; onFill(i, s); } }); });
+  await until('mend', () => HOLES.every((h, i) => has('bit.' + i))); await ms(700); ez(); off(); HOLES.forEach((h, i) => { if (!seen[i]) onFill(i, -1, true); }); D?.off(); hands(false);
 }
 function mendPad() {
   const D = desk('mend'), me = my(), box = el('div', 'wallbox'), tray = el('div', 'bits'), ang = {}; box.innerHTML = wallSvg(); D.d.append(box, tray); const H = [...box.querySelectorAll('.ho')], svg = box.firstElementChild; let sig = '', sel = null, tries = 0, done_ = false, miss = {};
@@ -95,7 +97,7 @@ function mendPad() {
     const M = left(), k = M.join(); H.forEach((g, i) => { const s = fact('bit.' + i); if (s != null && !g.dataset.s) { g.dataset.s = s; g.classList.add('full'); g.querySelector('.who').innerHTML = `<foreignObject x="-34" y="-34" width="68" height="68">${mark(s)}</foreignObject>`; if (s !== me) sfx('land', { v: .4 }); } });
     if (k !== sig) { sig = k; sel = null; tray.replaceChildren(...M.map((i) => { const d = el('div', 'bit'), b = el('button', 'pcb'), t = el('button', 'turn', '돌리기'), z = sizeOf(i); d.dataset.b = i; b.innerHTML = draw(i); b.setAttribute('aria-label', NAME[HOLES[i][0]] + ' 조각'); Object.assign(b.firstElementChild.style, { width: z + 'px', height: z + 'px' }); b.addEventListener('pointerdown', (e) => hold(e, i, b)); t.onclick = () => { t.classList.remove('hey'); turn(i); }; d.append(b, t); return d; })); if (M.length === 1) pickIt(M[0]); }
     if (!M.length && !done_ && mine().length) { done_ = true; if (HOLES.some((h, i) => !has('bit.' + i))) D.msg(null, 'Rb6'); } if (M.length) done_ = false;
-  }); const fit = () => { sig = ''; }; addEventListener('resize', fit); requestAnimationFrame(fit); D.msg(null, 'Rb1'); return { off() { off(); nag.off(); removeEventListener('resize', fit); __s.mend = null; D.shut(); } };
+  }); const fit = () => { sig = ''; }; addEventListener('resize', fit); requestAnimationFrame(fit); D.msg(null, 'Rb1'); return { easy() { HOLES.forEach((h, i) => { ang[i] = ((-h[4] % SYM[h[0]]) + SYM[h[0]]) % SYM[h[0]]; }); sig = ''; D.msg('조각을 알맞게 돌려 두었어요. 맞는 구멍만 찾아요.'); }, off() { off(); nag.off(); removeEventListener('resize', fit); __s.mend = null; D.shut(); } };
 }
 
 // ───────── ⑥ 도둑이 남긴 자국 ─────────
@@ -104,19 +106,19 @@ const print6 = (k, cls = '') => `<svg class="print ${cls}" viewBox="-70 -70 140 
 /** 저마다 자국 하나를 맡아, 그 자국이 나는 물건 둘을 고름 */
 export async function findMarks(fill) {
   const close = slabs('저마다 자국을 살피는 중', (s) => { if (fact('solo.mark.' + s) == null) return null; const d = el('div', 'sum6'); d.innerHTML = print6(MARK6[s]); for (const [id, n, k] of THINGS6) if (k === MARK6[s]) d.append(pic('m-' + id, n)); return d; });
-  const v = await solo({ id: 'mark', fill, wait: '찾았어요! 친구들을 기다려요', run: (halt) => markPad(MARK6[my()], halt) }); hands(false); close(); return v;
+  const v = await solo({ id: 'mark', fill, wait: '찾았어요! 친구들을 기다려요', run: (halt) => eased('⑥ 도둑의 자국', halt, (e, h) => markPad(MARK6[my()], h, e)) }); hands(false); close(); return v;
 }
-export function markPad(want, halt) {
+export function markPad(want, halt, easy = false) {
   return new Promise((ok) => {
     const D = desk('marks'), top = el('div', 'clue6'), g = el('div', 'six'), go = el('button', 'go', '찍어 보기'); let tries = 0, busy = false, shut = false; top.innerHTML = print6(want); top.append(el('p', '', '이 자국을 낸 물건을 모두 골라요')); __s.marks = { want };
-    const T = THINGS6.map(([id, n, k]) => { const b = el('button', 'th6'); b.append(pic('m-' + id, n)); b.insertAdjacentHTML('beforeend', print6(k, 'res')); b.dataset.k = k; b.dataset.id = id; b.setAttribute('aria-label', n); b.onclick = () => { if (busy || b.classList.contains('ok')) return; nag.go(); b.classList.remove('show'); b.classList.toggle('on'); sfx('tap', { v: .6, r: b.classList.contains('on') ? 1.15 : .95 }); go.disabled = !g.querySelector('.on'); }; g.append(b); return b; }); go.disabled = true; D.d.append(top, g, go); const nag = idle(22, () => { if (!busy) D.msg(null, 'Rc2'); });
+    const A6 = easy ? ['s', 't', 'o'].map((q) => THINGS6.find((x) => x[2] === q)) : THINGS6, need = A6.filter((x) => x[2] === want).length; g.classList.toggle('few', easy); const T = A6.map(([id, n, k]) => { const b = el('button', 'th6'); b.append(pic('m-' + id, n)); b.insertAdjacentHTML('beforeend', print6(k, 'res')); b.dataset.k = k; b.dataset.id = id; b.setAttribute('aria-label', n); b.onclick = () => { if (busy || b.classList.contains('ok')) return; nag.go(); b.classList.remove('show'); b.classList.toggle('on'); sfx('tap', { v: .6, r: b.classList.contains('on') ? 1.15 : .95 }); go.disabled = !g.querySelector('.on'); }; g.append(b); return b; }); go.disabled = true; D.d.append(top, g, go); const nag = idle(22, () => { if (!busy) D.msg(null, 'Rc2'); });
     go.onclick = async () => {
-      const P = T.filter((b) => b.classList.contains('on') && !b.classList.contains('ok')); if (busy || !P.length) return; busy = true; go.disabled = true; nag.go(); tries++; const wrong = P.filter((b) => b.dataset.k !== want), good = T.filter((b) => b.dataset.k === want && b.classList.contains('on')); const right = !wrong.length && good.length === 2; note({ kind: '자국', target: NAME[want], read: P.map((b) => b.getAttribute('aria-label')).join(', '), ok: right, tries });
+      const P = T.filter((b) => b.classList.contains('on') && !b.classList.contains('ok')); if (busy || !P.length) return; busy = true; go.disabled = true; nag.go(); tries++; const wrong = P.filter((b) => b.dataset.k !== want), good = T.filter((b) => b.dataset.k === want && b.classList.contains('on')); const right = !wrong.length && good.length === need; note({ kind: '자국', target: NAME[want], read: P.map((b) => b.getAttribute('aria-label')).join(', '), ok: right, tries });
       for (const b of P) { b.classList.add('stamp'); await ms(330); sfx('land', { v: .7 }); b.classList.add('show'); await ms(260); b.classList.remove('stamp'); if (shut) return; } await ms(350); for (const b of P) if (b.dataset.k === want) { b.classList.add('ok'); sfx('get', { v: .6 }); }
-      if (right) { sfx('fanfare', { v: .4 }); D.msg('찾았어요! 이 두 물건이 낸 자국이에요.'); await ms(2300); end(good.map((b) => b.dataset.id)); return; }
+      if (right) { sfx('fanfare', { v: .4 }); D.msg(easy ? '찾았어요! 이 물건이 낸 자국이에요.' : '찾았어요! 이 두 물건이 낸 자국이에요.'); await ms(2300); end(good.map((b) => b.dataset.id)); return; }
       if (wrong.length) { sfx('cloud', { v: .5 }); await D.msg(`${wrong.map((b) => b.getAttribute('aria-label')).join(', ')}${wrong.length > 1 ? '에서는' : '에서는'} 다른 자국이 났어요. 바닥이 어떤 모양일까요?`, 'Rc4'); await ms(500); for (const b of wrong) b.classList.remove('on', 'show'); } else await D.msg(null, 'Rc3'); busy = false;
     };
-    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __s.marks = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else D.msg(null, 'Rc1');
+    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __s.marks = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else if (easy) D.msg('이 자국을 낸 물건은 하나뿐이에요. 바닥 모양을 살펴봐요.'); else D.msg(null, 'Rc1');
   });
 }
 
@@ -133,9 +135,9 @@ export function windowTexture() {
 /** 셋이 단서를 하나씩 받아 같은 창문을 고름 */
 export async function findWindow() {
   for (let t = 0; ; t++) {
-    const K = 'win.' + t; if (has(K)) { if ((await until(K)) === 'ok') return; continue; } hands(true); const B = TV() ? winBoard(t) : null, D = my() >= 0 ? winPad(t) : null; let same = null, t0 = 0;
+    const K = 'win.' + t; if (has(K)) { if ((await until(K)) === 'ok') return; continue; } hands(true); const B = TV() ? winBoard(t) : null, D = my() >= 0 ? winPad(t) : null, ez = easeAll('⑧ 창문'); let same = null, t0 = 0;
     const r = await until(K, () => { const A = live(), V = A.map((s) => fact(`vt.${t}.${s}`)); if (!A.length || V.some((v) => v == null) || new Set(V).size > 1) { same = null; return null; } if (same !== V[0]) { same = V[0]; t0 = performance.now(); return null; } return performance.now() - t0 > 1100 ? (V[0] === ANSWER ? 'ok' : 'no' + V[0]) : null; });
-    const v = r === 'ok' ? ANSWER : +String(r).slice(2); if (my() >= 0) note({ kind: '창문', target: 'so2', read: WINDOWS[v], ok: r === 'ok', tries: t + 1 }); B?.end(v, r === 'ok'); D?.end(v, r === 'ok'); sfx(r === 'ok' ? 'fanfare' : 'cloud', { v: .5 }); await ms(r === 'ok' ? 1900 : 3000); B?.off(); D?.off(); hands(false); if (r === 'ok') return;
+    ez(); const v = r === 'ok' ? ANSWER : +String(r).slice(2); if (my() >= 0) note({ kind: '창문', target: 'so2', read: WINDOWS[v], ok: r === 'ok', tries: t + 1 }); B?.end(v, r === 'ok'); D?.end(v, r === 'ok'); sfx(r === 'ok' ? 'fanfare' : 'cloud', { v: .5 }); await ms(r === 'ok' ? 1900 : 3000); B?.off(); D?.off(); hands(false); if (r === 'ok') return;
   }
 }
 const votes = (t, i) => kids().filter((s) => fact(`vt.${t}.${s}`) === i).map((s) => mark(s)).join('');
@@ -145,7 +147,7 @@ function winPad(t) {
   const C = WINDOWS.map((w, i) => { const b = el('button', 'wn'); b.innerHTML = windowSvg(w) + '<span></span>'; b.setAttribute('aria-label', `창문 ${i + 1}`); b.onclick = () => { if (over) return; nag.go(); share('vt.' + t, i); sfx('bell-pick'); navigator.vibrate?.(25); const no = mine.find((c) => !CLUES[c].ok(w)); if (no != null) { bad(b); D.msg(`내 단서와 안 맞아요. ${L[CLUES[no].id][1]}`, CLUES[no].id); } else if (live().length > 1) D.msg('내 단서와는 맞아요! 친구의 단서와도 맞는지 물어봐요.'); }; g.append(b); return b; });
   const nag = idle(20, (k) => { if (!mine.length) return; if (k % 2) voice(CLUES[mine[(k >> 1) % mine.length]].id, true); else D.msg(null, 'Rd0'); });
   const off = each(() => {
-    const w = duty(t).map((s, c) => (s === me ? c : -1)).filter((c) => c >= 0); if (w.join() !== sig) { sig = w.join(); mine = w; T.replaceChildren(...w.map((c) => { const d = el('div', 'clue'); d.append(pic(CLUES[c].who), el('p', '', L[CLUES[c].id][1]), speaker(CLUES[c].id)); return d; })); D.msg(null, live().length > 1 ? 'Rd0' : 'Rd5', true); if (w.length) voice(CLUES[w[0]].id, true); }
+    const E = isEasy('⑧ 창문'), w = E ? [0, 1, 2] : duty(t).map((s, c) => (s === me ? c : -1)).filter((c) => c >= 0); if (w.join() + E !== sig) { sig = w.join() + E; mine = w; T.classList.toggle('all', E); T.replaceChildren(...w.map((c) => { const d = el('div', 'clue'); d.append(pic(CLUES[c].who), el('p', '', E ? ['바깥 모양은 □ 모양이야.', '안쪽 모양은 ○ 모양이야.', '안쪽 모양은 두 개야.'][c] : L[CLUES[c].id][1]), speaker(CLUES[c].id)); return d; })); D.msg(null, live().length > 1 ? 'Rd0' : 'Rd5', true); if (w.length) voice(CLUES[w[0]].id, true); }
     const v = WINDOWS.map((q, i) => votes(t, i)), k = v.join('|'); if (k !== s1) { s1 = k; C.forEach((d, i) => { d.lastChild.innerHTML = v[i]; d.classList.toggle('mine', fact(`vt.${t}.${me}`) === i); }); const A = live().map((s) => fact(`vt.${t}.${s}`)); const c = A.length > 1 && A.every((q) => q != null) && new Set(A).size > 1; if (c && !clash) D.msg('친구와 다른 창문을 골랐어요. 단서를 서로 말해 봐요.'); clash = c; }
   });
   return { off() { off(); nag.off(); __s.win = null; D.shut(); }, end(v, ok) { over = true; C[v].classList.add(ok ? 'win' : 'no'); if (ok) D.msg('찾았어요! 단서 셋과 모두 맞아요.'); else { const c = CLUES.findIndex((q) => !q.ok(WINDOWS[v])); D.msg(`이 창문은 아니에요. ${L[CLUES[c].id][1]}`, 'Rd4'); } } };

@@ -6,7 +6,8 @@ try { const o = JSON.parse(localStorage.getItem(KEY)); if (o?.v === 1) S = { ...
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* 저장을 못 쓰는 곳 */ } };
 export const wipe = (keepLog = true) => { const { log, set } = S; Object.assign(S, blank(), { set }, keepLog ? { log } : {}); save(); };
 /** 선생님 기록 한 줄 */
-export const note = (o) => { S.log.push({ t: Date.now(), ...o }); if (S.log.length > 240) S.log.splice(0, S.log.length - 240); save(); return S.log[S.log.length - 1]; };
+export const note = (o) => { S.log.push({ t: Date.now(), ...o }); if (S.log.length > 240) S.log.splice(0, S.log.length - 240); save(); const L = S.log[S.log.length - 1]; for (const f of notes) f(L); return L; };
+const notes = []; /** 기록이 생길 때마다 부름(보고서, 쉬운 문제) */ export const onNote = (f) => { notes.push(f); };
 /** 글씨를 짧은 글자로 바꿔 친구 기기에 보냄(점 하나 = 글자 셋) / 다시 글씨로 */
 const AB = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => !'"/\\'.includes(c)), AT = Object.fromEntries(AB.map((c, i) => [c, i])), BN = AB.length;
 export const inkOut = (W) => W.map((L) => L.map((s) => s.map(([x, y]) => { const q = (v) => Math.min(800, Math.max(0, Math.round(v * 4))), n = q(x) * 801 + q(y); return AB[Math.floor(n / BN / BN)] + AB[Math.floor(n / BN) % BN] + AB[n % BN]; }).join('')).join(' ')).join('/');

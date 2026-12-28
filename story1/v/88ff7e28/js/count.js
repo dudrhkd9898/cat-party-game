@@ -10,6 +10,7 @@ import { L } from './lines.js';
 import { note } from './store.js';
 import { stars, puff } from './mill.js';
 import { desk, board, numpad, speaker, pic, tagAt, idle, bad } from './desk.js';
+import { eased, easeAll } from './ease.js';
 import { TV, my, has, fact, put, share, until, done, each, hands, solo, kids, live, duty, mark, SHAPE, facts, catPic } from './co.js';
 /** 아이마다 낱개의 수(자리 순서), 모두의 수, 치즈의 수 */
 export const LOOSE = [13, 14, 18], SUM = LOOSE.map((n) => 50 + n), CHEESE = 67, CARDS = [56, 63, 64, 65, 66, 67, 68, 76, 78];
@@ -37,18 +38,18 @@ export async function countCombs(P, ch) {
     await Promise.all([...kids().map((s) => goTo(G.team[s], ...SPOT[s], Math.PI)), goTo(ch, ...HOME, -.9)]); await pour(); await say('c1');
     for (const s of kids()) { const [x, y] = heapAt(s); await goTo(ch, x + .1, y + .62, 0); ch.clip = ['Push_Loop']; for (let i = 0; i < 5; i++) { const o = bundle(s, i), k = o.scale.x; sfx('rope', { v: .5, r: .95 + i * .06 }); puff(x, y + .2, .1, 3, .7); tween(.28, (u) => o.scale.setScalar(k * u * (1 + Math.sin(u * Math.PI) * .3))); await wait(.17); } ch.clip = null; } await goTo(ch, ...HOME, -.6); ch.feel('fluster', 4, true);
   }
-  await say('c2', 'c3'); const close = slabs('저마다 빗을 세는 중', (s) => (fact('solo.mine.' + s) != null ? el('b', 'big', String(fact('solo.mine.' + s))) : null)); await solo({ id: 'mine', run: (halt) => mineCount(LOOSE[my()], halt) }); hands(false); close();
+  await say('c2', 'c3'); const close = slabs('저마다 빗을 세는 중', (s) => (fact('solo.mine.' + s) != null ? el('b', 'big', String(fact('solo.mine.' + s))) : null)); await solo({ id: 'mine', run: (halt) => eased('① 빗 세기', halt, (e, h) => mineCount(LOOSE[my()], h, e)) }); hands(false); close();
   for (const s of kids()) { const c = G.team[s]; stars(c.x, c.y, .7, 9, SHAPE[s].c); c.feel('joy', 2, true); } sfx('fanfare', { v: .4 }); await wait(.8);
 }
 /** TV: 저마다 하는 동안의 판. get(자리) = 끝냈으면 보여 줄 것, 아니면 null */
 export function slabs(title, get) { if (!TV()) return () => {}; const b = document.getElementById('slabs'); b.replaceChildren(el('p', '', title), ...kids().map((s) => { const d = el('div', 'slab'); d.dataset.s = s; d.innerHTML = mark(s) + '<div class="ink"></div><i class="pen"></i>'; return d; })); b.hidden = false; const n = {}, off = each(() => { for (const d of b.querySelectorAll('.slab')) { const s = +d.dataset.s, v = get(s); if (!v) continue; const e = [v].flat(), k = e.length + (v.done ? '!' : ''); if (n[s] === k) continue; n[s] = k; d.querySelector('.ink').replaceChildren(...e); d.classList.toggle('many', e.length > 1); sfx('get', { v: .7 }); if (v.done !== false) d.classList.add('ok'); } }); return () => { off(); b.hidden = true; }; }
 
 /** 패드: 묶음 다섯과 낱개 n 개 → 모두 몇 개인지 */
-export function mineCount(n, halt) {
+export function mineCount(n, halt, easy = false) {
   return new Promise((ok) => {
     const D = desk('count'), want = 50 + n, A = el('div', 'bunds'), B = el('div', 'loose'), tie = el('button', 'tie', '묶기'), Z = el('div', 'zone a'), Y = el('div', 'zone b'), N = numpad({ label: '다 셌어요', ok: check }); let bun = 0, miss = 0, tries = 0, busy = false, shut = false; const on = new Set(), nag = idle(26, (k) => { if (busy) return; if (bun < 6 && k > 1) { tie.classList.add('hey'); D.msg(null, 'q21'); } else D.msg(null, k > 1 ? 'q26' : 'q20'); });
-    const addBun = (cls = '') => { const d = el('div', 'bun ' + cls); d.append(pic('bundle')); A.append(d); bun++; return d; }; for (let i = 0; i < 5; i++) addBun(); Z.append(el('h3', '', '10개씩 묶음'), A); const head = el('h3', '', '낱개'); Y.append(head, B, tie); D.d.append(Z, Y, N.d); __c.on = { n, want, get bun() { return bun; } };
-    const cells = Array.from({ length: 18 }, (_, i) => i).sort((a, b) => rnd(a * 5 + n) - rnd(b * 5 + n)).slice(0, n).sort((a, b) => a - b), C = cells.map((c, i) => { const b = el('button', 'cmb'), x = c % 6, y = Math.floor(c / 6); b.append(pic('comb-' + 'abc'[i % 3]), el('i')); b.setAttribute('aria-label', '빗'); b.style.left = (x + .5 + (rnd(c + n) - .5) * .22) / 6 * 100 + '%'; b.style.top = 15 + y * 35 + (rnd(c * 3 + n) - .5) * 6 + '%'; b.style.setProperty('--r', Math.round(rnd(c * 11 + n) * 70 - 35) + 'deg'); b.onclick = () => { if (busy) return; nag.go(); if (on.has(b)) { on.delete(b); b.classList.remove('on'); sfx('tap', { v: .5 }); } else { on.add(b); b.classList.add('on'); sfx('tap', { v: .6, r: 1.15 }); } }; B.append(b); return b; });
+    const addBun = (cls = '') => { const d = el('div', 'bun ' + cls); d.append(pic('bundle')); A.append(d); bun++; return d; }; for (let i = 0; i < (easy ? 6 : 5); i++) addBun(); tie.hidden = easy; /* 쉬운 문제: 이미 다 묶여 있어서 묶음과 낱개만 셈 */ Z.append(el('h3', '', '10개씩 묶음'), A); const head = el('h3', '', '낱개'); Y.append(head, B, tie); D.d.append(Z, Y, N.d); __c.on = { n, want, get bun() { return bun; } };
+    const cells = Array.from({ length: 18 }, (_, i) => i).sort((a, b) => rnd(a * 5 + n) - rnd(b * 5 + n)).slice(0, easy ? n - 10 : n).sort((a, b) => a - b), C = cells.map((c, i) => { const b = el('button', 'cmb'), x = c % 6, y = Math.floor(c / 6); b.append(pic('comb-' + 'abc'[i % 3]), el('i')); b.setAttribute('aria-label', '빗'); b.style.left = (x + .5 + (rnd(c + n) - .5) * .22) / 6 * 100 + '%'; b.style.top = 15 + y * 35 + (rnd(c * 3 + n) - .5) * 6 + '%'; b.style.setProperty('--r', Math.round(rnd(c * 11 + n) * 70 - 35) + 'deg'); b.onclick = () => { if (busy) return; nag.go(); if (on.has(b)) { on.delete(b); b.classList.remove('on'); sfx('tap', { v: .5 }); } else { on.add(b); b.classList.add('on'); sfx('tap', { v: .6, r: 1.15 }); } }; B.append(b); return b; });
     const rest = () => C.filter((b) => b.isConnected);
     /** 고른 열 개가 날아가 묶음 하나가 됨 */
     async function bind() { busy = true; const z = A.getBoundingClientRect(); [...on].forEach((b, i) => { const r = b.getBoundingClientRect(); b.style.transition = `transform .45s ${i * .025}s cubic-bezier(.4,0,.7,1), opacity .2s ${.38 + i * .025}s`; b.style.transform = `translate(${z.x + z.width * .7 - r.x - r.width / 2}px,${z.y + z.height * .8 - r.y - r.height / 2}px) scale(.4)`; b.style.opacity = 0; }); sfx('swish'); await ms(720); for (const b of on) b.remove(); on.clear(); addBun('new'); sfx('get'); navigator.vibrate?.(40); tie.classList.remove('hey'); tie.disabled = true; busy = false; }
@@ -61,7 +62,7 @@ export function mineCount(n, halt) {
       if (tries >= 3 && bun < 6) { for (const b of on) b.classList.remove('on'); on.clear(); rest().slice(0, 10).forEach((b) => { on.add(b); b.classList.add('on'); }); tie.classList.add('hey'); D.msg('낱개 10개를 골라 두었어요. ‘묶기’를 눌러 봐요.'); return; } if (tries >= 3) { await together(); return; }
       if (tries > 1 && bun < 6) tie.classList.add('hey'); await D.msg(`${t}개? ${L[id][1]}`, id);
     }
-    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __c.on = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else D.msg(null, 'q20');
+    const end = (v) => { if (shut) return; shut = true; nag.off(); D.shut(); __c.on = null; halt.removeEventListener('abort', stop); ok(v); }, stop = () => end(null); halt.addEventListener('abort', stop); if (halt.aborted) stop(); else if (easy) D.msg('다 묶여 있어요! 10개씩 묶음과 낱개를 세어 모두 몇 개인지 적어요.'); else D.msg(null, 'q20');
   });
 }
 export const __c = { on: null };      // 시험할 때 쓰는 손잡이
@@ -72,7 +73,7 @@ export async function guess(P, ch) {
   // 치즈의 빗은 상자에 숨겨 둠
   const [hx, hy] = heapAt(3), box = mesh('Crate', hx, hy + .12, 0, .25, 1.5), peek = [0, 1, 2, 3].map((i) => { const o = mesh('Comb' + 'ABC'[i % 3], hx + (i - 1.5) * .11, hy + .12, .40, i, .8); o.rotation.x = 1.1; return o; }); let q = tagAt('?', () => [hx, hy + .12, .82], 'ask'); const nums = kids().map((s) => tagAt(SUM[s], () => [SPOT[s][0], SPOT[s][1], 1.02], 'k' + s));
   ch.feel('smug', 6, true); await say('c5', 'c6', 'c7'); const left = () => CARDS.some((n, i) => n !== CHEESE && !has('cd.' + i));
-  if (!has('cards')) { hands(true); const B = TV() ? guessBoard() : null, D = my() >= 0 ? guessPad() : null; await until('cards', () => !left()); await wait(1.4); B?.off(); D?.off(); hands(false); }
+  if (!has('cards')) { const ez = easeAll('② 치즈의 수', () => { if (my() >= 0) [56, 64, 65, 68, 78].forEach((n, i) => { const q = 'cd.' + CARDS.indexOf(n); if (!has(q)) put(q, i % 3); }); }); hands(true); const B = TV() ? guessBoard() : null, D = my() >= 0 ? guessPad() : null; await until('cards', () => !left()); ez(); await wait(1.4); B?.off(); D?.off(); hands(false); }
   q.off(); shot({ x: 1.2, y: -1.6, w: 4.6, pit: 38 }); sfx('box-open'); sfx('drum'); puff(hx, hy + .1, .4, 10, 1.2); for (const o of [box, ...peek]) G.scene.remove(o); for (let i = 0; i < 6; i++) { const o = bundle(3, i); tween(.3, (u) => o.scale.setScalar(.92 * u)); } for (let i = 0; i < 7; i++) { const [x, y] = looseAt(3, i + 1); piles[3].loose.push(mesh('Comb' + 'ABC'[i % 3], x, y, .012, i * 1.7, .74)); } nums.push(tagAt(CHEESE, () => [ch.x, ch.y, 1.02], 'k3')); ch.feel('wow', 3, true); ch.d.hit?.({ k: .5 }); stars(hx, hy, .5, 14); await say('c8');
   // 누가 가장 많이?
   shot({ x: -.3, y: -1.6, w: 6.8, pit: 42, min: 5.9 }); const all = [...kids().map((s) => [s, SUM[s]]), [3, CHEESE]], best = all.reduce((a, b) => (b[1] > a[1] ? b : a))[0]; await say('c10');
@@ -89,7 +90,7 @@ function guessBoard() {
 function guessPad() {
   const D = desk('guess'), me = my(), T = el('div', 'clues'), g = el('div', 'cards9'); D.d.prepend(T); D.d.insertBefore(g, D.m); let sig = '', mine = [], told = false;
   const why = (n, c) => (c === 0 ? `${n}${n === 64 ? '는 64와 같아요' : n > 64 ? '은(는) 64보다 커요' : '은(는) 64보다 작아요'}` : c === 1 ? `${n}은(는) 68보다 ${n < 68 ? '작아요' : '작지 않아요'}` : `${n}은(는) 묶음이 ${Math.floor(n / 10)}, 낱개가 ${n % 10}${'2459'.includes(n % 10) ? '예요' : '이에요'}`).replace(/(\d)은\(는\)/g, (_, d) => d + ('0136780'.includes(d) ? '은' : '는'));
-  const C = CARDS.map((n, i) => { const b = el('button', 'cd'); b.innerHTML = `<b>${n}</b><i></i>`; b.onclick = () => { if (has('cd.' + i) || b.dataset.s) return; nag.go(); if (mine.every((c) => CLUE[c].ok(n))) { sfx('cloud', { v: .5 }); bad(b); note({ kind: '단서 카드', target: mine.map((c) => c + 1).join(), read: n, ok: false }); D.msg(`${why(n, mine[0])}. 단서에 맞으니 남겨 둬요!`); return; } put('cd.' + i, me); sfx('turn'); navigator.vibrate?.(25); note({ kind: '단서 카드', target: mine.map((c) => c + 1).join(), read: n, ok: true }); }; g.append(b); return b; });
+  const C = CARDS.map((n, i) => { const b = el('button', 'cd'); b.innerHTML = `<b>${n}</b><i></i>`; b.onclick = () => { if (has('cd.' + i) || b.dataset.s || !mine.length) return; nag.go(); if (mine.every((c) => CLUE[c].ok(n))) { sfx('cloud', { v: .5 }); bad(b); note({ kind: '단서 카드', target: mine.map((c) => L[CLUE[c].id][1]).join(' '), read: `${n}을 뒤집으려 함`, ok: false }); D.msg(`${why(n, mine[0])}. 단서에 맞으니 남겨 둬요!`); return; } put('cd.' + i, me); sfx('turn'); navigator.vibrate?.(25); note({ kind: '단서 카드', target: mine.map((c) => L[CLUE[c].id][1]).join(' '), read: n, ok: true }); }; g.append(b); return b; });
   const mineLeft = () => CARDS.map((n, i) => i).filter((i) => !has('cd.' + i) && mine.some((c) => !CLUE[c].ok(CARDS[i])));
   const nag = idle(20, (k) => { const L0 = mineLeft(); if (!L0.length) return; if (k % 2) voice(CLUE[mine[(k >> 1) % mine.length]].id, true); else { C[L0[0]].classList.add('hey'); D.msg('이 카드가 단서에 맞는지 살펴봐요.'); setTimeout(() => C[L0[0]].classList.remove('hey'), 5000); } });
   const off = each(() => {

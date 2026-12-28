@@ -1,0 +1,9 @@
+#!/bin/bash
+# 묶음(pub3)을 저장소의 story1/ 에 넣고 올림: ship.sh '커밋 글 첫 줄' '이어지는 글'
+set -e; R=/home/claude/dudrhkd9898/cat-party-game; T=/home/claude/ch1/tools; cd $R; git pull -q --rebase --autostash origin main; rm -rf story1; cp -r /home/claude/ch1/pub3 story1; cp /home/claude/ch1/co/bot.js /home/claude/ch1/co/js/lab.js story-src/
+for f in $T/*.py $T/*.mjs $T/*.sh $T/*.html; do n=$(basename $f); case $n in babble*|co_*|icons*|make_*|pack3*|script3*|spec*|used*|voice3*|lab*|look4*|flt*|runq*|ship*|pack.py) cp $f story-src/tools/;; esac; done
+git add story1 story-src; git commit -qm "$1
+
+$2
+
+Co-Authored-By: Claude <noreply@anthropic.com>"; git push -q origin main; git log --oneline -1; git status --short | head -3

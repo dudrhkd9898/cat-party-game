@@ -5,11 +5,12 @@ import { sfx, voice } from './sound.js';
 import { el, goal } from './talk.js';
 import { L } from './lines.js';
 import { note, inkOut, inkIn, S as SAVE, save } from './store.js';
-import { writeWord, inkCanvas, split } from './write.js';
+import { writeWord, inkCanvas, split, typeInk } from './write.js';
 import { desk, board, speaker, idle, bad, pic } from './desk.js';
 import { slabs } from './count.js';
 import { TV, my, has, fact, put, share, until, each, hands, live, kids, duty, mark, solo, key, X, SHAPE } from './co.js';
 import { cast } from './net.js';
+import { eased, easeAll, isEasy } from './ease.js';
 const ms = (t) => new Promise((r) => setTimeout(r, t));
 export const __w2 = { note: null, fill: null };      // 시험할 때 쓰는 손잡이
 export const SLOT = ['첫 자음자', '모음자', '받침'];
@@ -28,7 +29,7 @@ const slots = (D) => D.map((i) => SLOT[i]).join('와 ').replace('받침와', '�
 export const MID = [['벌', ['별'], '벽', 'w-bee', 'w-wall'], ['솜', ['몸'], '못', 'w-cotton', 'w-nail'], ['공', ['통', '곱'], '톱', 'w-ball', 'w-saw']];
 export async function middle(fill) {
   const close = slabs('저마다 가운데 낱말을 찾는 중', (s) => { const v = fact('solo.mid.' + s); if (!v) return null; const c = inkCanvas(inkIn(v.t), 110); c.dataset.w = v.w; return c; });
-  const v = await solo({ id: 'mid', fill, wait: '찾았어요! 친구들을 기다려요', run: async (halt) => { const [a, T, b, pa, pb] = MID[my()], r = await writeWord({ targets: T, head: row(stone(a, pa), arrow(), stone('?', null, 'ask'), arrow(), stone(b, pb)), title: `${j(a, '에서', '에서')} ${ro(b)} 가는 길에 있는 낱말은?`, ask: '한 번에 한 자리만 바꿀 수 있어요.', lead: 'Rh1', steps: ['Rh2', 'Rh3' + my()], focus: 'ㅂㅁㅌ', halt, wrong: (t) => midWhy(a, t, b) }); return r.stop ? null : { w: r.word, t: inkOut(r.S) }; } });
+  const v = await solo({ id: 'mid', fill, wait: '찾았어요! 친구들을 기다려요', run: (halt_) => eased('① 가운데 낱말', halt_, async (easy, halt) => { const [a, T, b, pa, pb] = MID[my()], D0 = diff(a, T[0])[0], r = await writeWord({ targets: T, head: row(stone(a, pa), arrow(), stone('?', null, 'ask'), arrow(), stone(b, pb)), title: easy ? `${j(a, '에서', '에서')} ${SLOT[D0]}만 바꿔 봐요. ${L['Rh3' + my()][1]}` : `${j(a, '에서', '에서')} ${ro(b)} 가는 길에 있는 낱말은?`, ask: easy ? `${SLOT[D0]} 자리만 바꾸면 돼요.` : '한 번에 한 자리만 바꿀 수 있어요.', lead: easy ? 'Rh3' + my() : 'Rh1', steps: easy ? ['Rf' + (D0 + 1)] : ['Rh2', 'Rh3' + my()], focus: 'ㅂㅁㅌ', halt, wrong: (t) => midWhy(a, t, b) }); return r.stop ? null : { w: r.word, t: inkOut(r.S) }; }) });
   hands(false); close(); return v;
 }
 function midWhy(a, t, b) {
@@ -43,12 +44,12 @@ const writer = (k) => { const A = live(), s = fact('w.' + k); return !A.length ?
 const line = (k) => row(...CHAIN.slice(0, k).slice(-2).flatMap((c, i) => (i ? [arrow(), stone(c.w, c.p)] : [stone(c.w, c.p)])), arrow(), stone('?', null, 'ask'));
 /** k 번째 낱말 하나를 씀 → 그 낱말의 글씨. 쓰는 아이의 패드에는 수수께끼가 안 나오고, 친구들이 읽어 줌 */
 export async function link(k) {
-  const K = 'ln.' + k; if (has(K)) return until(K); hands(true); const me = my(), B = TV() ? chainBoard(k) : null; let role = null, stop = null, D = null;
-  const quit = () => { stop?.abort(); stop = null; D?.off(); D = null; }, off = each(() => { if (me < 0 || has(K) || fact('an.' + k)) return; const w = writer(k), r = w === me ? 'write' : 'read' + w; if (r === role) return; role = r; quit(); if (r === 'write') { stop = new AbortController(); pen(k, stop.signal); } else D = riddle(k, w); });
-  const v = await until(K, () => { const A = live(); if (fact('w.' + k) == null && A.length) put('w.' + k, A[(k - 1) % A.length]); return fact('an.' + k); }); off(); quit(); B?.off(); goal(null); hands(false); return v;
+  const K = 'ln.' + k; if (has(K)) return until(K); hands(true); const me = my(), B = TV() ? chainBoard(k) : null; let role = null, stop = null, D = null, busy = Promise.resolve(); /* 앞의 쓰기 화면이 닫힌 다음에 새로 엶 */ const E = '④ ' + CHAIN[k].w, ez = easeAll(E);
+  const quit = () => { stop?.abort(); stop = null; D?.off(); D = null; }, off = each(() => { if (me < 0 || has(K) || fact('an.' + k)) return; const w = writer(k), r = w === me ? 'write' + isEasy(E) : 'read' + w; if (r === role) return; role = r; quit(); if (w === me) { stop = new AbortController(); const q = stop.signal; busy = busy.then(() => (q.aborted ? null : pen(k, q, isEasy(E)))); } else D = riddle(k, w); });
+  const v = await until(K, () => { const A = live(); if (fact('w.' + k) == null && A.length) put('w.' + k, A[(k - 1) % A.length]); return fact('an.' + k); }); ez(); off(); quit(); B?.off(); goal(null); hands(false); return v;
 }
-async function pen(k, halt) {
-  const { w, id } = CHAIN[k], a = CHAIN[k - 1].w, alone_ = live().length < 2, D = diff(a, w)[0], r = await writeWord({ targets: [w], head: line(k), title: alone_ ? L[id][1] : '친구가 읽어 주는 수수께끼의 답을 써요', ask: `${j(a, '에서', '에서')} 한 자리만 바꿔요.`, lead: alone_ ? id : 'Rf0', help: { [w]: id }, steps: ['Rf' + (D + 1)], focus: 'ㅁㄱㄴ', halt, wrong: (t) => { const x = diff(a, t); if (!x.length) return { t: `${j(a, '은', '는')} 그대로예요. 한 자리를 바꿔 봐요.` }; if (x.length > 1) return { t: `${j(t, '은', '는')} ${slots(x)}, ${x.length === 2 ? '두' : '세'} 자리가 바뀌었어요. ${j(a, '에서', '에서')} 한 자리만 바꿔요.` }; return { t: `${j(t, '도', '도')} 한 자리만 바꿨어요! 그런데 수수께끼의 답은 아니에요.` }; } });
+async function pen(k, halt, easy = false) {
+  const { w, id } = CHAIN[k], a = CHAIN[k - 1].w, alone_ = live().length < 2, D = diff(a, w)[0], r = await writeWord({ targets: [w], head: line(k), title: easy ? `${SLOT[D]}만 바꿔요. ${L[id][1]}` : alone_ ? L[id][1] : '친구가 읽어 주는 수수께끼의 답을 써요', ask: `${j(a, '에서', '에서')} 한 자리만 바꿔요.`, lead: alone_ || easy ? id : 'Rf0', help: { [w]: id }, steps: ['Rf' + (D + 1)], focus: 'ㅁㄱㄴ', halt, wrong: (t) => { const x = diff(a, t); if (!x.length) return { t: `${j(a, '은', '는')} 그대로예요. 한 자리를 바꿔 봐요.` }; if (x.length > 1) return { t: `${j(t, '은', '는')} ${slots(x)}, ${x.length === 2 ? '두' : '세'} 자리가 바뀌었어요. ${j(a, '에서', '에서')} 한 자리만 바꿔요.` }; return { t: `${j(t, '도', '도')} 한 자리만 바꿨어요! 그런데 수수께끼의 답은 아니에요.` }; } });
   if (r.stop || halt.aborted) return; put('an.' + k, { w: r.word, s: my(), t: inkOut(r.S) });
 }
 /** 수수께끼를 읽어 주는 패드 */
@@ -66,7 +67,7 @@ function chainBoard(k) {
 export const NOTES = [{ s: '밤하늘에 벌이 반짝인다.', i: 5, w: '별', id: 'Rg1', ok: 'Rg4', hint: 'Rg7' }, { s: '곰이 물을 열었다.', i: 3, w: '문', id: 'Rg2', ok: 'Rg5', hint: 'Rg8' }, { s: '감에 물고기가 산다.', i: 0, w: '강', id: 'Rg3', ok: 'Rg6', hint: 'Rg9' }];
 export async function fixNotes(fill) {
   const close = slabs('저마다 곰의 쪽지를 고치는 중', (s) => { const v = fact('solo.note.' + s); return v ? inkCanvas(inkIn(v), 110) : null; });
-  const v = await solo({ id: 'note', fill, wait: '쪽지를 고쳤어요! 친구들을 기다려요', run: async (halt) => { const n = my(), N = NOTES[n]; if (!fact('fd.' + n)) { if (!await findBad(N, halt)) return null; share('fd'); } const a = N.s[N.i], r = await writeWord({ targets: [N.w], head: row(stone(a), arrow(), stone('?', null, 'ask')), title: '곰이 쓰려던 글자를 써요', line: [...N.s].map((c, i) => (i === N.i ? '□' : c)).join(''), ask: `${j(a, '에서', '에서')} 한 자리만 바꾸면 돼요.`, lead: 'Rg0', steps: [N.hint, 'Rf' + (diff(a, N.w)[0] + 1)], focus: 'ㅂㅁㄱ', halt, wrong: (t) => { const x = diff(a, t); return x.length > 1 ? { t: `${j(t, '은', '는')} ${slots(x)}, ${x.length === 2 ? '두' : '세'} 자리가 바뀌었어요. ${j(a, '에서', '에서')} 한 자리만 바꿔요.` } : !x.length ? { t: `${j(a, '은', '는')} 그대로예요. 한 자리를 바꿔 봐요.` } : { t: `${j(t, '을', '를')} 넣어서 다시 읽어 봐요. 말이 되나요?` }; } }); return r.stop ? null : inkOut(r.S); } });
+  const v = await solo({ id: 'note', fill, wait: '쪽지를 고쳤어요! 친구들을 기다려요', run: (halt_) => eased('⑦ 곰의 쪽지', halt_, async (easy, halt) => { const n = my(), N = NOTES[n]; if (!fact('fd.' + n) && !easy) { if (!await findBad(N, halt)) return null; share('fd'); } const a = N.s[N.i], r = await writeWord({ targets: [N.w], head: row(stone(a), arrow(), stone('?', null, 'ask')), title: '곰이 쓰려던 글자를 써요', line: [...N.s].map((c, i) => (i === N.i ? '□' : c)).join(''), ask: `${j(a, '에서', '에서')} 한 자리만 바꾸면 돼요.`, lead: easy ? N.hint : 'Rg0', steps: [N.hint, 'Rf' + (diff(a, N.w)[0] + 1)], focus: 'ㅂㅁㄱ', halt, wrong: (t) => { const x = diff(a, t); return x.length > 1 ? { t: `${j(t, '은', '는')} ${slots(x)}, ${x.length === 2 ? '두' : '세'} 자리가 바뀌었어요. ${j(a, '에서', '에서')} 한 자리만 바꿔요.` } : !x.length ? { t: `${j(a, '은', '는')} 그대로예요. 한 자리를 바꿔 봐요.` } : { t: `${j(t, '을', '를')} 넣어서 다시 읽어 봐요. 말이 되나요?` }; } }); return r.stop ? null : inkOut(r.S); }) });
   hands(false); close(); return v;
 }
 /** 쪽지에서 틀린 글자를 찾아 누름 */
@@ -86,10 +87,10 @@ export const WORDS9 = { 감: ['담밤잠삼참남땀쌈암함짬맘탐캄', '곰
 const job = (b, k) => `${b}${k}`, JOBS = BASE.flatMap((b, i) => [0, 1, 2].map((k) => [i, k]));
 /** 셋이 맡은 자리만 바꿔 낱말 여섯을 만듦. onWord({w, s, b, k}) 는 모든 기기에서 */
 export async function fillStore(onWord) {
-  if (has('full')) { for (const [b, k] of JOBS) { const v = fact('fl.' + job(b, k)); if (v) onWord(v, true); } return until('full'); } hands(true); const me = my(), seen = new Set(), B = TV() ? fillBoard() : null; let cur = null, stop = null, asked = '';
+  if (has('full')) { for (const [b, k] of JOBS) { const v = fact('fl.' + job(b, k)); if (v) onWord(v, true); } return until('full'); } hands(true); const me = my(), seen = new Set(), B = TV() ? fillBoard() : null; let cur = null, stop = null, asked = '', busy = Promise.resolve(); const ez = easeAll('⑨ 빈 창고', () => { for (const [b, k] of JOBS) { const J = job(b, k), w = WORDS9[BASE[b]][k][0]; if (b === 1 && !has('fl.' + J) && me >= 0) put('fl.' + J, { w, s: 3, b, k, t: inkOut(typeInk(w)) }); } });
   const mine = () => JOBS.filter(([b, k]) => duty(0)[k] === me && !has('fl.' + job(b, k)));
-  const off = each(() => { for (const [b, k] of JOBS) { const J = job(b, k), v = fact('fl.' + J); if (v && !seen.has(J)) { seen.add(J); onWord(v); } } if (me < 0) return; const m = mine()[0], J = m ? job(...m) : ''; if (J !== (cur || '')) { cur = J || null; stop?.abort(); stop = null; if (m) { stop = new AbortController(); one(m[0], m[1], stop.signal); goal(null); } else goal('내가 맡은 낱말을 다 만들었어요!'); } const q = question(me); if ((q?.id || '') !== asked) { asked = q?.id || ''; ballot(q); } });
-  await until('full', () => JOBS.every(([b, k]) => has('fl.' + job(b, k)))); await ms(400); off(); stop?.abort(); ballot(null); goal(null); for (const [b, k] of JOBS) if (!seen.has(job(b, k))) { const v = fact('fl.' + job(b, k)); if (v) onWord(v); } B?.off(); hands(false);
+  const off = each(() => { for (const [b, k] of JOBS) { const J = job(b, k), v = fact('fl.' + J); if (v && !seen.has(J)) { seen.add(J); onWord(v); } } if (me < 0) return; const m = mine()[0], J = m ? job(...m) : ''; if (J !== (cur || '')) { cur = J || null; stop?.abort(); stop = null; if (m) { stop = new AbortController(); const q = stop.signal; busy = busy.then(() => (q.aborted ? null : one(m[0], m[1], q))); goal(null); } else goal('내가 맡은 낱말을 다 만들었어요!'); } const q = question(me); if ((q?.id || '') !== asked) { asked = q?.id || ''; ballot(q); } });
+  await until('full', () => JOBS.every(([b, k]) => has('fl.' + job(b, k)))); await ms(400); ez(); off(); stop?.abort(); ballot(null); goal(null); for (const [b, k] of JOBS) if (!seen.has(job(b, k))) { const v = fact('fl.' + job(b, k)); if (v) onWord(v); } B?.off(); hands(false);
 }
 async function one(b, k, halt) {
   const a = BASE[b], J = job(b, k); __w2.fill = { a, k }; const parts = el('div', 'parts3'); SLOT.forEach((n, i) => { const d = el('span', i === k ? 'on' : '', n); parts.append(d); });

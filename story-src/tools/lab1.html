@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0}</style>
+<script type="importmap">{"imports":{"three":"/co/lib/three.module.js","three/addons/":"/co/lib/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { buildWorld, at } from '/co/js/world.js'; import { GLADE } from '/co/js/glade.js'; import { Bear } from '/co/js/bear.js';
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.shadowMap.enabled = true; document.body.append(R.domElement); const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, .3, 220);
+const W = await buildWorld(S, async (n) => (await fetch(`/co/data/${n}.json`)).json(), { shadow: 1536, place: undefined }); const put = (n, x, y, h = 0, r = 0, s = 1) => { const o = W.mesh(n); o.position.copy(at(x, y, h)); o.rotation.y = r; o.scale.setScalar(s); S.add(o); return o; };
+
+window.W = W; window.THREE = THREE;
+window.view = (x, y, h, w, pit, yaw = 0, t = 1) => { const d = w / 2 / Math.tan(cam.fov * Math.PI / 360) / cam.aspect, p = pit * Math.PI / 180, q = yaw * Math.PI / 180, v = at(x, y, h); cam.position.set(v.x + Math.sin(q) * Math.cos(p) * d, v.y + Math.sin(p) * d, v.z + Math.cos(q) * Math.cos(p) * d); cam.lookAt(v); W.focus(v, Math.min(9, Math.max(4.2, w * .95))); W.tick(t); R.render(S, cam); return R.info.render.triangles; };
+window.step = (n, f) => { for (let i = 0; i < n; i++) { window.T = (window.T || 0) + 1 / 30; f?.(bear); bear.tick(1 / 30, window.T); } };
+window.__ready = 1;
+</script>

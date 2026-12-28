@@ -7,6 +7,7 @@ import { note, inkOut } from './store.js';
 import { cheeseInk, merge } from './write.js';
 import { Hangul as H } from './hangul.js';
 import { desk, board, pic, speaker, idle, bad } from './desk.js';
+import { easeAll } from './ease.js';
 import { TV, my, has, fact, put, share, until, each, hands, live, duty, mark } from './co.js';
 const PAIR = { ㄹㄱ: 'ㄺ', ㄹㅂ: 'ㄼ', ㄹㅁ: 'ㄻ', ㄹㅅ: 'ㄽ', ㅂㅅ: 'ㅄ', ㄱㅅ: 'ㄳ' }, VOW = 'ㅏㅓㅗㅜㅡㅣ';
 /** 낱말마다: 글자의 틀, 바른 조각, 세 사람이 나누어 드는 조각(① 첫 자음자와 그림 ② 모음자와 받침 ③ 받침) */
@@ -57,7 +58,7 @@ function pad(word, W, K, n, t) {
     const r = live().map((x) => `${x}${fact(`${K}.g${t}.${x}`) === s ? 1 : 0}`).join(); if (r !== rs) { rs = r; rd.innerHTML = live().map((x) => mark(x, fact(`${K}.g${t}.${x}`) === s ? 'on' : '')).join(''); go.classList.toggle('dn', fact(`${K}.g${t}.${me}`) === s); }
   });
   /** 세 번째 도전부터는 맞게 놓인 자리를 알려 주고, 쓸 일이 없는 조각을 흐리게 함 */
-  if (t >= 2) setTimeout(() => { for (const b of R0.querySelectorAll('.pc')) { const j = b.textContent, k = +b.dataset.k[0]; if (![W.c, W.v, ...W.f].includes(j) || (k === 0 && j !== W.c)) b.classList.add('dim'); } }, 300);
-  __b.on = { word, W, K, n, t }; return { off(done) { off(); nag.off(); __b.on = null; if (done) D.msg('완성! 이제 맷돌을 돌려요.', null, true); D.shut(); } };
+  const dim = () => { for (const b of R0.querySelectorAll('.pc')) { const j = b.textContent, k = +b.dataset.k[0]; if (![W.c, W.v, ...W.f].includes(j) || (k === 0 && j !== W.c)) b.classList.add('dim'); } }; if (t >= 2) setTimeout(dim, 300); const ez = easeAll('③ ' + word, () => setTimeout(() => { if (!D.on) return; dim(); D.msg('쓸 조각만 남겨 두었어요. 어디에 놓을까요?'); }, 350));
+  __b.on = { word, W, K, n, t }; return { off(done) { ez(); off(); nag.off(); __b.on = null; if (done) D.msg('완성! 이제 맷돌을 돌려요.', null, true); D.shut(); } };
 }
 export const __b = { on: null, placed, sigOf, kindOf };      // 시험할 때 쓰는 손잡이

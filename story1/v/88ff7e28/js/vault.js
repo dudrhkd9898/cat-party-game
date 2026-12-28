@@ -1,0 +1,72 @@
+// 지워지지 않는 저장. 일어난 일(별명 만들기, 어디까지 했는지, 푼 문제, 코인, 옷…)을 차례로 적기만 하고 지우지 않음
+//  · 기기마다 자기 이름표로 1, 2, 3… 번호를 붙여 적음. 이어진 기기끼리 '나는 누구 것을 몇 번까지 갖고 있다'를 알려 주고, 없는 것을 서로 채워 줌
+//    → TV 와 패드 세 대가 모두 똑같은 저장을 갖게 되어, 한 대에서 지워져도 다른 기기에서 되살아남. 새 챕터가 생기거나 '처음부터'를 눌러도 그대로
+//  · 이 기기에는 두 곳(IndexedDB 와 localStorage)에 적음. 불러올 때는 둘을 합침. 선생님은 파일로도 받아 둘 수 있음(dump / restore)
+//  · 방 이름과 상관없이 이어짐: TV 컴퓨터가 바뀌어 방이 새로 생겨도, 패드가 들어오면 저장이 옮겨 감
+import { cast, on, others, kept, me } from './net.js';
+const DB = 'nb-vault', LS = 'nb-vault', now = () => Date.now(), LOG = new Map(), subs = [];
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ('0' + b.toString(16)).slice(-2)).join('');
+/** 이 기기의 이름표(저장에만 씀)와 마지막 번호. 내가 적은 것이 하나라도 비면 번호가 겹치지 않게 이름표를 새로 지음 */
+let DEV = '', seq = 0, last = 0, db = null; const MINE = () => 'nb-vault-dev-' + me.id, sign = () => kept.set(MINE(), JSON.stringify({ d: DEV, n: seq }));
+
+// ───────── 모은 것 ─────────
+/** kids 아이들, prog 어디까지 했는지, notes 푼 기록, sets 선생님이 정한 것 */
+export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, gone: new Set(), n: 0 };
+const later = (o, k, t, v) => { if (!(k in o) || t >= o[k].t) o[k] = { t, v }; };
+const DO = {
+  kid: (e, t) => { const k = V.kids[e.id] ??= { id: e.id, f: {}, t0: t }; k.t0 = Math.min(k.t0, t); for (const n of ['nick', 'pin', 'cat']) if (e[n] != null) { later(k.f, n, t, e[n]); k[n] = k.f[n].v; } },
+  in: (e, t) => { const k = V.kids[e.id]; if (k) k.seen = Math.max(k.seen || 0, t); },
+  bye: (e) => { V.gone.add(e.id); },
+  at: (e, t) => { const put = (o) => { const c = o[e.ch] ??= { t: 0, far: -1, far_s: '', i: 0, s: '', done: 0 }; if (t >= c.t) { c.t = t; c.i = e.i; c.s = e.s; } if (e.i > c.far) { c.far = e.i; c.far_s = e.s; } c.all = e.all; if (e.done) c.done = Math.max(c.done, t); }; if (!e.solo) put(V.prog['반'] ??= {}); for (const k of e.who || []) put(V.prog[(e.solo ? 'solo:' : '') + k] ??= {}); },
+  note: (e, t) => { (V.notes[e.k] ??= []).push({ ...e, t }); },
+  coin: (e, t) => { const m = V.coins[e.k] ??= {}; if (!(e.u in m) || t < m[e.u][1]) m[e.u] = [e.v, t]; },
+  own: (e, t) => { const o = V.own[e.k] ??= {}; o[e.w] = Math.min(o[e.w] || Infinity, t); },
+  wear: (e, t) => { later(V.wear[e.k] ??= {}, e.s, t, e.w); },
+  word: (e, t) => { const w = (V.words[e.k] ??= {})[e.w] ??= { n: 0, t, ink: null }; w.n++; if (e.ink && t >= w.t) w.ink = e.ink; w.t = Math.max(w.t, t); },
+  set: (e, t) => { later(V.sets, e.s, t, e.v); },
+};
+const apply = (E) => { DO[E[2]]?.(E[3], E[1]); V.n++; last = Math.max(last, Math.min(E[1], now() + 864e5)); };
+export const watch = (f) => { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); };
+
+// ───────── 적기 ─────────
+/** 그 기기의 일을 받아 둠. 이미 있으면 거짓 */
+function keep(d, E) { const L = LOG.get(d) || LOG.set(d, { max: 0, ev: new Map() }).get(d); if (L.ev.has(E[0])) return false; L.ev.set(E[0], E); while (L.ev.has(L.max + 1)) L.max++; apply(E); return true; }
+const disk = (L) => { if (db) try { const s = db.transaction('ev', 'readwrite').objectStore('ev'); for (const [d, E] of L) s.put(E, d + ':' + E[0]); } catch { /* 다음에 */ } mirror(); };
+/** 일 하나를 적음 */
+export function add(type, data) { const E = [++seq, last = Math.max(now(), last + 1), type, data]; keep(DEV, E); sign(); disk([[DEV, E]]); cast({ k: 've', dv: DEV, ev: [E] }); for (const f of subs) f(type, data); return E; }
+let mt = 0; const mirror = () => { if (!mt) mt = setTimeout(mirrorNow, 900); };
+/** 두 번째 저장: 가벼운 것 모두와 요즘 기록. 너무 크면 글씨와 오래된 기록부터 뺌 */
+export function mirrorNow() {
+  clearTimeout(mt); mt = 0; const all = [...LOG].map(([d, L]) => [d, [...L.ev.values()]]); for (const cut of [0, 1, 2]) { const o = JSON.stringify(all.map(([d, L]) => [d, cut ? L.filter((e) => e[2] !== 'note' || (cut < 2 && e[1] > now() - 20 * 864e5)).map((e) => (e[3].S || e[3].ink ? [e[0], e[1], e[2], { ...e[3], S: undefined, ink: undefined }] : e)) : L])); if (o.length > 2.2e6 && cut < 2) continue; try { localStorage.setItem(LS, o); return; } catch { /* 자리가 모자람: 더 줄임 */ } }
+}
+addEventListener('pagehide', () => { if (mt) mirrorNow(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && mt) mirrorNow(); });
+
+// ───────── 불러오기 ─────────
+const open = () => new Promise((ok) => { try { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('ev'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => ok(null); setTimeout(() => ok(null), 4000); } catch { ok(null); } });
+const readAll = () => new Promise((ok) => { if (!db) return ok([]); try { const L = [], c = db.transaction('ev').objectStore('ev').openCursor(); c.onsuccess = () => { const q = c.result; if (!q) return ok(L); L.push([String(q.key).split(':')[0], q.value]); q.continue(); }; c.onerror = () => ok(L); } catch { ok([]); } });
+let ready = null; export const load = () => (ready ??= (async () => {
+  navigator.storage?.persist?.().catch(() => {}); db = await open(); for (const [d, E] of await readAll()) keep(d, E); const lost = []; try { for (const [d, L] of JSON.parse(localStorage.getItem(LS)) || []) for (const E of L) if (keep(d, E)) lost.push([d, E]); } catch { /* 처음 */ } if (lost.length) disk(lost); { let o = null; try { o = JSON.parse(kept.get(MINE())); } catch { /* 처음 */ } const L = o && LOG.get(o.d); if (L && L.max === o.n && L.ev.size === o.n) { DEV = o.d; seq = o.n; } else DEV = rid(); }
+  on('vv', (o, p) => tellMissing(o.vv, p)); on('ve', (o) => { const got = []; for (const E of o.ev) if (keep(o.dv, E)) got.push([o.dv, E]); heardAt.set(o.dv, performance.now()); if (got.length) { disk(got); for (const f of subs) for (const [, E] of got) f(E[2], E[3]); } });
+  setInterval(() => { if (others().length) { const s = sum(); if (s !== told || ++quiet > 5) { told = s; quiet = 0; cast({ k: 'vv', vv: mine() }); } } }, 3000);
+})());
+// ───────── 서로 채워 주기 ─────────
+let told = '', quiet = 0; const heardAt = new Map(), mine = () => Object.fromEntries([...LOG].map(([d, L]) => [d, L.max])), sum = () => JSON.stringify(mine()) + others().map((p) => p.id).sort().join();
+/** 상대에게 없는 것을 보냄. 여럿이 한꺼번에 보내지 않게 조금씩 엇갈려, 그사이 다른 기기가 보냈으면 그만둠 */
+function tellMissing(v) {
+  if (!v) return; for (const [d, L] of LOG) { const have = v[d] || 0; if (have >= L.max) continue; const t0 = performance.now(); setTimeout(() => { if ((heardAt.get(d) || -1) > t0) return; const E = []; let size = 0, sent = 0; for (let s = have + 1; s <= L.max && sent < 6; s++) { const e = L.ev.get(s), z = JSON.stringify(e).length; if (size + z > 8500 && E.length) { cast({ k: 've', dv: d, ev: E.splice(0) }); size = 0; if (++sent >= 6) return; } E.push(e); size += z; } if (E.length) cast({ k: 've', dv: d, ev: E }); }, d === DEV ? 20 : 150 + Math.random() * 700); }
+  for (const d in v) if (v[d] > (LOG.get(d)?.max || 0)) { told = ''; break; }      // 나에게 없는 것이 있으면 다음 번에 바로 물어봄
+}
+
+// ───────── 파일로 ─────────
+export const dump = () => JSON.stringify({ nyangbong: 1, t: now(), log: [...LOG].map(([d, L]) => [d, [...L.ev.values()]]) });
+/** 파일에서 되살림 → 새로 들어온 일의 수(이 파일이 아니면 -1) */
+export function restore(text) { let o; try { o = JSON.parse(text); } catch { return -1; } if (!o?.nyangbong || !Array.isArray(o.log)) return -1; const got = []; for (const [d, L] of o.log) for (const E of L) if (Array.isArray(E) && DO[E[2]] && keep(String(d), E)) got.push([String(d), E]); disk(got); told = ''; for (const f of subs) f('file', {}); return got.length; }
+
+// ───────── 자주 묻는 것 ─────────
+export const kidList = () => Object.values(V.kids).filter((k) => k.nick && !V.gone.has(k.id)).sort((a, b) => (b.seen || b.t0) - (a.seen || a.t0));
+export const coinsOf = (k) => Object.values(V.coins[k] || {}).reduce((a, [v]) => a + v, 0);
+export const hashPin = async (id, pin) => { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('nyang ' + id + ' ' + pin))); return Array.from(h.slice(0, 6), (b) => ('0' + b.toString(16)).slice(-2)).join(''); };
+export const newId = rid, setting = (s, d = null) => V.sets[s]?.v ?? d;
+/** 그 챕터를 어디까지 했는지(반 전체 또는 혼자 하기의 아이) → {i, s, far, far_s, done, t, all} 또는 없음 */
+export const progress = (ch, solo = null) => V.prog[solo ? 'solo:' + solo : '반']?.[ch] || null;
+window.__v0 = { V, LOG, add, dump, restore };

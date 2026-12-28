@@ -11,6 +11,8 @@ import { inkOut, inkIn } from './store.js';
 import { writeWord, inkCanvas, split } from './write.js';
 import { stars, puff, squash, THING } from './mill.js';
 import { slabs } from './count.js';
+import { eased } from './ease.js';
+import { spellPick } from './kit.js';
 import { fxOf } from '../nb/juice.js';
 import { my, X, key, fact, share, each, hands, solo, kids, SHAPE } from './co.js';
 const [RX, RY] = PLACE.raft, lerp = (a, b, k) => a + (b - a) * k;
@@ -47,10 +49,12 @@ async function prank(P, ch, n, t, s) {
   if (t === '있다') { for (let i = 0; i < 12; i++) { fxOf(G.scene).pop(at(RX - .4, RY - .2, .2), 4, .5, { c: ['#8fd3ea', '#ffffff'], k: .7, d: .8, s: .04, up: 4, g: 7 }); if (i % 4 === 0) sfx('splash', { v: .5 }); await wait(.14); } return; }
   sfx('cloud', { v: .6 }); puff(x, y, h, 9, 1.2, '#e9dcef'); await wait(.8);
 }
+/** 쉬운 문제: 바르게 쓴 것을 고른 다음, 보고 기억해서 씀 */
+export const SPELL = { 짧다: ['짤다', '짭다'], 없다: ['업다', '엄다'], 넓다: ['널다', '넙다'], 밝다: ['박다', '발다'], 굵다: ['굴다', '국다'], 얇다: ['얄다', '얍다'] };
 /** 낱말 하나를 스스로 떠올려 씀 → 글씨, 그만두면 null */
-async function powder(n, halt) {
-  const w = WORD[n], me = my(), like = (t) => { const a = split(t[0] || ''), b = split(w[0]); return a && a[0] === b[0] && a[1] === b[1]; }; for (let k = X.keys(key(`gag.${me}.`)).length; ;) {
-    const [x, y] = spot(n), q = shot({ x, y: y + .1, h: WHERE[n][2] * .7, w: WHERE[n][3], pit: 28 }), r = await writeWord({ targets: [w], title: L['i' + w][1], lead: 'i' + w, ask: '스스로 떠올려서 두 글자로 써요.', steps: [1, 2, 3].map((v) => 'i' + w + v), focus: 'ㄹㅂㄱㅅㅈ', wrong: (t) => 'i' + w + (like(t) ? 3 : 1), odd: (t) => t !== w && !!(SIZE[t] || PRANK[t] || THING[t]), halt }); if (r.stop) return null; if (!r.odd) return r.S;
+async function powder(n, halt, easy = false) {
+  const w = WORD[n], me = my(); if (easy && !await spellPick({ title: L['i' + w][1], lead: 'i' + w, word: w, wrong: SPELL[w], halt })) return null; const like = (t) => { const a = split(t[0] || ''), b = split(w[0]); return a && a[0] === b[0] && a[1] === b[1]; }; for (let k = X.keys(key(`gag.${me}.`)).length; ;) {
+    const [x, y] = spot(n), q = shot({ x, y: y + .1, h: WHERE[n][2] * .7, w: WHERE[n][3], pit: 28 }), r = await writeWord({ targets: [w], title: L['i' + w][1], lead: 'i' + w, ask: '스스로 떠올려서 두 글자로 써요.', flash: easy, steps: [1, 2, 3].map((v) => 'i' + w + v), focus: 'ㄹㅂㄱㅅㅈ', wrong: (t) => 'i' + w + (like(t) ? 3 : 1), odd: (t) => t !== w && !!(SIZE[t] || PRANK[t] || THING[t]), halt }); if (r.stop) return null; if (!r.odd) return r.S;
     if (THING[r.odd]) { X.set(key(`pop.${me}.g${++k}`), { w: r.odd, s: me }); await tip('j33', 300); } else { X.set(key(`gag.${me}.${++k}`), { n, t: r.odd }); await tip(lineFor(n, r.odd), 200); } await wait(1.2); if (halt.aborted) return null;
   }
 }
@@ -59,6 +63,6 @@ export async function mendAll(P, ch, bonus) {
   const done_ = {}, seen = new Set(X.keys(key('gag.')).filter(() => G.join || G.rush)); let busy = Promise.resolve();
   const off = each(() => { for (const s of kids()) while ((done_[s] || 0) < (fact('fx.' + s) || 0)) { const i = done_[s] || 0; done_[s] = i + 1; if (G.rush) P.raft.put(TURN[s][i], 0); else mend(P, ch, TURN[s][i], s); } for (const k of X.keys(key('gag.'))) if (!seen.has(k)) { seen.add(k); const v = X.get(k), s = +k.split('.')[1]; busy = busy.then(() => prank(P, ch, v.n, v.t, s)).catch((e) => console.error(e)); } });
   const close = slabs('저마다 말 가루를 만드는 중', (s) => { const n = fact('fx.' + s) || 0; if (!n) return null; const A = TURN[s].slice(0, n).map((q) => X.get(`ink${WORD[q]}${s}`)).filter(Boolean).map((t) => inkCanvas(inkIn(t), 110)); A.done = n > 1; return A; });
-  await solo({ id: 'fix', fill: bonus, run: async (halt) => { const me = my(); for (let i = fact('fx.' + me) || 0; i < 2; i++) { const n = TURN[me][i], ink = await powder(n, halt); if (!ink) return null; X.set(`ink${WORD[n]}${me}`, inkOut(ink)); share('fx', i + 1); shot({ x: spot(n)[0], y: spot(n)[1] + .1, h: .4, w: WHERE[n][3] + .6, pit: 28 }); await wait(2.2); } return 1; } });
+  await solo({ id: 'fix', fill: bonus, run: async (halt) => { const me = my(); for (let i = fact('fx.' + me) || 0; i < 2; i++) { const n = TURN[me][i], ink = await eased('④ ' + WORD[n], halt, (e, h) => powder(n, h, e)); if (!ink) return null; X.set(`ink${WORD[n]}${me}`, inkOut(ink)); share('fx', i + 1); shot({ x: spot(n)[0], y: spot(n)[1] + .1, h: .4, w: WHERE[n][3] + .6, pit: 28 }); await wait(2.2); } return 1; } });
   hands(false); close(); await busy; await wait(.3); shot({ x: RX + .25, y: RY + .15, w: 4.3, pit: 34, h: .35 }); const rest = PARTS.filter((n) => P.raft.odd[n] > 0); if (rest.length && !G.rush) await Promise.all([tip('h19', 300), (async () => { for (const n of rest) await mend(P, ch, n, 3); })()]); off(); oddAll(P, 0);
 }
