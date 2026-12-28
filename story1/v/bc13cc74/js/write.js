@@ -3,6 +3,7 @@ import { Hangul as H } from './hangul.js';
 import { L, HOW, PIC, howTo } from './lines.js';
 import { voice, sfx, hush, wake } from './sound.js';
 import { note, pack, S } from './store.js';
+export { shape, alone };
 import { el } from './talk.js';
 const $ = (i) => document.getElementById(i), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const I = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], V = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'], F = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'], VERT = new Set('ㅏㅑㅓㅕㅐㅔㅣ');
@@ -49,7 +50,7 @@ function setBoxes(n) { const s = boxSize(n); $('wBoxes').replaceChildren(); boxe
 const refit = () => { if (!panel.on || !boxes.length || pen) return; const s = boxSize(boxes.length); if (Math.abs(s - boxes[0].size) > 3) for (const b of boxes) b.fit(s); }; addEventListener('resize', refit);
 $('wUndo').onclick = () => { if (!busy) { sfx('tap', { v: .5 }); undo(); } }; $('wClear').onclick = () => { if (!busy) { sfx('tap', { v: .5 }); boxes.forEach(clear); } };
 /** 돌판을 열고 닫음 */
-export const panel = { on: false, open() { $('write').hidden = false; this.on = true; document.body.classList.add('writing'); }, close() { $('write').hidden = true; this.on = false; live = null; busy = false; boxes = []; document.body.classList.remove('writing'); hush(); } };
+export const panel = { on: false, gen: 0, open() { this.gen++; $('write').hidden = false; this.on = true; document.body.classList.add('writing'); }, close() { this.gen++; $('write').hidden = true; this.on = false; live = null; busy = false; boxes = []; document.body.classList.remove('writing'); hush(); } };
 const startOf = (b, j, k) => { const M = H.ALL[j][0], B = H.box(b.S), T = H.box(M.slice(0, k)), sx = T.w > .2 ? B.w / T.w : B.h / T.h, sy = T.h > .2 ? B.h / T.h : B.w / T.w, [x, y] = M[k][0]; return [Math.min(b.size * .95, B.cx + (x - T.cx) * sx), Math.min(b.size * .95, B.cy + (y - T.cy) * sy)]; };
 /** 낱자 하나를 획순대로 */
 function trace(b, j) {
@@ -65,13 +66,18 @@ function trace(b, j) {
 const DRILLED = {};
 /** 획의 차례가 틀린 낱자 하나를 골라 연습. 같은 낱자는 한 챕터에 두 번까지만 */
 async function drill(parts, focus) {
-  const bad = parts.filter((p) => H.ALL[p.j] && HOW[p.j] && !H.order(p.j, p.S).ok).map((p) => p.j); if (!bad.length) return null; const j = bad.sort((a, b) => focus.indexOf(b) - focus.indexOf(a)).find((x) => (DRILLED[x] || 0) < 2); if (!j) return null; DRILLED[j] = (DRILLED[j] || 0) + 1;
-  busy = true; keys(); await msg('q9'); await wait(250); $('wLine').hidden = true; setBoxes(1); const b = boxes[0]; for (const s of shape(alone(j))) { await b.show(s, 520); b.fix.push(s); } await wait(400); b.fix = []; b.draw(); busy = false; await trace(b, j); busy = true; sfx('get'); await msg('q11'); await wait(250); return j;
+  const bad = parts.filter((p) => H.ALL[p.j] && HOW[p.j] && !H.order(p.j, p.S).ok).map((p) => p.j); if (!bad.length) return null; const j = bad.sort((a, b) => focus.indexOf(b) - focus.indexOf(a)).find((x) => (DRILLED[x] || 0) < 2); if (!j) return null; DRILLED[j] = (DRILLED[j] || 0) + 1; const g = panel.gen, dead = () => panel.gen !== g;      // 모두 끝나서 돌판이 닫혔으면 그만둠
+  busy = true; keys(); await msg('q9'); await wait(250); if (dead()) return null; $('wLine').hidden = true; setBoxes(1); const b = boxes[0]; for (const s of shape(alone(j))) { await b.show(s, 520); b.fix.push(s); } await wait(400); if (dead()) return null; b.fix = []; b.draw(); busy = false; await trace(b, j); if (dead()) return null; busy = true; sfx('get'); await msg('q11'); await wait(250); return j;
 }
 const readAll = (word) => boxes.map((b, i) => H.read(b.S, b.size, word?.[i]));
+/** 자음자 글씨와 모음자 글씨를 한 글자 자리에 맞춰 모음(200칸) */
+export const merge = (ch, ...inks) => layout(ch).flatMap(([j, x, y, w, h], n) => { const K = inks[n]; if (!K?.length) return []; const b = H.box(K), W = w * 200, T = h * 200, kx = b.w > 14 && W > 8 ? W / b.w : null, ky = b.h > 14 && T > 8 ? T / b.h : null, sx = kx ?? ky ?? 1, sy = ky ?? kx ?? 1, cx = (x + w / 2) * 200, cy = (y + h / 2) * 200; return K.map((s) => s.map(([p, q]) => [cx + (p - b.cx) * sx, cy + (q - b.cy) * sy])); });
+/** 치즈가 대신 쓴 낱자(200칸) */
+export const cheeseInk = (j) => shape(alone(j)).map((s) => { const o = []; for (let i = 0; i < s.length - 1; i++) for (let u = 0; u < 1; u += .2) o.push([(s[i][0] + (s[i + 1][0] - s[i][0]) * u) * 200 + Math.sin(i * 9 + u * 7) * 2, (s[i][1] + (s[i + 1][1] - s[i][1]) * u) * 200 + Math.cos(i * 5 + u * 6) * 2]); o.push(s[s.length - 1].map((v) => v * 200)); return o; });
 const HARD = { 바: '비버파', 다: '더디라', 배: '베바매', 가: '거개카', 요: '여오유', 나: '너니마', 무: '모누부', 노: '누도모', 모: '무노보', 자: '저차사', 지: '자치시', 치: '지키차', 마: '머미바' };
 /**
  * 낱말 쓰기. o = {n 칸 수, targets 맞는 낱말들(없으면 자유롭게), help {낱말: 소리 이름}, title 위에 보일 글, pic 그림들, line 받아쓰기 문장(□ 가 빈칸, · 는 아직 안 나온 말),
+ *   halt 모두 끝나서 그만두라는 신호, small 덤으로 쓰는 것(획순 연습 없음),
  *   lead 처음 들려줄 소리, hear [[글, 소리]…] 받아쓰기 듣는 빠르기, focus 획순을 볼 낱자, wrong(읽은 글, 몇 번째) → 소리 이름, odd(읽은 글) → 그 물건이 맷돌에 있으면 참, stop 그만두기 단추 글}
  * → {word, S 글씨, tries} 또는 {odd: 쓴 낱말} 또는 {stop: true}
  */
@@ -96,10 +102,26 @@ export async function writeWord(o) {
     const w = T.reduce((a, c) => ([...c].filter((x, i) => x === txt[i]).length > [...a].filter((x, i) => x === txt[i]).length ? c : a), T[0]); sfx('cloud', { v: .5 }); const v = o.wrong?.(txt, tries); $('wMsg').textContent = `맷돌이 ‘${txt}’로 읽었어요.` + (v ? ` ${L[v][1]}` : ''); if (!hearId && o.help?.[w]) hear(o.help[w]); voice(v || 'd8'); if (!v) $('wMsg').textContent += ' ' + L.d8[1]; refit(); boxes.forEach((b, i) => { if (txt[i] !== w[i]) { clear(b); if (tries >= 3) { b.ghost = layout(w[i]).flatMap(shape); b.draw(); } } });
     main([['나는 그렇게 안 썼어요', () => { last.mis = true; tries--; $('wMsg').textContent = '미안해요! 잘못 읽었나 봐요. 다시 써 줄래요?'; main(); }], tries > 3 ? ['글자 돌 고르기', tiles] : null].filter(Boolean));
   }
-  async function accept(w, R, isFree) { live = null; busy = true; idle = 0; clearInterval(auto); const Sx = boxes.filter((b) => b.S.length).map((b) => pack(b.S, b.size)), parts = R.flatMap((r) => r.parts || []), bad = parts.filter((p) => H.ALL[p.j] && !H.order(p.j, p.S).ok).map((p) => p.j); if (!isFree) note({ kind: '쓰기', target: w, read: w, ok: true, first: !tries && !lv, order: bad, by: boxes[0].type, S: Sx }); keys(); boxes.forEach((b, i) => { b.ghost = []; b.lit = true; b.draw(); setTimeout(() => sfx('bell-score' + (i + 1), { v: .7 }), i * 130); }); await wait(520 + boxes.length * 120); if (!isFree && parts.length) await drill(parts, o.focus || 'ㅂㅁㄴ'); done(w, Sx); }
+  async function accept(w, R, isFree) { live = null; busy = true; idle = 0; clearInterval(auto); const Sx = boxes.filter((b) => b.S.length).map((b) => pack(b.S, b.size)), parts = R.flatMap((r) => r.parts || []), bad = parts.filter((p) => H.ALL[p.j] && !H.order(p.j, p.S).ok).map((p) => p.j); if (!isFree) note({ kind: '쓰기', target: w, read: w, ok: true, first: !tries && !lv, order: bad, by: boxes[0].type, S: Sx }); keys(); boxes.forEach((b, i) => { b.ghost = []; b.lit = true; b.draw(); setTimeout(() => sfx('bell-score' + (i + 1), { v: .7 }), i * 130); }); await wait(520 + boxes.length * 120); if (!isFree && parts.length && !o.halt?.aborted) await drill(parts, o.focus || 'ㅂㅁㄴ'); done(w, Sx); }
   function done(w, Sx) { over({ word: w, S: Sx, tries, help: lv }); }
+  o.halt?.addEventListener('abort', () => over({ stop: true, halt: true })); if (o.halt?.aborted) over({ stop: true, halt: true });
   const r = await end; clearInterval(auto); clearInterval(HELP); panel.close(); if (!free && r.word && r.S.length && !S.words[r.word]) S.words[r.word] = r.S; return r;
+}
+/**
+ * 낱자 하나만 쓰기(글자를 셋이 나누어 만들 때). o = {j 써야 하는 낱자, kind 'c'|'v', title, ask 처음 글, pic 도움으로 보여 줄 그림, say 도움으로 들려줄 낱말, open 그림을 처음부터 보일지, icon 물어볼 친구 표시(svg), halt}
+ * → {S 글씨 [획들], tries} 또는 {stop}
+ */
+export async function writePiece(o) {
+  panel.open(); let over = null, tries = 0, lv = 0, nudged = 0, rest = performance.now(); const end = new Promise((r) => { over = r; }), pic = () => { const i = new Image(); i.src = `img/w-${PIC[o.pic]}.webp`; i.alt = ''; i.dataset.w = o.pic; $('wPic').replaceChildren(i); }; $('wTitle').textContent = o.title; $('wLine').hidden = $('wHear').hidden = true; $('wTools').hidden = false; __w.piece = o.j;
+  const hear = (v) => { $('wSay').hidden = !v; $('wSay').onclick = () => { if (!busy) { rest = performance.now(); voice(o.say, true); } }; }; hear(o.open); if (o.open) { pic(); if (!o.quiet) voice(o.say, true); } else { $('wPic').innerHTML = o.icon || ''; } setBoxes(1); busy = false; const b = boxes[0]; $('wMsg').textContent = o.ask;
+  const main = (x = []) => keys(tries + lv + nudged > 0 ? ['도와줘', help, nudged && !lv ? 'hey' : ''] : null, ...x, ['다 썼어요', check, 'go']); main();
+  function help() { lv++; rest = performance.now(); note({ kind: '도움', target: o.j, lv }); if (lv === 1) { pic(); hear(true); voice(o.say, true); $('wMsg').textContent = '이 그림의 낱말에서 필요한 낱자를 써요.'; } else { b.ghost = shape(alone(o.j)); if (lv === 2) b.ghost = b.ghost.slice(0, 1); else msg('q18'); b.draw(); } main(); }
+  const HELP = setInterval(() => { if (busy || live || !panel.on || document.hidden) return; if (pen) { rest = performance.now(); return; } if (idle > rest) rest = idle; const t = performance.now() - rest; if (t > 15000 && !nudged) { nudged = 1; main(); } if (t > 31000) { rest = performance.now() - 6000; note({ kind: '막힘', where: '쓰기 ' + o.j }); voice(o.open ? o.say : 'h15'); } }, 400);
+  const good = (d) => { const r = H.one(b.S, b.size, o.kind, o.j); return r.j === o.j && r.d < d ? r : null; }, auto = setInterval(() => { if (busy || pen || live || !idle || performance.now() - idle < 1000 || !panel.on || !b.S.length) return; idle = 0; if (b.S.length >= H.ALL[o.j][0].length && good(.13)) accept(); }, 160);
+  async function check() { if (!b.S.length) { msg('q7'); return; } busy = true; await wait(30); const r = H.one(b.S, b.size, o.kind, o.j); busy = false; rest = performance.now(); if (r.j === o.j) return accept(); tries++; const last = note({ kind: '낱자', target: o.j, read: r.j || '?', ok: false, by: b.type, S: [pack(b.S, b.size)] }); sfx('cloud', { v: .5 }); if (!r.j) msg('q2'); else { voice(o.open ? 'q19' : 'h15'); $('wMsg').textContent = `맷돌이 ‘${r.j}’로 읽었어요. ` + (o.open ? L.q19[1] : L.h15[1]); refit(); } clear(b); if (tries >= 3) { b.ghost = shape(alone(o.j)); b.draw(); } main(r.j ? [['나는 그렇게 안 썼어요', () => { last.mis = true; tries--; $('wMsg').textContent = '미안해요! 잘못 읽었나 봐요. 다시 써 줄래요?'; main(); }]] : []); }
+  async function accept() { live = null; busy = true; idle = 0; clearInterval(auto); const ink = pack(b.S, b.size), bad = !H.order(o.j, b.S).ok; note({ kind: '낱자', target: o.j, read: o.j, ok: true, first: !tries && !lv, order: bad ? [o.j] : [], by: b.type, S: [ink] }); keys(); b.ghost = []; b.lit = true; b.draw(); sfx('bell-score3', { v: .7 }); await wait(520); const parts = [{ j: o.j, S: b.S }]; if (!o.halt?.aborted) await drill(parts, o.j); over({ S: ink, tries }); }
+  const stop = () => over({ stop: true, halt: true }); o.halt?.addEventListener('abort', stop); if (o.halt?.aborted) stop(); const r = await end; clearInterval(auto); clearInterval(HELP); o.halt?.removeEventListener('abort', stop); __w.piece = null; panel.close(); return r;
 }
 /** 저장해 둔 아이 글씨를 그림으로 */
 export function inkCanvas(words, size = 96, col = '#3b2a22', bg = null) { const c = el('canvas'), g = c.getContext('2d'); c.width = size * words.length; c.height = size; if (bg) { g.fillStyle = bg; g.fillRect(0, 0, c.width, size); } g.strokeStyle = col; g.lineWidth = size * .07; g.lineCap = g.lineJoin = 'round'; words.forEach((W, k) => W.forEach((s) => { g.beginPath(); s.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](k * size + x / 200 * size, y / 200 * size)); g.stroke(); })); return c; }
-export const __w = { letter: null, get boxes() { return boxes; }, get busy() { return busy; }, shape, layout, alone, get live() { return !!live; } };
+export const __w = { letter: null, piece: null, get boxes() { return boxes; }, get busy() { return busy; }, shape, layout, alone, get live() { return !!live; } };

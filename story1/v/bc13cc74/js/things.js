@@ -1,14 +1,16 @@
 // 물건 대신 일이 벌어지는 낱말들(모래·고래·나비·비·해·파도·바다·치즈·새)과 큰 물결
 import * as THREE from 'three';
-import { G, shot, shake, tween, wait, E, height } from './stage.js';
+import { G, shot as shot0, shake, tween, wait, E, height } from './stage.js';
 import { at } from './world.js';
 import { clay, tinted, C, U } from './look.js';
 import { PLACE } from './set.js';
 import { Gull } from './actors.js';
 import { sfx } from './sound.js';
-import { say } from './talk.js';
+import { say as say0, tipAll } from './talk.js';
 import { puff, stars, squash } from './mill.js';
 import { fxOf } from '../nb/juice.js';
+/** soft = 친구를 기다리는 동안의 덤: 카메라를 돌리지 않고 이야기도 멈추지 않음 */
+let soft = false; const shot = (...a) => { if (!soft) shot0(...a); }, say = (id) => (soft ? tipAll(id, 300) : say0(id));
 const [MX, MY] = PLACE.mill, lerp = (a, b, k) => a + (b - a) * k;
 
 /** 말려 올라가는 물결. 앞(+y 쪽)으로 말림. 너비 W, 높이 1 */
@@ -40,6 +42,6 @@ async function wave(crew) {
 async function sea() { G.W.water.userData.ring(0, -4.5, 2); sfx('wave'); shot({ x: 0, y: -4.0, h: 0, w: 7.5, pit: 36 }); await wait(1.4); await say('f15'); }
 async function sand() { const o = G.W.mesh('Castle'); G.scene.add(o); o.position.copy(at(.75, -1.35, height(.75, -1.35))); sfx('hole'); await tween(.8, (u) => { o.scale.set(2.1 * E.back(u), 2.1 * E.back(Math.max(0, u * 1.2 - .2)), 2.1 * E.back(u)); if (Math.random() < .3) puff(.75, -1.35, .05, 2, .8, '#f3d6a6'); }); await squash(o, 2.1, .15); await say('f16'); return o; }
 async function bird() { const g = new Gull(G.W, G.scene, { x: MX, y: MY, s: .24 }); g.h = .5; g.fly = 1; G.actors.push(g); sfx('appear-up'); sfx('gull', { d: .25, v: .6, r: 1.25 }); await tween(3.2, (u) => { const a = u * 7, r = .9 + u * 1.1; g.x = MX + Math.sin(a) * r + u * u * 3; g.y = MY - .4 + Math.cos(a) * r * .6 + u * u * 2; g.h = .5 + u * 1.4 + u * u * 1.4; g.face = Math.atan2(Math.cos(a), Math.sin(a) * .6); }); G.scene.remove(g.g); G.actors.splice(G.actors.indexOf(g), 1); await say('f5'); }
-async function cheese(crew) { const ch = crew[1]; ch.feel('wow', 2, true); sfx('jump'); await tween(.6, (u) => { ch.lift = Math.sin(u * Math.PI) * .5; }); ch.lift = 0; sfx('land'); puff(ch.x, ch.y, height(ch.x, ch.y), 5, .7); ch.want = 0; await say('f10'); }
+async function cheese(crew) { const ch = crew[crew.length - 1]; ch.feel('wow', 2, true); sfx('jump'); await tween(.6, (u) => { ch.lift = Math.sin(u * Math.PI) * .5; }); ch.lift = 0; sfx('land'); puff(ch.x, ch.y, height(ch.x, ch.y), 5, .7); ch.want = 0; await say('f10'); }
 /** 이름대로 일을 벌임. crew = [나, 치즈] */
-export const happen = (fx, crew) => ({ whale, bfly, rain, sun, wave, sea, sand, bird, cheese }[fx])(crew);
+export const happen = (fx, crew, { gentle = false } = {}) => { soft = gentle; return ({ whale, bfly, rain, sun, wave, sea, sand, bird, cheese }[fx])(crew); };

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { loadHalf, makeHalfDoll } from '../nb/half/doll.js';
 import { clay, tinted, C } from './look.js';
 import { at } from './world.js';
+import { SHAPE } from './co.js';
+import { view } from './stage.js';
 export const KIND = { 치즈: 'orange', 삼색이: 'calico', 까망이: 'hood', 회색이: 'fold_gray', 크림이: 'fold_cream', 하양이: 'fold_white', 모래: 'sand', 턱시도: 'tux', 섬지기: 'manul' };
 export const SIZE = .5, S = SIZE / 1.24;      // 고양이 키 0.5m
 const lerp = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -28,6 +30,14 @@ export class Cat {
   hide(v) { this.g.visible = !v; }
 }
 
+/** 머리 위의 표시(파랑 동그라미·노랑 세모·초록 네모): 누가 누구인지 멀리서도 보이게 */
+export function badge(cat, slot, scene, big) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128; g.lineJoin = 'round'; g.fillStyle = SHAPE[slot].c; g.strokeStyle = '#ffffff'; g.lineWidth = 20; g.beginPath(); if (slot === 0) g.arc(64, 64, 40, 0, 7); else if (slot === 1) { g.moveTo(64, 20); g.lineTo(112, 104); g.lineTo(16, 104); g.closePath(); } else g.roundRect(26, 26, 76, 76, 10); g.stroke(); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, fog: false, transparent: true })); s.scale.setScalar(big ? .24 : .17); s.renderOrder = 20; scene.add(s); cat.slot = slot; cat.mark = s;
+  // 풍선: 늦은 고양이가 친구들에게 날아올 때만 보임
+  const b = new THREE.Group(), o = new THREE.Mesh(tinted(new THREE.SphereGeometry(.17, 24, 18), SHAPE[slot].c), clay('prop')), r = new THREE.Mesh(tinted(new THREE.CylinderGeometry(.004, .004, .34, 5), '#ffffff'), clay('prop')); o.position.y = .98; o.scale.y = 1.15; r.position.y = .64; b.add(o, r); b.visible = false; cat.g.add(b); cat.balloon = b;
+  const old = cat.tick.bind(cat); cat.tick = (dt, q) => { old(dt, q); s.visible = cat.g.visible; s.position.copy(cat.g.position); s.scale.setScalar(Math.min(big ? .25 : .19, Math.max(.11, view.w * (big ? .037 : .031)))); s.position.y += (cat.held ? 1.08 : cat.tilt < -1 ? .52 : .56 + s.scale.x * .62) + (cat.fly ? .7 : 0); b.visible = !!cat.fly; }; return cat;
+}
 /** 섬지기: 마눌 고양이 + 망토·안경·지팡이(사용자 그림) */
 export function dressGuard(cat, G) {
   const m = clay('prop'), cloth = clay('prop', { double: true }), B = cat.d.B, put = (bone, name, mat, idle) => { const o = new THREE.Mesh(G[name], mat); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.matrix.copy(new THREE.Matrix4().fromArray(idle).invert()); bone.add(o); return o; };

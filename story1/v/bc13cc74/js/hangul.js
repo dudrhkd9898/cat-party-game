@@ -92,6 +92,11 @@
           for (const x of A) for (const y of C) { const d = (x.d * a + v.d * (b - a) + y.d * (n - b)) / n * .7 + Math.max(x.d, v.d, y.d) * .3 + w, ch = join(x.j, v.j, y.j), e = ch === hint ? d - .03 : d; if (e < best.d) best = { d: e, ch, parts: [...x.parts, { j: v.j, S: S.slice(a, b) }, ...y.parts] }; } } } }
     return best;
   }
+  /** 한 칸에 낱자 하나만 쓴 것이 어느 낱자인지. kind = 'c' 자음자, 'v' 모음자, hint = 쓰려던 낱자(아슬아슬할 때만 그쪽으로) */
+  function one(raw, size, kind, hint) {
+    const S = raw.filter((s) => s.length > 1 && len(s) > size * .035); if (!S.length || S.length > 6) return { j: null, d: 9 }; const g = fit(S), o = Object.keys(kind === 'c' ? CON : VOW).map((j) => ({ j, d: match(g, j).d })).sort((a, b) => a.d - b.d), h = o.find((x) => x.j === hint);
+    if (h && h.d < .21 && h.d < o[0].d + .035) return h; return o[0].d < .2 ? o[0] : { j: null, d: o[0].d, near: o[0].j };
+  }
   /** 낱자 하나를 획순대로 썼는지. {ok} 또는 {ok:false, why:'count'|'order'|'dir', at} */
   function order(j, S) {
     const M = ALL[j][0]; if (S.length !== M.length) { return j === 'ㅈ' || j === 'ㅊ' ? { ok: true } : { ok: false, why: 'count', want: M.length, got: S.length }; }
@@ -115,6 +120,6 @@
     return me < OK ? { ok: true } : { ok: false, why: 'shape' };
   }
   const NAME = { ㄱ: '기역', ㄴ: '니은', ㄷ: '디귿', ㄹ: '리을', ㅁ: '미음', ㅂ: '비읍', ㅅ: '시옷', ㅇ: '이응', ㅈ: '지읒', ㅊ: '치읓', ㅋ: '키읔', ㅌ: '티읕', ㅍ: '피읖', ㅎ: '히읗', ㅏ: '아', ㅓ: '어' };
-  globalThis.Hangul = { read, order, step, join, ALL, FLAT, NAME, box, len };
+  globalThis.Hangul = { read, one, order, step, join, ALL, FLAT, NAME, box, len };
 })();
 export const Hangul = globalThis.Hangul;
