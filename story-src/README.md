@@ -54,7 +54,7 @@
 4. `pack3.py` 로 묶고 `co_pack_test.py`(`ROOT=pub3`), `co_404.py`(묶음으로 끝까지, 빠진 파일)로 본 뒤 `story1/` 을 통째로 바꾼다.
 5. 이야기 짜임(장면의 차례나 표 `X` 에 적는 것)이 바뀌면 `net.js` 의 저장 이름과 길 이름, `store.js` 의 저장 이름 번호를 올린다. 방 이름(네모 그림)은 그대로 둔다.
 
-목소리: `lines.js` 의 `REAL` 에 드는 줄만 진짜 말소리(`voice3.py`), 나머지는 옹알옹알(`babble.py` → `babble2.py`). 모든 챕터의 더빙 대본은 `dub.mjs`(꼭 필요한 말과 이야기 대사 두 파일. 녹음을 자를 때 쓰는 줄 이름표는 `dub.json`). 예전 1·2챕터 대본은 `script3.mjs`(뒤에 `2` 를 붙이면 2챕터), 쓰지 않는 대사 찾기는 `used.mjs`.
+목소리: `lines.js` 의 `REAL` 에 드는 줄만 진짜 말소리(`voice3.py`), 나머지는 옹알옹알(`babble.py` → `babble2.py`). 모든 챕터의 더빙 대본은 `dub.mjs`(꼭 필요한 말과 이야기 대사 두 파일. 녹음을 자를 때 쓰는 줄 이름표는 `dub.json`). 목소리마다 대사만 담은 파일은 `dub_voice.mjs`(이름표 `dub_voice.json`. 받아쓰기의 느린 소리와 끊어 읽는 소리는 적지 않고, 받은 소리로 만든다). 예전 1·2챕터 대본은 `script3.mjs`(뒤에 `2` 를 붙이면 2챕터), 쓰지 않는 대사 찾기는 `used.mjs`.
 쓰기 문제의 도움말은 글과 소리가 다르다(답은 소리로만 들려줌. `lines.js` 의 셋째 칸이 소리).
 
 소품: `make_more.py`(닭·흙·달·묶음·등불·깃발·구름, 냥봉섬과 같은 재질로 빚어 `data/more.json`), 그림 아이콘은 `icons3.html` + `icons4.py`·`icons5.py`. 2챕터는 `make_glade.py`(숲 어귀 땅, `data/glade.json`)와 `make_two.py`(곰·창고·벽·통·생선 줄, `data/two.json`)로 빚고 `lab.py` 로 본다.
