@@ -33,7 +33,7 @@ export function mixMat(map, glass = false) {
 }
 const HAD = {};
 /** 묶음 하나(모양 + 텍스처)를 불러옴 → { G: 모양들, mat(재질 이름) } */
-export function loadFine(name) { return HAD[name] ||= Promise.all([get(`data/${name}.json`), new THREE.TextureLoader().loadAsync(tagged(`img/${name}.webp`))]).then(([J, t]) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const M = {}; return { G: unpackUV(J), fit: J.fit, info: J.info, map: t, mix: (g) => (g ? M._g ||= mixMat(t, true) : M._m ||= mixMat(t)), mat: (k, o) => (o ? fineMat(k, t, o) : M[k] ||= fineMat(k, t)) }; }); }
+export function loadFine(name, big = '') { return HAD[name] ||= Promise.all([get(`data/${name}.json`), new THREE.TextureLoader().loadAsync(tagged(`img/${name}${big}.webp`))]).then(([J, t]) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const M = {}; return { G: unpackUV(J), fit: J.fit, info: J.info, map: t, mix: (g) => (g ? M._g ||= mixMat(t, true) : M._m ||= mixMat(t)), mat: (k, o) => (o ? fineMat(k, t, o) : M[k] ||= fineMat(k, t)) }; }); }
 /** 팔을 따라 살짝 들리는 옷: 몸통 뼈 + 두 어깨. 어깨는 맞춘 자세에서 팔이 돈 만큼 따라 돌되 most(라디안)까지만 → 매 장면 부를 함수 */
 export function drape(cat, geo, mat, fit, most = 1.05) {
   const M4 = (a) => new THREE.Matrix4().fromArray(a), S0 = M4(fit.spine_03), S1 = S0.clone().invert(), body = cat.d.object, spine = cat.d.B.spine_03, bones = [new THREE.Bone(), new THREE.Bone(), new THREE.Bone()], mesh = new THREE.SkinnedMesh(geo, mat), Q = new THREE.Quaternion(), P = new THREE.Vector3(), V = new THREE.Vector3(), X = new THREE.Matrix4();

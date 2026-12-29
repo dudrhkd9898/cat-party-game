@@ -24,7 +24,9 @@ export async function spin(P, crew, id, turns = 2.2) {
   sfx('shake'); await tween(.55, (u) => { P.mill.position.x = mx + Math.sin(u * 60) * .02 * (1 - u); P.mill.scale.set(MS * (1 + .05 * Math.sin(u * 30)), MS * (1 - .07 * Math.sin(u * 30)), MS * (1 + .05 * Math.sin(u * 30))); }); P.mill.scale.setScalar(MS); P.mill.position.x = mx; P.top.rotation.y = 0; for (const c of crew) { c.want = Math.PI; }
 }
 /** 맷돌 앞에 서는 자리: 차례대로 */
-export const MILLSPOT = [[PLACE.mill[0] + .62, PLACE.mill[1] - 1.12], [PLACE.mill[0] - .02, PLACE.mill[1] - 1.24], [PLACE.mill[0] - .66, PLACE.mill[1] - 1.14], [PLACE.mill[0] - 1.22, PLACE.mill[1] - .82]];
+export const MILLSPOT = [];
+/** 맷돌 자리를 정함(캠핑장 섬은 왼쪽 앞의 돌바닥). 이야기를 불러오기 전에 부름 */
+export const millAt = (x, y) => { PLACE.mill = [x, y]; MILLSPOT.splice(0, 9, [x + .62, y - 1.12], [x - .02, y - 1.24], [x - .66, y - 1.14], [x - 1.22, y - .82]); }; millAt(...PLACE.mill);
 /** 맷돌 구멍에서 튀어나와 (x, y)로 날아감. sky = 맷돌 대신 하늘에서 뚝 떨어짐 */
 export async function pop(o, x, y, { h = null, s = 1, s0 = .15, up = .9, sec = .75, spinY = 1, quiet = false, sky = false } = {}) {
   if (sky) { const z1 = h ?? height(x, y); o.userData.s = s; if (!o.parent) G.scene.add(o); o.visible = true; if (!quiet) sfx('swish'); const r0 = o.rotation.y; await tween(sec, (u) => { o.position.copy(at(x, y, z1 + 3.2 * (1 - u * u))); o.scale.setScalar(s); o.rotation.y = r0 + (1 - u) * spinY * 3; }); o.position.copy(at(x, y, z1)); sfx('land'); puff(x, y, z1, 6, .7); await squash(o, s); return; }
