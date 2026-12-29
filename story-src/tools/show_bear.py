@@ -7,7 +7,7 @@ if not os.path.exists('/tmp/Jua.ttf'):
 F=ImageFont.truetype('/tmp/Jua.ttf',34)
 def sc(p): return Image.open(p).convert('RGB').resize((900,540),Image.LANCZOS)
 W=Image.new('RGB',(1800,1080),'#fbf6ea')
-W.paste(sc('/tmp/scene_2_enter_1.png'),(0,0)); W.paste(sc('/tmp/scene_3_come_1.png'),(900,0)); W.paste(sc('/tmp/scene_2_night_1.png'),(0,540))
+W.paste(sc('/tmp/scene_2_enter_0.png'),(0,0)); W.paste(sc('/tmp/scene_3_come_0.png'),(900,0)); W.paste(sc('/tmp/scene_2_night_0.png'),(0,540))
 o=Image.open('/home/claude/ch1/shots/bear_over.jpg').convert('RGB'); a=o.crop((0,0,700,970)); b=o.crop((0,970,700,1940)); h=486; w=int(700*h/970)
 W.paste(a.resize((w,h),Image.LANCZOS),(900+(450-w)//2,540+54)); W.paste(b.resize((w,h),Image.LANCZOS),(1350+(450-w)//2,540+54))
 d=ImageDraw.Draw(W)

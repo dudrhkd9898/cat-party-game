@@ -55,13 +55,13 @@ function camera(dt) {
 /** 세계의 점 → 화면의 점 */
 export function screen(x, y, h) { const p = at(x, y, h).project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight, p.z < 1]; }
 // ── 걸을 수 있는 곳 ──
-/** 부두처럼 바다 위에 놓인 길: {a, b, w 반너비, h 높이} */
+/** 부두처럼 바다 위에 놓인 길: {a, b, w 반너비, h 높이, pad 양 끝이 땅에 닿은 다리면 땅 쪽으로 더 걸어 나갈 길이(높이는 그대로 땅)}. pad 가 없으면 b 쪽은 바다 */
 export const decks = [];
-const deckAt = (x, y) => { for (const d of decks) { const vx = d.b[0] - d.a[0], vy = d.b[1] - d.a[1], L = Math.hypot(vx, vy), u = ((x - d.a[0]) * vx + (y - d.a[1]) * vy) / L, s = Math.abs((x - d.a[0]) * -vy + (y - d.a[1]) * vx) / L; if (u > -.05 && u < L + .05 && s < d.w + .05) return { d, f: Math.min(u + .3, L - u, d.w - s) }; } return null; };
+const deckAt = (x, y) => { for (const d of decks) { const vx = d.b[0] - d.a[0], vy = d.b[1] - d.a[1], L = Math.hypot(vx, vy), u = ((x - d.a[0]) * vx + (y - d.a[1]) * vy) / L, s = Math.abs((x - d.a[0]) * -vy + (y - d.a[1]) * vx) / L, e = d.pad || 0; if (u > -.05 - e && u < L + .05 + e && s < d.w + .05) return { d, on: u > -.05 && u < L + .05, f: Math.min(u + .3 + e, e ? L - u + .3 + e : L - u, d.w - s) }; } return null; };
 /** 텐트 안처럼 섬과 떨어져 있는 네모난 방 {x, y 가운데, w, d} */
 export const halls = []; const hallAt = (x, y) => (x < 30 ? null : halls.find((h) => Math.abs(x - h.x) < h.w / 2 + 1.5 && Math.abs(y - h.y) < h.d / 2 + 1.5));
 export const room = (x, y) => { if (x > 30) { const h = hallAt(x, y); return h ? Math.min(h.w / 2 - Math.abs(x - h.x), h.d / 2 - Math.abs(y - h.y)) + .05 : 1; } const f = W.free(x, y), d = deckAt(x, y); return d ? Math.max(f, d.f) : f; };
-export const height = (x, y) => { if (x > 30) return 0; const d = deckAt(x, y), g = W.hAt(x, y); return d ? Math.max(g, d.d.h) : g; };
+export const height = (x, y) => { if (x > 30) return 0; const d = deckAt(x, y), g = W.hAt(x, y); return d?.on ? Math.max(g, d.d.h) : g; };
 /** 움직인 뒤 막힌 곳에서 밀어냄 */
 function slide(m) {
   const r = m.r; for (let n = 0; n < 3; n++) { const f = room(m.x, m.y); if (f < r) { const e = .06, gx = room(m.x + e, m.y) - room(m.x - e, m.y), gy = room(m.x, m.y + e) - room(m.x, m.y - e), L = Math.hypot(gx, gy) || 1; m.x += gx / L * (r - f); m.y += gy / L * (r - f); } else break; }

@@ -39,5 +39,5 @@ export default tale({
   ],
 });
 const ride_ = [], each_ = (f) => { G.every.push(f); return () => { const i = G.every.indexOf(f); if (i >= 0) G.every.splice(i, 1); }; }, light_ = (k) => tween(.6, (u) => { G.W.sun.intensity = lerp(G.W.sun.intensity, 2.35 * k, u); }), card_ = () => sheet(.3, .7, (g, w, h) => { g.fillStyle = '#fffaf0'; g.fillRect(0, 0, w, h); g.fillStyle = '#e0605a'; g.font = '200px Jua, sans-serif'; g.fillText('♥', w / 2, h / 2); });
-const road = () => { if (P.road) return; P.road = { a: [BR[0] - .1, BR[2]], b: [BR[1] + .1, BR[2]], w: .4, h: .08 }; decks.push(P.road); };
+const road = () => { if (P.road) return; P.road = { a: [BR[0] - .1, BR[2]], b: [BR[1] + .1, BR[2]], w: .4, h: .08, pad: .4 }; decks.push(P.road); };
 void face; void boom; void gone; void everyone; void E; void shake;
