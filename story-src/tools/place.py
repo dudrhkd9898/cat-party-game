@@ -110,7 +110,7 @@ def chunk(at,L,W,H,seed,name,kind='rock',nu=12,nr=26,cut=10,deep=(.10,.30),c=Non
     if n@(V[list(f)].mean(0)-C0)<0: G.f=[tuple(x[::-1]) for x in G.f]
     return put(G,name,kind,math.radians(sharp))
 class Stones:      # 돌바닥을 텍스처에 또렷하게: 돌마다 색이 조금씩 다르고 가장자리가 짙음
-    def __init__(s,L,cols,seed=0,joint='#cfb48a',lite='#f3e8d2'): s.L=L; q=np.random.default_rng(seed); s.c=np.array([lin(cols[i]) for i in q.integers(0,len(cols),len(L))])*q.uniform(.95,1.05,(len(L),1)); s.j=lin(joint); s.lite=lin(lite); s.q=q
+    def __init__(s,L,cols,seed=0,joint='#cfb48a',lite='#f3e8d2',dark=1.): s.L=L; s.dk=dark; q=np.random.default_rng(seed); s.c=np.array([lin(cols[i]) for i in q.integers(0,len(cols),len(L))])*q.uniform(.95,1.05,(len(L),1)); s.j=lin(joint); s.lite=lin(lite); s.q=q
     def raster(s,TW,TH,wx,wy,ppm):
         s.m=np.zeros((TH,TW),'i4')
         for i,p in enumerate(s.L): c=np.array(p.exterior.coords); X=np.stack([wx.fwd(c[:,0])*TW-.5,(1-wy.fwd(c[:,1]))*TH-.5],-1); cv2.fillPoly(s.m,[np.round(X*16).astype('i4')],i+1,lineType=cv2.LINE_8,shift=4)
@@ -118,13 +118,13 @@ class Stones:      # 돌바닥을 텍스처에 또렷하게: 돌마다 색이 �
         g=cv2.GaussianBlur(on.astype('f4'),(0,0),ppm*.0035); s.a=np.clip((g-.5)*2.2+.5,0,1)
     def over(s,c,a,b,mask=None):      # c: (칸, 3) 선형 색, 줄 a~b
         m=s.m[a:b].ravel(); di,do=s.din[a:b].ravel(),s.dout[a:b].ravel(); n=s.n[a:b].ravel(); g=(s.gx[a:b]*.55+s.gy[a:b]*.83).ravel(); al=s.a[a:b].ravel(); near=do<.07
-        j=1-.42*np.exp(-(do/.018)**1.3)*(do>0); c=np.where(near[:,None],c*j[:,None],c); k=s.c[np.maximum(m-1,0)]*(1+.055*n+.0)[:,None]; k=mixc(k,s.lite,np.clip(g*.55,0,1)*np.exp(-(di/.030)**2)*.75); k=k*(1-.30*np.clip(-g,0,1)*np.exp(-(di/.032)**2))[:,None]; k=k*(1-.34*np.exp(-(di/.009)**1.5))[:,None]; return c*(1-al[:,None])+k*al[:,None]
+        j=1-.42*s.dk*np.exp(-(do/.018)**1.3)*(do>0); c=np.where(near[:,None],c*j[:,None],c); k=s.c[np.maximum(m-1,0)]*(1+.055*n+.0)[:,None]; k=mixc(k,s.lite,np.clip(g*.55,0,1)*np.exp(-(di/.030)**2)*.75); k=k*(1-.30*s.dk*np.clip(-g,0,1)*np.exp(-(di/.032)**2))[:,None]; k=k*(1-.34*s.dk*np.exp(-(di/.009)**1.5))[:,None]; return c*(1-al[:,None])+k*al[:,None]
 class Warp:      # 가운데(놀이하는 곳)는 촘촘하게, 바깥은 성기게 텍스처를 나눔
     def __init__(s,X0,X1,a,b,m): s.k=np.array([X0,a,b,X1],float); m=m if np.ndim(m) else (m,m); s.v=np.array([0,m[0],1-m[1],1.])
     def fwd(s,x): return np.interp(x,s.k,s.v)
     def inv(s,u): return np.interp(u,s.v,s.k)
 def objs_(): return [o for o in bpy.data.objects if o.type=='MESH']
-def finish(NAME,box,inner,paint,fields,walk,SEA,land,plants,obst=(),spots=(),TW=4096,m=(.045,.06),extra=None,ao=.62,open_=0,pond=None,q=(84,88),hmax=9,limY=None,bnd=None,wallk=1.,water=None,shorek=None,stones=None,falls=None,more=None,strata=None,geo_only=False):
+def finish(NAME,box,inner,paint,fields,walk,SEA,land,plants,obst=(),spots=(),TW=4096,m=(.045,.06),extra=None,ao=.62,open_=0,pond=None,q=(84,88),hmax=9,limY=None,bnd=None,wallk=1.,water=None,shorek=None,stones=None,falls=None,more=None,strata=None,geo_only=False,rings=None):
     """그늘을 굽고, 윗면을 칠하고, 걸을 곳과 높이를 담음. paint(F,xy) → 선형 색, fields(xy) → {이름: 값}(성긴 칸에서 재고 늘림)"""
     t1=time.time(); O=objs_(); bpy.context.view_layer.update(); bv=scene_bvh(O); bake_ao(O,bv,dist=ao,rays=16); print('모양과 그늘',round(time.time()-t0,1),'초',flush=True); J={}
     for k in ('rock','cap'):
@@ -151,13 +151,17 @@ def finish(NAME,box,inner,paint,fields,walk,SEA,land,plants,obst=(),spots=(),TW=
     json.dump(G,open(f'/home/claude/ch1/co/data/fine_{NAME}.json','w')); print('윗면 점',len(P),'면',len(T),'그림',os.path.getsize(f'/home/claude/ch1/co/img/fine_{NAME}4.webp')//1024,os.path.getsize(f'/home/claude/ch1/co/img/fine_{NAME}.webp')//1024,'KB',round(time.time()-t0,1),'초',flush=True)
     if geo_only: json.dump({'geo':J,'top':f'fine_{NAME}','plant':plants,**({'strata':strata} if strata else {}),**({'falls':falls} if falls else {}),**(more or {})},open(f'/home/claude/ch1/co/data/{NAME}.json','w'),separators=(',',':')); print(NAME,os.path.getsize(f'/home/claude/ch1/co/data/{NAME}.json')//1024,'KB'); return
     H=.05; bx0,bx1,by0,by1=bnd or (-13,13,-9,8.8); gx=np.arange(bx0,bx1,H)+H/2; gy=np.arange(by0,by1,H)+H/2; GX,GY=np.meshgrid(gx,gy); xy=np.c_[GX.ravel(),GY.ravel()]
-    def png_shore(l,k=3.): d=np.maximum(cv2.GaussianBlur((edt(~l)*H-edt(l)*H).astype('f4'),(0,0),2.2),0); g=np.clip(d/k*255,0,255).astype('u1')[::-1]; return base64.b64encode(cv2.imencode('.png',cv2.resize(g,(g.shape[1]//2,g.shape[0]//2),interpolation=cv2.INTER_AREA))[1]).decode()
+    def png_shore(l,k=3.,ring=None):
+        d=np.maximum(cv2.GaussianBlur((edt(~l)*H-edt(l)*H).astype('f4'),(0,0),2.2),0); g=np.clip(d/k*255,0,255).astype('u1')[::-1]; f=lambda a:cv2.resize(a,(a.shape[1]//2,a.shape[0]//2),interpolation=cv2.INTER_AREA); g=f(g)
+        if ring is not None: e=f(np.clip(ring*255,0,255).astype('u1')[::-1]); g=np.stack([e*0,e,g],-1)      # G = 물에 선 것까지의 거리(1 m 까지)
+        return base64.b64encode(cv2.imencode('.png',g)[1]).decode()
     free=walk(xy).reshape(GX.shape).copy()
     for x,y,r in obst: free&=np.hypot(GX-x,GY-y)>r
     sd=np.where(free,edt(free),-edt(~free))*H; w=np.clip(128+sd*100,0,255).astype('u1'); wp=base64.b64encode(cv2.imencode('.png',w[::-1])[1]).decode(); cv2.imwrite(f'/home/claude/ch1/shots/walk_{NAME}.png',w[::-1])
     nx,ny=int(round((bx1-bx0)/.1)),int(round((by1-by0)/.1)); hs=np.array([[(lambda r:r[0].z if r[0] is not None else SEA-.5)(bv.ray_cast(Vc((bx0+(i+.5)*.1,by0+(j+.5)*.1,hmax)),Vc((0,0,-1)))) for i in range(nx)] for j in range(ny)])
     if extra: hs=extra(hs,bx0+(np.arange(nx)+.5)*.1,by0+(np.arange(ny)+.5)*.1)
-    H16=base64.b64encode(np.round(hs*1000).astype('<i2').tobytes()).decode(); D={'plant':plants,'top':f'fine_{NAME}','geo':J,'h':H16,'hn':[nx,ny],'box':[bx0,bx1,by0,by1],'sea':SEA,'open':open_,'shore':png_shore(land(xy).reshape(GX.shape)),'walk':wp}
+    H16=base64.b64encode(np.round(hs*1000).astype('<i2').tobytes()).decode(); D={'plant':plants,'top':f'fine_{NAME}','geo':J,'h':H16,'hn':[nx,ny],'box':[bx0,bx1,by0,by1],'sea':SEA,'open':open_,'shore':png_shore(land(xy).reshape(GX.shape),3.,None if rings is None else rings(xy).reshape(GX.shape)),'walk':wp}
+    if rings is not None: D['rings']=1
     if water: D['water']=water
     if falls: D['falls']=falls
     if more: D.update(more)
