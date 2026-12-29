@@ -10,7 +10,7 @@ def tone(m,deep=.50,lite=.55):      # 가운데 색 → 어두움~밝음. 어두
     m=hexc(m) if isinstance(m,str) else np.array(m,float); d=m*np.array([deep*1.04,deep*.94,deep*.92])+np.array([8,3,8]); l=m+(np.array([255,252,244])-m)*lite*.8; return [(0,d),(.35,d+(m-d)*.62),(.62,m),(1,l)]
 # ── 모양 ──
 class Part:
-    def __init__(s,P,col='#cccccc',kind='clay',wrap=(0,0),paint=None,den=1.,out=None,name='',ao=1.,flip=None,two=False): s.P=np.asarray(P,float); s.col=col; s.kind=kind; s.wrap=wrap; s.paint=paint; s.den=den; s.out=out; s.M=[np.eye(4)]; s.ao=ao; s.flip=flip; s.name=name; s.uvp=None; s.wb=None
+    def __init__(s,P,col='#cccccc',kind='clay',wrap=(0,0),paint=None,den=1.,out=None,name='',ao=1.,flip=None,two=False): s.P=np.asarray(P,float); s.col=col; s.kind=kind; s.wrap=wrap; s.paint=paint; s.den=den; s.out=out; s.M=[np.eye(4)]; s.ao=ao; s.flip=flip; s.name=name; s.uvp=None; s.wb=None; s.tri=None; s.hide=True
     def at(s,*Ms): s.M=[np.asarray(m,float) for m in Ms]; return s
     def nor(s):
         P=s.P; pad=P
@@ -127,8 +127,8 @@ def bake(items,out,W=2048,H=2048,den=520,ground=True,extra=None,q=90,only=None,v
     for it in items:
         occ=[]; nr=[]
         for p in it.parts:
-            p.F=faces(p.P.shape[0],p.P.shape[1],p.fl); a=p.P.reshape(-1,3)[p.F]; ok=(np.linalg.norm(np.cross(a[:,1]-a[:,0],a[:,2]-a[:,0]),axis=1)>1e-12); p.F=p.F[ok]
-            if p.kind!='glass': occ+=[(xf(M,p.P.reshape(-1,3)),p.F) for M in p.M]
+            p.F=faces(p.P.shape[0],p.P.shape[1],p.fl); a=p.P.reshape(-1,3)[p.F]; ok=(np.linalg.norm(np.cross(a[:,1]-a[:,0],a[:,2]-a[:,0]),axis=1)>1e-12); p.F=p.F[ok]; p.V=p.P.reshape(-1,3) if p.tri is None else p.tri[0]; p.F=p.F if p.tri is None else p.tri[1]
+            if p.kind!='glass' and p.hide: occ+=[(xf(M,p.V),p.F) for M in p.M]
         if ground: g=3.; occ.append((np.array([[-g,-.0005,-g],[g,-.0005,-g],[g,-.0005,g],[-g,-.0005,g]]),np.array([[0,2,1],[0,3,2]])))
         TT=bvh(occ); G={0:[],1:[]}
         for p in it.parts:
@@ -145,8 +145,11 @@ def bake(items,out,W=2048,H=2048,den=520,ground=True,extra=None,q=90,only=None,v
             ua,ub=(p.am[:,None]*np.ones(nw),p.bm[None]*np.ones((nu,1))) if p.uvp is None else (0,0)
             if p.uvp is not None: ua,ub=[(p.uvp[...,k]-lo[k])/sp[k] for k in (0,1)]
             s=lambda t,o,n_:(o+.5+t*(n_-1)); U=np.stack([s(ub,p.x,p.w)/W,1-s(ua,p.y,p.h)/H] if p.rot else [s(ua,p.x,p.w)/W,1-s(ub,p.y,p.h)/H],-1)
+            Nv=p.N.reshape(-1,3)
+            if p.tri is not None:      # 세모로 나눈 평면: 네모 틀 안의 자리로 텍스처를 찾음
+                t_=p.tri[2]; U=np.stack([s(t_[:,1],p.x,p.w)/W,1-s(t_[:,0],p.y,p.h)/H] if p.rot else [s(t_[:,0],p.x,p.w)/W,1-s(t_[:,1],p.y,p.h)/H],-1); Nv=np.broadcast_to(p.N[0,0],(len(t_),3))
             for M in p.M:
-                Q=xf(M,p.P.reshape(-1,3)); Nn=nrm(xf(np.block([[np.linalg.inv(M[:3,:3]).T,np.zeros((3,1))],[np.zeros((1,3)),np.ones((1,1))]]),p.N.reshape(-1,3),1)); f=p.F if np.linalg.det(M[:3,:3])>0 else p.F[:,::-1]; G[1 if p.kind=='glass' else 0].append((Q,Nn,U.reshape(-1,2),f,np.full(len(Q),KIND[p.kind],'u1')))
+                Q=xf(M,p.V); Nn=nrm(xf(np.block([[np.linalg.inv(M[:3,:3]).T,np.zeros((3,1))],[np.zeros((1,3)),np.ones((1,1))]]),Nv,1)); f=p.F if np.linalg.det(M[:3,:3])>0 else p.F[:,::-1]; G[1 if p.kind=='glass' else 0].append((Q,Nn,U.reshape(-1,2),f,np.full(len(Q),KIND[p.kind],'u1')))
         for g,nm in ((0,it.name),(1,it.name+'_g')):
             if not G[g]: continue
             o=0; X=[[],[],[],[],[]]
@@ -155,3 +158,33 @@ def bake(items,out,W=2048,H=2048,den=520,ground=True,extra=None,q=90,only=None,v
         print(f'{it.name:8s} 삼각형 {sum(len(l[3]) for g in G.values() for l in g):5d} {time.time()-t0:5.1f}초',flush=True)
     if extra: J.update(extra)
     json.dump(J,open(f'/home/claude/ch1/co/data/{out}.json','w')); Image.fromarray(img[:].round().astype('u1')).save(f'/home/claude/ch1/co/img/{out}.webp',quality=q,method=5); print(out,'모양',os.path.getsize(f'/home/claude/ch1/co/data/{out}.json')//1024,'KB 텍스처',os.path.getsize(f'/home/claude/ch1/co/img/{out}.webp')//1024,'KB · 촘촘함',round(den),'점/m'); return J
+
+# ── 판자: 테두리(구멍도) 모양대로 자른, 앞 모서리가 둥근 판. 평면은 (x, y), 앞은 +z ──
+from shapely import geometry as sg, affinity as sa
+def ringp(R,h=.05,ccw=True):      # 테두리를 고르게 나눈 점들과 바깥 방향
+    q=np.array(R.coords)[:-1]; a=np.roll(q,-1,0); area=(q[:,0]*a[:,1]-a[:,0]*q[:,1]).sum(); q=q if (area>0)==ccw else q[::-1]; o=[]
+    for p,n in zip(q,np.roll(q,-1,0)): k=max(1,int(np.ceil(np.linalg.norm(n-p)/h))); o+=[p+(n-p)*i/k for i in range(k)]
+    q=np.array(o); e=np.roll(q,-1,0)-q; e/=np.maximum(np.linalg.norm(e,axis=1,keepdims=True),1e-9); m=np.stack([e[:,1],-e[:,0]],-1); b=(m+np.roll(m,1,0))/2; return q,b/np.maximum((b**2).sum(1,keepdims=True),.35)
+def soften(p,c): return p.buffer(-c).buffer(2*c,quad_segs=3).buffer(-c) if c else p      # 귀를 둥글림(안쪽 귀도)
+def board(poly,t,r=.010,z=0.,col='#ccc',kind='wood',along='y',c=.012,h=.05,paint=None,back=False,den=1.,edge=None,wob=0.,**k):
+    import triangle as tr
+    poly=soften(poly,c); out=[]; V=[]; S=[]; H_=[]; n0=0; r=min(r,t/2)
+    for i,R in enumerate([poly.exterior,*poly.interiors]):
+        q,n=ringp(R,h if i==0 else min(h,.03),i==0); inn=q-n*r; V.append(inn); S.append(np.stack([np.arange(len(q)),(np.arange(len(q))+1)%len(q)],-1)+n0); n0+=len(q); A=np.radians([0,25,50,72,90]); off=np.r_[-r+r*np.sin(A),0.,*( [-r*.4,-r] if back else [])]; zz=np.r_[z+t/2-r+r*np.cos(A),z-t/2+(r*.8 if back else 0),*([z-t/2+r*.25,z-t/2] if back else [])]; sl=np.r_[np.sin(A),1.,*([.8,.2] if back else [])]; nz=np.r_[np.cos(A),0.,*([-.6,-1.] if back else [])]
+        q=np.concatenate([q,q[:1]]); n=np.concatenate([n,n[:1]]); P=np.stack([q[None,:,0]+n[None,:,0]*off[:,None],q[None,:,1]+n[None,:,1]*off[:,None],zz[:,None]*np.ones(len(q))],-1); o=np.stack([n[None,:,0]*sl[:,None],n[None,:,1]*sl[:,None],nz[:,None]*np.ones(len(q))],-1); e=Part(P,col,kind,(0,1),paint=edge or (lambda c:.64+grain(c,(2,30),.02)),out=o,den=den,**k); out.append(e)
+        if i: p_=sg.Polygon(R).representative_point(); H_.append((p_.x,p_.y))
+    D=dict(vertices=np.concatenate(V),segments=np.concatenate(S)); 
+    if H_: D['holes']=np.array(H_)
+    T_=tr.triangulate(D,'pY'+('q12a.02' if wob else '')); v=T_['vertices']; f=T_['triangles']; lo,hi=v.min(0),v.max(0); sp=hi-lo; nu,nw=9,9; ax=(0,1) if along=='x' else (1,0)
+    a=np.linspace(0,1,nu)[:,None]*np.ones(nw); b=np.ones(nu)[:,None]*np.linspace(0,1,nw)
+    def face(zz,s):
+        X=[None,None]; X[ax[0]]=lo[ax[0]]+a*sp[ax[0]]; X[ax[1]]=lo[ax[1]]+b*sp[ax[1]]; g=Part(np.stack([X[0],X[1],np.full(a.shape,zz)],-1),col,kind,(0,0),paint=paint or wood(1.,4),out=np.broadcast_to([0,0,float(s)],a.shape+(3,)),den=den,**k); w=v[f]; d1,d2=w[:,1]-w[:,0],w[:,2]-w[:,0]; ar=d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]; F_=np.where((ar*s>0)[:,None],f,f[:,::-1]); g.tri=(np.c_[v,np.full(len(v),zz)],F_,(v[:,list(ax)]-lo[list(ax)])/sp[list(ax)]); return g
+    return [face(z+t/2,1)]+([face(z-t/2,-1)] if back else [])+out
+def planks(poly,n,t,along='y',gap=.006,seed=0,tint=.05,z=0.,col='#ccc',**k):      # 모양을 널빤지로 나눔. 널마다 색이 조금씩 다름. n 은 널의 너비 또는 나누는 자리들
+    x0,y0,x1,y1=poly.bounds; a,b=(x0,x1) if along=='y' else (y0,y1); r=np.random.default_rng(seed); E=np.linspace(a,b,int(round((b-a)/n))+1) if np.ndim(n)==0 else np.array(n,float); out=[]
+    for i,(u,v) in enumerate(zip(E,E[1:])):
+        q=sg.box(u+gap/2*(i>0),y0-1,v-gap/2*(i<len(E)-2),y1+1) if along=='y' else sg.box(x0-1,u+gap/2*(i>0),x1+1,v-gap/2*(i<len(E)-2)); q=poly.intersection(q)
+        for g in getattr(q,'geoms',[q]):
+            if g.is_empty or g.area<2e-4 or not hasattr(g,'exterior'): continue
+            m=hexc(col)*(1+r.uniform(-tint,tint)); out+=board(g,t,z=z+r.uniform(-.002,.002),col=np.clip(m,0,255),along=along,**k)
+    return out

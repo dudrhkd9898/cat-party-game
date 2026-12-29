@@ -6,26 +6,26 @@ import { G, height, tween, E, wait, shake } from './stage.js';
 import { PLACE, MS, TOPY } from './set.js';
 import { THING, KNOWN, stars, puff, squash } from './mill.js';
 import { sfx } from './sound.js';
-import { wallTexture, windowTexture, HOLES } from './shapes.js';
+import { wallTexture, windowTexture, HOLES, onWall } from './shapes.js';
 import { fxOf } from '../nb/juice.js';
 /** 자리: 창고 가운데, 문 앞, 생선 줄, 강가, 자국, 창문 뒤 */
-export const YARD = { house: [-.55, 2.3], door: [.18, 1.02], line: [4.55, 1.35], bank: [.6, -3.2], marks: [-2.75, .75], path: [6.4, -1.9], deep: [-3.5, 3.4], stump: [5.8, -.45] };
+export const YARD = { house: [.18, 2.3], door: [.18, 1.02], line: [4.55, 1.35], bank: [.6, -3.2], marks: [-2.75, .75], path: [6.4, -1.9], deep: [-3.5, 3.4], stump: [5.8, -.45] };
 const [HX, HY] = YARD.house, FRONT = HY - .83;
 export function dressYard() {
   const { W, scene } = G, P = {}, mesh = W.mesh, put = (o, x, y, h = 0, r = 0, s = 1) => { o.position.copy(at(x, y, h)); o.rotation.y = r; o.scale.setScalar(s); scene.add(o); return o; }, solid_ = (x, y, r, more = {}) => { const b = { x, y, r, ...more }; G.blocks.push(b); return b; }; W.ground = height;
   { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); P.plat = put(mesh('Plat'), x, y, 0, .3); g.add(mesh('Mill')); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = .232; g.add(t); put(g, x, y, TOPY, 0, MS); P.millWall = solid_(x, y, 1.0, { id: 'mill' }); }
-  P.house = house(); for (const [a, b, c, d] of [[-1.35, -.85, 1.35, -.85], [1.35, -.85, 1.35, .85], [1.35, .85, -1.35, .85], [-1.35, .85, -1.35, -.85]]) solid_(HX, HY, .16, { seg: [HX + a, HY + b, HX + c, HY + d], id: 'house' });
+  P.house = house(); for (const [a, b, c, d] of [[-1.42, -.86, 1.42, -.86], [1.42, -.86, 1.42, .86], [1.42, .86, -1.42, .86], [-1.42, .86, -1.42, -.86]]) solid_(HX, HY, .16, { seg: [HX + a, HY + b, HX + c, HY + d], id: 'house' });
   put(mesh('Stump'), ...YARD.stump, height(...YARD.stump) - .01, .4); solid_(...YARD.stump, .36); put(mesh('Hive'), 4.75, 3.15, 1.62, -.3, 1.1); P.line = fishLine(); P.panels = [0, 1, 2].map(panel); P.steps = decal('#7d5a3c', gullSteps, 1.6, .8); P.prints = decal('#b98d5e', stampPrints, 1.5, .62); for (const [o, x, y, r] of [[P.steps, -2.95, 1.75, .9], [P.prints, ...YARD.marks, 0]]) { o.position.copy(at(x, y, height(x, y) + .012)); o.rotation.y = r; o.visible = false; scene.add(o); } return P;
 }
 // ───────── 창고 ─────────
 function house() {
   const { W, scene } = G, g = new THREE.Group(), part = {}, add = (k, n, x = 0, y = 0, h = 0) => { const o = typeof n === 'string' ? W.mesh(n) : n; o.position.set(x, h, -y); g.add(o); part[k] = o; return o; }; g.position.copy(at(HX, HY, 0)); scene.add(g);
-  add('base', 'HBase'); add('frame', 'HFrame'); add('left', 'HSideL'); add('right', 'HSideR'); add('back', 'HBack'); add('roof', 'HRoof'); add('front', 'Panel', -.555, -.83, .12); add('mend', 'Mend', -.555, -.83, .12); const bits = HOLES.map((h, i) => { const o = W.mesh('Bit' + i); o.position.set(-.555 + h[2], .12 + h[3], .83); o.rotation.z = h[4] * Math.PI / 180; g.add(o); return o; }), door = new THREE.Group(); door.add(W.mesh('Door')); door.position.set(.27, .11, .83); g.add(door); part.door = door;
-  const dark = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .98), new THREE.MeshBasicMaterial({ color: '#5a4238' })); dark.position.set(0, .60, -.76); g.add(dark); part.dark = dark; const win = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 1.0), new THREE.MeshLambertMaterial({ map: windowTexture(), transparent: true, alphaTest: .4 })); win.position.set(0, .59, -.875); win.rotation.y = Math.PI; g.add(win); part.win = win;
+  add('base', 'HBase'); add('frame', 'HFrame'); add('left', 'HSideL'); add('right', 'HSideR'); add('back', 'HBack'); add('roof', 'HRoof'); add('front', 'HFront', 0, -.83, .12); add('mend', 'HMend', 0, -.83, .12); const bits = HOLES.map((h, i) => { const o = W.mesh('Bit' + i); o.position.set(onWall(h), .12 + h[3], .83); o.rotation.z = h[4] * Math.PI / 180; g.add(o); return o; }), door = new THREE.Group(), leaf = [-1, 1].map((s) => { const q = W.mesh(s < 0 ? 'DoorL' : 'DoorR'); q.position.set(s * .44, .11, .83); door.add(q); return q; }); g.add(door); part.door = door;
+  const room = new THREE.BoxGeometry(2.49, 1.20, 1.38), rp = room.attributes.position; for (let i = 0; i < rp.count; i++) if (rp.getZ(i) < 0) rp.setX(i, rp.getX(i) * .80); const dark = new THREE.Mesh(room, new THREE.MeshBasicMaterial({ color: '#4b3329', side: THREE.BackSide })); dark.position.set(0, .71, .095);      /* 어두운 방 안 */ g.add(dark); part.dark = dark; { const s = letters('창고', .86, .32); s.position.set(0, 1.434, 1.0545); part.frame.add(s); } const win = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 1.0), new THREE.MeshLambertMaterial({ map: windowTexture(), transparent: true, alphaTest: .4 })); win.position.set(0, .59, -.875); win.rotation.y = Math.PI; g.add(win); part.win = win;
   const o = { g, part, bits, door, open: 0, tag: null,
     /** step: 0 주춧돌만, 1 다 지음(문 자리는 비어 있음). hole = 뚫린 구멍의 조각들이 있는지 [여섯] 또는 null, door = 문이 있는지 */
     set({ step = 0, hole = null, door: d = false, open = 0 } = {}) { const b = step > 0; for (const k of ['frame', 'left', 'right', 'back', 'roof', 'dark', 'win']) part[k].visible = b; part.front.visible = b && !hole; part.mend.visible = b && !!hole; bits.forEach((q, i) => { q.visible = b && !!hole && !!hole[i]; }); door.visible = b && d; o.swing(open); },
-    swing(u) { o.open = u; door.rotation.y = -u * 1.9; }, spot: (i) => [HX - .555 + HOLES[i][2], FRONT, .12 + HOLES[i][3]] }; o.set(); return o;
+    swing(u) { o.open = u; leaf[0].rotation.y = -u * 1.9; leaf[1].rotation.y = u * 1.9; }, spot: (i) => [HX + onWall(HOLES[i]), FRONT, .12 + HOLES[i][3]] }; o.set(); return o;
 }
 /** 뚝딱뚝딱 창고가 솟아오름 */
 export async function raise(P, crew) {
@@ -38,6 +38,8 @@ export async function blow(P) { const H = P.house, D = [[-1.6, -1.3], [-.6, -1.9
 export async function plug(P, i, now) { const o = P.house.bits[i]; o.visible = true; if (now) return; const z = .83, [x, y, h] = P.house.spot(i); await tween(.3, (u) => { o.position.z = z + .8 * (1 - E.in(u)); o.scale.setScalar(1 + .25 * (1 - u)); }); o.position.z = z; o.scale.setScalar(1); sfx('hammer-hit'); shake(.5); stars(x, y - .05, h, 9); }
 /** 벽 셋: 모양 그림이 그려진 판. 마당에 나란히 서 있다가 창고가 됨 */
 function panel(i) { const g = new THREE.Group(), t = wallTexture(i), q = new THREE.Mesh(new THREE.PlaneGeometry(1.36, .887), new THREE.MeshLambertMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); g.add(G.W.mesh('Panel')); q.position.set(0, .46, .037); g.add(q); g.userData.paint = t.userData.paint; g.visible = false; g.scale.setScalar(.92); g.position.copy(at(-2.35 + i * 1.5, .62 - (i === 1 ? .12 : 0), 0)); g.rotation.set(-.16, (1 - i) * .16, 0, 'YXZ'); G.scene.add(g); g.userData.p0 = g.position.clone(); return g; }
+/** 간판에 쓰는 글자 */
+function letters(t, w, h) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = Math.round(512 * h / w); const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; const draw = () => { g.clearRect(0, 0, c.width, c.height); g.font = `${c.height * .84}px Jua, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#6b4226'; g.fillText(t, c.width / 2, c.height * .54); T.needsUpdate = true; }; draw(); document.fonts.load('40px Jua', t).then(draw).catch(() => {}); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: T, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.receiveShadow = true; return m; }
 // ───────── 생선 줄 ─────────
 function fishLine() {
   const [x, y] = YARD.line, g = new THREE.Group(), m = G.W.M.prop, fish = []; for (const s of [-1, 1]) { const p = new THREE.Mesh(tinted(new THREE.CylinderGeometry(.035, .045, 1.12, 10), '#a8744f'), m); p.position.set(s * .95, .56, 0); p.castShadow = true; g.add(p); G.blocks.push({ x: x + s * .95, y, r: .10 }); } const sag = (u) => 1.02 - .13 * (1 - u * u), pts = Array.from({ length: 15 }, (_, i) => { const u = i / 7 - 1; return new THREE.Vector3(u * .95, sag(u), 0); }), rope = new THREE.Mesh(tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, .012, 6), '#e3c793'), m); g.add(rope);

@@ -39,7 +39,7 @@ export const BEACH = { data: 'beach', packs: ['have', 'new', 'more'], TREES, PAL
 /** 땅·나무·풀·바위·하늘이 놓인 층(그래픽 ‘높음’이 따로 그림) */
 export const LAND = 1;
 export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } = {}) {
-  const info = await load(place.data), { TREES, PALMS, BUSH, ROCK, TUFT } = { ...info.plant, ...place }, G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); U.uFog.value.set(place.fog);
+  const info = await load(place.data), { TREES, PALMS, BUSH, ROCK, TUFT } = { ...info.plant, ...place }, G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); const FN = {}; { const L = [...(place.packs.includes('two') ? ['fine_tool'] : []), ...(place.fine || [])]; if (L.length) { const { loadFine } = await import('./fine.js'); for (const F of await Promise.all(L.map((n) => loadFine(n)))) for (const n in F.G) FN[n] = F; } }      /* 또렷하게 빚은 것이 있으면 그것을 씀 */ U.uFog.value.set(place.fog);
   const [shoreT, walkT] = await Promise.all([png(info.shore), png(info.walk)]), W = pixels(walkT), [x0, x1, y0, y1] = info.box;
   const M = { prop: clay('prop'), leaf: clay('leaf'), rock: clay('rock'), sand: clay('sand') };
   // 땅 높이
@@ -47,7 +47,7 @@ export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } =
   const hAt = (x, y) => { const fx = Math.min(hw - 1.001, Math.max(0, (x - x0) / .1 - .5)), fy = Math.min(hh - 1.001, Math.max(0, (y - y0) / .1 - .5)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, q = (a, b) => HA[b * hw + a]; return ((q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v) / 1000; };
   /** 막힌 곳까지 거리(m, 음수 = 막힌 곳) */
   const free = (x, y) => { const fx = Math.min(W.w - 1.001, Math.max(0, (x - x0) / (x1 - x0) * W.w - .5)), fy = Math.min(W.h - 1.001, Math.max(0, (y1 - y) / (y1 - y0) * W.h - .5)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, q = (a, b) => W.o[b * W.w + a]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
-  const mesh = (n, k = 'prop', cast = true) => { const m = new THREE.Mesh(G[n], typeof k === 'string' ? M[k] : k); m.castShadow = cast; m.receiveShadow = true; m.name = n; return m; };
+  const mesh = (n, k = 'prop', cast = true) => { const f = FN[n], m = new THREE.Mesh(f ? f.G[n] : G[n], typeof k !== 'string' ? k : f ? f.mix(false) : M[k]); m.castShadow = cast; m.receiveShadow = true; m.name = n; return m; };
   for (const m of [G.Land_sand && mesh('Land_sand', 'sand', false), mesh('Land_rock', 'rock'), mesh('Land_cap', 'sand')].filter(Boolean)) { m.layers.set(LAND); scene.add(m); }
   const grass = [], plant = (list, kind, cast = true, keep) => { const by = {}; for (const q of list) (by[q[0] + '|' + Math.floor((q[1] + 13) / 6.5)] ??= []).push(q); const o = new THREE.Object3D(); for (const key in by) { const L = by[key], n = key.split('|')[0], im = new THREE.InstancedMesh(G[n], M[kind], L.length); L.forEach(([, x, y, s = 1, r = x * 7.3 + y * 3.1], i) => { o.position.copy(at(x, y, hAt(x, y) - .03)); o.rotation.set(0, r, 0); o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.all = L.length; keep?.push(im); im.layers.set(LAND); scene.add(im); } };
   plant(TREES, 'leaf'); plant(PALMS, 'leaf'); plant(BUSH, 'leaf'); plant(ROCK, 'prop'); plant(TUFT, 'leaf', false, grass);

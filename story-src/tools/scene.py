@@ -1,7 +1,7 @@
 # 장면을 TV 로 틀어 놓고 시간마다 찍음(글자째). scene.py 챕터 장면 초,초,초 [더 부를 식] → shots/scene_챕터_장면.jpg
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 from PIL import Image
-CH=int(sys.argv[1]); step=sys.argv[2]; T=[float(v) for v in sys.argv[3].split(',')]; more=sys.argv[4] if len(sys.argv)>4 else ''; I=[]
+CH=int(sys.argv[1]); step=sys.argv[2]; T=[float(v) for v in sys.argv[3].split(',')]; more=sys.argv[4] if len(sys.argv)>4 and sys.argv[4]!='pad' else ''; I=[]
 with sync_playwright() as p:
     c=Class(p,'C'+str(int(time.time())%1000000),tv=(1200,720),pads=((800,1165),),step=step,ch=CH)
     for k in (0,1):
@@ -12,7 +12,7 @@ with sync_playwright() as p:
     for s in T:
         while time.time()-t0<s: t.wait_for_timeout(30)
         if more: t.evaluate("async(m)=>{ const S=await import('./js/stage.js'); await (new Function('S','G','A','return (async()=>{'+m+'})()'))(S,__t.G,(await import('./js/tale.js')).A); }",more)
-        t.evaluate("__t.G.blind=false; for(let i=0;i<2;i++) __t.frame(1/60)"); t.screenshot(path='/tmp/sc.png'); I.append(Image.open('/tmp/sc.png').convert('RGB')); I[-1].save(f'/tmp/scene_{CH}_{step}_{len(I)-1}.png'); t.evaluate("__t.G.blind=true"); print(s,round(time.time()-t0,1),flush=True)
+        t.evaluate("__t.G.blind=false; for(let i=0;i<2;i++) __t.frame(1/60)"); t.screenshot(path='/tmp/sc.png'); I.append(Image.open('/tmp/sc.png').convert('RGB')); I[-1].save(f'/tmp/scene_{CH}_{step}_{len(I)-1}.png'); ('pad' in sys.argv) and g.evaluate("__t.G.blind=false; __t.frame(1/60)"); ('pad' in sys.argv) and g.screenshot(path=f'/tmp/pad_{CH}_{step}_{len(I)-1}.png'); t.evaluate("__t.G.blind=true"); print(s,round(time.time()-t0,1),flush=True)
     c.close()
 n=min(3,len(I)); w,h=I[0].size; k=.62; W=Image.new('RGB',(int(w*k)*n,int(h*k)*((len(I)+n-1)//n)))
 for i,m in enumerate(I): W.paste(m.resize((int(w*k),int(h*k)),1),(i%n*int(w*k),i//n*int(h*k)))
