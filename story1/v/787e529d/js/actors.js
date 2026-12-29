@@ -36,7 +36,7 @@ export function badge(cat, slot, scene, big) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, fog: false, transparent: true })); s.scale.setScalar(big ? .24 : .17); s.renderOrder = 20; scene.add(s); cat.slot = slot; cat.mark = s;
   // 풍선: 늦은 고양이가 친구들에게 날아올 때만 보임
   const b = new THREE.Group(), o = new THREE.Mesh(tinted(new THREE.SphereGeometry(.17, 24, 18), SHAPE[slot].c), clay('prop')), r = new THREE.Mesh(tinted(new THREE.CylinderGeometry(.004, .004, .34, 5), '#ffffff'), clay('prop')); o.position.y = .98; o.scale.y = 1.15; r.position.y = .64; b.add(o, r); b.visible = false; cat.g.add(b); cat.balloon = b;
-  const old = cat.tick.bind(cat); cat.tick = (dt, q) => { old(dt, q); s.visible = cat.g.visible; s.position.copy(cat.g.position); s.scale.setScalar(Math.min(big ? .25 : .19, Math.max(.11, view.w * (big ? .037 : .031)))); s.position.y += (cat.held ? 1.08 : cat.tilt < -1 ? .52 : .56 + s.scale.x * .62) + (cat.fly ? .7 : 0); b.visible = !!cat.fly; }; return cat;
+  const old = cat.tick.bind(cat); cat.tick = (dt, q) => { old(dt, q); s.visible = cat.g.visible && !document.body.classList.contains('shop_'); s.position.copy(cat.g.position); s.scale.setScalar(Math.min(big ? .25 : .19, Math.max(.11, view.w * (big ? .037 : .031)))); s.position.y += (cat.held ? 1.08 : cat.tilt < -1 ? .52 : .56 + s.scale.x * .62) + (cat.fly ? .7 : 0); b.visible = !!cat.fly; }; return cat;
 }
 /** 섬지기: 마눌 고양이 + 망토·안경·지팡이(사용자 그림) */
 export function dressGuard(cat, G) {
@@ -48,7 +48,7 @@ export function dressGuard(cat, G) {
   return cat;
 }
 /** 망토와 안경을 맞춘 자세(숨쉬는 자세)에서 뼈의 자리 */
-export const IDLE = {"spine_03": [0.9995, -0.0, -0.0301, 0, 0.0006, 0.9998, 0.0196, 0, 0.0301, -0.0196, 0.9994, 0, 0.0001, 0.5229, 0.0025, 1], "Head": [0.9963, -0.002, -0.086, 0, 0.0007, 0.9999, -0.0151, 0, 0.086, 0.015, 0.9962, 0, 0.0001, 0.7376, 0.005, 1]};
+export const IDLE = {"neck_01": [0.9983, 0.0003, -0.057, 0, 0.0002, 0.9999, 0.0104, 0, 0.057, -0.0104, 0.9982, 0, 0.0002, 0.6422, 0.0067, 1], "spine_03": [0.9995, -0.0, -0.0301, 0, 0.0006, 0.9998, 0.0196, 0, 0.0301, -0.0196, 0.9994, 0, 0.0001, 0.5229, 0.0025, 1], "Head": [0.9963, -0.002, -0.086, 0, 0.0007, 0.9999, -0.0151, 0, 0.086, 0.015, 0.9962, 0, 0.0001, 0.7376, 0.005, 1]};
 
 /** 닭: 맷돌에서 나온 친구. 걷고, 콕콕 쪼고, 폴짝 뜀. host 를 주면 그 물건(뗏목 돛대 등) 위에 올라탐 */
 export class Hen {
