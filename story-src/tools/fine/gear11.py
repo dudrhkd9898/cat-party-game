@@ -1,7 +1,7 @@
 # 밤의 다리 골짜기의 물건(받은 그림 25, 2026-12-30): 층진 밤나무 셋, 돌등(켜짐·꺼짐), 널빤지와 널빤지 더미, 밧줄 묶음, 빛나는 버섯, 말뚝. 앞 = +z. python3 gear11.py [이름,이름] → fine_night
 from gear9 import *
 from nature import Pine
-STN=['#8d899b','#817d90','#9a96a8']
+STN=['#aca5ae','#9e97a2','#b8b1b9']
 def pyr(w0,w1,y0,y1,r,col,n=3,**k):      # 위로 갈수록 좁은 네모 기둥
     ys=np.linspace(y0,y1,n); L=[]; 
     for i,y in enumerate(ys): t=(y-y0)/(y1-y0); w=w0+(w1-w0)*t; L.append((y,w))
@@ -19,7 +19,7 @@ def LanS():
     I=Item('LanS'); c=STN; I.add(pyr(.385,.350,-.03,.155,.030,c[1]),pyr(.262,.198,.145,.560,.026,c[0],4),pyr(.300,.300,.545,.640,.022,c[2]))
     for sx in (-1,1):
         for sz in (-1,1): I.add(box((sx*.108,.735,sz*.108),(.030,.215,.030),.007,c[0],'clay',ax=1,paint=rockp))
-    I.add(*[box((0,yy,0),(.246,.026,.246),.008,c[0],'clay',paint=rockp) for yy in (.638,.842)],roof(.200,.862,.135,'#7d7f96'),ell((0,1.032,0),(.052,.050,.052),'#85879c','clay',9,14)); return I
+    I.add(*[box((0,yy,0),(.246,.026,.246),.008,c[0],'clay',paint=rockp) for yy in (.638,.842)],roof(.200,.862,.135,'#9b9cb0'),ell((0,1.032,0),(.052,.050,.052),'#a3a4b6','clay',9,14)); return I
 def glowbox(name,lit):      # 돌등의 창
     I=Item(name); f=(lambda c:(lambda e:np.stack([255-4*e,238-52*e,186-96*e],-1))(np.clip(1.25*np.hypot(c.P[...,1]-.735+.02,np.minimum(np.abs(c.P[...,0]),np.abs(c.P[...,2])))/.13-.12,0,1))) if lit else (lambda c:np.stack([70-18*c.b,66-18*c.b,92-22*c.b],-1)); I.add(box((0,.738,0),(.196,.186,.196),.006,'#ffe9b0' if lit else '#4a4760','lamp' if lit else 'clay',ax=1,ao=0 if lit else 1,paint=f)); return I
 WDK=['#a37455','#96694c','#ad7d5d','#9c6e50']
@@ -37,10 +37,10 @@ def Coil(name,seed=0,R=.185,r=.036,turns=3.6):
 def Mush(name,col,L):      # 빛나는 버섯 무리: [(x, z, 크기)]
     I=Item(name); c=hexc(col)
     for x,z,s in L:
-        capf=lambda q_,s=s:np.clip(c+(255-c)*np.clip(.30+.62*np.exp(-((q_.P[...,1]-.150*s)/(.052*s))**2)+.10*q_.N[...,1],0,.92)[...,None],0,255)
-        I.add(lathe([(0,.108*s),(.030*s,.104*s),(.066*s,.098*s),(.078*s,.106*s),(.079*s,.122*s),(.070*s,.152*s),(.050*s,.176*s),(.024*s,.189*s),(0,.192*s)],(x,0,z),16,col,'lamp',paint=capf),lathe([(.030*s,-.01),(.027*s,.02*s),(.021*s,.06*s),(.024*s,.112*s)],(x,0,z),10,col,'lamp',paint=lambda q_:np.clip(c+(255-c)*.62*np.ones(q_.a.shape)[...,None]*(1-.0*q_.a[...,None])-28*(1-np.clip(q_.P[...,1]/.06,0,1))[...,None],0,255)))
+        capf=lambda q_,s=s:np.clip(c+(255-c)*np.clip(.02+.42*np.exp(-((q_.P[...,1]-.140*s)/(.040*s))**2)+.05*q_.N[...,1],0,.5)[...,None],0,255)
+        I.add(lathe([(0,.108*s),(.030*s,.104*s),(.066*s,.098*s),(.078*s,.106*s),(.079*s,.122*s),(.070*s,.152*s),(.050*s,.176*s),(.024*s,.189*s),(0,.192*s)],(x,0,z),16,col,'lamp',paint=capf),lathe([(.030*s,-.01),(.027*s,.02*s),(.021*s,.06*s),(.024*s,.112*s)],(x,0,z),10,col,'lamp',paint=lambda q_:np.clip(c+(255-c)*.30*np.ones(q_.a.shape)[...,None]-28*(1-np.clip(q_.P[...,1]/.06,0,1))[...,None],0,255)))
     return I
 def StakeB(): I=Item('StakeB'); I.add(lathe([(0,-.05),(.050,-.05),(.050,.10),(.047,.52),(.042,.565),(.020,.585),(0,.587)],nr=13,col='#94694c',kind='wood',paint=lambda c:.60+grain(c,(3,50),.035)),*wraps(.40,.047)); return I
-NIGHT=[lambda:Pine('PineD1','#4f8089',1,1.42,.43,3,8),lambda:Pine('PineD2','#7c9c74',4,1.40,.44,3,8),lambda:Pine('PineD3','#467a74',8,1.55,.45,3,8),lambda:Pine('PineD4','#5d8f96',12,1.12,.36,3,7),LanS,lambda:glowbox('LanG',1),lambda:glowbox('LanU',0),PlkS,lambda:Coil('Coil1',0),lambda:Coil('Coil2',2),lambda:Mush('MushY','#ffdf95',[(0,0,1.25),(.13,.05,.72)]),lambda:Mush('MushM','#8ff0dc',[(0,0,1.),(-.10,.06,.62)]),lambda:Mush('MushV','#e0b4f4',[(0,0,1.05)]),StakeB]
+NIGHT=[lambda:Pine('PineD1','#4f8089',1,1.42,.43,3,8),lambda:Pine('PineD2','#7c9c74',4,1.40,.44,3,8),lambda:Pine('PineD3','#467a74',8,1.55,.45,3,8),lambda:Pine('PineD4','#5d8f96',12,1.12,.36,3,7),LanS,lambda:glowbox('LanG',1),lambda:glowbox('LanU',0),PlkS,lambda:Coil('Coil1',0),lambda:Coil('Coil2',2),lambda:Mush('MushY','#f7cf74',[(0,0,1.25),(.13,.05,.72)]),lambda:Mush('MushM','#6fdcc6',[(0,0,1.),(-.10,.06,.62)]),lambda:Mush('MushV','#cf9aea',[(0,0,1.05)]),StakeB]
 if __name__=='__main__':
     A=[f() for f in NIGHT]; W_=sys.argv[1].split(',') if len(sys.argv)>1 else None; bake([i for i in A if not W_ or i.name in W_],'fine_night' if not W_ else 'fine_test',2048,1024,den=300)

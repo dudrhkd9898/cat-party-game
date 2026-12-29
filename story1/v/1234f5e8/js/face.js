@@ -1,5 +1,5 @@
 // 고양이 얼굴 벽(10~12챕터): 벽의 커다란 얼굴, 시계탑, 등불 책방
-import { prop, solid, mesh, G, THREE, sheet, group, signpost, slab } from './tale.js';
+import { prop, solid, mesh, G, THREE, sheet, group, signpost, slab, blob } from './tale.js';
 import { tinted, clay } from './look.js';
 export const SPOT = [-.6, 2.45];
 /** 바위에 새겨진 얼굴: 눈꺼풀이 돌아 올라가며 노란 눈이 드러남. eyes(열린 만큼 0~1) */
@@ -9,9 +9,9 @@ export function wallFace(P) {
   { const [x, y] = G.W.info.door, a = prop('ArchD', x, y + .06); a.position.y = 0; } for (const [x, y] of [[-1.54, -3.02], [1.74, -3.02]]) { prop('GateP', x, y, { r: x * .1 }); solid(x, y, .2); prop('GateB', x, y - .62, { h: -.42, r: x * .2 }); }
   P.face = { v: 0, eyes(v) { P.face.v = v; for (const e of L) { e.o.rotation.x = -v * .98; e.b.material.color.copy(dark).lerp(lit, Math.min(1, v * 2.4)); } } }; P.face.eyes(0); return P.face;
 }
-/** 시계탑. P.clock(시, 분) 으로 바늘을 돌림(시는 4.5 처럼) */
-export function tower(P, SPOT = [-2.5, 2.3]) {
-  const [x, y] = SPOT, t = P.tower = prop('Tower', x, y, { s: 1.45 }); solid(x, y, .95); const d = sheet(.74, 1, (g, w) => { g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(w / 2, w / 2, w * .48, 0, 7); g.fill(); g.fillStyle = '#5a3624'; g.font = '64px Jua, sans-serif'; for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; g.fillText(i, w / 2 + Math.sin(a) * w * .37, w / 2 - Math.cos(a) * w * .37 + 4); } }, { two: false }); d.position.set(0, 1.42, .566); t.add(d); const hand = (l, w, c, z) => { const o = new THREE.Group(), m = slab(c, w, l, .02); m.position.y = -.03; o.add(m); o.position.set(0, 1.42, z); t.add(o); return o; }, H = hand(.20, .045, '#5a3624', .575), M = hand(.30, .032, '#e0605a', .60); P.clock = (h, m) => { H.rotation.z = -h * Math.PI / 6; M.rotation.z = -m * Math.PI / 30; }; P.clock(12, 0); return t;
+/** 멈춘 시계탑(받은 그림 18). 점 열두 개 안쪽에 숫자를 써넣음. P.clock(시, 분) 으로 바늘을 돌림(시는 4.5 처럼) */
+export function tower(P, SPOT = [-3.15, 1.62]) {
+  const [x, y] = SPOT, t = P.tower = prop('TowerC', x, y, { r: .06 }), C = [.085, 1.70, .912]; solid(x, y, .95); const d = sheet(1.0, 1, (g, w) => { g.fillStyle = '#5a3f36'; g.font = `${w * .135}px Jua, sans-serif`; for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; g.fillText(i, w / 2 + Math.sin(a) * w * .345, w / 2 - Math.cos(a) * w * .345 + w * .008); } }, { two: false }); d.position.set(...C); t.add(d); const hand = (n, z) => { const o = mesh(n); o.position.set(C[0], C[1], C[2] + z); t.add(o); return o; }, H = hand('HandH', .022), M = hand('HandM', .052), pin = blob('#e2b860', .034); pin.position.set(C[0], C[1], C[2] + .078); t.add(pin); P.clock = (h, m) => { H.rotation.z = -h * Math.PI / 6; M.rotation.z = -m * Math.PI / 30; }; P.clock(12, 0); return t;
 }
 const HL = {}, halo = (c) => HL[c] ||= (() => { const q = document.createElement('canvas'), z = q.getContext('2d') ; q.width = q.height = 128; const g = z.createRadialGradient(64, 64, 16, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.45, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)'); z.fillStyle = g; z.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(q); return new THREE.SpriteMaterial({ map: t, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); })();
 const LC = { 빨: '#ef6f68', 노: '#ffc83d', 파: '#5a9fe0', 초: '#6fbf6a', 보: '#a98ad0' };

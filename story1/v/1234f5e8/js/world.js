@@ -39,7 +39,7 @@ export const BEACH = { data: 'beach', packs: ['have', 'new', 'more'], TREES, PAL
 /** 땅·나무·풀·바위·하늘이 놓인 층(그래픽 ‘높음’이 따로 그림) */
 export const LAND = 1;
 export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } = {}) {
-  const info = await load(place.data), { TREES, PALMS, BUSH, ROCK, TUFT } = { ...info.plant, ...place }, G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); const FN = {}; { const L = [...(place.packs.includes('two') ? ['fine_tool'] : []), ...(place.fine || [])]; if (L.length) { const { loadFine } = await import('./fine.js'); for (const F of await Promise.all(L.map((n) => loadFine(n)))) for (const n in F.G) FN[n] = F; } }      /* 또렷하게 빚은 것이 있으면 그것을 씀 */ U.uFog.value.set(place.fog);
+  const info = await load(place.data), { TREES, PALMS, BUSH, ROCK, TUFT } = { ...info.plant, ...place }, G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); const FN = {}; { const L = [...(place.packs.includes('two') ? ['fine_tool'] : []), ...(place.thing === false ? [] : ['fine_thing']), ...(place.fine || [])]; if (L.length) { const { loadFine } = await import('./fine.js'); for (const F of await Promise.all(L.map((n) => loadFine(n)))) for (const n in F.G) FN[n] = F; } }      /* 또렷하게 빚은 것이 있으면 그것을 씀 */ U.uFog.value.set(place.fog);
   const [shoreT, walkT] = await Promise.all([png(info.shore), png(info.walk)]), W = pixels(walkT), [x0, x1, y0, y1] = info.box;
   const M = { prop: clay('prop'), leaf: clay('leaf'), rock: clay('rock', info.strata ? { strata: info.strata } : {}), sand: clay('sand') };
   // 땅 높이

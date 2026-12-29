@@ -10,7 +10,7 @@ vec3 strata(vec3 p, vec3 n, vec3 c){ float z = p.y + .10 * sin(p.x * .8 + p.z * 
   c *= 1.0 + side * (stH(i * 1.7 + 20.0) * .12 - .06); return mix(c, c * vec3(1.36, 1.30, 1.27) + .02, band * side * .62); }`;
 /** 받은 그림의 바위: 두께가 다른 색 띠 넷이 되풀이됨 */
 const STRATA2 = `
-uniform vec3 uBand[4]; uniform vec4 uBandH; float stH(float i){ return fract(sin(i * 91.7) * 4375.5); }
+uniform vec3 uBand[4], uMistC; uniform vec4 uBandH; uniform vec2 uMist; float stH(float i){ return fract(sin(i * 91.7) * 4375.5); }
 vec3 strata(vec3 p, vec3 n, vec3 c){ float z = p.y + .075 * sin(p.x * .85 + p.z * .6) + .045 * sin(p.x * 2.3 - p.z * 1.5 + 1.7) + .012 * sin(p.x * 7.1 + p.z * 5.3), H = uBandH.w, i = floor(z / H), f = z - i * H, w = max(fwidth(z), .006), side = 1.0 - smoothstep(.70, .94, n.y);
   vec3 b = mix(uBand[0], uBand[1], smoothstep(uBandH.x - w, uBandH.x + w, f)); b = mix(b, uBand[2], smoothstep(uBandH.y - w, uBandH.y + w, f)); b = mix(b, uBand[3], smoothstep(uBandH.z - w, uBandH.z + w, f)); b = mix(b, uBand[0], smoothstep(H - w, H + w, f)); return c * mix(vec3(1.0), b, side) * (1.0 + side * (stH(i * 1.7 + floor(f * 9.0)) * .05 - .025)); }`;
 /** kind: prop 소품 · leaf 바람에 흔들리는 잎 · rock 지층 줄 바위 · sand 땅(테두리 빛 없음) */
@@ -18,7 +18,7 @@ export function clay(kind = 'prop', o = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.double ? THREE.DoubleSide : THREE.FrontSide }); if (o.opacity != null) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; }
   m.userData.tint = { value: C(o.tint || '#ffffff') }; m.userData.glow = { value: o.glow || 0 };
   m.onBeforeCompile = (s) => {
-    if (o.strata) { const q = o.strata, b = C(q.base), h = q.h; s.uniforms.uBand = { value: q.c.map((k) => { const e = C(k); return new THREE.Vector3(e.r / b.r, e.g / b.g, e.b / b.b); }) }; s.uniforms.uBandH = { value: new THREE.Vector4(h[0], h[0] + h[1], h[0] + h[1] + h[2], h[0] + h[1] + h[2] + h[3]) }; }
+    if (o.strata) { const q = o.strata, b = C(q.base), h = q.h; s.uniforms.uBand = { value: q.c.map((k) => { const e = C(k); return new THREE.Vector3(e.r / b.r, e.g / b.g, e.b / b.b); }) }; s.uniforms.uBandH = { value: new THREE.Vector4(h[0], h[0] + h[1], h[0] + h[1] + h[2], h[0] + h[1] + h[2] + h[3]) }; const w = q.mist || [-98, -99, '#000000']; s.uniforms.uMist = { value: new THREE.Vector2(w[1], w[0]) }; s.uniforms.uMistC = { value: C(w[2]) }; }
     Object.assign(s.uniforms, U, { uTint: m.userData.tint, uGlow: m.userData.glow, uAoK: { value: o.ao ?? { leaf: .55, sand: .9 }[kind] ?? 1 } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn; uniform float uT;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>${kind === 'leaf' ? `\n{ vec3 o0 = vec3(0.0);\n#ifdef USE_INSTANCING\no0 = instanceMatrix[3].xyz;\n#endif\n o0 += modelMatrix[3].xyz; float h = max(position.y, 0.0); transformed.x += sin(uT * 1.3 + o0.x * 1.7 + o0.z) * .022 * h * h; transformed.z += sin(uT * 1.1 + o0.x + o0.z * 1.9) * .014 * h * h; }` : ''}`)
@@ -27,7 +27,7 @@ export function clay(kind = 'prop', o = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\ncAO = vColor.a; diffuseColor.a = opacity; diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0)) * uTint;${kind === 'rock' ? '\ndiffuseColor.rgb = strata(vWp, normalize(vWn), diffuseColor.rgb);' : ''}`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + uWrap ) / ( 1.0 + uWrap ) );'))
       .replace('#include <aomap_fragment>', `{ float a = mix(1.0, clamp(cAO, 0.0, 1.0), uAoK); reflectedLight.indirectDiffuse *= mix(uAo, vec3(1.0), a); reflectedLight.directDiffuse *= mix(.66, 1.0, a); }`)
-      .replace('#include <opaque_fragment>', `${kind === 'sand' ? '' : `{ float fr = pow(1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, max(outgoingLight, diffuseColor.rgb * .55 + uRimC * .5), fr * uRim * (.35 + .65 * smoothstep(-.3, .7, vWn.y))); }\n`}outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25 + .12, uGlow); { float fd = smoothstep(uFogR.x, uFogR.y, distance(vWp.xz, uFoc.xz)); outgoingLight = mix(outgoingLight, uFog, fd); }\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${kind === 'sand' ? '' : `{ float fr = pow(1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, max(outgoingLight, diffuseColor.rgb * .55 + uRimC * .5), fr * uRim * (.35 + .65 * smoothstep(-.3, .7, vWn.y))); }\n`}outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25 + .12, uGlow); { float fd = smoothstep(uFogR.x, uFogR.y, distance(vWp.xz, uFoc.xz)); outgoingLight = mix(outgoingLight, uFog, fd); }${kind === 'rock' && o.strata ? ' outgoingLight = mix(uMistC, outgoingLight, smoothstep(uMist.x, uMist.y, vWp.y));' : ''}\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `clay-${kind}${o.strata ? '2' : ''}`; return m;
 }
