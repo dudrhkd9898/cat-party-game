@@ -11,12 +11,18 @@ let DEV = '', seq = 0, last = 0, db = null; const MINE = () => 'nb-vault-dev-' +
 
 // ───────── 모은 것 ─────────
 /** kids 아이들, prog 어디까지 했는지, notes 푼 기록, sets 선생님이 정한 것 */
-export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, gone: new Set(), n: 0 };
+export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, tent: {}, alias: {}, gone: new Set(), n: 0 };
+/** 두 별명을 합쳤으면 남긴 쪽의 이름표 */
+export const canon = (id) => { let n = 0; while (V.alias[id] && n++ < 9) id = V.alias[id]; return id; };
 const later = (o, k, t, v) => { if (!(k in o) || t >= o[k].t) o[k] = { t, v }; };
 const DO = {
   kid: (e, t) => { const k = V.kids[e.id] ??= { id: e.id, f: {}, t0: t }; k.t0 = Math.min(k.t0, t); for (const n of ['nick', 'pin', 'cat']) if (e[n] != null) { later(k.f, n, t, e[n]); k[n] = k.f[n].v; } },
-  in: (e, t) => { const k = V.kids[e.id]; if (k) k.seen = Math.max(k.seen || 0, t); },
+  in: (e, t) => { const k = V.kids[canon(e.id)]; if (k) k.seen = Math.max(k.seen || 0, t); },
   bye: (e) => { V.gone.add(e.id); },
+  /** 같은 아이의 두 별명 합치기: id 의 모든 것을 to 로. 앞서 온 일은 여기서 옮기고, 뒤에 오는 일은 canon 이 옮김 */
+  join: (e) => { const a = canon(e.id), b = canon(e.to); if (a === b) return; V.alias[a] = b; V.gone.add(a); const mv = (o, f) => { const p = o[a]; if (p) { o[b] ??= Array.isArray(p) ? [] : {}; f(o[b], p); delete o[a]; } }; mv(V.coins, (x, y) => { for (const u in y) if (!(u in x) || y[u][1] < x[u][1]) x[u] = y[u]; }); mv(V.own, (x, y) => { for (const w in y) x[w] = Math.min(x[w] || Infinity, y[w]); }); mv(V.notes, (x, y) => { x.push(...y); }); for (const o of [V.wear, V.tent]) mv(o, (x, y) => { for (const s in y) later(x, s, y[s].t, y[s].v); }); mv(V.words, (x, y) => { for (const w in y) { const q = x[w]; if (!q) x[w] = y[w]; else { q.n += y[w].n; q.ink ??= y[w].ink; q.t = Math.max(q.t, y[w].t); } } }); const p = V.prog['solo:' + a]; if (p) { const q = V.prog['solo:' + b] ??= {}; for (const c in p) if (!q[c] || p[c].far > q[c].far) q[c] = p[c]; delete V.prog['solo:' + a]; } if (V.kids[a] && V.kids[b]) V.kids[b].seen = Math.max(V.kids[b].seen || 0, V.kids[a].seen || 0); },
+  /** 텐트 안의 가구 자리: v = {x, y, r} 또는 null(넣어 둠) */
+  tent: (e, t) => { later(V.tent[e.k] ??= {}, e.w, t, e.v); },
   at: (e, t) => { const put = (o) => { const c = o[e.ch] ??= { t: 0, far: -1, far_s: '', i: 0, s: '', done: 0 }; if (t >= c.t) { c.t = t; c.i = e.i; c.s = e.s; } if (e.i > c.far) { c.far = e.i; c.far_s = e.s; } c.all = e.all; if (e.done) c.done = Math.max(c.done, t); }; if (!e.solo) put(V.prog['반'] ??= {}); for (const k of e.who || []) put(V.prog[(e.solo ? 'solo:' : '') + k] ??= {}); },
   note: (e, t) => { (V.notes[e.k] ??= []).push({ ...e, t }); },
   coin: (e, t) => { const m = V.coins[e.k] ??= {}; if (!(e.u in m) || t < m[e.u][1]) m[e.u] = [e.v, t]; },
@@ -25,7 +31,7 @@ const DO = {
   word: (e, t) => { const w = (V.words[e.k] ??= {})[e.w] ??= { n: 0, t, ink: null }; w.n++; if (e.ink && t >= w.t) w.ink = e.ink; w.t = Math.max(w.t, t); },
   set: (e, t) => { later(V.sets, e.s, t, e.v); },
 };
-const apply = (E) => { DO[E[2]]?.(E[3], E[1]); V.n++; last = Math.max(last, Math.min(E[1], now() + 864e5)); };
+const apply = (E) => { const e = E[3], m = e && (V.alias[e.k] || (E[2] === 'at' && e.who?.some((k) => V.alias[k]))); DO[E[2]]?.(m ? { ...e, ...(e.k ? { k: canon(e.k) } : {}), ...(e.who ? { who: e.who.map(canon) } : {}) } : e, E[1]); V.n++; last = Math.max(last, Math.min(E[1], now() + 864e5)); };
 export const watch = (f) => { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); };
 
 // ───────── 적기 ─────────
@@ -46,14 +52,19 @@ const open = () => new Promise((ok) => { try { const q = indexedDB.open(DB, 1); 
 const readAll = () => new Promise((ok) => { if (!db) return ok([]); try { const L = [], c = db.transaction('ev').objectStore('ev').openCursor(); c.onsuccess = () => { const q = c.result; if (!q) return ok(L); L.push([String(q.key).split(':')[0], q.value]); q.continue(); }; c.onerror = () => ok(L); } catch { ok([]); } });
 let ready = null; export const load = () => (ready ??= (async () => {
   navigator.storage?.persist?.().catch(() => {}); db = await open(); for (const [d, E] of await readAll()) keep(d, E); const lost = []; try { for (const [d, L] of JSON.parse(localStorage.getItem(LS)) || []) for (const E of L) if (keep(d, E)) lost.push([d, E]); } catch { /* 처음 */ } if (lost.length) disk(lost); { let o = null; try { o = JSON.parse(kept.get(MINE())); } catch { /* 처음 */ } const L = o && LOG.get(o.d); if (L && L.max === o.n && L.ev.size === o.n) { DEV = o.d; seq = o.n; } else DEV = rid(); }
-  on('vv', (o, p) => tellMissing(o.vv, p)); on('ve', (o) => { const got = []; for (const E of o.ev) if (keep(o.dv, E)) got.push([o.dv, E]); heardAt.set(o.dv, performance.now()); if (got.length) { disk(got); for (const f of subs) for (const [, E] of got) f(E[2], E[3]); } });
-  setInterval(() => { if (others().length) { const s = sum(); if (s !== told || ++quiet > 5) { told = s; quiet = 0; cast({ k: 'vv', vv: mine() }); } } }, 3000);
+  on('vv', (o, p) => { vvs.set(p.id, o.vv); tellMissing(o.vv, p); }); on('vl', (o) => { lit[o.dv] = Math.max(lit[o.dv] || 0, o.n); heardAt.set('l' + o.dv, performance.now()); for (const f of subs) f('light', {}); }); on('ve', (o) => { const got = []; for (const E of o.ev) if (keep(o.dv, E)) got.push([o.dv, E]); heardAt.set(o.dv, performance.now()); if (got.length) { disk(got); for (const f of subs) for (const [, E] of got) f(E[2], E[3]); } });
+  setInterval(() => { if (others().length) { const s = sum(); if (s !== told || ++quiet > 14) { told = s; quiet = 0; cast({ k: 'vv', vv: mine() }); } } }, 1100);
 })());
 // ───────── 서로 채워 주기 ─────────
+const LIGHT = new Set(['kid', 'in', 'bye', 'join', 'at', 'coin', 'own', 'wear', 'tent', 'set']), gave = new Map(), vvs = new Map(), lit = {};
+/** 이어진 기기들이 가진 것 가운데 가벼운 것(별명, 코인…)을 모두 받았는지. 아직 아무 말도 못 들었으면 null */
+export function caught() { const L = others(); if (!L.length) return null; let heard = 0; for (const p of L) { const v = vvs.get(p.id); if (!v) continue; heard++; for (const d in v) if (v[d] > (LOG.get(d)?.max || 0) && v[d] > (lit[d] || 0)) return false; } return heard ? true : null; }
 let told = '', quiet = 0; const heardAt = new Map(), mine = () => Object.fromEntries([...LOG].map(([d, L]) => [d, L.max])), sum = () => JSON.stringify(mine()) + others().map((p) => p.id).sort().join();
 /** 상대에게 없는 것을 보냄. 여럿이 한꺼번에 보내지 않게 조금씩 엇갈려, 그사이 다른 기기가 보냈으면 그만둠 */
-function tellMissing(v) {
-  if (!v) return; for (const [d, L] of LOG) { const have = v[d] || 0; if (have >= L.max) continue; const t0 = performance.now(); setTimeout(() => { if ((heardAt.get(d) || -1) > t0) return; const E = []; let size = 0, sent = 0; for (let s = have + 1; s <= L.max && sent < 6; s++) { const e = L.ev.get(s), z = JSON.stringify(e).length; if (size + z > 8500 && E.length) { cast({ k: 've', dv: d, ev: E.splice(0) }); size = 0; if (++sent >= 6) return; } E.push(e); size += z; } if (E.length) cast({ k: 've', dv: d, ev: E }); }, d === DEV ? 20 : 150 + Math.random() * 700); }
+function tellMissing(v, p) {
+  if (!v) return; for (const [d, L] of LOG) { const have = v[d] || 0; if (have >= L.max) continue; const t0 = performance.now();
+    /* 처음 온 기기에는 가벼운 것(별명, 코인, 옷, 진도)을 먼저 몰아서 보내, 바로 자기 것이 보이게 함 */
+    const key = p?.id + d; if (L.max - have > 30 && !(performance.now() - (gave.get(key) ?? -1e9) < 25000)) { gave.set(key, performance.now()); setTimeout(() => { if ((heardAt.get('l' + d) || -1) > t0) return; let E = [], size = 0; for (const e of L.ev.values()) { if (e[0] <= have || !LIGHT.has(e[2])) continue; const z = JSON.stringify(e).length; if (size + z > 8500 && E.length) { cast({ k: 've', dv: d, ev: E }); E = []; size = 0; } E.push(e); size += z; } if (E.length) cast({ k: 've', dv: d, ev: E }); cast({ k: 'vl', dv: d, n: L.max }); }, d === DEV ? 10 : 40 + Math.random() * 260); } setTimeout(() => { if ((heardAt.get(d) || -1) > t0) return; const E = []; let size = 0, sent = 0; for (let s = have + 1; s <= L.max && sent < 6; s++) { const e = L.ev.get(s), z = JSON.stringify(e).length; if (size + z > 8500 && E.length) { cast({ k: 've', dv: d, ev: E.splice(0) }); size = 0; if (++sent >= 6) return; } E.push(e); size += z; } if (E.length) cast({ k: 've', dv: d, ev: E }); }, d === DEV ? 20 : 150 + Math.random() * 700); }
   for (const d in v) if (v[d] > (LOG.get(d)?.max || 0)) { told = ''; break; }      // 나에게 없는 것이 있으면 다음 번에 바로 물어봄
 }
 

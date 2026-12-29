@@ -480,3 +480,7 @@ body:has(#desk:not([hidden])) #purse.pop { top: auto; bottom: calc(16px + var(--
 
 /* 혼자 하기에서 세 가지 일이 한 화면에 쌓일 때(갈매기 떼, 노 젓기): 세로 패드에 다 들어가게 작게, 그래도 넘치면 밀어서 봄 */
 .secs { align-content: safe center; overflow: auto; } @media (orientation: portrait) { .secs:has(.sec:nth-child(3)) { gap: 10px; } .secs:has(.sec:nth-child(3)) .sec { padding: 10px 16px; gap: 8px; flex-basis: 100%; } #desk.herd .secs:has(.sec:nth-child(3)) .od { font-size: clamp(26px, 6vmin, 52px); } #desk.herd .secs:has(.sec:nth-child(3)) .sec p { font-size: 20px; } #desk.herd .secs:has(.sec:nth-child(3)) h3 { font-size: 23px; } .secs:has(.sec:nth-child(3)) .stock img { height: 62px; } .secs:has(.sec:nth-child(3)) .ten { --f: 21px; } .secs:has(.sec:nth-child(3)) .go, .secs:has(.sec:nth-child(3)) .pm button { font-size: 25px; min-height: 56px; padding: 8px 22px; } }
+
+#who .new:disabled { opacity: .55; } .sure { position: fixed; inset: 0; z-index: 3; background: #33233ab8; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; color: #fff; } .sure b { font-size: clamp(30px, 5vw, 50px); font-weight: 400; line-height: 1.2; } .sure p { font-size: clamp(21px, 3vw, 30px); } .sure button { min-width: min(420px, 80vw); color: var(--ink); }
+
+html, body { overscroll-behavior: none; touch-action: none; }
