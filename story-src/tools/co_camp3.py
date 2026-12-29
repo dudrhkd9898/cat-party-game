@@ -2,6 +2,12 @@
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 D='/home/claude/ch1/shots/camp3/'; os.makedirs(D,exist_ok=True); src=open('/home/claude/ch1/tools/co_solo.py').read(); sys.argv=sys.argv[:1]; exec(src[src.index('W,H='):src.index('with sync_playwright')]); t0=time.time(); say=lambda *a: print(round(time.time()-t0),*a,flush=True)
 J="window.__t && document.querySelector('#load').hidden"
+def ready(g):      # 그림은 찍을 때만(소프트웨어로 그리면 느려서 기다리다 끝남). 새로 열리는 중이면 다시 기다림
+    for _ in range(6):
+        try: g.wait_for_function(J,timeout=170000); g.evaluate("__t.G.blind=true"); return
+        except Exception as e:
+            if 'context' not in str(e): raise
+            g.wait_for_timeout(700)
 with sync_playwright() as p:
     c=Class(p,'K'+str(int(time.time())%1000000),tv=(1280,720),pads=((800,1165),(1165,800)),quick=True); tv,a,b=c.G; [ready(g) for g in c.G]; say('열림')
     for g,n in ((a,'삼색이'),(b,'턱시도')):

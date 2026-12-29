@@ -1,9 +1,9 @@
-# 장면을 TV 로 틀어 놓고 시간마다 찍음(글자째). scene.py 챕터 장면 초,초,초 [더 부를 식] → shots/scene_챕터_장면.jpg
+# (화면 크기는 TV=1920x1080 처럼) 장면을 TV 로 틀어 놓고 시간마다 찍음(글자째). scene.py 챕터 장면 초,초,초 [더 부를 식] → shots/scene_챕터_장면.jpg
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 from PIL import Image
 CH=int(sys.argv[1]); step=sys.argv[2]; T=[float(v) for v in sys.argv[3].split(',')]; more=sys.argv[4] if len(sys.argv)>4 and sys.argv[4]!='pad' else ''; I=[]
 with sync_playwright() as p:
-    c=Class(p,'C'+str(int(time.time())%1000000),tv=(1200,720),pads=((800,1165),),step=step,ch=CH)
+    c=Class(p,'C'+str(int(time.time())%1000000),tv=tuple(map(int,os.environ.get('TV','1200x720').split('x'))),pads=((800,1165),),step=step,ch=CH)
     for k in (0,1):
         for g in c.G: g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%CH,timeout=170000)
         c.G[0].wait_for_timeout(2500)

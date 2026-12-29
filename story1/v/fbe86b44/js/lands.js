@@ -1,4 +1,4 @@
-// 3챕터부터의 곳: 땅은 tools/make_land.py 가 표대로 빚음(data/<이름>.json, 나무·덤불·풀도 그 안에). 여기에는 하늘과 빛, 카메라가 따라다닐 범위, 꺼내 쓸 물건 묶음
+// 3챕터부터의 곳: 땅은 tools/make_land.py 가 표대로 빚음(data/<이름>.json, 나무·덤불·풀도 그 안에). 여기에는 하늘과 빛, 카메라가 따라다닐 범위, 꺼내 쓸 물건 묶음(fine 은 열기 전에, later 는 놀이가 열린 뒤 천천히)
 const DAY = { sky: [[0, '#8fc1ea'], [.30, '#c4e1f0'], [.47, '#eef4e6'], [.5, '#f1f3e0'], [1, '#e6ecd0']], fog: '#e6efdf', sun: '#fff3d4', hemi: ['#eef5ff', '#dcd9b4'] };
 const SEA = { sky: [[0, '#a9d3ee'], [.34, '#c9e4f1'], [.475, '#e3f0ee'], [.5, '#e6f1ec'], [1, '#d5ebea']], fog: '#d9ecec', sun: '#fff2d6', hemi: ['#eef6ff', '#e6d7bb'] };
 const MORN = { sky: [[0, '#a3cdea'], [.30, '#cbe5ea'], [.47, '#f1f4dc'], [.5, '#f2f4da'], [1, '#e6ecd0']], fog: '#e9efd6', sun: '#fff0cc', hemi: ['#eef5ff', '#dcd9b4'] };
@@ -11,5 +11,5 @@ const NOOK = { sky: [[0, '#4a3a4c'], [.5, '#574557'], [1, '#4a3a4c']], fog: '#57
 const P = ['base'], mk = (data, sky, bound, more = {}) => ({ data, packs: P, ...sky, bound, ...more });
 export const LAND = {
   village: mk('village', MORN, [-4.6, 8.6, -2.6, 2.2], { fine: ['fine_tree', 'fine_house', 'fine_tool'] }), foot: mk('foot', DAY, [-4.4, 6.4, -2.2, 1.8], { fine: ['fine_tree'] }), market: mk('market', SEA, [-4.4, 4.6, -1.8, 2.2], { fine: ['fine_tree', 'fine_stall'] }), fall: mk('fall', DAY, [-4.4, 22, -2.8, 1.6], { fine: ['fine_tree', 'fine_cavein', 'fine_story'] }),
-  face: mk('face', DUSK, [-4.6, 5.2, -1.9, 2.4], { fine: ['fine_tree', 'fine_gate', 'fine_story'] }), book: mk('book', NOOK, [-1.7, 1.7, -2.0, .9], { fine: ['fine_tree', 'fine_gate', 'fine_shelf'] }), bridge: mk('bridge', GORGE, [-4.4, 9.6, -2.2, 1.9], { fine: ['fine_tree', 'fine_night', 'fine_story', 'fine_tool'] }), altar: mk('altar', SUMMIT, [-3.6, 3.6, -1.8, 2.0], { fine: ['fine_tree', 'fine_story'] }), camp: mk('camp', EVE, [-4.8, 7.0, -3.0, 2.2], { fine: ['fine_tree', 'fine_fish'] }),
+  face: mk('face', DUSK, [-4.6, 5.2, -1.9, 2.4], { fine: ['fine_tree', 'fine_gate', 'fine_story'] }), book: mk('book', NOOK, [-1.7, 1.7, -2.0, .9], { fine: ['fine_tree', 'fine_gate', 'fine_shelf'] }), bridge: mk('bridge', GORGE, [-4.4, 9.6, -2.2, 1.9], { fine: ['fine_tree', 'fine_night', 'fine_story', 'fine_tool'] }), altar: mk('altar', SUMMIT, [-3.6, 3.6, -1.8, 2.0], { fine: ['fine_tree', 'fine_story'] }), camp: mk('camp', EVE, [-4.8, 7.0, -3.0, 2.2], { fine: ['fine_tree'], later: ['fine_fish'] }),
 };
