@@ -112,7 +112,11 @@ def Saw():
     o=sg.Polygon([tuple(p) for p in poly([(-.130,.020),(-.120,.110),(-.150,.205),(-.215,.222),(-.262,.196),(-.268,.150),(-.258,.100),(-.272,.045),(-.240,.012),(-.180,.006)],60)]).difference(sg.Polygon([tuple(p) for p in poly([(-.170,.060),(-.172,.120),(-.195,.168),(-.222,.160),(-.222,.110),(-.226,.066),(-.200,.048)],40)])); I.add(*board(o,.052,.020,0,'#c4784e',along='y',c=0,h=.02,back=True,paint=wood(.9,3)))
     I.add(*[ell((x,y,z),(.010,.010,.006),'#d8d3c6','metal',6,12) for x,y in ((-.138,.150),(-.136,.095)) for z in (.028,-.028)]); return I
 ALL=[HBase,HFrame,HSideL,HSideR,HBack,HRoof,HFront,HMend,Door,DoorL,DoorR,Panel,Nail,Saw]+[(lambda i=i:bit(i)) for i in range(6)]
-SHED=[HBase,HFrame,HSideL,HSideR,HBack,HRoof,HFront,HMend,DoorL,DoorR]+[(lambda i=i:bit(i)) for i in range(6)]; TOOL=[Door,Panel,Nail,Saw]      # 창고는 2·3챕터에서만, 물건은 맷돌이 있는 모든 챕터에서
+def PlankB():      # 다리에 놓는 널(받은 그림 25): 골이 두 줄 난 두툼한 널. 가운데가 (0,0,0), 길이가 z
+    I=Item('PlankB'); q=np.random.default_rng(3)
+    for i in range(3): I.add(*[p.at(T(ry=90)@T(0,0,(i-1)*.077)@T(rx=-90)) for p in board(rc(-.47+q.uniform(-.004,.006),-.0385,.47+q.uniform(-.006,.004),.0385),.076,.014,0,np.clip(hexc('#a87a5a')*q.uniform(.95,1.05),0,255),along='x',c=.004,lo=1,paint=wood(1.15,7),edge=wood(1.,4),back=True)])
+    return I
+SHED=[HBase,HFrame,HSideL,HSideR,HBack,HRoof,HFront,HMend,DoorL,DoorR]+[(lambda i=i:bit(i)) for i in range(6)]; TOOL=[Door,Panel,Nail,Saw,PlankB]      # 창고는 2·3챕터에서만, 물건은 맷돌이 있는 모든 챕터에서
 if __name__=='__main__':
     N=sys.argv[1].split(',') if len(sys.argv)>1 else None
     if N: bake([i for i in [f() for f in ALL] if i.name in N],'fine_test',2048,2048,den=300)

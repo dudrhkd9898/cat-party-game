@@ -67,23 +67,48 @@ def ringstones(cx,cy,r0,r1,n,seed,a0=0.,a1=2*math.pi,ky=1.,gap=.03,rnd=.035,jit=
     q=np.random.default_rng(seed); e=np.cumsum(np.r_[0,q.uniform(1-jit*2,1+jit*2,n)]); e=a0+(a1-a0)*e/e[-1]; o=[]
     for u,v in zip(e,e[1:]): t=np.linspace(u,v,6); ra,rb=r0*(1+q.uniform(-.012,.012)),r1*(1+q.uniform(-.02,.02)); o.append(sg.Polygon([(cx+ra*math.cos(a),cy+ra*math.sin(a)*ky) for a in t]+[(cx+rb*math.cos(a),cy+rb*math.sin(a)*ky) for a in t[::-1]]))
     return trim_(o,None,gap,rnd,.004)
-def stones_mesh(L,zf,h,name,r=.026,ds=.12,jit=.006,seed=0):      # 돌 하나하나를 도톰하게(윗면은 평평하고 가장자리가 둥긂)
+def stones_mesh(L,zf,h,name,r=.026,ds=.12,jit=.006,seed=0,kind='top',c=None):      # 돌 하나하나를 도톰하게(윗면은 평평하고 가장자리가 둥긂)
     g=Geo(); q=np.random.default_rng(seed)
     for p in L:
-        Q,N,s_,L_=ring_sample(sg.polygon.orient(p,1.).exterior.coords,ds); n=len(Q); z=zf(Q); dz=q.uniform(-jit,jit); t=q.uniform(-.012,.012,2); c=Q.mean(0); tilt=(Q-c)@t; base=None; rr=min(r,math.sqrt(p.area)*.16)
+        Q,N,s_,L_=ring_sample(sg.polygon.orient(p,1.).exterior.coords,ds); n=len(Q); z=zf(Q); dz=q.uniform(-jit,jit); t=q.uniform(-.012,.012,2); c0_=Q.mean(0); tilt=(Q-c0_)@t; base=None; rr=min(r,math.sqrt(p.area)*.16)
         for k,(d,hh) in enumerate(((0.,-.03),(0.,h*.45),(-rr*.30,h*.86),(-rr,h),(-rr*2.4,h+.003))):
-            b=g.add(np.c_[Q+N*d,z+(hh+dz+tilt if k else hh)],[],np.broadcast_to(PAL['path'],(n,3)))
+            b=g.add(np.c_[Q+N*d,z+(hh+dz+tilt if k else hh)],[],np.broadcast_to(PAL['path'] if c is None else c,(n,3)))
             if base is not None: g.f+=[(b+i,base+i,base+(i+1)%n,b+(i+1)%n) for i in range(n)]; g.fc+=[None]*n
             base=b
         T_=_t.triangulate(dict(vertices=Q-N*rr*2.4,segments=np.c_[np.arange(n),(np.arange(n)+1)%n]),'pY')['triangles']; g.f+=[tuple(int(base+i) for i in f) for f in T_]; g.fc+=[None]*len(T_)
-    return g.to_object(name,col,None,kind='top',recalc=False)
-def stairs(P,w,n,z0,z1,seed,gap=.02,rnd=.05,name='stair',split=2):      # 돌계단: 길 P 를 따라 n 칸, 칸마다 돌 split 장. 돌아오는 것 = 윗면에 칠할 다각형들
+    return g.to_object(name,col,None,kind=kind,recalc=False)
+def stairs(P,w,n,z0,z1,seed,gap=.02,rnd=.05,name='stair',split=2,cols=None):      # 돌계단: 길 P 를 따라 n 칸, 칸마다 돌 split 장. 돌아오는 것 = 윗면에 칠할 다각형들
     L=dense(P,200); s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; t=np.gradient(L,axis=0); t/=np.linalg.norm(t,axis=1,keepdims=True); f=lambda u:(np.array([np.interp(u,s,L[:,i]) for i in (0,1)]),np.array([np.interp(u,s,t[:,i]) for i in (0,1)])); q=np.random.default_rng(seed); o=[]; W=w if np.ndim(w) else (w,w)
     for k in range(n):
         a,b=s[-1]*k/n,s[-1]*(k+1)/n; (p0,t0),(p1,t1)=f(a),f(b); w0,w1=[W[0]+(W[1]-W[0])*(k+i)/n for i in (0,1)]; n0,n1=np.array([t0[1],-t0[0]]),np.array([t1[1],-t1[0]]); e=np.sort(np.r_[-1,1,[(2*(i+1)/split-1)+q.uniform(-.22,.22) for i in range(split-1)]]); z=z0+(z1-z0)*(k+1)/n; R=[]
         for u,v in zip(e,e[1:]): R+=trim_([sg.Polygon([p0+n0*w0*u+t0*q.uniform(-.02,.01),p0+n0*w0*v+t0*q.uniform(-.02,.01),p1+n1*w1*v,p1+n1*w1*u])],None,gap,rnd,.01)
-        h=(z1-z0)/n+.03; stones_mesh(R,lambda xy,z=z,h=h:np.full(len(xy),z-h),h,f'{name}{seed}_{k}',r=.030,jit=.008,seed=seed+k); o+=R
+        h=(z1-z0)/n+.03
+        if cols:      # 옆면이 많이 보이는 계단은 점 색으로(텍스처가 늘어나지 않게)
+            for i,u in enumerate(R): m=stones_mesh([u],lambda xy,z=z,h=h:np.full(len(xy),z-h),h,f'{name}{seed}_{k}_{i}',r=.034,jit=.008,seed=seed+k*9+i,kind='cap',c=lin(cols[q.integers(len(cols))])*q.uniform(.96,1.04))
+            continue
+        stones_mesh(R,lambda xy,z=z,h=h:np.full(len(xy),z-h),h,f'{name}{seed}_{k}',r=.030,jit=.008,seed=seed+k); o+=R
     return o
+def boards_mesh(L,z0,h,name,r=.012,jit=.0025,seed=0,kind='top',c=None):      # 귀가 반듯한 널들(윗모서리만 조금 둥긂)
+    g=Geo(); q=np.random.default_rng(seed)
+    for p in L:
+        Q=np.array(sg.polygon.orient(p,1.).exterior.coords)[:-1]; Q=Q[np.linalg.norm(Q-np.roll(Q,1,0),axis=1)>1e-3]; e=np.roll(Q,-1,0)-Q; e/=np.linalg.norm(e,axis=1,keepdims=True); m=np.c_[e[:,1],-e[:,0]]; b=(m+np.roll(m,1,0))/2; N=b/np.maximum((b**2).sum(1,keepdims=True),.35); n=len(Q); dz=q.uniform(-jit,jit); base=None
+        for d,z in ((0.,z0-.02),(0.,z0+h-r),(-r*.35,z0+h-r*.30),(-r,z0+h)):
+            a=g.add(np.c_[Q+N*d,np.full(n,z+dz)],[],np.broadcast_to(PAL['path'] if c is None else c,(n,3)))
+            if base is not None: g.f+=[(a+i,base+i,base+(i+1)%n,a+(i+1)%n) for i in range(n)]; g.fc+=[None]*n
+            base=a
+        T_=_t.triangulate(dict(vertices=Q-N*r,segments=np.c_[np.arange(n),(np.arange(n)+1)%n]),'pY')['triangles']; g.f+=[tuple(int(base+i) for i in f) for f in T_]; g.fc+=[None]*len(T_)
+    return g.to_object(name,col,None,kind=kind,recalc=False)
+def chunk(at,L,W,H,seed,name,kind='rock',nu=12,nr=26,cut=10,deep=(.10,.30),c=None,sharp=16):      # 깎인 돌덩이 하나. at(길이쪽 -1~1, 너비쪽, 높이) → 땅 좌표로 옮김. L W H 는 반 크기
+    q=np.random.default_rng(seed); t=np.linspace(0,math.pi,nu+1)[:,None]; a=np.linspace(0,2*math.pi,nr+1)[None,:-1]; g=lambda v,p=.62:np.sign(v)*np.abs(v)**p; D=np.stack([np.sin(t)*np.cos(a),np.sin(t)*np.sin(a),np.cos(t)*np.ones_like(a)],-1); D/=np.linalg.norm(D,axis=-1,keepdims=True); N=[(np.eye(3)[i]*s,1.) for i in range(3) for s in (1,-1)]
+    for _ in range(cut): v=q.choice([-1,1],3)*q.uniform(.35,1.,3); v*= (np.array([1,1,1]) if q.random()<.45 else np.eye(3)[q.integers(0,3)]*-.75+1); v/=np.linalg.norm(v); N.append((v,np.abs(v).sum()*(1-q.uniform(*deep))))
+    v=np.stack([np.maximum(D@n,1e-4)/d for n,d in N]); R=1/(np.log(np.exp(34*v).sum(0))/34); P=D*R[...,None]*np.array([L,W,H]); G=Geo(); rows=[at(P[i]) for i in range(nu+1)]; base=None; cc=PAL['rock'] if c is None else c
+    for i,r_ in enumerate(rows):
+        b=G.add(r_,[],np.broadcast_to(cc,(nr,3)))
+        if base is not None: G.f+=[(base+j,b+j,b+(j+1)%nr,base+(j+1)%nr) for j in range(nr)]; G.fc+=[None]*nr
+        base=b
+    V=G.verts(); C0=V.mean(0); f=G.f[nr*(nu//2)+3]; n=np.cross(V[f[1]]-V[f[0]],V[f[2]]-V[f[0]])
+    if n@(V[list(f)].mean(0)-C0)<0: G.f=[tuple(x[::-1]) for x in G.f]
+    return put(G,name,kind,math.radians(sharp))
 class Stones:      # 돌바닥을 텍스처에 또렷하게: 돌마다 색이 조금씩 다르고 가장자리가 짙음
     def __init__(s,L,cols,seed=0,joint='#cfb48a',lite='#f3e8d2'): s.L=L; q=np.random.default_rng(seed); s.c=np.array([lin(cols[i]) for i in q.integers(0,len(cols),len(L))])*q.uniform(.95,1.05,(len(L),1)); s.j=lin(joint); s.lite=lin(lite); s.q=q
     def raster(s,TW,TH,wx,wy,ppm):
