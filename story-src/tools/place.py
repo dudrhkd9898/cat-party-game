@@ -105,6 +105,8 @@ def finish(NAME,box,inner,paint,fields,walk,SEA,land,plants,obst=(),spots=(),TW=
     for k in ('rock','cap'):
         L=[o for o in O if o['kind']==k]
         if L: P,N,K,I=grab(L); J['Land_'+k]=enc(P,N,K,I); print(k,'점',len(P),'면',len(I)//3)
+    for o in O:
+        if str(o['kind']).startswith('X_'): P,N,K,I=grab([o]); J[o['kind'][2:]]=enc(P,N,K,I)      # 따로 움직이는 것(눈꺼풀 등)
     if 'Land_cap' not in J: z=np.zeros((3,3)); J['Land_cap']=enc(z+np.arange(3)[:,None]*1e-4-9,z+[0,1,0],np.ones((3,4)),np.arange(3))
     P,N,K,I=grab([o for o in O if o['kind']=='top']); X0,X1,Y0,Y1=box; wx,wy=Warp(X0,X1,inner[0],inner[1],m[0]),Warp(Y0,Y1,inner[2],inner[3],m[1]); my=sum(m[1]) if np.ndim(m[1]) else 2*m[1]; TH=int(round(TW*(inner[3]-inner[2])/(1-my)/((inner[1]-inner[0])/(1-2*m[0]))/8)*8); print('텍스처',TW,TH,'· 1m 에',round(TW*(1-2*m[0])/(inner[1]-inner[0])),'점')
     uv=np.c_[wx.fwd(P[:,0]),wy.fwd(-P[:,2])]; S=4; lw,lh=TW//S,TH//S; ux=(np.arange(lw)+.5)/lw; vy=1-(np.arange(lh)+.5)/lh; gx,gy=np.meshgrid(wx.inv(ux),wy.inv(vy)); XY=np.c_[gx.ravel(),gy.ravel()]; F=fields(XY)
@@ -136,5 +138,5 @@ def finish(NAME,box,inner,paint,fields,walk,SEA,land,plants,obst=(),spots=(),TW=
     if more: D.update(more)
     if strata: D['strata']=strata
     if shorek: D['shoreK']=shorek
-    if pond: D['pond']=[{'y':y,'at':at_,'r':r,'shore':png_shore(f(xy).reshape(GX.shape),k)} for y,at_,r,f,k in (pond if isinstance(pond,list) else [pond])]
+    if pond: D['pond']=[{'y':y,'at':at_,'r':r,'shore':png_shore(f(xy).reshape(GX.shape),k)} for y,at_,r,f,k,*_ in (pond if isinstance(pond,list) else [pond])]; [D['pond'][i].update(q_[5]) for i,q_ in enumerate(pond if isinstance(pond,list) else [pond]) if len(q_)>5]
     json.dump(D,open(f'/home/claude/ch1/co/data/{NAME}.json','w'),separators=(',',':')); print(NAME,os.path.getsize(f'/home/claude/ch1/co/data/{NAME}.json')//1024,'KB · 심음',{k:len(v) for k,v in plants.items()},round(time.time()-t0,1),'초'); return hs
