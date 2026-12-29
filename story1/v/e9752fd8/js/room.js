@@ -5,7 +5,7 @@ import { el } from './talk.js';
 import { sfx, wake } from './sound.js';
 import { V, add, coinsOf } from './vault.js';
 import { WEAR, EMO, FISH, FLOWER, SLOT } from './goods.js';
-import { worn, dressTeam } from './dress.js';
+import { worn, dressTeam, ready } from './dress.js';
 import { show, owns } from './emote.js';
 import { kid, nick } from './who.js';
 import { my } from './co.js';
@@ -22,6 +22,7 @@ export const coin = (n) => { const s = el('span', 'coin'); s.innerHTML = `<svg v
 const has = (id, k = kid()) => !!V.own[k]?.[id] || [...EMO, ...GEAR, ...TENT].find((q) => q.id === id)?.v === 0;
 /** 상점(shop = true) 또는 옷장. 상점은 '옷'과 '텐트 물건' 두 칸. 왼쪽에서 내 고양이가 입어 보거나, 고른 물건이 크게 보임. 닫으면 끝남 */
 export function closet(shop) {
+  ready();
   return new Promise((done) => {
     const P = $('shop'), k = kid(), WT = [...Object.entries(SLOT), ...(shop ? [['emo', '감정 표현']] : [])], GT = [['tent', '텐트'], ...Object.entries(KINDS)]; let part = 'wear', tab = 'hat', sel = null, view = null; const me = () => G.team[my()], T = () => (part === 'wear' ? WT : GT), change = (f) => { const c = me(); if (c?.g.visible) whirl(c, f); else f(); };
     /** 고른 물건을 고양이 자리에 크게 보여 주고 천천히 돌림 */

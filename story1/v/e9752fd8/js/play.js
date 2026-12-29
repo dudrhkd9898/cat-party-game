@@ -15,7 +15,7 @@ import { inkOut } from './store.js';
 import { THING } from './mill.js';
 import { FISH, FLOWER, fishMesh, flowerMesh, byId } from './goods.js';
 import { closet, album, coin } from './room.js';
-import { dressTeam } from './dress.js';
+import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { cast } from './net.js';
 import { tvOn } from './co.js';
@@ -111,7 +111,7 @@ export default tale({
   },
   state(i, p) { P = p; },
   scenes: [['play', '캠핑장', [0, -1.7], async () => {
-    music('fun'); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(); gots(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
+    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(); gots(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
