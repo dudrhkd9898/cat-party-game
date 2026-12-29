@@ -1,6 +1,6 @@
 #!/bin/bash
 # 이야기 지도 그림을 모두 다시 찍음: bookpics.sh [챕터 번호들] — 줄마다 챕터 장면 카메라 기다릴초
-while read -r c st cam sec; do [ -z "$c" ] && continue; [ -n "$1" ] && ! [[ " $* " == *" $c "* ]] && continue; for k in 1 2 3; do rm -f ../shots/bk$c.png; timeout 130 python3 bookpic.py $c $st "$cam" $sec >/tmp/bp.txt 2>&1; [ -f ../shots/bk$c.png ] && break; done; [ -f ../shots/bk$c.png ] && echo "$c 됨" || echo "$c 안 됨 $(tail -1 /tmp/bp.txt | cut -c1-200)"; done <<'L'
+while read -r c st cam sec; do [ -z "$c" ] && continue; [ -n "$1" ] && ! [[ " $* " == *" $c "* ]] && continue; for k in 1 2 3; do rm -f ../shots/bkbook$c.png; timeout 130 python3 bookpic.py $c $st "$cam" $sec >/tmp/bp.txt 2>&1; [ -f ../shots/bkbook$c.png ] && break; done; [ -f ../shots/bkbook$c.png ] && echo "$c 됨" || echo "$c 안 됨 $(tail -1 /tmp/bp.txt | cut -c1-200)"; done <<'L'
 1 raft {"x":-1.3,"y":-0.6,"h":0.45,"w":8.4,"pit":21} 14
 3 ask {"x":-1.6,"y":-0.3,"h":0.4,"w":4.8,"pit":21} 2
 4 team {"x":-1.0,"y":0.9,"h":0.62,"w":7.4,"pit":20} 3

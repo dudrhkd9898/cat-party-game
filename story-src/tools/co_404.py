@@ -13,5 +13,5 @@ with sync_playwright() as p:
     for g in c.G: g.wait_for_function('__t.G.playing',timeout=60000)
     for g in c.G: g.evaluate("async(v)=>{ await import(`./v/${v}/bot.js`); }",ver)
     while time.time()-t0<float(os.environ.get("LIM","240")) and c['tv'].evaluate('__t.G.scene_')!='free': c['tv'].wait_for_timeout(700)
-    c['tv'].wait_for_timeout(5000); print('닿은 장면',c['tv'].evaluate('__t.G.scene_'),round(time.time()-t0),'초 · 없는 파일',bad,'· 오류',[e for e in c.err if 'ERR' in e[1]][:3]); c.close()
+    c['tv'].wait_for_timeout(5000); print('닿은 장면',c['tv'].evaluate('__t.G.scene_'),round(time.time()-t0),'초 · 없는 파일',bad,'· 오류',[e for e in c.err if 'ERR' in e[1]][:3],'· 못 찾은 모양',(lambda q:q if any(q) else '없음')([g.evaluate('[...new Set((__t.G.W.late||[]).map(q=>q.n))]') for g in c.G])); c.close()
 shutil.rmtree(T)

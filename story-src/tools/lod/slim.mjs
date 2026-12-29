@@ -1,0 +1,19 @@
+// 눈에 안 띄게 덜어 내기: 평평한 곳의 쓸데없는 세모와 점을 없앰(땅과 건물은 .8mm, 작은 물건은 .3mm 안). node slim.mjs [묶음 …] [--dry] [-v]. 이미 덜어 낸 것(s:1)은 건너뜀. 캐릭터(점 색)는 하지 않음
+import fs from 'fs'; import { MeshoptSimplifier as S } from './meshopt_simplifier.mjs'; await S.ready;
+const D = new URL('../../co/data/', import.meta.url).pathname, arg = process.argv.slice(2), want = arg.filter((a) => !a.startsWith('-')), dry = arg.includes('--dry'), show = arg.includes('-v'), B = (s, T) => { const b = Buffer.from(s, 'base64'); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }, E64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+const BIG = new Set('altar beach book bridge cave face fall foot glade isle market village camp house shed stall tool sign gate night tree yard'.split(' ').map((n) => 'fine_' + n));      // 땅과 건물은 .8mm, 손에 드는 작은 것은 .3mm 안에서
+let A = 0, Z = 0, K0 = 0, K1 = 0; for (const f of fs.readdirSync(D).filter((f) => /^fine_.*\.json$/.test(f) && f !== 'fine_test.json')) {
+  const name = f.slice(0, -5); if (want.length && !want.includes(name)) continue; const txt = fs.readFileSync(D + f, 'utf8'), J = JSON.parse(txt); if (J.geo) continue; let n0 = 0, n1 = 0, did = 0;
+  for (const k in J) {
+    const g = J[k]; if (!g?.p || !g.i || !g.u || g.s) continue; const I = Uint32Array.from(B(g.i, Uint16Array)), T = I.length / 3, p = B(g.p, Int16Array), m = B(g.m, Int8Array), u = B(g.u, Uint16Array), P = new Float32Array(g.n * 3), aa = g.a && B(g.a, Uint8Array), V = new Float32Array(g.n * 7);
+    for (let i = 0; i < g.n; i++) { for (let a = 0; a < 3; a++) { P[i * 3 + a] = p[i * 3 + a] / 32767 * g.h[a] + g.c[a]; V[i * 7 + a] = m[i * 3 + a] / 127; } V[i * 7 + 3] = u[i * 2] / 65535; V[i * 7 + 4] = u[i * 2 + 1] / 65535; if (aa) { V[i * 7 + 5] = aa[i * 2] / 255; V[i * 7 + 6] = aa[i * 2 + 1] / 255; } }
+    const big = BIG.has(name), t = big ? .0008 : .0003, size = 2 * Math.hypot(...g.h), e = Math.min(t, Math.max(t / 5, size * t)), wn = e / (big ? .015 : .004), wu = e / (big ? .00015 : .00006), [L, err] = S.simplifyWithAttributes(I, P, 3, V, 7, [wn, wn, wn, wu, wu, aa ? e / .03 : 0, aa ? e / .03 : 0], null, 36, e, ['ErrorAbsolute']);
+    n0 += T; if (L.length > I.length * .97) { n1 += T; g.s = 1; continue; }
+    const map = new Int32Array(g.n).fill(-1), O = new Uint16Array(L.length); let c = 0; for (let i = 0; i < L.length; i++) { const v = L[i]; if (map[v] < 0) map[v] = c++; O[i] = map[v]; }
+    const p2 = new Int16Array(c * p.length / g.n), m2 = new Int8Array(c * m.length / g.n), u2 = new Uint16Array(c * 2), sp = p.length / g.n, sm = m.length / g.n, kk = g.k && B(g.k, Uint8Array), k2 = kk && new Uint8Array(c * kk.length / g.n), sk = kk ? kk.length / g.n : 0, a2 = aa && new Uint8Array(c * 2);
+    for (let v = 0; v < g.n; v++) { const q = map[v]; if (q < 0) continue; for (let a = 0; a < sp; a++) p2[q * sp + a] = p[v * sp + a]; for (let a = 0; a < sm; a++) m2[q * sm + a] = m[v * sm + a]; u2[q * 2] = u[v * 2]; u2[q * 2 + 1] = u[v * 2 + 1]; for (let a = 0; a < sk; a++) k2[q * sk + a] = kk[v * sk + a]; if (aa) { a2[q * 2] = aa[v * 2]; a2[q * 2 + 1] = aa[v * 2 + 1]; } }
+    Object.assign(g, { n: c, p: E64(p2), m: E64(m2), u: E64(u2), i: E64(O), s: 1 }); if (kk) g.k = E64(k2); if (aa) g.a = E64(a2); delete g.l; did++; n1 += O.length / 3; if (show) console.log('  ', k.padEnd(12), T, '→', O.length / 3, '점', p.length / sp, '→', c, (err * 1000).toFixed(2) + 'mm');
+  }
+  A += n0; Z += n1; if (n0) { const out = JSON.stringify(J); K0 += txt.length; K1 += out.length; if (!dry) fs.writeFileSync(D + f, out); console.log(name.padEnd(14), n0, '→', Math.round(n1), Math.round(n1 / n0 * 100) + '%', Math.round(txt.length / 1024) + 'KB →', Math.round(out.length / 1024) + 'KB'); }
+}
+console.log('모두', A, '→', Math.round(Z), Math.round(Z / A * 100) + '%', Math.round(K0 / 1024) + 'KB →', Math.round(K1 / 1024) + 'KB', dry ? '(해 보기만)' : '');

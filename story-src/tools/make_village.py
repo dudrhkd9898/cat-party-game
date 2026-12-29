@@ -45,4 +45,6 @@ for (x,y),g,b in zip(C3,g3,b3):
 obst=[(x,y,.20*s+.05) for n,x,y,s,_ in T if y<4.9]+[(x,y,.24*s) for _,x,y,s,_ in BU]+[(x+math.cos(r)*k*.30*s,y+math.sin(r)*k*.30*s,.16) for n,x,y,s,r in RK if n.startswith('Log') for k in (-1,0,1)]+[(x,y,.28*s) for n,x,y,s,_ in RK if n.startswith('Boul')]
 spots=[(x,y,.10*s,.42) for _,x,y,s,_ in T]+[(x,y,.22*s,.40) for _,x,y,s,_ in BU]+[(x,y,.62,.36) for x,y in HS.values()]+[(SHED[0],SHED[1],.5,.3)]+[(x+math.cos(r)*k*.24*s,y+math.sin(r)*k*.24*s,.09,.22) for n,x,y,s,r in RK if n.startswith('Log') for k in (-1,0,1)]+[(x,y,.24*s,.35) for n,x,y,s,_ in RK if n.startswith('Boul')]
 walk=lambda xy:(gorge(xy)>.16)&(xy[:,1]>-3.7)&(xy[:,1]<np.where(xy[:,0]>9.8,8.5,2.75))&(xy[:,0]>-6.2)&(xy[:,0]<11.4)
+BEDX=lambda q:math.hypot(q[1]-8.55,q[2]-.97)>1.06      # 불독 방석이 놓일 자리
+SM=[q for q in SM if BEDX(q)]; RK=[q for q in RK if BEDX(q)]
 finish('village',BX,IN,paint,fields,walk,SEA,lambda xy:gorge(xy)>.05,dict(TREES=[],BUSH=[],ROCK=[],TUFT=SM,PALMS=[],SET=T+BU+RK,LOW=[[n,x,y,s,r,round(SEA-.10*s,3)] for x,y,n,s,r in WR]),obst,spots,open_=1,shorek=3.4,water=['#c4e0d8','#93c2bd','#7db0b3'],strata=dict(base='#ab8e86',c=['#c6a892','#ab8f8b','#b7a0a5','#9c807b'],h=[.26,.22,.16,.30]))

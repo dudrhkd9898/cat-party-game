@@ -47,10 +47,14 @@ def surf(f,lo,hi,h,tris,name='m',taubin=4,qual=.7,mix=.3):      # 겉면을 뜨�
     if (w*N[T].mean(1)).sum()<0: T=T[:,::-1]; w=-w
     for k in range(3): np.add.at(a,T[:,k],w)
     a=nrm(a); N=nrm(np.where(((a*N).sum(1)<.8)[:,None],a,N*(1-mix)+a*mix)); print(f'{name:10s} 점 {len(P):6d} 면 {len(T):6d} {time.time()-T0:5.1f}초',flush=True); return P,N,T
-def split(q,v,lab=None):      # 겉면을 v=0 인 선에서 자름(선 위의 점은 양쪽에 하나씩) → 색 경계가 선처럼 또렷함. (P,N,T), 점마다 어느 쪽인지(v>0 이면 1), 전에 붙인 표
+def root_(fn,A,B,va,vb,t):      # 변 위에서 fn=0 인 자리를 더 꼭 맞게(두 번 고침)
+    lo,hi=np.zeros_like(t),np.ones_like(t); sa=np.sign(va)[:,None]
+    for _ in range(4): m=np.asarray(fn(A*(1-t)+B*t),float)[:,None]; same=np.sign(m)==sa; lo=np.where(same,t,lo); hi=np.where(same,hi,t); fa=np.where(same,m,va[:,None]); fb=np.where(same,vb[:,None],m); va,vb=fa[:,0],fb[:,0]; t=np.clip(lo+(hi-lo)*np.clip(fa/np.where(np.abs(fa-fb)<1e-9,1e-9,fa-fb),.05,.95),.01,.99)
+    return t
+def split(q,v,lab=None,fn=None):      # 겉면을 v=0 인 선에서 자름(선 위의 점은 양쪽에 하나씩) → 색 경계가 선처럼 또렷함. (P,N,T), 점마다 어느 쪽인지(v>0 이면 1), 전에 붙인 표
     P,N,T=q; v=np.array(v,float); v[np.abs(v)<1e-3]=1e-3; s=v>0; k=s[T].sum(1); lab=np.zeros(len(P),int) if lab is None else np.asarray(lab); one=T[(k==0)|(k==3)]; M=T[(k==1)|(k==2)]
     if not len(M): return (P,N,T),s.astype(int),lab
-    S=s[M]; al=np.where(S.sum(1)==1,S.argmax(1),(~S).argmax(1)); r=np.arange(len(M)); a,b,c=M[r,al],M[r,(al+1)%3],M[r,(al+2)%3]; E=np.r_[np.c_[a,b],np.c_[a,c]]; key=np.sort(E,1); u,inv=np.unique(key,axis=0,return_inverse=True); inv=inv.ravel(); t=(v[u[:,0]]/(v[u[:,0]]-v[u[:,1]]))[:,None]; Pn=P[u[:,0]]*(1-t)+P[u[:,1]]*t; Nn=nrm(N[u[:,0]]*(1-t)+N[u[:,1]]*t); n,m=len(P),len(u); ab,ac=inv[:len(M)],inv[len(M):]; sa=s[a]; ia,ib=np.where(sa,n,n+m),np.where(sa,n+m,n)      # n.. 은 + 쪽, n+m.. 은 - 쪽
+    S=s[M]; al=np.where(S.sum(1)==1,S.argmax(1),(~S).argmax(1)); r=np.arange(len(M)); a,b,c=M[r,al],M[r,(al+1)%3],M[r,(al+2)%3]; E=np.r_[np.c_[a,b],np.c_[a,c]]; key=np.sort(E,1); u,inv=np.unique(key,axis=0,return_inverse=True); inv=inv.ravel(); t=(v[u[:,0]]/(v[u[:,0]]-v[u[:,1]]))[:,None]; t=t if fn is None else root_(fn,P[u[:,0]],P[u[:,1]],v[u[:,0]],v[u[:,1]],t); Pn=P[u[:,0]]*(1-t)+P[u[:,1]]*t; Nn=nrm(N[u[:,0]]*(1-t)+N[u[:,1]]*t); n,m=len(P),len(u); ab,ac=inv[:len(M)],inv[len(M):]; sa=s[a]; ia,ib=np.where(sa,n,n+m),np.where(sa,n+m,n)      # n.. 은 + 쪽, n+m.. 은 - 쪽
     T2=np.r_[one,np.c_[a,ab+ia,ac+ia],np.c_[ab+ib,b,c],np.c_[ab+ib,c,ac+ib]]; ln=lab[u[:,0]]; return (np.r_[P,Pn,Pn],np.r_[N,Nn,Nn],T2),np.r_[s,np.ones(m,bool),np.zeros(m,bool)].astype(int),np.r_[lab,ln,ln]
 def crisp(q,f,w=2.4):      # 경계 둘레를 먼저 잘게 나눈 뒤 자름 → 색 경계의 선이 매끈함. f(P) = 부호 있는 거리
     for c in (w,-w,w*.4,-w*.4): q,_,_=split(q,f(q[0])-c)
@@ -69,3 +73,14 @@ def join(*L): n=np.cumsum([0]+[len(q[0]) for q in L]); return [np.concatenate([q
 def put(name,*L): Q,m,T,c=join(*L); OUT[name]=enc(Q,m,np.c_[c,np.ones(len(Q))],np.asarray(T).ravel()); return c
 b64=lambda a,t:base64.b64encode(np.asarray(a).astype(t).tobytes()).decode()
 def merge(L): n=np.cumsum([0]+[len(q[0]) for q in L]); return [np.concatenate([q[0] for q in L]),np.concatenate([q[1] for q in L]),np.concatenate([q[2]+k for q,k in zip(L,n)]),np.concatenate([q[3] for q in L])]
+def dense(q,sel,f=None,times=2):      # 고른 자리의 세모만 넷으로 나눔(이웃도 맞춰 나누어 틈이 없음). f 를 주면 새 점을 겉면에 붙임
+    for _ in range(times):
+        P,N,T=q; n=len(P); m=sel(P)[T].any(1); ed=lambda t:np.stack([np.sort(t[:,[i,(i+1)%3]],1) for i in range(3)],1); key=lambda e:e[...,0]*n+e[...,1]; K_=np.unique(key(ed(T[m]))); a,b=K_//n,K_%n; M=(P[a]+P[b])/2; Mn=nrm(N[a]+N[b])
+        if f is not None and len(M): M=stick(f,M,3,.8); Mn=nrm(grad(f,M))
+        k=key(ed(T)); i=np.clip(np.searchsorted(K_,k),0,len(K_)-1); h=np.where(K_[i]==k,i+n,-1); c=(h>=0).sum(1); out=[T[c==0]]
+        t,g=T[c==3],h[c==3]; out+=[np.c_[t[:,0],g[:,0],g[:,2]],np.c_[g[:,0],t[:,1],g[:,1]],np.c_[g[:,2],g[:,1],t[:,2]],g]
+        for j in range(3):
+            w=(c==1)&(h[:,j]>=0); t,g=np.roll(T[w],-j,1),h[w,j]; out+=[np.c_[t[:,0],g,t[:,2]],np.c_[g,t[:,1],t[:,2]]]
+            w=(c==2)&(h[:,j]<0); t,g=np.roll(T[w],-j,1),np.roll(h[w],-j,1); out+=[np.c_[t[:,0],t[:,1],g[:,1]],np.c_[t[:,0],g[:,1],g[:,2]],np.c_[g[:,1],t[:,2],g[:,2]]]      # 안 나뉜 변은 t0-t1
+        q=(np.r_[P,M],np.r_[N,Mn],np.concatenate([o for o in out if len(o)]).astype(int))
+    return q

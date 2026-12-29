@@ -12,7 +12,7 @@ with sync_playwright() as p:
     for s in T:
         while time.time()-t0<s: t.wait_for_timeout(30)
         if more: t.evaluate("async(m)=>{ const S=await import('./js/stage.js'); await (new Function('S','G','A','return (async()=>{'+m+'})()'))(S,__t.G,(await import('./js/tale.js')).A); }",more)
-        t.evaluate("__t.G.blind=false; for(let i=0;i<2;i++) __t.frame(1/60)"); t.screenshot(path='/tmp/sc.png'); I.append(Image.open('/tmp/sc.png').convert('RGB')); I[-1].save(f'/tmp/scene_{CH}_{step}_{len(I)-1}.png'); ('pad' in sys.argv) and g.evaluate("__t.G.blind=false; __t.frame(1/60)"); ('pad' in sys.argv) and g.screenshot(path=f'/tmp/pad_{CH}_{step}_{len(I)-1}.png'); t.evaluate("__t.G.blind=true"); print(s,round(time.time()-t0,1),flush=True)
+        t.evaluate("__t.G.blind=false; for(let i=0;i<2;i++) __t.frame(1/60)"); t.screenshot(path='/tmp/sc.png'); I.append(Image.open('/tmp/sc.png').convert('RGB')); I[-1].save(f'/tmp/scene_{CH}_{step}_{len(I)-1}.png'); ('pad' in sys.argv) and g.evaluate("__t.G.blind=false; __t.frame(1/60)"); ('pad' in sys.argv) and g.screenshot(path=f'/tmp/pad_{CH}_{step}_{len(I)-1}.png'); t.evaluate("__t.G.blind=true"); print(s,round(time.time()-t0,1),flush=True); print('  옛 모양:',' '.join(t.evaluate("()=>{const G=__t.G, s=new Set(); G.scene.traverse((o)=>{ if(o.name&&G.W.G[o.name]&&o.geometry===G.W.G[o.name]) s.add(o.name); if(o.isInstancedMesh){ for(const n in G.W.G) if(o.geometry===G.W.G[n]) s.add(n+'(심음)'); } }); return [...s]}")),flush=True)
     c.close()
 n=min(3,len(I)); w,h=I[0].size; k=.62; W=Image.new('RGB',(int(w*k)*n,int(h*k)*((len(I)+n-1)//n)))
 for i,m in enumerate(I): W.paste(m.resize((int(w*k),int(h*k)),1),(i%n*int(w*k),i//n*int(h*k)))

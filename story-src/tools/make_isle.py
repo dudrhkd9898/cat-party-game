@@ -80,5 +80,6 @@ for (x,y),e,b,p,q,h in zip(C2,eb,bb,pp,qq,hd):
     if not onlid and (e<.22 or b<.10 or p<.24 or q<.12 or h<.12): continue
     if any(math.hypot(x-a,y-b_)<c for a,b_,c in KEEP) or (4.6<x<6.1 and .2<y<1.6): continue
     if ok(F_,x,y,.27 if not onlid else .5) and ok(B_,x,y,.36) and ok(K_,x,y,.28) and len(F_)<330: F_.append([R.choice(['TuftS1','TuftS2','TuftS1','TuftS2','TuftS2','TuftS1','FlowerS1','FlowerS2','FlowerS3']),round(x,2),round(y,2),round(R.uniform(.85,1.35),2),round(R.uniform(0,6),2)])
+NEW={'TuftS1':('Tuft1',1.45),'TuftS2':('Tuft2',1.30),'FlowerS1':('FlowW',.80),'FlowerS2':('FlowP',.80),'FlowerS3':('FlowY',.80)}; F_=[[NEW[q[0]][0],q[1],q[2],round(q[3]*NEW[q[0]][1],2),q[4]] for q in F_]      # 숲과 같은 풀과 꽃(fine_tree)
 PL=dict(TREES=[],BUSH=[],ROCK=[],TUFT=F_,PALMS=[]); YARD=[[*q[:4],round(q[4],2)] for q in YARD]; print('심음',{k:len(v) for k,v in PL.items()})
 json.dump({'plant':PL,'yard':YARD,'top':'fine_isle','geo':J,'h':H16,'hn':[hs.shape[1],hs.shape[0]],'box':[X0,X1,Y0,Y1],'sea':SEA,'open':1,'shore':png_shore(land),'pond':{'y':-.115,'at':[float(PC[0]),float(PC[1])],'r':[2.0,1.75],'shore':png_shore((pd>0))},'walk':walkPng},open('/home/claude/ch1/co/data/camp.json','w'),separators=(',',':')); print('camp',os.path.getsize('/home/claude/ch1/co/data/camp.json')//1024,'KB',round(time.time()-t0,1),'초')

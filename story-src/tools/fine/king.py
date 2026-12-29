@@ -166,7 +166,7 @@ def _nose():      # 콧구멍 자리: 부리 겉면에서 옆 그림의 비스�
     a,b=P; w=nrm(a-b); c=(a+b)/2; n=nrm(grad(beak,c[None],.6)[0]); u=nrm(np.cross(w,n)); n=np.cross(u,w); return c-n*.35,np.stack([n,u,w],1)
 def main():
     global NOSE; NOSE=_nose()
-    q=1. if 'fast' not in sys.argv else .45; k=lambda n:int(n*q)
+    q=.60 if 'fast' not in sys.argv else .45; k=lambda n:int(n*q)
     Bk=surf(beak,(-40,270,38),(40,323,123),.6,k(4600),'윗부리',3); Jw=surf(jaw,(-40,298,38),(40,328,114),.6,k(2600),'아랫부리',3); Mo=surf(mouth,(-38,296,44),(38,326,115),.7,k(1600),'입속',2); Br=surf(brow,(8,240,22),(48,268,66),.6,k(1500),'눈썹'); Cb=cw(surf(comb,(-16,197,-4),(86,254,4),.42,k(4200),'빗',2)); Hr=surf(hair,(-38,202,2),(14,242,48),.5,k(3200),'머리 깃'); Tl=surf(tail,(-42,436,-156),(42,474,-92),.8,k(3600),'꼬리')
     Fd=surf(fold_dark,(36,342,-110),(116,472,26),.85,k(4400),'접은날개 짙은'); Fg=surf(fold_gray,(36,340,-84),(116,454,26),.85,k(3600),'접은날개 밝은'); Od=surf(open_dark,(56,268,-24),(196,404,16),.85,k(5600),'편날개 짙은'); Og=surf(open_gray,(50,288,-26),(156,394,16),.85,k(3600),'편날개 밝은'); Lg=surf(leg,(16,498,-26),(80,550.5,44),.75,k(3000),'다리')
     P,N,T=surf(body,(-104,201,-128),(104,514,102),1.,k(26000),'몸')
