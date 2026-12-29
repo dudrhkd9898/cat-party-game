@@ -111,7 +111,7 @@ def bake(items,out,W=2048,H=2048,den=520,ground=True,extra=None,q=90,only=None,v
                 ga=np.linalg.norm(np.diff(p.P,axis=0),axis=-1); gb=np.linalg.norm(np.diff(p.P,axis=1),axis=-1); ga=np.sort(ga,axis=1)[:,-max(1,ga.shape[1]//3):].mean(1); gb=np.sort(gb,axis=0)[-max(1,gb.shape[0]//3):].mean(0); gb=gb*(1 if p.wb is None else p.wb)
                 ga=np.maximum(ga,1.3/d/sc); gb=np.maximum(gb,1.3/d/sc); p.am=np.r_[0,np.cumsum(ga)]; p.bm=np.r_[0,np.cumsum(gb)]; p.la,p.lb=p.am[-1]*sc,p.bm[-1]*sc; p.am/=p.am[-1]; p.bm/=p.bm[-1]
             if p.uvp is not None: p.la,p.lb=np.ptp(p.uvp.reshape(-1,2),axis=0)*sc
-            p.tw,p.th=max(8,int(p.la*d)),max(8,int(p.lb*d)); p.tw=min(p.tw,W-12); p.it=it
+            p.tw,p.th=max(8,int(p.la*d)),max(8,int(p.lb*d)); p.tw=min(p.tw,W-12); p.th=min(p.th,W-12); p.it=it
             R.append(p)
     # 자리 나누기(키 큰 것부터 선반에)
     pad=3; order=sorted(R,key=lambda p:-min(p.th,p.tw)); x=y=h=0

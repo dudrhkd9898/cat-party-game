@@ -5,7 +5,7 @@ import { at } from './world.js';
 import { G, decks, height } from './stage.js';
 export const PLACE = { raft: [-3.35, -2.98], barrel: [1.55, -1.7], mill: [2.1, .1], top: [.05, .55], perch: [3.3, 1.74], islet: [9.15, -4.72], pier: [[4.35, -1.92], [6.5, -3.86]], wake: [-.55, -2.35] };
 export const COMBS = [['CombA', -4.75, -1.95, .5], ['CombB', -2.15, -1.25, -.4], ['CombC', -4.35, .1, 1.1], ['CombA', -1.35, .45, -.7], ['CombB', .1, 1.55, .3], ['CombC', .35, -1.55, -.2], ['CombA', 3.0, -1.65, .9], ['CombB', 3.95, .35, -.9], ['CombC', 5.15, -1.05, .4]];
-export const MS = .82, TOPY = .085;      // 맷돌 크기, 돌단 윗면 높이
+export const MS = .82, TOPY = .085, MTOP = .29;      // 맷돌 크기, 돌단 윗면 높이, 윗돌이 놓이는 높이(gear17.py)
 const WOOD = ['#b98a63', '#c79c74', '#ad7d58', '#c1926c', '#b58460', '#cba27b', '#b08058'];
 const M4 = new THREE.Matrix4();
 export function dress() {
@@ -14,7 +14,7 @@ export function dress() {
   // 부두
   { const [a, b] = PLACE.pier, d = mesh('Dock'); put(d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -.02, Math.atan2(b[1] - a[1], b[0] - a[0])); decks.push({ a, b, w: .44, h: .125 }); P.dock = d; const bu = P.buoy = mesh('BuoyRed'); put(bu, 7.6, -2.6, -.2, 0, .9); G.every.push(() => { bu.position.y = -.2 + Math.sin(G.t * 1.7) * .025; bu.rotation.z = Math.sin(G.t * 1.3) * .14; }); }
   // 돌단과 맷돌
-  { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); put(mesh('Plat'), x, y, 0, .3); const b = mesh('Mill'); g.add(b); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = .232; g.add(t); put(g, x, y, TOPY, 0, MS); solid(x, y, 1.0, { id: 'mill' }); }
+  { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); put(mesh('Plat'), x, y, 0, .3); const b = mesh('Mill'); g.add(b); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = MTOP; g.add(t); put(g, x, y, TOPY, 0, MS); solid(x, y, 1.0, { id: 'mill' }); }
   // 숲길을 막은 통나무
   { const [x, y] = PLACE.perch; P.perch = put(mesh('Perch'), x, y, 0); P.perchWall = solid(0, 0, .17, { seg: [x - 2.1, y + .1, x + 1.9, y], id: 'perch' }); }
   // 이정표

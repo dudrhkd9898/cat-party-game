@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { tinted } from './look.js';
 import { at } from './world.js';
 import { G, height, tween, E, wait, shake } from './stage.js';
-import { PLACE, MS, TOPY } from './set.js';
+import { PLACE, MS, TOPY, MTOP } from './set.js';
 import { THING, KNOWN, stars, puff, squash } from './mill.js';
 import { sfx } from './sound.js';
 import { wallTexture, windowTexture, HOLES, onWall } from './shapes.js';
@@ -13,7 +13,7 @@ export const YARD = { house: [.18, 2.3], door: [.18, 1.02], line: [4.55, 1.35], 
 const [HX, HY] = YARD.house, FRONT = HY - .83;
 export function dressYard() {
   const { W, scene } = G, P = {}, mesh = W.mesh, put = (o, x, y, h = 0, r = 0, s = 1) => { o.position.copy(at(x, y, h)); o.rotation.y = r; o.scale.setScalar(s); scene.add(o); return o; }, solid_ = (x, y, r, more = {}) => { const b = { x, y, r, ...more }; G.blocks.push(b); return b; }; W.ground = height;
-  { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); P.plat = put(mesh('Plat'), x, y, 0, .3); g.add(mesh('Mill')); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = .232; g.add(t); put(g, x, y, TOPY, 0, MS); P.millWall = solid_(x, y, 1.0, { id: 'mill' }); }
+  { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); P.plat = put(mesh('Plat'), x, y, 0, .3); g.add(mesh('Mill')); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = MTOP; g.add(t); put(g, x, y, TOPY, 0, MS); P.millWall = solid_(x, y, 1.0, { id: 'mill' }); }
   P.house = house(); for (const [a, b, c, d] of [[-1.42, -.86, 1.42, -.86], [1.42, -.86, 1.42, .86], [1.42, .86, -1.42, .86], [-1.42, .86, -1.42, -.86]]) solid_(HX, HY, .16, { seg: [HX + a, HY + b, HX + c, HY + d], id: 'house' });
   put(mesh('Stump'), ...YARD.stump, height(...YARD.stump) - .01, .4); solid_(...YARD.stump, .36); put(mesh('Hive'), 4.75, 3.15, 1.62, -.3, 1.1); P.line = fishLine(); P.panels = [0, 1, 2].map(panel); P.steps = decal('#7d5a3c', gullSteps, 1.6, .8); P.prints = decal('#b98d5e', stampPrints, 1.5, .62); for (const [o, x, y, r] of [[P.steps, -2.95, 1.75, .9], [P.prints, ...YARD.marks, 0]]) { o.position.copy(at(x, y, height(x, y) + .012)); o.rotation.y = r; o.visible = false; scene.add(o); } return P;
 }

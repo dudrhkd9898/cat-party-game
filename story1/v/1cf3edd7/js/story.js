@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { G, shot, shake, walk, tag, wait, tween, E, height, goal as aim } from './stage.js';
 import { at } from './world.js';
 import { U } from './look.js';
-import { PLACE, PARTS, TOPY, MS, dress, crown, bottle, drawMap, paper, seaPaper } from './set.js';
+import { PLACE, PARTS, TOPY, MS, MTOP, dress, crown, bottle, drawMap, paper, seaPaper } from './set.js';
 import { Cat, Gull, Hen, dressGuard, KIND, SIZE, loadHalf, badge } from './actors.js';
 import { say, tip, tipAll, tipOff, goal, el, talkState, setOnSay, resetSay } from './talk.js';
 import { sfx, voice, music } from './sound.js';
@@ -158,7 +158,7 @@ export const SC = {
       await together({ id: 'push' + k, label: '밀기', say: 'h7', onPress: (s) => { const c = G.team[s]; if (!c) return; c.clip = ['Push_Loop']; c.feel('glare', 1.6, true); }, late: async () => { for (const c of T()) c.clip = null; glad('fluster', 1.2, ch); sfx('cloud', { v: .5 }); await say('m20'); } });
       for (const c of [...T(), ch]) { c.clip = ['Push_Loop']; c.feel('glare', 1.2, true); } tipAll('m17', 100); sfx('rock', { r: .85 + k * .06 }); const x0 = x, y0 = y, A = [...T(), ch].map((c) => [c, x0 - c.x, y0 - c.y]);
       if (k < N) { await tween(.6, (u) => { x = lerp(x0, tx + (.92 - tx) * k / (N - 1), E.out(u)); y = lerp(y0, ty + (.22 - ty) * k / (N - 1), E.out(u)); stone(x, y); P.top.rotation.y -= .012; for (const [c, a, b] of A) { c.x = x - a; c.y = y - b; } }); puff(x + .2, y, .04, 4, .8, '#efe0cf'); shake(.35); for (const [c] of A) c.clip = null; }
-      else { sfx('stretch'); await tween(.8, (u) => { const e = E.io(u); P.top.position.lerpVectors(world2mill(x0, y0, .005), new THREE.Vector3(0, .232, 0), e); P.top.position.y += Math.sin(e * Math.PI) * .75; P.top.rotation.y += .05; }); P.top.position.set(0, .232, 0); P.top.rotation.y = 0; sfx('hammer-hit'); shake(1.3); puff(MX, MY, .35, 12, 1.2, '#e9dcef'); stars(MX, MY, .6, 12); for (const [c] of A) c.clip = null; tween(.4, (u) => { const s = MS * (1 + Math.sin(u * 18) * .06 * (1 - u)); P.mill.scale.set(s, MS * 2 - s, s); }).then(() => P.mill.scale.setScalar(MS)); }
+      else { sfx('stretch'); await tween(.8, (u) => { const e = E.io(u); P.top.position.lerpVectors(world2mill(x0, y0, .005), new THREE.Vector3(0, MTOP, 0), e); P.top.position.y += Math.sin(e * Math.PI) * .75; P.top.rotation.y += .05; }); P.top.position.set(0, MTOP, 0); P.top.rotation.y = 0; sfx('hammer-hit'); shake(1.3); puff(MX, MY, .35, 12, 1.2, '#e9dcef'); stars(MX, MY, .6, 12); for (const [c] of A) c.clip = null; tween(.4, (u) => { const s = MS * (1 + Math.sin(u * 18) * .06 * (1 - u)); P.mill.scale.set(s, MS * 2 - s, s); }).then(() => P.mill.scale.setScalar(MS)); }
     }
     topWall.r = 0; hands(false); glad('joy', 2, ch); sfx('fanfare', { v: .5 }); await say('m3');
   },

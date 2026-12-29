@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { G, shot, shake, walk, tag, wait, tween, E, height } from './stage.js';
 import { at } from './world.js';
 import { clay, tinted } from './look.js';
-import { PLACE, TOPY, MS } from './set.js';
-import { Cat, Gull, Hen, King, dressGuard, loadHalf, KIND, IDLE } from './actors.js';
+import { PLACE, TOPY, MS, MTOP } from './set.js';
+import { Cat, Hen, King, dressGuard, loadHalf, KIND, IDLE } from './actors.js';
 import { Bear } from './bear.js';
 import { Dog } from './dog.js';
+import { Chick } from './chick.js';
+export { Chick };
 import { say, tip, tipAll, goal, talkState, setFace, ask } from './talk.js';
 import { sfx, music, voice } from './sound.js';
 import { S, note, inkOut } from './store.js';
@@ -30,14 +32,6 @@ export const glad = (m = 'joy', s = 2.4) => { for (const a of everyone()) a.feel
 export const face = (t, who = everyone()) => { for (const m of who) if (m !== t) look(m, t); };
 
 // ───────── 배우 ─────────
-/** 끼룩이: 아기 갈매기. 걷고 통통 뜀 */
-export class Chick extends Gull {
-  constructor(W, scene, o) { super(W, scene, { s: .30, ...o }); Object.assign(this, { r: .14, want: null, go: null, sp: 0, hh: 0 }); }
-  tick(dt, t) { const v = dt > 0 && this.px != null ? Math.min(4, Math.hypot(this.x - this.px, this.y - this.py) / dt) : 0; this.px = this.x; this.py = this.y; this.ph2 = (this.ph2 || 0) + dt * (v > .06 ? 11 : 0); if (!this.air) this.h = height(this.x, this.y); this.hop = (v > .06 ? Math.abs(Math.sin(this.ph2)) * .07 : 0) + (this.lift || 0); this.nod = this.talk ? .14 * Math.abs(Math.sin(t * 11)) : lerp(this.nod || 0, this.low || 0, .2); super.tick(dt, t); }
-  turn(a, dt, k = 12) { this.face += Math.atan2(Math.sin(a - this.face), Math.cos(a - this.face)) * Math.min(1, dt * k); }
-  feel(m) { this.sq = .2; if (m === 'joy' || m === 'wow') tween(.4, (u) => { this.lift = Math.sin(u * Math.PI) * .16; }); }
-  hide(v) { this.g.visible = !v; }
-}
 /** 머리에 쓰는 것(모자 등) */
 export const wear = (cat, o, [x, y, z] = [0, .47, 0], s = 1) => { const k = .4032, B = cat.d.B.Head, q = new THREE.Object3D(); q.position.set(x / k, y / k, z / k); q.scale.setScalar(s / k); q.updateMatrix(); const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(new THREE.Matrix4().fromArray(IDLE.Head).invert()).multiply(q.matrix); g.add(o); B.add(g); return g; };
 /** 고르지 않은 고양이 가운데 k 번째 종류(마을 고양이로 씀) */
@@ -73,7 +67,7 @@ export function sheet(w, k, draw, { size = 512, glow = false, two = true } = {})
 /** 세워 둔 팻말. set(글)로 바꿈 */
 export function signpost(text, x, y, o = {}) { const g = new THREE.Group(), W = o.flat, s = mesh(W ? 'SignW' : 'Sign'); g.add(s); let txt = text; const p = sheet(W ? .37 : .42, W ? .45 : .42, (c, w, h) => { c.fillStyle = '#5a3624'; const L = txt.split('\n'), n = Math.max(...L.map((q) => q.length)), z = Math.min(170, w / n * 1.05, h / L.length * .80); c.font = `${z}px Jua, sans-serif`; L.forEach((q, i) => c.fillText(q, w / 2, h / 2 + (i - (L.length - 1) / 2) * z * 1.05 + 6)); }, { two: false }); p.position.set(W ? 0 : -.022, W ? .307 : .33, W ? .0625 : .0785); g.add(p); prop(g, x, y, { s: 1.35, solid: .12, ...o }); g.userData.set = (t) => { txt = t; p.userData.paint(); }; return g; }
 /** 맷돌과 돌단 */
-function putMill() { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); P.plat = prop('Plat', x, y, { r: .3 }); P.plat.position.y = 0; g.add(mesh('Mill')); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = .232; g.add(t); g.position.copy(at(x, y, TOPY)); g.scale.setScalar(MS); G.scene.add(g); P.millWall = solid(x, y, 1.0, { id: 'mill' }); }
+function putMill() { const [x, y] = PLACE.mill, g = P.mill = new THREE.Group(); P.plat = prop('Plat', x, y, { r: .3 }); P.plat.position.y = 0; g.add(mesh('Mill')); const t = P.top = new THREE.Group(); t.add(mesh('MillTop')); t.position.y = MTOP; g.add(t); g.position.copy(at(x, y, TOPY)); g.scale.setScalar(MS); G.scene.add(g); P.millWall = solid(x, y, 1.0, { id: 'mill' }); }
 /** 맷돌이 한 번 돎 */
 export async function churn(sec = .9) { sfx('rock', { r: 1.05 }); const a = P.top.rotation.y; await tween(sec, (u) => { P.top.rotation.y = a - u * 9; P.mill.position.x = MX + Math.sin(u * 55) * .015; }); P.mill.position.x = MX; P.top.rotation.y = 0; }
 /** 단순한 물건 하나: 색을 입힌 공, 상자, 원기둥 */
