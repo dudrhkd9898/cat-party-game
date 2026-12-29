@@ -1,0 +1,10 @@
+# 섬에서 걸을 수 있는 곳: 고양이 반지름으로 채워 보고, 할 일마다 닿는지 봄 → shots/isle/walk.png
+import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *; import numpy as np
+from PIL import Image
+sys.argv=sys.argv[:1]+['800','600']; src=open('/home/claude/ch1/tools/co_solo.py').read(); exec(src[src.index('W,H='):src.index('with sync_playwright')])
+with sync_playwright() as p:
+    c=Class(p,'W'+str(int(time.time())%1000000),tv=None,pads=((800,600),),quick=True); g=c.G[0]; ready(g); g.wait_for_timeout(800); press(g,'#pickSolo button','혼자 하기'); g.wait_for_timeout(1200); ready(g); g.wait_for_timeout(800); press(g,'#home button','삼색이'); g.wait_for_timeout(1500); press(g,'#home button','캠핑장'); g.wait_for_timeout(1500); ready(g); g.wait_for_function('window.__play',timeout=60000); g.wait_for_timeout(1000)
+    M=g.evaluate("""()=>{const G=__t.G,o=[];for(let j=0;j<220;j++)for(let i=0;i<330;i++){const x=-8.2+i*.05,y=-5+j*.05;let f=G.W.free(x,y);for(const b of G.blocks){if(b.off)continue;let d;if(b.seg){const [a,c,e,h]=b.seg,vx=e-a,vy=h-c,u=Math.max(0,Math.min(1,((x-a)*vx+(y-c)*vy)/(vx*vx+vy*vy)));d=Math.hypot(x-a-vx*u,y-c-vy*u);}else d=Math.hypot(x-b.x,y-b.y);f=Math.min(f,d-b.r);}o.push(Math.round(f*100));}return o;}"""); A=np.array(M).reshape(220,330); c.close()
+R=12; ok_=A>=R; from scipy.ndimage import label; L,n=label(ok_); at=lambda x,y:L[int((y+5)/.05),int((x+8.2)/.05)]; me=at(-.1,-1.6); print('조각',n,[(k,int((L==k).sum())) for k in range(1,n+1) if (L==k).sum()>30],'내 조각',me)
+for t,x,y in (('못 앞',-3.0,-.35),('부두 끝',-4.0,.67),('꽃밭',6.3,-1.),('맷돌 앞',-3.1,-3.3),('맷돌 뒤',-3.1,-.9),('부탁',1.62,.5),('상점',5.35,.75),('텐트1 문',-2.85,1.74),('텐트2 문',-.1,2.0),('텐트3 문',2.65,1.82),('이야기',5.2,-2.0),('바닷가',3.,-3.0),('못 왼쪽',-6.5,1.0),('야자 뒤',5.5,3.7),('절벽 앞',-1.4,3.8)): print(t,'닿음' if at(x,y)==me else f'안 닿음({at(x,y)}, 틈 {A[int((y+5)/.05),int((x+8.2)/.05)]})',end=' · ')
+I=np.zeros((220,330,3),'u1'); I[...]=(60,60,70); I[A>=0]=(150,130,110); I[L==me]=(150,210,120); Image.fromarray(I[::-1]).resize((1320,880),0).save('/home/claude/ch1/shots/isle/walk.png'); print()
