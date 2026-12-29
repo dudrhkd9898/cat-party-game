@@ -7,7 +7,7 @@ for fn in ('dub.json',):
             for c,k,t in L: TX[c,k]=t
 new=[]; lv={'new':[],'old':[]}; bad=[]
 for c in range(1,16):
-    n='voice'+(str(c) if c>1 else ''); B=open(A+n+'.mp3','rb').read()
+    n=os.environ.get('SET','rec')+(str(c) if c>1 else ''); B=open(A+n+'.mp3','rb').read()
     for k,(o,l,d) in json.load(open(A+n+'.json')).items():
         open('/tmp/q.mp3','wb').write(B[o:o+l]); subprocess.run(['ffmpeg','-v','error','-y','-i','/tmp/q.mp3','-ar','16000','/tmp/q.wav']); x,sr=sf.read('/tmp/q.wav'); isnew=os.path.exists(f'/home/claude/ch1/rec/c/{c}_{k}.wav'); lv['new' if isnew else 'old'].append(np.sqrt((x[np.abs(x)>.012]**2).mean()))
         if not isnew: continue

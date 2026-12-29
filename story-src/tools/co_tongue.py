@@ -1,0 +1,10 @@
+# 목소리 고르기: 처음은 임시, 선생님 화면에서 녹음으로 바꾸면 놀이 중인 패드도 바뀌는지. TV 첫 화면의 '선생님 화면' 단추
+import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
+src=open('/home/claude/ch1/tools/co_solo.py').read(); exec(src[src.index('def ready'):src.index('with sync_playwright')]); T='/home/claude/ch1/shots/tongue/'; os.makedirs(T,exist_ok=True)
+with sync_playwright() as p:
+    c=Class(p,'T'+str(int(time.time())%1000000),ch=2)
+    for g in c.G: ready(g)
+    tv=c['tv']; P=c.G[1:]; N={'v':[],'r':[]}; P[0].on('request',lambda q:N['r'].append(q.url) if '/rec' in q.url else None); tv.wait_for_timeout(2500); tv.screenshot(path=T+'tv0.png'); tv.evaluate("document.querySelector('#hSir').click()"); tv.wait_for_timeout(900); tv.screenshot(path=T+'tv1.png'); u=tv.evaluate("(()=>{let u='';const o=window.open;window.open=(x)=>{u=x};[...document.querySelectorAll('#menu button')].find(b=>b.innerText.includes('이 기기에서')).click();window.open=o;return u})()"); print('선생님 화면 주소',u[-40:]); tv.evaluate("[...document.querySelectorAll('#menu button')].find(b=>b.innerText==='닫기').click()")
+    for g in P: g.wait_for_function('__t.my()>=0',timeout=20000); g.click('#pickList button[data-n="%s"]'%['삼색이','턱시도','하양이'][g.evaluate('__t.my()')]); g.wait_for_timeout(150); g.click('#pickGo')
+    tv.wait_for_timeout(1200); tv.evaluate("document.querySelector('#hGo').click()"); [g.wait_for_function('__t.G.playing',timeout=60000) for g in c.G]; print('처음에 받은 녹음 파일',len(N['r'])); s=tv.context.new_page(); s.set_viewport_size({'width':800,'height':1100}); s.goto(u); s.wait_for_timeout(3500); print(s.inner_text('main')[:60].replace('\n',' '))
+    s.fill('input[type=password]','2468'); s.click('button.go'); s.wait_for_timeout(1200); s.screenshot(path=T+'sir0.png'); s.click('button:has-text("녹음한 목소리")'); s.wait_for_timeout(4500); s.screenshot(path=T+'sir1.png'); print('바꾼 뒤 패드가 받은 녹음 파일',[x.split('/')[-1] for x in N['r']]); print('모두 바뀜',[g.evaluate("Object.values(__v0.V.sets).map(x=>x.v).join()") for g in c.G]); s.click('button:has-text("임시 목소리")'); s.wait_for_timeout(1500); print('되돌림',[g.evaluate("JSON.stringify(__v0.V.sets.tongue)")[:40] for g in c.G]); print('오류',c.err[:3])

@@ -60,7 +60,7 @@ svg{display:block}
 #hGo{font-size:clamp(28px,3vw,48px);padding:16px 62px;border-radius:32px}
 #hNote{grid-area:5/1/6/3;font-size:clamp(18px,1.4vw,24px)}
 #hSmall{position:fixed;right:12px;bottom:8px;display:flex;gap:6px}
-#hSmall button{font-size:16px;min-height:40px}
+#hSmall button{font-size:16px;min-height:40px}#hSmall #hSir{font-size:21px;min-height:48px;padding:6px 20px;background:var(--cream);box-shadow:0 5px 0 var(--creamD);text-decoration:none;border-radius:18px;margin-right:8px}
 
 /* 패드: 자리와 고양이 고르기 */
 #pick{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;touch-action:pan-y;gap:clamp(10px,2.4vh,26px);padding:calc(16px + var(--st)) calc(18px + var(--sr)) calc(16px + var(--sb)) calc(18px + var(--sl));background:linear-gradient(#ffdccf,#ffe9cf 46%,#f7d3a4);text-align:center}

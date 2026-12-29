@@ -5,13 +5,17 @@ import { G } from './stage.js';
 import { L } from './lines.js';
 import { mono } from './ko.js';
 import { beats, chirp, tune } from './babble.js';
-let AC = null, out = null, gS = null, gV = null, gM = null, sfxA = null, sfxT = null, vA = null, vT = null, bA = null, bab = null, now = null, song = null; const buf = {}, vbuf = new Map(), turn = {}, songs = {}; export const heard = [];
-/** ch = 챕터. 둘째 챕터부터는 그 챕터의 목소리(audio/voice2 …)를 뒤에 이어 붙임 */
-export async function loadSound(get, ch = 1) { const more = ch > 1 ? Promise.all([get(`audio/voice${ch}.mp3`, 'arrayBuffer'), get(`audio/voice${ch}.json`, 'json')]) : null; const [a, b, c, d, e] = await Promise.all([get('audio/sfx.mp3', 'arrayBuffer'), get('audio/sfx.json', 'json'), get('audio/voice.mp3', 'arrayBuffer'), get('audio/voice.json', 'json'), get('audio/babble.mp3', 'arrayBuffer')]); sfxA = a; sfxT = b; vA = c; vT = d; bA = e; if (more) { const [m, t] = await more, q = new Uint8Array(vA.byteLength + m.byteLength); q.set(new Uint8Array(vA)); q.set(new Uint8Array(m), vA.byteLength); for (const k in t) vT[k] = [t[k][0] + vA.byteLength, ...t[k].slice(1)]; vA = q.buffer; } if (AC) prime(); }
+let AC = null, out = null, gS = null, gV = null, gT = null, gM = null, sfxA = null, sfxT = null, vA = null, vT = null, bA = null, bab = null, now = null, song = null; const buf = {}, vbuf = new Map(), turn = {}, songs = {}; export const heard = [];
+let from = null, page = 1, want = '', vK = '';
+/** 진짜 말 두 가지: 임시 목소리(audio/voice)와 받은 녹음(audio/rec). 둘째 챕터부터는 그 챕터의 것(voice2 …)을 뒤에 이어 붙임 */
+async function speech(k) { const one = (c) => Promise.all([from(`audio/${k || 'voice'}${c}.mp3`, 'arrayBuffer'), from(`audio/${k || 'voice'}${c}.json`, 'json')]), [[A, T], more] = await Promise.all([one(''), page > 1 ? one(page) : null]); if (!more) return [A, T]; const [m, t] = more, q = new Uint8Array(A.byteLength + m.byteLength); q.set(new Uint8Array(A)); q.set(new Uint8Array(m), A.byteLength); for (const i in t) T[i] = [t[i][0] + A.byteLength, ...t[i].slice(1)]; return [q.buffer, T]; }
+/** 목소리 고르기(선생님 화면): 'rec' = 녹음, 그 밖에는 임시 목소리. 놀이 중에 바꿔도 다음 말부터 바뀜 */
+export async function tongue(k) { k = k === 'rec' ? k : ''; if (k === want || !from) return; const old = want; want = k; try { const [A, T] = await speech(k); if (want === k) { vA = A; vT = T; vK = k; } } catch { if (want === k) want = old; } }
+export async function loadSound(get, ch = 1, k = '') { from = get; page = ch; want = vK = k === 'rec' ? k : ''; const [a, b, [c, d], e] = await Promise.all([get('audio/sfx.mp3', 'arrayBuffer'), get('audio/sfx.json', 'json'), speech(want), get('audio/babble.mp3', 'arrayBuffer')]); sfxA = a; sfxT = b; vA = c; vT = d; bA = e; if (AC) prime(); }
 const dec = (A, [s, n]) => new Promise((ok) => { try { AC.decodeAudioData(A.slice(s, s + n), ok, () => ok(null)); } catch { ok(null); } });
 const prime = () => { if (!sfxT || prime.on) return; prime.on = true; dec(bA, [0, bA.byteLength]).then((b) => { if (b) tune(b); bab = b; }); for (const n in sfxT) dec(sfxA, sfxT[n]).then((b) => { buf[n] = b; if (n === 'loop-island') sea(); }); };
 export function wake() {
-  if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { AC = new C({ latencyHint: 'interactive' }); } catch { return; } out = AC.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.connect(AC.destination); [gS, gV, gM] = [.75, 1.0, S.set.music ? .30 : 0].map((v) => { const g = AC.createGain(); g.gain.value = v; g.connect(out); return g; }); prime(); if (song && !mute) play(song); }
+  if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { AC = new C({ latencyHint: 'interactive' }); } catch { return; } out = AC.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.connect(AC.destination); [gS, gV, gM] = [.75, 1.0, S.set.music ? .30 : 0].map((v) => { const g = AC.createGain(); g.gain.value = v; g.connect(out); return g; }); gT = AC.createGain(); gT.gain.value = 1.4; gT.connect(gV); /* 진짜 말은 음악과 효과음보다 또렷하게 */ prime(); if (song && !mute) play(song); }
   if (AC.state !== 'running') AC.resume?.().catch(() => {});
 }
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake, true);
@@ -27,8 +31,8 @@ export async function voice(ids, must = false) {
   hush(); const me = now = {}; let read = false;
   for (const id of [ids].flat()) { if (vT?.[id] && L[id] && mono(L[id][1]) !== L[id][1]) continue;      // 혼자 할 때 '친구에게 말해 줘' 같은 말은 건너뜀
     if (AC && vT && !vT[id] && L[id] && bab && S.set.voice && AC.state === 'running') { duck(.20, .1); me.s = chirp(AC, gV, bab, beats(L[id][1], L[id][0])); await me.s.done; me.s = null; if (now !== me) return false; duck(.30, .5); continue; }
-    if (!AC || !vT?.[id] || !(S.set.voice || must)) break; let b = vbuf.get(id); if (!b) { b = await dec(vA, vT[id]); vbuf.set(id, b); if (vbuf.size > 50) vbuf.delete(vbuf.keys().next().value); } if (now !== me || !b || AC.state !== 'running') break; read = true;
-    gM.gain.setTargetAtTime(S.set.music ? .13 : 0, AC.currentTime, .1); await new Promise((ok) => { const s = me.s = AC.createBufferSource(); s.buffer = b; s.connect(gV); s.onended = ok; s.start(); }); if (now !== me) return true;
+    if (!AC || !vT?.[id] || !(S.set.voice || must)) break; const K = vK + '|' + id; let b = vbuf.get(K); if (!b) { b = await dec(vA, vT[id]); vbuf.set(K, b); if (vbuf.size > 50) vbuf.delete(vbuf.keys().next().value); } if (now !== me || !b || AC.state !== 'running') break; read = true;
+    duck(.07, .08); await new Promise((ok) => { const s = me.s = AC.createBufferSource(); s.buffer = b; s.connect(gT); s.onended = ok; s.start(); }); if (now !== me) return true;
   }
   if (now === me) { now = null; if (read) gM.gain.setTargetAtTime(S.set.music ? .30 : 0, AC.currentTime, .5); } return read;
 }
