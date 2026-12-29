@@ -5,9 +5,9 @@ export function unpackUV(J) { const out = {}; for (const k in J) { if (!J[k].p) 
 /** 재질: k1 p1 = 좁고 센 반짝임, k2 p2 = 넓고 옅은 반짝임, env = 위아래 비침, fuzz = 천 가장자리의 보송함 */
 const KIND = { cloth: { k1: 0, p1: 20, k2: .05, p2: 5, env: 0, fuzz: .16 }, metal: { k1: .46, p1: 34, k2: .20, p2: 8, env: .30, fuzz: 0 }, wood: { k1: .05, p1: 24, k2: .07, p2: 7, env: .05, fuzz: 0 }, glass: { k1: .8, p1: 90, k2: .15, p2: 10, env: .3, fuzz: 0 }, lamp: { k1: .55, p1: 60, k2: .10, p2: 10, env: 0, fuzz: 0, lamp: 1 } };
 export function fineMat(kind, map, o = {}) {
-  const m = clay('prop', o), K = { ...KIND[kind], ...o.k }, was = m.onBeforeCompile; m.vertexColors = false; m.map = map; m.userData.k = { value: new THREE.Vector4(K.k1, K.p1, K.k2, K.p2) }; m.userData.e = { value: new THREE.Vector2(K.env, K.fuzz) };
+  const m = clay('prop', o), K = { ...KIND[kind], ...o.k }, was = m.onBeforeCompile; if (map) { m.vertexColors = false; m.map = map; } m.userData.k = { value: new THREE.Vector4(K.k1, K.p1, K.k2, K.p2) }; m.userData.e = { value: new THREE.Vector2(K.env, K.fuzz) };
   m.onBeforeCompile = (s, r) => { was(s, r); s.uniforms.uSpec = m.userData.k; s.uniforms.uEnv = m.userData.e;
-    s.fragmentShader = s.fragmentShader.replace('cAO = vColor.a;', 'cAO = 1.0;').replace('float cAO;', 'float cAO; uniform vec4 uSpec; uniform vec2 uEnv;')
+    if (map) s.fragmentShader = s.fragmentShader.replace('cAO = vColor.a;', 'cAO = 1.0;'); s.fragmentShader = s.fragmentShader.replace('float cAO;', 'float cAO; uniform vec4 uSpec; uniform vec2 uEnv;')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>').replace('{ float fr = pow(', `{ vec3 n_ = normalize(vNormal), v_ = normalize(vViewPosition); vec3 r_ = (vec4(reflect(-v_, n_), 0.0) * viewMatrix).xyz; float gz = 1.0 - saturate(dot(n_, v_));
         outgoingLight *= mix(1.0, mix(.62, 1.22, smoothstep(-.55, .75, r_.y)), uEnv.x);
         #if NUM_DIR_LIGHTS > 0
@@ -15,7 +15,7 @@ export function fineMat(kind, map, o = {}) {
         outgoingLight += mix(vec3(1.0, .95, .86), diffuseColor.rgb, .30) * (uSpec.x * pow(hn, uSpec.y) + uSpec.z * pow(hn, uSpec.w)) * mix(.12, 1.0, lit);
         #endif
         outgoingLight += diffuseColor.rgb * uEnv.y * gz * gz * (.5 + .5 * n_.y);${K.lamp ? '\noutgoingLight = mix(outgoingLight, mix(vec3(1.0, .84, .44), vec3(.93, .50, .17), smoothstep(.02, .80, gz)), .90);' : ''} }\n{ float fr = pow(`); };
-  m.customProgramCacheKey = () => (K.lamp ? 'fine-lamp' : 'fine'); return m;
+  m.customProgramCacheKey = () => (K.lamp ? 'fine-lamp' : map ? 'fine' : 'fine-v'); return m;
 }
 /** 여러 재질이 섞인 물건: 점마다 재질 번호(kind: 천 0 · 금속 1 · 나무 2 · 매끈한 것 3 · 등불 4 · 유리 5)가 있어 한 번에 그림 */
 const G4 = (a) => a.map((v) => v.toFixed(3)).join(', '), LIST = ['cloth', 'metal', 'wood', 'clay', 'lamp', 'glass'], SPEC = { ...KIND, clay: { k1: .16, p1: 26, k2: .08, p2: 7, env: .05, fuzz: 0 } };

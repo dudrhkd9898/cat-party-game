@@ -1,11 +1,11 @@
 // 고양이(냥봉섬 half 고양이 그대로), 섬지기 차림, 갈매기
 import * as THREE from 'three';
 import { loadHalf, makeHalfDoll } from '../nb/half/doll.js';
-import { clay, tinted } from './look.js';
-import { loadFine, drape } from './fine.js';
+import { clay, tinted, unpack } from './look.js';
+import { loadFine, drape, fineMat } from './fine.js';
 import { at } from './world.js';
 import { SHAPE } from './co.js';
-import { view } from './stage.js';
+import { view, get } from './stage.js';
 export const KIND = { 치즈: 'orange', 삼색이: 'calico', 까망이: 'hood', 회색이: 'fold_gray', 크림이: 'fold_cream', 하양이: 'fold_white', 모래: 'sand', 턱시도: 'tux', 섬지기: 'manul' };
 export const SIZE = .5, S = SIZE / 1.24;      // 고양이 키 0.5m
 const lerp = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -61,14 +61,14 @@ export class Hen {
     const S1 = Math.sin(this.ph), k = this.step, air = this.host ? 0 : this.lift > .05 ? 1 : 0, st = Math.abs(S1) * .012 * k, br = Math.sin(t * 2.6) * .010; this.sq *= Math.exp(-dt * 8); this.md -= dt; if (this.md <= 0) this.mood = null; this.flap = Math.max(0, this.flap - dt);
     if (!this.host) { this.g.position.copy(at(this.x, this.y, (this.base ?? (this.W.ground || this.W.hAt)(this.x, this.y)) + this.lift + st)); this.g.rotation.set(0, this.face, 0); } this.g.scale.setScalar(this.size); this.b.scale.set(1 + this.sq * .5 - br, 1 + br - this.sq, 1 + this.sq * .5 - br);
     // 다리와 몸: 뒤뚱뒤뚱
-    D.leg[0].rotation.x = S1 * .62 * k - air * .5; D.leg[1].rotation.x = -S1 * .62 * k - air * .35; D.leg[0].position.y = HEN.hip + Math.max(0, Math.cos(this.ph)) * .014 * k; D.leg[1].position.y = HEN.hip + Math.max(0, -Math.cos(this.ph)) * .014 * k; D.torso.rotation.set(.05 * k + (this.nod || 0) * .35, 0, S1 * .055 * k);
+    D.leg[0].rotation.x = S1 * .62 * k - air * .5; D.leg[1].rotation.x = -S1 * .62 * k - air * .35; D.leg[0].position.y = HEN.hip[1] + Math.max(0, Math.cos(this.ph)) * .014 * k; D.leg[1].position.y = HEN.hip[1] + Math.max(0, -Math.cos(this.ph)) * .014 * k; D.torso.rotation.set(.05 * k + (this.nod || 0) * .35, 0, S1 * .055 * k);
     // 고개: 걸을 때 앞뒤로 까딱, 말할 때 부리를 엶, 가끔 갸웃
     const talk = this.talk ? .5 + .5 * Math.sin(t * 15) * Math.sin(t * 6.1 + 1) : 0, wow = this.mood === 'wow' ? 1 : 0, low = this.mood === 'sad' ? 1 : 0, q = Math.sin(t * .37 + 1) * Math.sin(t * .9), look = k < .3 && !this.talk ? Math.max(0, Math.abs(q) - .55) * Math.sign(q) : 0; this.gape = lerp(this.gape || 0, Math.max(talk, wow * .8), ease(22)); this.tip = lerp(this.tip || 0, low * .22 + (this.talk ? -.07 * talk : 0) - (this.mood === 'joy' ? .10 : 0) + (this.nod || 0) * .65, ease(14)); this.lk = lerp(this.lk || 0, look, ease(7));
     D.head.rotation.set(this.tip, this.lk * .9, this.lk * .55); D.head.position.set(0, HEN.neck, Math.sin(this.ph * 2 + .6) * .011 * k); D.jaw.rotation.x = this.gape * .42;
     // 눈: 깜빡임, 웃는 눈, 놀란 눈, 처진 눈
-    this.blink -= dt; if (this.blink < -.13) this.blink = 1.8 + Math.random() * 3; const joy = this.mood === 'joy', shut = !joy && this.blink < 0; D.eyes.visible = !joy && !shut; D.joy.visible = joy; D.shut.visible = shut; D.lids.visible = D.eyes.visible && (low || this.mood === 'glare' || this.mood === 'smug');
+    this.blink -= dt; if (this.blink < -.13) this.blink = 1.8 + Math.random() * 3; const joy = this.mood === 'joy', shut = !joy && this.blink < 0; D.eyes.visible = !joy && !shut; D.joy.visible = joy; D.shut.visible = shut; D.lids.forEach((o, i) => { o.visible = D.eyes.visible && this.mood === ['smug', 'sad', 'glare'][i]; });
     // 날개: 접었다가 기쁘거나 놀라거나 뛰어오르면 펴서 파닥임
-    this.beat += dt * 22; this.wing = lerp(this.wing, this.flap > 0 || air ? 1 : 0, ease(12)); const w = this.wing, fl = Math.sin(this.beat) * .50; D.fold.forEach((o, i) => { const m = i ? -1 : 1; o.visible = w < .5; o.rotation.set(0, 0, m * (.05 + S1 * m * .05 * k + w * 1.3 + Math.abs(br) * 2)); }); D.wing.forEach((o, i) => { const m = i ? -1 : 1; o.visible = w >= .5; o.scale.setScalar(.45 + .55 * w); o.rotation.set(0, m * .12, m * (-.10 + fl * w)); });
+    this.beat += dt * 22; this.wing = lerp(this.wing, this.flap > 0 || air ? 1 : 0, ease(12)); const w = this.wing, fl = Math.sin(this.beat) * .50; D.fold.forEach((o, i) => { o.visible = w < .5; o.rotation.set(0, 0, .02 + Math.abs(br) * 2 + S1 * (i ? -1 : 1) * .05 * k + w * 1.2); }); D.wing.forEach((o) => { o.visible = w >= .5; o.scale.setScalar(.5 + .5 * w); o.rotation.set(0, .10, -.05 + fl * w); });
   }
   turn(a, dt, k = 12) { this.face += wrap(a - this.face) * Math.min(1, dt * k); }
   faceTo(o) { return Math.atan2(o.x - this.x, -(o.y - this.y)); }
@@ -78,15 +78,15 @@ export class Hen {
   ride(host, p = [0, 0, 0], ry = 0) { this.host = host; (host || this.scene).add(this.g); if (host) { this.g.position.set(...p); this.g.rotation.set(0, ry, 0); } }
   hide(v) { this.g.visible = !v; }
 }
-const HEN = { hip: .0449, neck: .1650, sh: [.0790, .1537, .004] };
-/** 닭의 부품(tools/fine/hen.py)을 엮음: 몸통 · 머리(부리, 눈) · 날개 · 다리. 움직이지 않는 인형으로도 씀 */
+const HEN = { hip: [.03476, .05143, -.02286], neck: .1660, sh: [.0720, .1500, .002], jaw: [.2075, .066] };
+/** 닭의 부품(tools/fine/hen.py)을 엮음. 머리·목·몸·꼬리는 이어진 한 덩어리이고 머리 뼈를 따라 휨. 움직이지 않는 인형으로도 씀 */
 export function henDoll(to = new THREE.Group()) {
-  const F = henF, one = (n, sx = 1) => { const o = new THREE.Mesh(F.G[n], F.mix(false)); o.castShadow = o.receiveShadow = true; o.scale.x = sx; return o; }, piv = (x, y, z, ...L) => { const g = new THREE.Group(); g.position.set(x, y, z); for (const o of L) g.add(o); return g; }, back = (o, x, y, z) => { o.position.set(-x, -y, -z); return o; }, [X, Y, Z] = HEN.sh;
-  const eyes = new THREE.Group(), n = HEN.neck, J = [.200, .058]; eyes.add(back(one('HenEyes'), 0, n, 0)); const lids = back(one('HenLids'), 0, n, 0), joy = back(one('HenJoy'), 0, n, 0), shut = back(one('HenShut'), 0, n, 0), jaw = piv(0, J[0] - n, J[1], back(one('HenJaw'), 0, ...J)), head = piv(0, n, 0, back(one('HenHead'), 0, n, 0), jaw, eyes, lids, joy, shut); joy.visible = shut.visible = lids.visible = false;
-  const side = (k, name, ry) => { const o = one(name), q = new THREE.Group(); q.add(o); q.rotation.y = ry; return piv(k * X, Y, Z, q); }, fold = [1, -1].map((k) => { const g = side(k, 'HenFold', 0), o = g.children[0]; o.rotation.y = Math.PI / 2 + k * .10; o.scale.z = k; return g; }), wing = [1, -1].map((k) => { const g = side(k, 'HenWing', 0); g.children[0].scale.x = k; g.children[0].position.x = -k * .010; g.visible = false; return g; }), leg = [1, -1].map((k) => { const g = piv(k * .0440, HEN.hip, -.018, one('HenLeg')); g.children[0].rotation.y = k * .22; return g; });
-  const torso = new THREE.Group(); torso.add(one('HenBody'), head, ...fold, ...wing); to.add(torso, ...leg); return { torso, head, jaw, eyes, lids, joy, shut, fold, wing, leg };
+  const F = henF, M = henM ??= { body: fineMat('clay', null, { k: { k1: .05, p1: 14, k2: .10, p2: 5, fuzz: .04 } }), shiny: fineMat('clay', null, { k: { k1: .22, p1: 40, k2: .12, p2: 8 } }), eye: fineMat('clay', null, { k: { k1: .30, p1: 120, k2: 0, p2: 8 } }) }, one = (n, m = 'body') => { const o = new THREE.Mesh(F[n], M[m]); o.castShadow = o.receiveShadow = true; return o; }, piv = ([x, y, z], ...L) => { const g = new THREE.Group(); g.position.set(x, y, z); for (const o of L) { o.position.set(-x, -y, -z); g.add(o); } return g; }, flip = (g) => { const q = new THREE.Group(); q.scale.x = -1; q.add(g); return q; };
+  const n = HEN.neck, head = new THREE.Bone(), root = new THREE.Bone(), body = new THREE.SkinnedMesh(F.HenBody, M.body), torso = new THREE.Group(); head.position.y = n; body.castShadow = body.receiveShadow = true; body.frustumCulled = false; root.add(head); torso.add(root, body); body.bind(new THREE.Skeleton([root, head], [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(0, -n, 0)]), new THREE.Matrix4());
+  const face = (o) => { o.position.y = -n; head.add(o); return o; }; face(one('HenComb')); face(one('HenWattle')); face(one('HenBeak', 'shiny')); const [jy, jz] = HEN.jaw, jaw = piv([0, jy, jz], one('HenJaw', 'shiny')); jaw.position.y -= n; head.add(jaw); const eyes = face(one('HenEyes', 'eye')), lids = [face(one('HenLids')), face(one('HenSad')), face(one('HenGlare'))], joy = face(one('HenJoy')), shut = face(one('HenShut')); for (const o of [eyes, joy, shut, ...lids]) { o.castShadow = false; o.visible = o === eyes; }
+  const two = (name, p) => { const a = piv(p, one(name)), b = piv(p, one(name)); torso.add(a, flip(b)); return [a, b]; }, fold = two('HenFold', HEN.sh), wing = two('HenWing', HEN.sh); for (const o of wing) o.visible = false; const la = piv(HEN.hip, one('HenLeg', 'shiny')), lb = piv(HEN.hip, one('HenLeg', 'shiny')); to.add(torso, la, flip(lb)); return { torso, head, jaw, eyes, lids, joy, shut, fold, wing, leg: [la, lb] };
 }
-let henF = null; export const henReady = () => loadFine('fine_hen').then((f) => { henF = f; });
+let henF = null, henM = null; export const henReady = () => get('data/fine_hen.json').then((J) => { henF = unpack(J.geo); const b = atob(J.geo.HenBody.hw), G = henF.HenBody, N = b.length, I = new Uint8Array(N * 4), W = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const w = b.charCodeAt(i) / 255; I[i * 4 + 1] = 1; W[i * 4] = 1 - w; W[i * 4 + 1] = w; } G.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); });
 
 /** 갈매기 한 마리(사용자 갈매기: 몸·눈·접은 날개·편 날개·다리) */
 export class Gull {
