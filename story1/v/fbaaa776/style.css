@@ -500,3 +500,7 @@ body.deco_ :is(#emoB,#gear,#mineMk,#goal,#call,#stick,#purse,#act){visibility:hi
 #campBar{position:fixed;left:calc(18px + var(--sl));bottom:calc(18px + var(--sb));z-index:5;display:flex;align-items:flex-end;gap:16px}#campBar .qr{width:clamp(120px,19vh,210px);background:#fff;border-radius:22px;padding:8px;box-shadow:0 6px 0 var(--creamD)}#campBar .qr svg{display:block;width:100%;height:auto}#campBar .ks{display:grid;gap:12px}#campBar button{font-size:clamp(22px,2vw,36px);min-height:58px;padding:9px 26px}
 /* 난이도 '보통': 처음부터 보이는 귀띔 */
 .clue1{justify-self:center;align-self:center;background:#e9f3d2;border-radius:20px;padding:8px 20px;font-size:clamp(19px,3vmin,30px);line-height:1.3;text-align:center;text-wrap:balance;box-shadow:inset 0 0 0 3px #b9d483}
+
+/* 그래픽 고르기: TV 첫 화면 */
+#hGfx{position:fixed;left:14px;bottom:10px;font-size:18px;background:var(--cream);border-radius:20px;box-shadow:0 5px 0 var(--creamD);padding:8px 14px 10px}#hGfx::before{content:'그래픽';display:block;color:var(--soft);font-size:15px;margin:0 0 4px 2px}
+.gfx{display:grid;gap:6px}.gfx>div{display:flex;align-items:center;gap:6px}.gfx b{min-width:2.4em}.gfx button{font-size:18px;min-height:40px;min-width:62px;padding:4px 12px;border-radius:14px;box-shadow:none;background:#fff}.gfx button.on{background:var(--sun)}

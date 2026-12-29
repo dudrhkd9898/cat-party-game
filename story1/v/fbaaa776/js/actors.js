@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { loadHalf, makeHalfDoll } from '../nb/half/doll.js';
 import { clay, tinted } from './look.js';
+import { loadFine, drape } from './fine.js';
 import { at } from './world.js';
 import { SHAPE } from './co.js';
 import { view } from './stage.js';
@@ -39,12 +40,12 @@ export function badge(cat, slot, scene, big) {
   const old = cat.tick.bind(cat); cat.tick = (dt, q) => { old(dt, q); s.visible = cat.g.visible && !document.body.classList.contains('shop_'); s.position.copy(cat.g.position); s.scale.setScalar(Math.min(big ? .25 : .19, Math.max(.11, view.w * (big ? .037 : .031)))); s.position.y += (cat.held ? 1.08 : cat.tilt < -1 ? .52 : .56 + s.scale.x * .62) + (cat.fly ? .7 : 0); b.visible = !!cat.fly; }; return cat;
 }
 /** 섬지기: 마눌 고양이 + 망토·안경·지팡이(사용자 그림) */
-export function dressGuard(cat, G) {
-  const m = clay('prop'), cloth = clay('prop', { double: true }), B = cat.d.B, put = (bone, name, mat, idle) => { const o = new THREE.Mesh(G[name], mat); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.matrix.copy(new THREE.Matrix4().fromArray(idle).invert()); bone.add(o); return o; };
-  put(B.spine_03, 'Cape', cloth, IDLE.spine_03); put(B.Head, 'Glasses', m, IDLE.Head);
-  const st = new THREE.Group(), pole = new THREE.Mesh(G.Staff, m), orb = new THREE.Mesh(G.Orb, clay('prop', { glow: .75 })); pole.castShadow = true; st.add(pole, orb); st.position.set(-.50, 0, .17); cat.d.object.add(st); cat.staff = st;
+export function dressGuard(cat) {
+  const B = cat.d.B, st = new THREE.Group(); let sway = null; st.position.set(-.392, 0, .235); cat.d.object.add(st); cat.staff = st;
+  // 부품마다 따로인 또렷한 옷(tools/fine). 얼굴이 정면인 자세의 뼈 자리(fit)에 맞춰 붙임
+  loadFine('fine_guard').then(({ G, fit, mat }) => { const put = (to, name, kind, at) => { const o = new THREE.Mesh(G[name], mat(kind)); o.castShadow = kind !== 'lamp'; o.receiveShadow = kind !== 'lamp'; if (at) { o.matrixAutoUpdate = false; o.matrix.copy(new THREE.Matrix4().fromArray(at).invert()); } to.add(o); return o; }; sway = drape(cat, G.GuardCape, mat('cloth'), fit); put(B.spine_03, 'GuardBadge', 'metal', fit.spine_03); put(B.Head, 'GuardGlasses', 'metal', fit.Head); put(st, 'GuardStaff', 'wood'); put(st, 'GuardLamp', 'lamp'); });
   // 오른손이 지팡이를 잡음
-  const old = cat.tick.bind(cat), p = new THREE.Vector3(), h = { legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0, pitch: 0, tuck: 0, lay: 0 }; cat.tick = (dt, t) => { old(dt, t); st.visible = !cat.held; if (cat.held) { cat.d.hang(null, null); return; } st.rotation.x = Math.sin(t * 9) * .10 * Math.min(1, cat.sp); cat.g.updateMatrixWorld(); st.localToWorld(p.set(.02, .50, .0)); cat.d.object.grip = { l: null, r: p.clone(), k: 1 }; };
+  const old = cat.tick.bind(cat), p = new THREE.Vector3(), h = { legs: [0, 0], nod: 0, look: 0, free: 0, pull: 0, pitch: 0, tuck: 0, lay: 0 }; cat.tick = (dt, t) => { old(dt, t); if (sway) { cat.g.updateMatrixWorld(); sway(); } st.visible = !cat.held; if (cat.held) { cat.d.hang(null, null); return; } st.rotation.x = Math.sin(t * 9) * .10 * Math.min(1, cat.sp); cat.g.updateMatrixWorld(); st.localToWorld(p.set(-.038, .50, .0)); cat.d.object.grip = { l: null, r: p.clone(), k: 1 }; };
   return cat;
 }
 /** 망토와 안경을 맞춘 자세(숨쉬는 자세)에서 뼈의 자리 */

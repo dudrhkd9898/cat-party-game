@@ -15,12 +15,16 @@ export async function setup(place) {
   canvas = $('gl'); R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(28, 1, .3, 220);
   W = await buildWorld(scene, (n) => get(`data/${n}.json`), { shadow: 1536, ...(place ? { place } : {}) }); G.blocks = W.blocks.map(([x, y, r]) => ({ x, y, r })); fit(); addEventListener('resize', fit); input(); Object.assign(G, { W, scene, cam, R }); return G;
 }
-// ── 화면 크기와 화질: 느리면 저절로 점 수를 줄이고, 그래도 느리면 그림자를 줄임 ──
-let q = 1, slow = 0, quick = 0; const TOP = 1.5e6;
-export function fit() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(TOP / (w * h))) * q; R.setPixelRatio(Math.max(.6, pr)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-/** 지금 화질: 점 수 비율, 그림자 크기, 그리는 점 */
-export const quality = () => ({ q, shadow: W?.sun.shadow.mapSize.x, w: canvas?.width, h: canvas?.height });
-function pace(ms) { if (G.manual) return; if (ms > 34) slow++; else if (ms < 22) quick++; if (slow > 50) { slow = quick = 0; if (q > .55) { q *= .82; fit(); } else if (W.sun.shadow.mapSize.x > 800) { W.sun.shadow.mapSize.setScalar(768); W.sun.shadow.map?.dispose(); W.sun.shadow.map = null; } } else if (quick > 400) { slow = quick = 0; } }
+// ── 화면 크기와 화질. 높음·중간·낮음은 선생님이 고름(gfx.js). 높음은 고른 그대로, 나머지는 느리면 저절로 점 수를 줄이고 그래도 느리면 그림자를 줄임 ──
+const GRADE = [{ top: .62e6, shade: 768, auto: true, low: .5, grass: .5 }, { top: 1.5e6, shade: 1536, auto: true, low: .6, grass: 1 }, { top: 3.4e6, shade: 2048, auto: false, low: 1, grass: 1 }];
+let q = 1, slow = 0, quick = 0, grade = 1, beat = 0;
+export function fit() { const w = innerWidth, h = innerHeight, g = GRADE[grade], pr = Math.min(grade === 2 ? 2 : devicePixelRatio || 1, 2, Math.sqrt(g.top / (w * h))) * q; R.setPixelRatio(Math.max(g.low, pr)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const shade = (n) => { const s = W.sun.shadow; if (s.mapSize.x === n) return; s.mapSize.setScalar(n); s.map?.dispose(); s.map = null; };
+/** 그래픽 단계 0 낮음 · 1 중간 · 2 높음. 놀이 중에도 바로 바뀜 */
+export function graphics(n) { n = GRADE[n] ? +n : 1; if (!W || n === grade) return; grade = n; q = 1; slow = quick = 0; const g = GRADE[n]; shade(g.shade); for (const m of W.grass) m.count = Math.ceil(m.userData.all * g.grass); R.shadowMap.autoUpdate = n > 0; R.shadowMap.needsUpdate = true; fit(); }
+/** 지금 화질: 단계, 점 수 비율, 그림자 크기, 그리는 점 */
+export const quality = () => ({ grade, q, shadow: W?.sun.shadow.mapSize.x, w: canvas?.width, h: canvas?.height });
+function pace(ms) { if (G.manual || !GRADE[grade].auto) return; if (ms > 34) slow++; else if (ms < 22) quick++; if (slow > 50) { slow = quick = 0; if (q > .55) { q *= .82; fit(); } else shade(Math.min(768, W.sun.shadow.mapSize.x)); } else if (quick > 400) { slow = quick = 0; } }
 // ── 카메라: 보는 곳(x, y, h), 보이는 너비 w(m), 세로 화면에서도 꼭 보여야 하는 너비 min, 내려보는 각 pit, 도는 각 yaw(도), 옆으로 밀기 px·py(돌판이 가린 만큼) ──
 export const view = { x: 0, y: 0, h: .3, w: 5.6, pit: 41, yaw: 0, px: 0, py: 0, min: 0 }, goal = { ...view }; let k = 3.2, follow = true, shakeT = -9, shakeK = 0; const v3 = new THREE.Vector3();
 /** 카메라를 정해진 곳으로. follow = 다시 고양이를 따라감. now = 바로 */
@@ -103,7 +107,7 @@ let last = null, raf = 0; export const wait = (s) => new Promise((ok) => { const
 export const tween = (s, f, ease = (u) => u) => new Promise((ok) => { const t0 = G.t, g = () => { const u = Math.min(1, (G.t - t0) / s); f(ease(u), u); if (u >= 1) { G.every.splice(G.every.indexOf(g), 1); ok(); } }; G.every.push(g); });
 export const E = { io: (u) => u * u * (3 - 2 * u), out: (u) => 1 - (1 - u) ** 3, in: (u) => u ** 3, back: (u) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2, bounce: (u) => { const n = 7.5625, d = 2.75; if (u < 1 / d) return n * u * u; if (u < 2 / d) return n * (u -= 1.5 / d) * u + .75; if (u < 2.5 / d) return n * (u -= 2.25 / d) * u + .9375; return n * (u -= 2.625 / d) * u + .984375; } };
 export function frame(dt) {
-  G.dt = dt; G.t += dt; window.__clock = G.t; for (const f of [...G.every]) f(dt); move(dt); mirror(dt); tell(); errands(dt); tags(dt); for (const a of G.actors) a.tick(dt, G.t); if (ring?.visible) { const u = (G.t - ring.userData.t) / .5; ring.visible = u < 1; ring.scale.setScalar(1.3 - .5 * u); ring.material.opacity = 1 - u; } camera(dt); W.tick(G.t); G.late?.(dt); if (!G.blind && !G.dark && !G.cover && !G.rush && !(half && (odd = !odd))) R.render(scene, cam);
+  G.dt = dt; G.t += dt; window.__clock = G.t; for (const f of [...G.every]) f(dt); move(dt); mirror(dt); tell(); errands(dt); tags(dt); for (const a of G.actors) a.tick(dt, G.t); if (ring?.visible) { const u = (G.t - ring.userData.t) / .5; ring.visible = u < 1; ring.scale.setScalar(1.3 - .5 * u); ring.material.opacity = 1 - u; } camera(dt); W.tick(G.t); G.late?.(dt); if (!G.blind && !G.dark && !G.cover && !G.rush && !(half && (odd = !odd))) { if (!grade) R.shadowMap.needsUpdate = !(beat++ & 1); /* 낮음: 그림자는 두 장면에 한 번 */ R.render(scene, cam); }
 }
 let half = false, odd = false;
 export function run() { const loop = (n) => { raf = requestAnimationFrame(loop); if (G.manual || G.hold) { last = n; return; } const ms = last == null ? 16 : n - last; last = n; half = document.body.classList.contains('writing'); if (!G.dark && !half) pace(ms); for (let k = 0; k < 9 && G.rush; k++) frame(.034); frame(Math.min(.05, ms / 1000)); }; raf = requestAnimationFrame(loop); }

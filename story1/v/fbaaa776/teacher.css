@@ -17,3 +17,5 @@ table{border-collapse:collapse;width:100%}th{text-align:left;color:var(--soft);f
 
 .qr{width:min(260px,70vw);background:#fff;border-radius:18px;padding:6px;justify-self:center}.qr svg{width:100%;height:auto;display:block}
 .lvs{align-items:center}.lvs b{min-width:3em;font-size:1.1em}
+
+.gfx{display:grid;gap:10px}.gfx>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.gfx b{min-width:3em;font-size:1.1em}
