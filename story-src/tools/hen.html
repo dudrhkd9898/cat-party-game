@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><base href="../co/"><link rel="stylesheet" href="style.css"><style>body{margin:0}canvas{position:fixed;inset:0;width:100%;height:100%}</style>
+<div id="stubs"></div><canvas id="gl"></canvas><script>const x=new XMLHttpRequest();x.open('GET','index.html',false);x.send();const t=x.responseText,m=t.match(/<script type="importmap">[\s\S]*?<\/script>/)[0];document.write(m);const b=t.slice(t.indexOf('<body'),t.lastIndexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g,'').replace(/<canvas id="gl"[\s\S]*?<\/canvas>/,'');document.getElementById('stubs').innerHTML=b;document.getElementById('stubs').style.display='none';</script>
+<script type="module">
+// 닭 보기: view({face,pit,w,h}), act(fn 글), run(초)
+import { G, setup, shot, frame } from './js/stage.js'; import * as AC from './js/actors.js'; import * as THREE from 'three';
+G.manual=true; await setup(); await AC.henReady(); window.G=G; window.THREE=THREE; const h=window.hen=new AC.Hen(G.W,G.scene,{x:0,y:-1.6}); G.actors.push(h); await new Promise(r=>setTimeout(r,300)); for(const o of [...G.scene.children]) if(!o.isLight&&o!==h.g&&!(o.target)&&o.type!=='Object3D') o.visible=false; G.scene.background=new THREE.Color('#f8f4e8'); G.scene.fog=null;
+window.view=(o)=>{ h.turn=()=>{}; h.want=null; h.face=o.face||0; shot({x:0,y:-1.6,h:.17,w:.52,pit:4,...o},{now:true}); for(let i=0;i<3;i++) frame(o.dt??.02); return document.getElementById('gl').toDataURL('image/png'); }; window.run=(s)=>{ for(let i=0;i<Math.round(s*30);i++) frame(1/30); }; window.__ready=1;
+</script>

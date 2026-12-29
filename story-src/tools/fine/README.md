@@ -10,3 +10,8 @@
 - 가구·텐트·상점: kit.py(도구) · gear1.py(랜턴) · gear2.py(깔개, 침대) · gear3.py(소품) · tents.py(텐트, 방, 상점). 다시 빚기: python3 camp_all.py [gear] [camp] → icons8.py(상점 그림) 
 - 하나만 볼 때: ../gearshot.py fine_gear 이름,이름 나갈파일.jpg '{"yaw":-35,"pit":24}'
 - 게임 쪽: js/fine.js mixMat(재질 번호 kind), js/tent.js fineReady/fineMesh. 그래픽 단계: js/stage.js GRADE, backdrop(), 층 LAND(js/world.js)
+
+## 2026-12-29 저녁: 모자와 옷
+- body.py(고양이 체형 셋의 겉면, 미터) ← ../wear_dump.py 가 ref2/body_*.json 을 만듦 · wears.py(모자 12, 안경 2×머리 3, 목도리, 망토, 배낭, 날개, 풍선) → fine_hat, fine_wear
+- 입혀 보기: ../wear_shot.py(정지), ../wear_move.py(움직임), ../wear_sheet.py(한 장으로). 상점 그림: ../icons7.py
+- 게임 쪽: js/dress.js(outfit, wearMesh, live), 모자 자리는 js/goods.js 의 on/fold/sand

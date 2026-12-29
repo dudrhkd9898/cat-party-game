@@ -53,18 +53,40 @@ export const IDLE = {"neck_01": [0.9983, 0.0003, -0.057, 0, 0.0002, 0.9999, 0.01
 
 /** 닭: 맷돌에서 나온 친구. 걷고, 콕콕 쪼고, 폴짝 뜀. host 를 주면 그 물건(뗏목 돛대 등) 위에 올라탐 */
 export class Hen {
-  constructor(world, scene, { x = 0, y = 0, face = 0 } = {}) { const G = world.G, mk = (n) => { const o = new THREE.Mesh(G[n], world.M.prop); o.castShadow = o.receiveShadow = true; return o; }; this.W = world; this.g = new THREE.Group(); this.b = new THREE.Group(); this.b.add(mk('Hen'), mk('HenEye')); this.g.add(this.b); scene.add(this.g); Object.assign(this, { scene, x, y, face, r: .14, h: 0, lift: 0, base: null, nod: 0, sq: 0, want: null, go: null, host: null, size: 1, ph: 0 }); this.tick(0, 0); }
+  constructor(world, scene, { x = 0, y = 0, face = 0 } = {}) {
+    this.W = world; this.g = new THREE.Group(); this.b = new THREE.Group(); this.g.add(this.b); scene.add(this.g); this.d_ = henDoll(this.b); Object.assign(this, { scene, x, y, face, r: .14, h: 0, lift: 0, base: null, nod: 0, sq: 0, want: null, go: null, host: null, size: 1, ph: 0, blink: 1.5, mood: null, md: 0, flap: 0, wing: 0, beat: 0, step: 0 }); this.tick(0, 0);
+  }
   tick(dt, t) {
-    const v = dt > 0 && this.px != null ? Math.min(4, Math.hypot(this.x - this.px, this.y - this.py) / dt) : 0; this.px = this.x; this.py = this.y; this.ph += dt * (v > .06 ? 13 : 0); const st = v > .06 ? Math.abs(Math.sin(this.ph)) * .035 : 0, br = Math.sin(t * 2.6) * .014, idle_ = v > .06 ? Math.sin(this.ph * 2) * .10 : this.talk ? -.18 * Math.abs(Math.sin(t * 11)) : Math.sin(t * .9) > .93 ? .22 : 0; this.sq *= Math.exp(-dt * 8); this.nd = lerp(this.nd || 0, idle_, Math.min(1, dt * 14));
-    if (!this.host) { this.g.position.copy(at(this.x, this.y, (this.base ?? (this.W.ground || this.W.hAt)(this.x, this.y)) + this.lift + st)); this.g.rotation.set(0, this.face, 0); } this.g.scale.setScalar(this.size); this.b.rotation.x = this.nd + this.nod; this.b.scale.set(1 + this.sq * .5 - br, 1 + br - this.sq, 1 + this.sq * .5 - br);
+    const D = this.d_, v = dt > 0 && this.px != null ? Math.min(4, Math.hypot(this.x - this.px, this.y - this.py) / dt) : 0, ease = (k) => Math.min(1, dt * k); this.px = this.x; this.py = this.y; this.step = lerp(this.step, v > .06 ? 1 : 0, ease(12)); this.ph += dt * (v > .06 ? 9 + v * 3 : 0);
+    const S1 = Math.sin(this.ph), k = this.step, air = this.host ? 0 : this.lift > .05 ? 1 : 0, st = Math.abs(S1) * .012 * k, br = Math.sin(t * 2.6) * .010; this.sq *= Math.exp(-dt * 8); this.md -= dt; if (this.md <= 0) this.mood = null; this.flap = Math.max(0, this.flap - dt);
+    if (!this.host) { this.g.position.copy(at(this.x, this.y, (this.base ?? (this.W.ground || this.W.hAt)(this.x, this.y)) + this.lift + st)); this.g.rotation.set(0, this.face, 0); } this.g.scale.setScalar(this.size); this.b.scale.set(1 + this.sq * .5 - br, 1 + br - this.sq, 1 + this.sq * .5 - br);
+    // 다리와 몸: 뒤뚱뒤뚱
+    D.leg[0].rotation.x = S1 * .62 * k - air * .5; D.leg[1].rotation.x = -S1 * .62 * k - air * .35; D.leg[0].position.y = HEN.hip + Math.max(0, Math.cos(this.ph)) * .014 * k; D.leg[1].position.y = HEN.hip + Math.max(0, -Math.cos(this.ph)) * .014 * k; D.torso.rotation.set(.05 * k + (this.nod || 0) * .35, 0, S1 * .055 * k);
+    // 고개: 걸을 때 앞뒤로 까딱, 말할 때 부리를 엶, 가끔 갸웃
+    const talk = this.talk ? .5 + .5 * Math.sin(t * 15) * Math.sin(t * 6.1 + 1) : 0, wow = this.mood === 'wow' ? 1 : 0, low = this.mood === 'sad' ? 1 : 0, q = Math.sin(t * .37 + 1) * Math.sin(t * .9), look = k < .3 && !this.talk ? Math.max(0, Math.abs(q) - .55) * Math.sign(q) : 0; this.gape = lerp(this.gape || 0, Math.max(talk, wow * .8), ease(22)); this.tip = lerp(this.tip || 0, low * .22 + (this.talk ? -.07 * talk : 0) - (this.mood === 'joy' ? .10 : 0) + (this.nod || 0) * .65, ease(14)); this.lk = lerp(this.lk || 0, look, ease(7));
+    D.head.rotation.set(this.tip, this.lk * .9, this.lk * .55); D.head.position.set(0, HEN.neck, Math.sin(this.ph * 2 + .6) * .011 * k); D.jaw.rotation.x = this.gape * .42;
+    // 눈: 깜빡임, 웃는 눈, 놀란 눈, 처진 눈
+    this.blink -= dt; if (this.blink < -.13) this.blink = 1.8 + Math.random() * 3; const joy = this.mood === 'joy', shut = !joy && this.blink < 0; D.eyes.visible = !joy && !shut; D.joy.visible = joy; D.shut.visible = shut; D.lids.visible = D.eyes.visible && (low || this.mood === 'glare' || this.mood === 'smug');
+    // 날개: 접었다가 기쁘거나 놀라거나 뛰어오르면 펴서 파닥임
+    this.beat += dt * 22; this.wing = lerp(this.wing, this.flap > 0 || air ? 1 : 0, ease(12)); const w = this.wing, fl = Math.sin(this.beat) * .50; D.fold.forEach((o, i) => { const m = i ? -1 : 1; o.visible = w < .5; o.rotation.set(0, 0, m * (.05 + S1 * m * .05 * k + w * 1.3 + Math.abs(br) * 2)); }); D.wing.forEach((o, i) => { const m = i ? -1 : 1; o.visible = w >= .5; o.scale.setScalar(.45 + .55 * w); o.rotation.set(0, m * .12, m * (-.10 + fl * w)); });
   }
   turn(a, dt, k = 12) { this.face += wrap(a - this.face) * Math.min(1, dt * k); }
   faceTo(o) { return Math.atan2(o.x - this.x, -(o.y - this.y)); }
-  feel() { this.sq = .22; }
+  /** 표정: joy 웃는 눈과 날갯짓 · wow 부리를 벌리고 날갯짓 · sad 눈꺼풀이 처짐 · glare · smug */
+  feel(m, s = 2) { this.sq = .22; if (!m) return; this.mood = m; this.md = s || 2; if (m === 'joy' || m === 'wow') this.flap = Math.min(1.1, this.md); }
   /** 다른 물건에 올라탐(null 이면 내려옴) */
   ride(host, p = [0, 0, 0], ry = 0) { this.host = host; (host || this.scene).add(this.g); if (host) { this.g.position.set(...p); this.g.rotation.set(0, ry, 0); } }
   hide(v) { this.g.visible = !v; }
 }
+const HEN = { hip: .0449, neck: .1650, sh: [.0790, .1537, .004] };
+/** 닭의 부품(tools/fine/hen.py)을 엮음: 몸통 · 머리(부리, 눈) · 날개 · 다리. 움직이지 않는 인형으로도 씀 */
+export function henDoll(to = new THREE.Group()) {
+  const F = henF, one = (n, sx = 1) => { const o = new THREE.Mesh(F.G[n], F.mix(false)); o.castShadow = o.receiveShadow = true; o.scale.x = sx; return o; }, piv = (x, y, z, ...L) => { const g = new THREE.Group(); g.position.set(x, y, z); for (const o of L) g.add(o); return g; }, back = (o, x, y, z) => { o.position.set(-x, -y, -z); return o; }, [X, Y, Z] = HEN.sh;
+  const eyes = new THREE.Group(), n = HEN.neck, J = [.200, .058]; eyes.add(back(one('HenEyes'), 0, n, 0)); const lids = back(one('HenLids'), 0, n, 0), joy = back(one('HenJoy'), 0, n, 0), shut = back(one('HenShut'), 0, n, 0), jaw = piv(0, J[0] - n, J[1], back(one('HenJaw'), 0, ...J)), head = piv(0, n, 0, back(one('HenHead'), 0, n, 0), jaw, eyes, lids, joy, shut); joy.visible = shut.visible = lids.visible = false;
+  const side = (k, name, ry) => { const o = one(name), q = new THREE.Group(); q.add(o); q.rotation.y = ry; return piv(k * X, Y, Z, q); }, fold = [1, -1].map((k) => { const g = side(k, 'HenFold', 0), o = g.children[0]; o.rotation.y = Math.PI / 2 + k * .10; o.scale.z = k; return g; }), wing = [1, -1].map((k) => { const g = side(k, 'HenWing', 0); g.children[0].scale.x = k; g.children[0].position.x = -k * .010; g.visible = false; return g; }), leg = [1, -1].map((k) => { const g = piv(k * .0440, HEN.hip, -.018, one('HenLeg')); g.children[0].rotation.y = k * .22; return g; });
+  const torso = new THREE.Group(); torso.add(one('HenBody'), head, ...fold, ...wing); to.add(torso, ...leg); return { torso, head, jaw, eyes, lids, joy, shut, fold, wing, leg };
+}
+let henF = null; export const henReady = () => loadFine('fine_hen').then((f) => { henF = f; });
 
 /** 갈매기 한 마리(사용자 갈매기: 몸·눈·접은 날개·편 날개·다리) */
 export class Gull {
