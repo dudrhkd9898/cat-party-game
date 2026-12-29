@@ -5,6 +5,7 @@ import { voice, sfx, hush, wake, chatter } from './sound.js';
 import { note, pack, S } from './store.js';
 export { shape, alone };
 import { el } from './talk.js';
+import { lvl, begin } from './level.js';
 const $ = (i) => document.getElementById(i), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const I = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], V = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'], F = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'], VERT = new Set('ㅏㅑㅓㅕㅐㅔㅣ');
 export const split = (ch) => { const c = ch.charCodeAt(0) - 0xAC00; return c < 0 || c > 11171 ? null : [I[Math.floor(c / 588)], V[Math.floor(c % 588 / 28)], F[c % 28]]; };
@@ -91,12 +92,12 @@ const HARD = { 짧: '잛짤짭', 넓: '널넙넑', 밝: '박발밟', 굵: '국�
  * → {word, S 글씨, tries} 또는 {odd: 쓴 낱말} 또는 {stop: true}
  */
 export async function writeWord(o) {
-  panel.open(); const T = o.targets, free = !T; __w.want = T; const n = o.n || T[0].length; let tries = 0, lv = 0, over = null, rest = performance.now(), nudged = 0; const end = new Promise((r) => { over = r; });
+  begin(); panel.open(); const T = o.targets, free = !T; __w.want = T; const n = o.n || T[0].length; let tries = 0, lv = 0, over = null, rest = performance.now(), nudged = 0; const end = new Promise((r) => { over = r; });
   $('wTitle').textContent = o.title || ''; $('wPic').replaceChildren(...(o.head ? [o.head] : []), ...(o.pic || []).map((p) => { const i = new Image(); i.src = `img/w-${PIC[p]}.webp`; i.alt = ''; i.dataset.w = p; return i; })); const ln = $('wLine'); ln.hidden = !o.line; if (o.line) { ln.replaceChildren(...[...o.line].map((c) => (c === '□' ? el('i') : c === '·' ? el('u', '', '·') : el('span', '', c)))); }
   let hearId = o.lead; const hear = (id) => { hearId = id; $('wSay').hidden = !id; $('wSay').onclick = () => { if (!busy) { rest = performance.now(); voice(hearId, true); } }; }; hear(o.lead);
   $('wHear').hidden = !o.hear; $('wHear').replaceChildren(...(o.hear ? [el('span', '', '문장 듣기'), ...o.hear.map(([t, id]) => { const b = el('button', '', t); b.onclick = () => { if (busy) return; rest = performance.now(); note({ kind: '듣기', what: t }); voice(id, true); }; return b; })] : [])); $('wTools').hidden = false; setBoxes(n); busy = false; if (o.lead) voice(o.lead, true); $('wMsg').textContent = o.flash ? '글자를 잘 보고 기억해요. 곧 사라져요!' : o.ask || (o.lead ? '다시 듣고 싶으면 단추를 눌러요.' : L.q1[1]);
   /** 쉬운 문제: 글자를 잠깐 보여 주고 감춤(보고 기억해서 쓰기) */
-  const peek = async () => { const w = T[0]; if (!panel.on) return; boxes.forEach((b, i) => { b.ghost = layout(w[i]).flatMap(shape); b.draw(); }); await wait(3400); if (panel.on && T[0] === w) boxes.forEach((b) => { b.ghost = []; b.draw(); }); }; if (o.flash) peek();
+  const peek = async () => { const w = T[0]; if (!panel.on) return; boxes.forEach((b, i) => { b.ghost = layout(w[i]).flatMap(shape); b.draw(); }); await wait(3400); if (panel.on && T[0] === w) boxes.forEach((b) => { b.ghost = []; b.draw(); }); }; if (o.flash) peek(); else if (!free && T.length === 1 && lvl(o.sk) < 2) boxes.forEach((b, i) => { const Q = layout(T[0][i]); b.ghost = Q.slice(0, Q.lead).flatMap(shape); b.draw(); }); /* '보통' 난이도: 첫 자음자를 흐리게 보여 줌 */
   const main = (x = []) => keys(o.flash ? ['다시 보기', peek] : null, (!free || o.onHelp) && (tries + lv + nudged > 0 || o.easy) ? ['도와줘', help, nudged && !lv ? 'hey' : ''] : null, ...x, ['다 썼어요', check, 'go'], o.stop ? [o.stop, () => over({ stop: true }), 'quiet'] : null); main();
   // 막혔을 때: 15초는 그냥 둠 → '도와줘'가 반짝 → 30초가 넘으면 낱말을 한 번 더 들려줌(획을 쓰거나 단추를 누르면 처음부터)
   const HELP = setInterval(() => { if (free || busy || live || !panel.on || document.hidden) return; if (pen) { rest = performance.now(); return; } if (idle > rest) rest = idle; const t = performance.now() - rest; if (t > 15000 && !nudged) { nudged = 1; main(); } if (t > 31000) { rest = performance.now() - 6000; note({ kind: '막힘', where: '쓰기 ' + T[0] }); const id = o.lead || o.help?.[T[0]]; if (id && T.length === 1) { hear(hearId || id); voice(id, true); } } }, 400);

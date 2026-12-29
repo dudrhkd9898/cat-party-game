@@ -1,0 +1,10 @@
+# 선생님 화면: 아이의 난이도 바꾸기(패드에 바로 전해지는지), 모두 캠핑장으로. shots/sir/
+import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
+src=open('/home/claude/ch1/tools/co_solo.py').read(); sys.argv=sys.argv[:1]; exec(src[src.index('W,H='):src.index('with sync_playwright')]); D='/home/claude/ch1/shots/sir/'; os.makedirs(D,exist_ok=True)
+with sync_playwright() as p:
+    c=Class(p,'Q'+str(int(time.time())%1000000),tv=(960,540),pads=((800,1165),),quick=True,ch=3); tv,a=c.G; [ready(g) for g in c.G]; a.wait_for_timeout(2500); press(a,'#pickList button','삼색이'); a.wait_for_timeout(300); a.evaluate("document.querySelector('#pickGo').click()"); tv.wait_for_function("!document.querySelector('#hGo').disabled",timeout=30000); tv.evaluate("document.querySelector('#hGo').click()")
+    for g in c.G: g.wait_for_function("__t.G.playing",timeout=60000)
+    s=tv.context.new_page(); s.on('pageerror',lambda e:print('!! 선생님',str(e)[:300])); s.set_viewport_size({'width':800,'height':1200}); s.goto(tv.url.split('/co/')[0]+'/co/teacher.html?'+tv.url.split('?')[1].split('&quick')[0]); s.wait_for_timeout(4500); s.fill('input[type=password]','2468'); s.click('button.go'); s.wait_for_timeout(2000); s.screenshot(path=D+'0.png',full_page=True); s.click('.kid'); s.wait_for_timeout(700); L=s.locator('.lvs').first; L.scroll_into_view_if_needed(); s.screenshot(path=D+'1.png'); L.locator('button:has-text("도전")').click(); s.wait_for_timeout(1500)
+    print('패드의 난이도',a.evaluate("(async()=>{const L=await import('./js/level.js'),k=sessionStorage.getItem('nb-kid');return ['국','수'].map(s=>L.levelOf(k,s))})()")); s.click('button:has-text("저절로 바뀌기 끄기")'); s.wait_for_timeout(600); print(s.locator('button:has-text("저절로 바뀌기")').inner_text()); s.click('button:has-text("저절로 바뀌기 켜기")'); s.click('button:has-text("뒤로")'); s.wait_for_timeout(500); s.click('button:has-text("모두 캠핑장으로")'); s.wait_for_timeout(3000)
+    for g in c.G: ready(g); g.wait_for_function("__t.G.playing && __t.ch===16",timeout=90000)
+    print('모두 캠핑장',c.err[:3]); c.close()

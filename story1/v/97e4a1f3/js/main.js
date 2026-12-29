@@ -9,6 +9,7 @@ import { inkOut, onNote } from './store.js';
 import { load as loadVault, canon, add, V, progress, watch as onVault, coinsOf, setting } from './vault.js';
 import { login, kid, nick, logout } from './who.js';
 import { mode, doing } from './ease.js';
+import { run as LV, levelOf, subject, env as lvEnv } from './level.js';
 import { BOOK, problem, story as tome } from './book.js';
 import { join, me, X, on, peers, others, linked, online, lead, relead, beat, status, cast, ROOM, tab, SOLO } from './net.js';
 import { dressTeam, trail } from './dress.js';
@@ -21,6 +22,7 @@ import { endKey } from './bye.js';
 import { onEnd, over } from './over.js';
 /** 챕터: 표 X 의 'ch' 에 적힌 것(없으면 1). 불러온 뒤 다른 챕터로 바뀌면 화면을 새로 엶 */
 const LOAD = [null, () => import('./story.js'), () => Promise.all([import('./story2.js'), import('./glade.js')]).then(([a, b]) => ({ ...a, place: b.GLADE })), ...Array.from({ length: 13 }, (_, i) => () => import(`./ch${i + 3}.js`).then((m) => m.default)), () => import('./play.js').then((m) => m.default)];
+lvEnv.kid = kid; lvEnv.scene = () => SCENES?.[S.step]?.[0] || '';
 let ready_ = null, CH = 1, opening, arrange, play, SCENES, fade, seatCat, setAgain; 
 const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), now = () => performance.now();
 /** 지금 챕터. 아직 표를 못 받은 패드는 네모 그림의 주소(&c=)에 적힌 것을 믿음 */
@@ -84,7 +86,7 @@ const goSolo = (v) => { tab.set('nb-solo', v ? '1' : ''); tab.set('nb-back', '0'
 const again = (n, st) => { tab.set('nb-back', '1'); tab.set('nb-step', st); if (n === CH) { X.fresh(keep(0)); setTimeout(() => (window.__go = 1, location.reload()), 200); } else toChapter(n, 0); };
 function stepped(i) { if (!lead() && G.playing) return; const who = [0, 1, 2].map((s) => X.get('slot' + s)?.kid).filter(Boolean), s = SCENES[i]?.[0]; if (s) X.set('atn', sign() + '|' + s); if (s) add('at', { ch: CH, s, i, all: SCENES.length, who, ...(s === 'end' || s === 'free' ? { done: 1 } : {}), ...(soloKid() ? { solo: 1 } : {}) }); }
 /** 문제를 풀 때마다: 누가 무엇을 어떻게 했는지 남기고, 맞히면 코인 */
-onNote((o) => { const k = kid(); if (!k || TV() || o.kind === '시작') return; const { S: ink, t, ...e } = o, st = SCENES?.[S.step]?.[0] || ''; if (ink?.length && o.kind !== '획순') e.s = inkOut(ink); add('note', { k, ch: CH, st, ...(mode.easy ? { e: 1 } : {}), ...e }); if (o.ok === true && G.playing && problem(CH, st) && !/획순|도움|열 개 묶기|자유/.test(o.kind)) { if (BOOK[CH]) add('coin', { k, u: `${CH}.${st}.${o.q || ''}${o.kind}.${o.target ?? o.read ?? ''}`, v: 1 }); else { const d = new Date(), p = `p.${d.getMonth() + 1}-${d.getDate()}.`, n = Object.keys(V.coins[k] || {}).filter((u) => u.startsWith(p)).length; if (n < 20) add('coin', { k, u: p + n, v: 1 }); } } if (o.kind === '쓰기' && o.ok && /^[가-힣]+$/.test(o.read || '')) add('word', { k, w: o.read, ...(e.s ? { ink: e.s } : {}) }); void t; });
+onNote((o) => { const k = kid(); if (!k || TV() || o.kind === '시작') return; const { S: ink, t, ...e } = o, st = SCENES?.[S.step]?.[0] || ''; if (ink?.length && o.kind !== '획순') e.s = inkOut(ink); add('note', { k, ch: CH, st, ...(mode.easy ? { e: 1 } : {}), ...(LV.on && !mode.easy ? { l: levelOf(k, subject(e.sk || LV.sk)) } : {}), ...e }); if (o.ok === true && G.playing && problem(CH, st) && !/획순|도움|열 개 묶기|자유/.test(o.kind)) { if (BOOK[CH]) add('coin', { k, u: `${CH}.${st}.${o.q || ''}${o.kind}.${o.target ?? o.read ?? ''}`, v: 1 }); else { const d = new Date(), p = `p.${d.getMonth() + 1}-${d.getDate()}.`, n = Object.keys(V.coins[k] || {}).filter((u) => u.startsWith(p)).length; if (n < 20) add('coin', { k, u: p + n, v: 1 }); } } if (o.kind === '쓰기' && o.ok && /^[가-힣]+$/.test(o.read || '')) add('word', { k, w: o.read, ...(e.s ? { ink: e.s } : {}) }); void t; });
 /** 하던 도중에 장면을 고르거나 다시 시작해서 새로 열린 것인지 */
 const playing = () => X.has('~on'), back = () => tab.get('nb-back') === '1';
 function tvLobby(leave) {

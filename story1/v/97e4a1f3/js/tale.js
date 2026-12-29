@@ -12,6 +12,7 @@ import { S, note, inkOut } from './store.js';
 import { writeWord } from './write.js';
 import { spellPick, __k } from './kit.js';
 import { eased } from './ease.js';
+import { lvl } from './level.js';
 import { BOOK } from './book.js';
 import { puff, stars, squash } from './mill.js';
 import { guide, progress } from './guide.js';
@@ -138,7 +139,7 @@ export async function meet(id, text, L, n = 1, sayId) {
 /** 저마다 푸는 문제. o = {id, q 문제 이름, L 자리마다 낼 것들 [[…], […], […]], one(낼 것, 쉬운지, 신호, 몇 번째) → 값(그만두면 null), at 덤이 떨어질 곳, hit(자리, 몇 개째) 모든 기기에서, wait 기다릴 때의 글} */
 export async function alone(o) {
   const n = o.L[0].length, me = my(), lock = locks(n), stop = o.at === null ? () => {} : treats(o.at || [G.mid.x + 1.2, G.mid.y - .6]), c = [0, 0, 0], off = each(() => { for (const s of kids()) { const v = fact('pin.' + s) || 0; if (v > c[s]) { c[s] = v; if (!G.rush) { G.team[s]?.feel('joy', 1.8, true); sfx('box-open', { v: .4, r: 1 + v * .1 }); if (G.team[s]) stars(G.team[s].x, G.team[s].y, .8, 9, SHAPE[s].c); } o.hit?.(s, v, G.rush); } } });
-  const v = await solo({ id: o.id, fill: bonus, wait: o.wait || '다 풀었어요! 친구들을 기다려요', run: (h) => eased(o.q, h, async (easy, halt) => { const L = o.L[me % o.L.length]; for (let i = fact('pin.' + me) || 0; i < L.length; i++) { const it = easy && L[i].e ? { ...L[i], ...L[i].e } : L[i], r = await o.one(it, easy, halt, i); if (r == null || r.stop || halt?.aborted) return null; share('pin', i + 1); G.me?.feel('joy', 1.6, true); await wait(.35); } return 1; }) }); hands(false); off(); lock(); stop(); return v;
+  const v = await solo({ id: o.id, fill: bonus, wait: o.wait || '다 풀었어요! 친구들을 기다려요', run: (h) => eased(o.q, h, async (easy, halt) => { const L = o.L[me % o.L.length]; for (let i = fact('pin.' + me) || 0; i < L.length; i++) { if (!easy && L[i].e && lvl() === 0) easy = true; /* 풀다가 '쉬움'으로 내려가면 다음 것부터 쉬운 판 */ const it = easy && L[i].e ? { ...L[i], ...L[i].e } : L[i], r = await o.one(it, easy, halt, i); if (r == null || r.stop || halt?.aborted) return null; share('pin', i + 1); G.me?.feel('joy', 1.6, true); await wait(.35); } return 1; }) }); hands(false); off(); lock(); stop(); return v;
 }
 /** 낱말 하나를 손으로 씀(글씨는 끝 카드에 보임). it = {w 낱말, id 들려줄 소리, title, line, x [틀린 낱말…](쉬운 문제: 바른 것 고르고 기억해서 쓰기), steps, focus} */
 export async function pen(it, easy, halt, q, more = {}) {

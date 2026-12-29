@@ -11,7 +11,7 @@ let DEV = '', seq = 0, last = 0, db = null; const MINE = () => 'nb-vault-dev-' +
 
 // ───────── 모은 것 ─────────
 /** kids 아이들, prog 어디까지 했는지, notes 푼 기록, sets 선생님이 정한 것 */
-export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, tent: {}, alias: {}, gone: new Set(), n: 0 };
+export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, tent: {}, lv: {}, alias: {}, gone: new Set(), n: 0 };
 /** 두 별명을 합쳤으면 남긴 쪽의 이름표 */
 export const canon = (id) => { let n = 0; while (V.alias[id] && n++ < 9) id = V.alias[id]; return id; };
 const later = (o, k, t, v) => { if (!(k in o) || t >= o[k].t) o[k] = { t, v }; };
@@ -20,9 +20,11 @@ const DO = {
   in: (e, t) => { const k = V.kids[canon(e.id)]; if (k) k.seen = Math.max(k.seen || 0, t); },
   bye: (e) => { V.gone.add(e.id); },
   /** 같은 아이의 두 별명 합치기: id 의 모든 것을 to 로. 앞서 온 일은 여기서 옮기고, 뒤에 오는 일은 canon 이 옮김 */
-  join: (e) => { const a = canon(e.id), b = canon(e.to); if (a === b) return; V.alias[a] = b; V.gone.add(a); const mv = (o, f) => { const p = o[a]; if (p) { o[b] ??= Array.isArray(p) ? [] : {}; f(o[b], p); delete o[a]; } }; mv(V.coins, (x, y) => { for (const u in y) if (!(u in x) || y[u][1] < x[u][1]) x[u] = y[u]; }); mv(V.own, (x, y) => { for (const w in y) x[w] = Math.min(x[w] || Infinity, y[w]); }); mv(V.notes, (x, y) => { x.push(...y); }); for (const o of [V.wear, V.tent]) mv(o, (x, y) => { for (const s in y) later(x, s, y[s].t, y[s].v); }); mv(V.words, (x, y) => { for (const w in y) { const q = x[w]; if (!q) x[w] = y[w]; else { q.n += y[w].n; q.ink ??= y[w].ink; q.t = Math.max(q.t, y[w].t); } } }); const p = V.prog['solo:' + a]; if (p) { const q = V.prog['solo:' + b] ??= {}; for (const c in p) if (!q[c] || p[c].far > q[c].far) q[c] = p[c]; delete V.prog['solo:' + a]; } if (V.kids[a] && V.kids[b]) V.kids[b].seen = Math.max(V.kids[b].seen || 0, V.kids[a].seen || 0); },
+  join: (e) => { const a = canon(e.id), b = canon(e.to); if (a === b) return; V.alias[a] = b; V.gone.add(a); const mv = (o, f) => { const p = o[a]; if (p) { o[b] ??= Array.isArray(p) ? [] : {}; f(o[b], p); delete o[a]; } }; mv(V.coins, (x, y) => { for (const u in y) if (!(u in x) || y[u][1] < x[u][1]) x[u] = y[u]; }); mv(V.own, (x, y) => { for (const w in y) x[w] = Math.min(x[w] || Infinity, y[w]); }); mv(V.notes, (x, y) => { x.push(...y); }); for (const o of [V.wear, V.tent, V.lv]) mv(o, (x, y) => { for (const s in y) later(x, s, y[s].t, y[s].v); }); mv(V.words, (x, y) => { for (const w in y) { const q = x[w]; if (!q) x[w] = y[w]; else { q.n += y[w].n; q.ink ??= y[w].ink; q.t = Math.max(q.t, y[w].t); } } }); const p = V.prog['solo:' + a]; if (p) { const q = V.prog['solo:' + b] ??= {}; for (const c in p) if (!q[c] || p[c].far > q[c].far) q[c] = p[c]; delete V.prog['solo:' + a]; } if (V.kids[a] && V.kids[b]) V.kids[b].seen = Math.max(V.kids[b].seen || 0, V.kids[a].seen || 0); },
   /** 텐트 안의 가구 자리: v = {x, y, r} 또는 null(넣어 둠) */
   tent: (e, t) => { later(V.tent[e.k] ??= {}, e.w, t, e.v); },
+  /** 난이도: 아이마다 과목(sj)마다 0 쉬움, 1 보통, 2 도전 */
+  lv: (e, t) => { later(V.lv[e.k] ??= {}, e.sj, t, e.v); },
   at: (e, t) => { const put = (o) => { const c = o[e.ch] ??= { t: 0, far: -1, far_s: '', i: 0, s: '', done: 0 }; if (t >= c.t) { c.t = t; c.i = e.i; c.s = e.s; } if (e.i > c.far) { c.far = e.i; c.far_s = e.s; } c.all = e.all; if (e.done) c.done = Math.max(c.done, t); }; if (!e.solo) put(V.prog['반'] ??= {}); for (const k of e.who || []) put(V.prog[(e.solo ? 'solo:' : '') + k] ??= {}); },
   note: (e, t) => { (V.notes[e.k] ??= []).push({ ...e, t }); },
   coin: (e, t) => { const m = V.coins[e.k] ??= {}; if (!(e.u in m) || t < m[e.u][1]) m[e.u] = [e.v, t]; },
