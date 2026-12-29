@@ -7,7 +7,7 @@ with sync_playwright() as p:
     for k in (0,1):
         for g in c.G: g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%CH,timeout=170000)
         c.G[0].wait_for_timeout(2500)
-    g=c.G[1]; g.wait_for_function('__t.my()>=0'); g.click('#pickList button[data-n="삼색이"]'); g.wait_for_timeout(200); g.click('#pickGo'); g.wait_for_timeout(900); t=c.G[0]; t.evaluate("document.querySelector('#hGo').click()"); t.wait_for_function('__t.G.playing',timeout=60000); t0=time.time(); [q.evaluate('__t.talkState.quick=false') for q in c.G]; t.evaluate("__t.G.blind=true"); g.evaluate("__t.G.blind=true")
+    [q.evaluate('__t.G.blind=true') for q in c.G]; g=c.G[1]; g.wait_for_function('__t.my()>=0'); g.click('#pickList button[data-n="삼색이"]'); g.wait_for_timeout(200); g.click('#pickGo'); g.wait_for_timeout(900); t=c.G[0]; t.evaluate("document.querySelector('#hGo').click()"); t.wait_for_function('__t.G.playing',timeout=60000); t0=time.time(); [q.evaluate('__t.talkState.quick=false') for q in c.G]; t.evaluate("__t.G.blind=true"); g.evaluate("__t.G.blind=true")
     for q in c.G: q.on('pageerror',lambda e:print('!!',str(e)[:300]))
     for s in T:
         while time.time()-t0<s: t.wait_for_timeout(30)

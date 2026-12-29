@@ -56,11 +56,11 @@ def LogN(name,L,r,stub=None,seed=0):      # 껍질 있는 통나무: 양 끝에 
     for sg_ in (1,-1): I.add(Part(loft([(sg_*L/2,r,path[-1 if sg_>0 else 0][2]),(sg_*(L/2+.006),r,path[-1 if sg_>0 else 0][2])],np.stack([prof*r*.95,prof*r*.84]),(0,1,.001),0),'#94664a','wood',(0,1)),slab(circ(r*.87,22),.008,(0,0,0),'#e6bf8a','wood',.5,cen=(0,0),rings=2,back=False,paint=lambda c:.66+.05*np.sin(np.hypot(c.P[...,0]-.008,c.P[...,2])*(7.5/r)*2.4)+(plain(c)-.64)).at(T(sg_*(L/2+.003),r,path[-1 if sg_>0 else 0][2],rz=-90*sg_)))
     if stub: x0,h,ang=stub; e=np.array([x0+h*math.sin(ang),r*1.8+h*math.cos(ang),.02]); I.add(rod([(x0,r*1.2,.0),tuple((np.array([x0,r*1.6,0])+e)/2),tuple(e)],[r*.42,r*.34,r*.30],'#94664a',n=5,nr=9,paint=w3,cap=0),slab(circ(r*.28,12),.005,tuple(e),'#d9ae7c','wood',.5,cen=(0,0),rings=1,back=False).at(T(0,0,0)))
     return I
-def Stone(name,R,seed,col='#b0a39c',nu=11,nr=20,k=9.,flat=0.):      # 깎인 바위
+def Stone(name,R,seed,col='#ad9c95',nu=13,nr=24,k=26.,flat=0.):      # 깎인 바위
     q=N(seed); L=[]
-    for i in range(26): n=q.normal(0,1,3); n[1]*=.8; n/=np.linalg.norm(n); L.append((n,q.uniform(.90,1.06)))
+    for i in range(15): n=q.normal(0,1,3); n[1]*=.8; n/=np.linalg.norm(n); L.append((n,q.uniform(.86,1.04)))
     L+=[(np.array([0,-1.,0]),.8),(nrm(np.array([q.uniform(-.2,.2),1.,q.uniform(-.2,.2)])),.86)]
-    return Item(name).add(ell((0,R[1]*.62,0),R,col,'clay',nu,nr,f=lambda D:facet(L,D,k),paint=lambda c:.60+.10*np.clip(c.N[...,1],-.3,1)+.018*(plain(c)-.64)/.018))
+    return Item(name).add(ell((0,R[1]*.62,0),R,col,'clay',nu,nr,f=lambda D:facet(L,D,k),paint=lambda c:(lambda s:.60+.12*np.clip(c.N[...,1],-.3,1)+.10*(np.clip(s,0,1)-.5)+.016*(plain(c)-.64)/.018)(np.modf(np.argmax(np.stack([(nrm((c.P-[0,R[1]*.62,0])/np.array(R))@n)/d for n,d in L]),0)*.618)[0])))
 def Pebble(name,R,seed,col='#b9b2ac'): return Item(name).add(ell((0,R[1]*.35,0),R,col,'clay',7,13,f=lump(seed,.05,5,2.),paint=lambda c:.62+.09*c.N[...,1]))
 def Mush():
     I=Item('MushS'); 
@@ -76,6 +76,6 @@ ALLN=[lambda:TreeN('TreeG','#9dc06c',3,1.06),lambda:TreeN('TreeR','#f2a08f',11,.
   lambda:Bush('BushG','#7fae72',31,(.27,.235,.26),'#ee9080',9),lambda:Bush('BushL','#a6c46a',37,(.24,.215,.24),'#f2c263',8),lambda:Bush('BushP','#f0a18f',41,(.25,.215,.24)),lambda:Bush('BushO','#f0cb74',47,(.25,.220,.25)),lambda:Bush('BushN','#8fb668',53,(.29,.235,.27)),
   lambda:Flower('FlowW','#fbf4e8',seed=1),lambda:Flower('FlowP','#ef9a98',seed=2,H=.175),lambda:Flower('FlowY','#f7cf73','#e39a3e',seed=3,H=.185),lambda:Tuft('Tuft1',3,1),lambda:Tuft('Tuft2',5,2,.15),lambda:Tuft('Tuft3',4,5,.105),
   lambda:LogN('LogL',.98,.105,(.10,.13,.25),1),lambda:LogN('LogM',.72,.090,None,3),lambda:LogN('LogS',.55,.085,(-.02,.10,-.3),6),
-  lambda:Stone('Boul1',(.34,.33,.31),4),lambda:Stone('Boul2',(.23,.22,.22),9,'#a99b95',9,16),lambda:Stone('Boul3',(.42,.30,.34),17),lambda:Pebble('Peb1',(.085,.050,.070),3),lambda:Pebble('Peb2',(.060,.036,.052),8,'#c6bfb8'),Mush,SignW,lambda:Slate('Slate1',(.16,.105),1),lambda:Slate('Slate2',(.11,.080),2),lambda:Pier('Pier1',.150,3),lambda:Pier('Pier2',.158,8)]
+  lambda:Stone('Boul1',(.34,.33,.31),4),lambda:Stone('Boul2',(.23,.22,.22),9,'#a59690',11,20),lambda:Stone('Boul3',(.42,.30,.34),17),lambda:Pebble('Peb1',(.085,.050,.070),3),lambda:Pebble('Peb2',(.060,.036,.052),8,'#c6bfb8'),Mush,SignW,lambda:Slate('Slate1',(.16,.105),1),lambda:Slate('Slate2',(.11,.080),2),lambda:Pier('Pier1',.150,3),lambda:Pier('Pier2',.158,8)]
 if __name__=='__main__':
     A=[f() for f in ALLN]; W_=sys.argv[1].split(',') if len(sys.argv)>1 else None; bake([i for i in A if not W_ or i.name in W_],'fine_tree' if not W_ else 'fine_test',2048,2048,den=300)

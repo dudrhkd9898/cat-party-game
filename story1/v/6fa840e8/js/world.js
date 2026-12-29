@@ -41,7 +41,7 @@ export const LAND = 1;
 export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } = {}) {
   const info = await load(place.data), { TREES, PALMS, BUSH, ROCK, TUFT } = { ...info.plant, ...place }, G = unpack(info.geo); for (const p of await Promise.all(place.packs.map(load))) Object.assign(G, unpack(p)); const FN = {}; { const L = [...(place.packs.includes('two') ? ['fine_tool'] : []), ...(place.fine || [])]; if (L.length) { const { loadFine } = await import('./fine.js'); for (const F of await Promise.all(L.map((n) => loadFine(n)))) for (const n in F.G) FN[n] = F; } }      /* 또렷하게 빚은 것이 있으면 그것을 씀 */ U.uFog.value.set(place.fog);
   const [shoreT, walkT] = await Promise.all([png(info.shore), png(info.walk)]), W = pixels(walkT), [x0, x1, y0, y1] = info.box;
-  const M = { prop: clay('prop'), leaf: clay('leaf'), rock: clay('rock'), sand: clay('sand') };
+  const M = { prop: clay('prop'), leaf: clay('leaf'), rock: clay('rock', info.strata ? { strata: info.strata } : {}), sand: clay('sand') };
   // 땅 높이
   const hb = atob(info.h), HA = new Int16Array(hb.length / 2); for (let i = 0; i < HA.length; i++) { const v = hb.charCodeAt(i * 2) | hb.charCodeAt(i * 2 + 1) << 8; HA[i] = v > 32767 ? v - 65536 : v; } const [hw, hh] = info.hn;
   const hAt = (x, y) => { const fx = Math.min(hw - 1.001, Math.max(0, (x - x0) / .1 - .5)), fy = Math.min(hh - 1.001, Math.max(0, (y - y0) / .1 - .5)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, q = (a, b) => HA[b * hw + a]; return ((q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v) / 1000; };
@@ -55,8 +55,9 @@ export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } =
   const water = sea(info, shoreT, info.sea); scene.add(water);
   // 섬: 텍스처로 칠한 윗면과 못
   if (info.top) M.leaf.userData.tint.value.setRGB(1.22, 1.20, 1.05);
-  let pond = null; if (info.top) { const { loadFine } = await import('./fine.js'), F = await loadFine(info.top, document.body.classList.contains('tv') ? '4' : ''), m = F.mat('cloth', { k: { k2: .03, fuzz: .02 } }); F.map.anisotropy = 8; for (const n of ['IsleTop', 'IsleTop2']) if (F.G[n]) { const o = new THREE.Mesh(F.G[n], m); o.receiveShadow = true; o.layers.set(LAND); scene.add(o); } }
-  if (info.pond) { const q = info.pond; pond = sea({ ...info, open: 0 }, await png(q.shore), q.y, [...q.r, ...q.at]); scene.add(pond); }
+  let pond = null; if (info.top) { const { loadFine } = await import('./fine.js'), F = await loadFine(info.top, document.body.classList.contains('tv') ? '4' : ''), m = F.mat('cloth', { k: { k2: .03, fuzz: .02 } }); F.map.anisotropy = 8; for (const n in F.G) if (n.startsWith('IsleTop')) { const o = new THREE.Mesh(F.G[n], m); o.receiveShadow = true; o.layers.set(LAND); scene.add(o); } }
+  for (const q of info.pond ? [info.pond].flat() : []) { const o = sea({ ...info, open: 0 }, await png(q.shore), q.y, [...q.r, ...q.at]); scene.add(o); pond ||= o; }
+  let falls = null; if (info.falls) { const { cascade } = await import('./water.js'); falls = cascade(scene, info.falls, LAND); }
   if (place.pool) { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); const pool = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#8fd0c6', transparent: true, opacity: .72, depthWrite: false })); pool.scale.set(.98, 1, .68); pool.position.copy(at(.95, 2.85, -.075)); pool.renderOrder = 1; scene.add(pool); }
   // 하늘: 지평선 쪽이 밝은 새벽
   const sky = {}; { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); sky.paint = (L) => { const q = g.createLinearGradient(0, 0, 0, 256); for (const [k, c] of L) q.addColorStop(k, c); g.fillStyle = q; g.fillRect(0, 0, 4, 256); t.needsUpdate = true; }; sky.paint(place.sky); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false })); s.renderOrder = -10; s.layers.set(LAND); scene.add(s);
@@ -66,6 +67,6 @@ export async function buildWorld(scene, load, { shadow = 2048, place = BEACH } =
   const world = { place, info, pond, grass, G, M, mesh, hAt, free, blocks, water, sun, hemi, sky, fog: U.uFog.value, box: info.box, sea: info.sea,
     /** 해와 그림자를 보는 곳에 맞춤 */
     focus(p, r = 5.2) { U.uFoc.value.copy(p); const q = r * 2 / sun.shadow.mapSize.x * 8, x = Math.round(p.x / q) * q, z = Math.round(p.z / q) * q; sun.target.position.set(x, 0, z); sun.position.copy(sun.target.position).addScaledVector(DIR, 16); if (sun.shadow.camera.right !== r) { Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r }); sun.shadow.camera.updateProjectionMatrix(); } },
-    tick(t) { U.uT.value = t; } };
+    tick(t) { U.uT.value = t; falls?.(t); } };
   return world;
 }
