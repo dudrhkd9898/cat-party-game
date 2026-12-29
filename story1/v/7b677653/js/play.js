@@ -15,7 +15,7 @@ import { THING } from './mill.js';
 import { FISH, FLOWER, fishMesh, flowerMesh, byId } from './goods.js';
 import { closet, album, coin } from './room.js';
 import { dressTeam } from './dress.js';
-import { pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
+import { fineMesh, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { cast } from './net.js';
 import { tvOn } from './co.js';
 import { TENT, tentOf } from './gear.js';
@@ -98,12 +98,12 @@ export default tale({
   n: 16, place: LAND.camp, who: '섬주', all: '주책', text: D16, end: { title: '노을 캠핑장', words: [] }, pics: ['w-gull'],
   set(p) {
     const W = G.W, w = W.water.material.uniforms; w.uA.value.set('#f7cfae'); w.uB.value.set('#c3a9c6'); w.uD.value.set('#8f93c0'); W.sun.intensity = 2.3; W.hemi.intensity = 1.5;
-    { const h = prop('HouseB', ...SHOP, { s: 1.45 }), q = name('냥냥 상점', .82, '#c2703d'); q.position.set(0, .70, .60); h.add(q); p.open = name('장사 중', .34, '#e0605a'); p.shut = name('준비 중', .34, '#8c779f'); for (const o of [p.open, p.shut]) { o.position.set(.40, .56, .56); o.rotation.set(0, .5, .08); h.add(o); } solid(...SHOP, .97); }
-    signpost('낚시터', -3.05, -1.02, { s: 1.4, r: .2 }); signpost('꽃밭', 5.25, -.45, { s: 1.5, r: -.1 }); signpost('이야기', ...BOARD, { s: 1.7, r: -.06 }); prop('Dinghy', ...RAFT, { s: 1.15, r: 1.2, h: .02 }); prop(mesh('Fence'), BED[0], BED[1] + 1.15, { s: .9 }); fire(); strings(); for (const [n, x, y, s, r] of [['Barrel', 3.62, 2.05, .9, 0], ['Crate', 6.05, 2.15, .9, .3], ['l2', 3.62, 2.05, 1.1, 0]]) prop(n, x, y, { s, r, h: n === 'l2' ? .40 : 0, ...(n === 'l2' ? {} : { solid: .22 }) }); return {};
+    { const h = prop(fineMesh('Shop'), ...SHOP), q = name('냥냥 상점', .76, '#c2703d'); q.position.set(0, 1.425, .20); h.add(q); p.open = name('장사 중', .42, '#e0605a'); p.shut = name('준비 중', .42, '#8c779f'); p.veil = fineMesh('ShopShut'); h.add(p.veil); for (const o of [p.open, p.shut]) { o.position.set(0, .245, .436); h.add(o); } solid(...SHOP, .86); }
+    signpost('낚시터', -3.05, -1.02, { s: 1.4, r: .2 }); signpost('꽃밭', 5.25, -.45, { s: 1.5, r: -.1 }); signpost('이야기', ...BOARD, { s: 1.7, r: -.06 }); prop('Dinghy', ...RAFT, { s: 1.15, r: 1.2, h: .02 }); prop(mesh('Fence'), BED[0], BED[1] + 1.15, { s: .9 }); fire(); strings(); for (const [n, x, y, s, r] of [['Barrel', 3.62, 2.05, .9, 0], ['Crate', 6.05, 2.15, .9, .3], ['l2', 3.62, 2.05, 1.1, 0]]) prop(n === 'l2' ? fineMesh(n) : n, x, y, { s, r, h: n === 'l2' ? .335 : 0, ...(n === 'l2' ? {} : { solid: .22 }) }); return {};
   },
   state(i, p) { P = p; },
   scenes: [['play', '캠핑장', [0, -1.7], async () => {
-    music('fun'); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.05, SHOP[1] - .95, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] - 1.0, MILL[1] - 1.7]); rods(); gots(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
+    music('fun'); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.05, SHOP[1] - .95, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] - 1.0, MILL[1] - 1.7]); rods(); gots(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
