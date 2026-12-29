@@ -40,7 +40,7 @@ def LampB():      # 켜진 둥근 종이 등(손잡이). 바닥이 y=0
 def dents(D,L): g=1.; return 1-sum(k*np.exp(-(((D@nrm(np.array(u)))/a)**2+((D@nrm(np.array(v)))/b)**2)*1.)*(D@nrm(np.array(n))>0) for n,u,v,a,b,k in L)
 def facets(seed,n,lo,hi): q=N(seed); return [(nrm(q.normal(size=3)),q.uniform(lo,hi)) for _ in range(n)]+[(np.eye(3)[i]*s,1.) for i in range(3) for s in (1,-1)]
 def Soil():      # 손가락 자국 둘이 난 흙덩이
-    I=Item('Soil'); L=facets(9,34,.93,1.0); e_=lambda D,x0,y0,k,w,h:np.exp(-((((D[...,0]-x0-k*(D[...,1]-y0))/w)**2+((D[...,1]-y0)/h)**2))**1.7)*sm(-.1,.25,D[...,2]); r=lambda D:facet(L,D,46.)*(1-.30*e_(D,-.36,.50,-.10,.185,.27)-.30*e_(D,.16,.52,.38,.175,.29)); I.add(ell((0,.178,0),(.268,.205,.215),'#b87c56','clay',26,46,f=r,paint=lambda c:.60+.13*np.clip(c.N[...,1],-.4,1)+.05*c.N[...,2]+.012*(plain(c)-.64)/.018)); return I
+    I=Item('Mud'); L=facets(9,34,.93,1.0); e_=lambda D,x0,y0,k,w,h:np.exp(-((((D[...,0]-x0-k*(D[...,1]-y0))/w)**2+((D[...,1]-y0)/h)**2))**1.7)*sm(-.1,.25,D[...,2]); r=lambda D:facet(L,D,46.)*(1-.30*e_(D,-.36,.50,-.10,.185,.27)-.30*e_(D,.16,.52,.38,.175,.29)); I.add(ell((0,.178,0),(.268,.205,.215),'#b87c56','clay',26,46,f=r,paint=lambda c:.60+.13*np.clip(c.N[...,1],-.4,1)+.05*c.N[...,2]+.012*(plain(c)-.64)/.018)); return I
 def Step():      # 납작한 보랏빛 디딤돌(가운데가 y=0, 윗면 .11)
     I=Item('Step'); q=N(2); a=np.linspace(0,2*pi,41); r=1+.020*np.sin(a*3+1)+.016*np.sin(a*5); R=[]
     for s,y in ((.02,.112),(.60,.112),(.84,.110),(.93,.094),(.975,.060),(.99,.02),(.985,-.05),(.95,-.092),(.88,-.108),(.02,-.110)): R.append(np.stack([.300*s*r*np.cos(a)*(1+.012*np.sin(a*9+y*40)*(s>.9)),y+.004*np.sin(a*4+s*3)*(s>.5),.270*s*r*np.sin(a)*(1+.012*np.sin(a*9+y*40)*(s>.9))],-1))
@@ -69,4 +69,4 @@ def Sign():      # 깃발을 단 화살 팻말. 판 가운데 (0,.33,.05)
     I.parts=I.parts[:1]+[p.at(T(0,.33,0)) for p in I.parts[1:]]; I.add(*[p.at(T(.026,.565,0)) for p in board(sg.Polygon([(0,-.062),(.190,-.004),(0,.064)]).buffer(-.008).buffer(.008,quad_segs=2),.020,.008,0,'#8fbfb0','cloth',c=.004,h=.06,paint=felt(.02),back=True)]); return I
 STORY=[TowerC,lambda:hand('HandH',.262,.062,.060,.028,'#dc6a62'),lambda:hand('HandM',.420,.043,.050,.026,'#5da598'),DiaryC,LetterF,LampB,AltarS,TabletS,ThroneS]; TOOL2=[Soil,Step,Sign]      # 뒤의 셋은 맷돌이 있는 모든 곳에서 씀 → fine_thing
 if __name__=='__main__':
-    A=[f() for f in STORY+TOOL2]; W_=sys.argv[1].split(',') if len(sys.argv)>1 else None; T2=('Soil','Step','Sign'); bake([i for i in A if (i.name not in T2 if not W_ else i.name in W_)],'fine_story' if not W_ else 'fine_test',2048,1024,den=300)
+    A=[f() for f in STORY+TOOL2]; W_=sys.argv[1].split(',') if len(sys.argv)>1 else None; T2=('Mud','Step','Sign'); bake([i for i in A if (i.name not in T2 if not W_ else i.name in W_)],'fine_story' if not W_ else 'fine_test',2048,1024,den=300)
