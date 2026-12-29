@@ -165,12 +165,12 @@ def ringp(R,h=.05,ccw=True):      # 테두리를 고르게 나눈 점들과 바�
     q=np.array(R.coords)[:-1]; a=np.roll(q,-1,0); area=(q[:,0]*a[:,1]-a[:,0]*q[:,1]).sum(); q=q if (area>0)==ccw else q[::-1]; o=[]
     for p,n in zip(q,np.roll(q,-1,0)): k=max(1,int(np.ceil(np.linalg.norm(n-p)/h))); o+=[p+(n-p)*i/k for i in range(k)]
     q=np.array(o); e=np.roll(q,-1,0)-q; e/=np.maximum(np.linalg.norm(e,axis=1,keepdims=True),1e-9); m=np.stack([e[:,1],-e[:,0]],-1); b=(m+np.roll(m,1,0))/2; return q,b/np.maximum((b**2).sum(1,keepdims=True),.35)
-def soften(p,c): return p.buffer(-c).buffer(2*c,quad_segs=3).buffer(-c) if c else p      # 귀를 둥글림(안쪽 귀도)
-def board(poly,t,r=.010,z=0.,col='#ccc',kind='wood',along='y',c=.012,h=.05,paint=None,back=False,den=1.,edge=None,wob=0.,**k):
+def soften(p,c,qs=0): return (p.buffer(-c).buffer(c,quad_segs=qs) if qs else p.buffer(-c).buffer(2*c,quad_segs=3).buffer(-c)) if c else p      # 귀를 둥글림(안쪽 귀도)
+def board(poly,t,r=.010,z=0.,col='#ccc',kind='wood',along='y',c=.012,h=.05,paint=None,back=False,den=1.,edge=None,wob=0.,lo=0,**k):
     import triangle as tr
-    poly=soften(poly,c); out=[]; V=[]; S=[]; H_=[]; n0=0; r=min(r,t/2)
+    poly=soften(poly,c,1 if lo else 0); h=9 if lo else h; out=[]; V=[]; S=[]; H_=[]; n0=0; r=min(r,t/2)
     for i,R in enumerate([poly.exterior,*poly.interiors]):
-        q,n=ringp(R,h if i==0 else min(h,.03),i==0); inn=q-n*r; V.append(inn); S.append(np.stack([np.arange(len(q)),(np.arange(len(q))+1)%len(q)],-1)+n0); n0+=len(q); A=np.radians([0,25,50,72,90]); off=np.r_[-r+r*np.sin(A),0.,*( [-r*.4,-r] if back else [])]; zz=np.r_[z+t/2-r+r*np.cos(A),z-t/2+(r*.8 if back else 0),*([z-t/2+r*.25,z-t/2] if back else [])]; sl=np.r_[np.sin(A),1.,*([.8,.2] if back else [])]; nz=np.r_[np.cos(A),0.,*([-.6,-1.] if back else [])]
+        q,n=ringp(R,h if i==0 else min(h,.03),i==0); inn=q-n*r; V.append(inn); S.append(np.stack([np.arange(len(q)),(np.arange(len(q))+1)%len(q)],-1)+n0); n0+=len(q); A=np.radians([0,45,90] if lo else [0,25,50,72,90]); off=np.r_[-r+r*np.sin(A),0.,*( [-r*.4,-r] if back else [])]; zz=np.r_[z+t/2-r+r*np.cos(A),z-t/2+(r*.8 if back else 0),*([z-t/2+r*.25,z-t/2] if back else [])]; sl=np.r_[np.sin(A),1.,*([.8,.2] if back else [])]; nz=np.r_[np.cos(A),0.,*([-.6,-1.] if back else [])]
         q=np.concatenate([q,q[:1]]); n=np.concatenate([n,n[:1]]); P=np.stack([q[None,:,0]+n[None,:,0]*off[:,None],q[None,:,1]+n[None,:,1]*off[:,None],zz[:,None]*np.ones(len(q))],-1); o=np.stack([n[None,:,0]*sl[:,None],n[None,:,1]*sl[:,None],nz[:,None]*np.ones(len(q))],-1); e=Part(P,col,kind,(0,1),paint=edge or (lambda c:.64+grain(c,(2,30),.02)),out=o,den=den,**k); out.append(e)
         if i: p_=sg.Polygon(R).representative_point(); H_.append((p_.x,p_.y))
     D=dict(vertices=np.concatenate(V),segments=np.concatenate(S)); 

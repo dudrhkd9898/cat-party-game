@@ -6,6 +6,6 @@ const NIGHT = { sky: [[0, '#1c2350'], [.30, '#343c78'], [.46, '#6a659f'], [.5, '
 const EVE = { sky: [[0, '#6e66b4'], [.24, '#b57fb4'], [.40, '#f59a8c'], [.49, '#ffc48e'], [.5, '#ffc48e'], [1, '#ffc48e']], fog: '#f8b796', sun: '#ffcfa6', hemi: ['#ffe8e6', '#cfa3a2'] };      // 노을 캠핑장
 const P = ['have', 'new', 'more', 'two', 'kit3'], mk = (data, sky, bound, more = {}) => ({ data, packs: P, ...sky, bound, ...more });
 export const LAND = {
-  village: mk('village', MORN, [-4.6, 8.6, -2.6, 2.2]), foot: mk('foot', DAY, [-4.4, 6.4, -2.2, 1.8]), market: mk('market', DAY, [-4.4, 6.6, -1.8, 2.2]), fall: mk('fall', DAY, [-4.4, 9.2, -2.8, 1.6]),
+  village: mk('village', MORN, [-4.6, 8.6, -2.6, 2.2], { fine: ['fine_tree', 'fine_house'] }), foot: mk('foot', DAY, [-4.4, 6.4, -2.2, 1.8]), market: mk('market', DAY, [-4.4, 6.6, -1.8, 2.2]), fall: mk('fall', DAY, [-4.4, 9.2, -2.8, 1.6]),
   face: mk('face', DUSK, [-4.4, 5.6, -1.9, 2.4]), bridge: mk('bridge', NIGHT, [-9.4, 4.8, -2.4, 2.2]), altar: mk('altar', NIGHT, [-4.4, 5.2, -2.0, 2.2]), camp: mk('camp', EVE, [-4.8, 7.0, -3.0, 2.2], { packs: ['have', 'new', 'more', 'kit3'] }), play: mk('play', DAY, [-4.8, 6.8, -2.4, 1.8], { packs: [...P, 'dog'] }),
 };
