@@ -37,7 +37,7 @@ function hundred(n = 10) { P.lights ||= Array.from({ length: 10 }, (_, i) => { c
 function big(s, k, now) { P.big ||= {}; const id = s + '.' + k; if (P.big[id]) return; const o = orb(.17, SHAPE[s].c), h = orb(.21, '#fff3c0'); h.material.transparent = true; h.material.opacity = .35; o.add(h); G.scene.add(o); P.big[id] = o; const c = G.team[s], a = at(c?.x ?? 0, c?.y ?? -1, 1.0), j = s * 3 + k - 1, to = () => { const q = G.t * .5 + j * Math.PI * 2 / 9; return at(ALT[0] + Math.cos(q) * .75, ALT[1] + Math.sin(q) * .5, 2.75 + Math.sin(G.t + j) * .08); }; let u = now ? 1 : 0; G.every.push((dt) => { if (!o.parent || o.userData.fly) return; u = Math.min(1, u + dt / 1.4); const b = to(); o.position.lerpVectors(a, b, E.io(u)); o.position.y += Math.sin(u * Math.PI) * .8; }); if (!now) { sfx('crown', { v: .5 }); stars(c?.x ?? 0, c?.y ?? -1, 1, 14, SHAPE[s].c); } }
 
 export default tale({
-  n: 15, place: { ...LAND.altar, packs: [...LAND.altar.packs, 'dog'] }, who: '섬끼왕', all: '주책', text: D15, end: END, pics: ['w-king'],
+  n: 15, place: LAND.altar, who: '섬끼왕', all: '주책', text: D15, end: END, pics: ['w-king'],
   set: dressAltar,
   state(i, p) { P = p; onAltar(p); crew(); if (past('hund') && !past('sun')) hundred(); if (past('light') && !past('sun')) for (const s of kids()) for (const k of [1, 2, 3]) big(s, k, true); if (past('light')) carve(p, '빛'); if (past('sun')) { morning(); if (past('tower')) { tower(); after(); sit(); } } },
   begin(n) { if (['come', 'road', 'again', 'hund', 'what', 'dict', 'light', 'sun'].includes(n)) light(.8, .92, .05); if (n === 'free') stand(); },

@@ -6,6 +6,7 @@ import { clay, tinted } from './look.js';
 import { PLACE, TOPY, MS } from './set.js';
 import { Cat, Gull, Hen, King, dressGuard, loadHalf, KIND, IDLE } from './actors.js';
 import { Bear } from './bear.js';
+import { Dog } from './dog.js';
 import { say, tip, tipAll, goal, talkState, setFace, ask } from './talk.js';
 import { sfx, music, voice } from './sound.js';
 import { S, note, inkOut } from './store.js';
@@ -37,15 +38,6 @@ export class Chick extends Gull {
   feel(m) { this.sq = .2; if (m === 'joy' || m === 'wow') tween(.4, (u) => { this.lift = Math.sin(u * Math.PI) * .16; }); }
   hide(v) { this.g.visible = !v; }
 }
-/** 불독: 몸과 머리. sleep = 1 이면 엎드려 코를 곪 */
-export class Dog {
-  constructor(W, scene, { x = 0, y = 0, face = 0, s = 1.5 } = {}) { const mk = (n) => { const o = new THREE.Mesh(W.G[n], W.M.prop); o.castShadow = o.receiveShadow = true; return o; }; this.g = new THREE.Group(); this.b = new THREE.Group(); this.body = mk('DogBody'); this.head = new THREE.Group(); const h = mk('DogHead'), c = W.G.DogHead.boundingBox || (W.G.DogHead.computeBoundingBox(), W.G.DogHead.boundingBox), q = [0, c.min.y + (c.max.y - c.min.y) * .3, c.min.z + (c.max.z - c.min.z) * .3]; h.position.set(-q[0], -q[1], -q[2]); this.head.position.set(...q); this.head.add(h); this.hy = q[1]; for (const k of [-1, 1]) { const l = new THREE.Mesh(tinted(new THREE.SphereGeometry(1, 18, 12), k < 0 ? '#ead8c2' : '#a58f8c'), clay('prop')), c = new THREE.Mesh(tinted(new THREE.TorusGeometry(.030, .0065, 6, 14, Math.PI).rotateZ(Math.PI), '#4a3530'), clay('prop')); l.scale.set(.046, .044, .024); l.position.set(k * .113, .806 - q[1], .193 - q[2]); c.position.set(k * .115, .810 - q[1], .216 - q[2]); c.rotation.y = k * .45; (this.lids ||= []).push(l, c); this.head.add(l, c); } this.b.add(this.body, this.head); this.g.add(this.b); this.g.scale.setScalar(s); scene.add(this.g); Object.assign(this, { x, y, face, r: .42, want: null, go: null, sleep: 0, lift: 0, nod: 0, sq: 0, zz: 0, ph: 0 }); this.tick(0, 0); }
-  tick(dt, t) { const v = dt > 0 && this.px != null ? Math.min(4, Math.hypot(this.x - this.px, this.y - this.py) / dt) : 0; this.px = this.x; this.py = this.y; this.ph += dt * (v > .06 ? 9 : 0); this.sq *= Math.exp(-dt * 7); this.zz = lerp(this.zz, this.sleep, Math.min(1, dt * 4)); const z = this.zz, br = Math.sin(t * (z > .5 ? 1.5 : 2.4)) * (.016 + .035 * z); this.g.position.copy(at(this.x, this.y, height(this.x, this.y) + this.lift + (v > .06 ? Math.abs(Math.sin(this.ph)) * .07 : 0))); this.g.rotation.y = this.face; this.b.scale.set(1 + this.sq * .4 + br * z, 1 + br * (1 - z) - this.sq, 1 + br * z); this.b.rotation.z = 1.42 * z; this.b.position.set(.42 * z, .30 * z, 0); this.head.rotation.x = .10 * z + this.nod + (this.talk ? -.10 * Math.abs(Math.sin(t * 10)) : 0); this.head.rotation.z = -.22 * z; const shut = this.shut ?? z > .5; for (const l of this.lids) l.visible = shut; }
-  turn(a, dt, k = 7) { this.face += Math.atan2(Math.sin(a - this.face), Math.cos(a - this.face)) * Math.min(1, dt * k); }
-  faceTo(o) { return Math.atan2(o.x - this.x, -(o.y - this.y)); }
-  feel() { this.sq = .16; }
-  hide(v) { this.g.visible = !v; }
-}
 /** 머리에 쓰는 것(모자 등) */
 export const wear = (cat, o, [x, y, z] = [0, .47, 0], s = 1) => { const k = .4032, B = cat.d.B.Head, q = new THREE.Object3D(); q.position.set(x / k, y / k, z / k); q.scale.setScalar(s / k); q.updateMatrix(); const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(new THREE.Matrix4().fromArray(IDLE.Head).invert()).multiply(q.matrix); g.add(o); B.add(g); return g; };
 /** 고르지 않은 고양이 가운데 k 번째 종류(마을 고양이로 씀) */
@@ -59,7 +51,7 @@ export const leave = (m) => { if (!m) return; G.scene.remove(m.g); const i = G.a
 // ───────── 자리 ─────────
 const WIDE = { bear: .95, dog: 1.35, king: 1.25, hen: .62, kk: .58 };
 /** (x, y) 를 가운데로 한 줄: 세 고양이, 치즈, 함께 온 친구들. → [배우, x, y] 들 */
-export function spots(x, y, who = everyone()) { const W = who.map((m) => { const k = Object.keys(A).find((q) => A[q] === m); return WIDE[k] || .68; }), sum = W.reduce((a, b) => a + b, 0); let p = x - sum / 2; return who.map((m, i) => { const cx = p + W[i] / 2, u = (cx - x) / Math.max(1, sum / 2); p += W[i]; return [m, cx, y - u * u * .30 + (i % 2) * .10]; }); }
+export function spots(x, y, who = everyone()) { const W = who.map((m) => { const k = Object.keys(A).find((q) => A[q] === m); return WIDE[k] || .68; }), sum = W.reduce((a, b) => a + b, 0); let p = x - sum / 2; return who.map((m, i) => { const cx = p + W[i] / 2, u = (cx - x) / Math.max(1, sum / 2); p += W[i]; return [m, cx, y - u * u * .30 + (i % 2) * .10 + (m === A.dog ? .42 : 0)]; }); }
 /** 한 줄로 섬. o = {now 바로, look 볼 곳, back 뒤를 봄, w·pit·dx·dy·h 카메라, cam false 면 카메라는 그대로, who} */
 export async function line(x, y, o = {}) {
   A.ch.tag = null; const L = spots(x, y, o.who), end = o.back ? Math.PI : 0; if (o.cam !== false) shot({ x: x + (o.dx || 0), y: y + (o.dy ?? .15), h: o.h ?? .5, w: o.w ?? Math.max(4.2, L.length * .70 + .5), pit: o.pit ?? 20 }, { now: o.now });

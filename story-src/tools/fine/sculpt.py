@@ -47,6 +47,14 @@ def surf(f,lo,hi,h,tris,name='m',taubin=4,qual=.7,mix=.3):      # 겉면을 뜨�
     if (w*N[T].mean(1)).sum()<0: T=T[:,::-1]; w=-w
     for k in range(3): np.add.at(a,T[:,k],w)
     a=nrm(a); N=nrm(np.where(((a*N).sum(1)<.8)[:,None],a,N*(1-mix)+a*mix)); print(f'{name:10s} 점 {len(P):6d} 면 {len(T):6d} {time.time()-T0:5.1f}초',flush=True); return P,N,T
+def split(q,v,lab=None):      # 겉면을 v=0 인 선에서 자름(선 위의 점은 양쪽에 하나씩) → 색 경계가 선처럼 또렷함. (P,N,T), 점마다 어느 쪽인지(v>0 이면 1), 전에 붙인 표
+    P,N,T=q; v=np.array(v,float); v[np.abs(v)<1e-3]=1e-3; s=v>0; k=s[T].sum(1); lab=np.zeros(len(P),int) if lab is None else np.asarray(lab); one=T[(k==0)|(k==3)]; M=T[(k==1)|(k==2)]
+    if not len(M): return (P,N,T),s.astype(int),lab
+    S=s[M]; al=np.where(S.sum(1)==1,S.argmax(1),(~S).argmax(1)); r=np.arange(len(M)); a,b,c=M[r,al],M[r,(al+1)%3],M[r,(al+2)%3]; E=np.r_[np.c_[a,b],np.c_[a,c]]; key=np.sort(E,1); u,inv=np.unique(key,axis=0,return_inverse=True); inv=inv.ravel(); t=(v[u[:,0]]/(v[u[:,0]]-v[u[:,1]]))[:,None]; Pn=P[u[:,0]]*(1-t)+P[u[:,1]]*t; Nn=nrm(N[u[:,0]]*(1-t)+N[u[:,1]]*t); n,m=len(P),len(u); ab,ac=inv[:len(M)],inv[len(M):]; sa=s[a]; ia,ib=np.where(sa,n,n+m),np.where(sa,n+m,n)      # n.. 은 + 쪽, n+m.. 은 - 쪽
+    T2=np.r_[one,np.c_[a,ab+ia,ac+ia],np.c_[ab+ib,b,c],np.c_[ab+ib,c,ac+ib]]; ln=lab[u[:,0]]; return (np.r_[P,Pn,Pn],np.r_[N,Nn,Nn],T2),np.r_[s,np.ones(m,bool),np.zeros(m,bool)].astype(int),np.r_[lab,ln,ln]
+def crisp(q,f,w=2.4):      # 경계 둘레를 먼저 잘게 나눈 뒤 자름 → 색 경계의 선이 매끈함. f(P) = 부호 있는 거리
+    for c in (w,-w,w*.4,-w*.4): q,_,_=split(q,f(q[0])-c)
+    return split(q,f(q[0]))
 def ease(o,T,n=3):      # 그늘을 이웃 점과 고르게
     E=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]); E=np.r_[E,E[:,::-1]]; c=np.bincount(E[:,0],minlength=len(o)).clip(1)
     for _ in range(n): o=.4*o+.6*np.bincount(E[:,0],o[E[:,1]],len(o))/c
