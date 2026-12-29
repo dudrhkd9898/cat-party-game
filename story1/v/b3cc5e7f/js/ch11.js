@@ -1,6 +1,7 @@
 // 11챕터 '등불 책방'(우당탕 ⑤). 문제 일곱 — 혼자: ① 등불 무늬 ② 나만의 규칙 ⑤ 내용과 생각 ⑥ 받아쓰기 ⑦ 등불 규칙 줍기 / 함께: ③ 규칙이 같은 것 ④ 해를 부르는 책
 import { D11, SENT } from './lines11.js';
-import { tale, talk, past, line, face, glad, hunt, alone, dictation, hearSentence, curtain, join_, wear, blob, slab, group, A, G, X, key, sfx, music, shot, shake, wait, tween, E, stars, puff, live, has, fact, my, put, at, height, lerp, light, THREE, Chick } from './tale.js';
+import { tale, talk, past, line, face, glad, hunt, alone, dictation, hearSentence, curtain, join_, wear, blob, slab, group, A, G, X, key, sfx, music, shot, shake, wait, tween, E, stars, puff, live, has, fact, my, put, at, height, lerp, light, THREE } from './tale.js';
+import { King } from './actors.js';
 import { vote, picks, pattern, makePattern } from './kit.js';
 import { arena } from './arena.js';
 import { LAND } from './lands.js';
@@ -34,7 +35,7 @@ export default tale({
         take: (s, v, st, api) => { const w = want(s, st); api.note(`${RULE[s].map((k) => C[k][1]).join(' ')} 다음 ${C[w][1]}`, C[v][1], v === w); if (v !== w) { api.say('규칙을 처음부터 다시 읽어 봐요. 다음은 무슨 색일까요?'); sfx('repel'); return 'keep'; } api.set({ b: st.b + 1 }); api.say('맞아요! 다음은 무슨 색일까요?'); sfx('get', { v: .5 }); }, over: (s, st, easy) => { if (st.b >= need) return '다 모았어요!'; return (easy ? RULE[s].map((k) => EMO[k]).join('') + ' 되풀이 · ' : '') + Array.from({ length: 6 }, (_, i) => EMO[RULE[s][(st.b + i) % 3]]).join('') + ' ❓'; }, want: (v, st) => v === want(my(), st),
         rain: { every: 2.1, r: .5, make: () => new THREE.Mesh(new THREE.SphereGeometry(.2, 18, 14), new THREE.MeshLambertMaterial({ color: ['#ff8fa3', '#8fd3ea', '#ffe08a'][Math.floor(Math.random() * 3)] })), land: (p) => { spray(p.x, p.y, .1, 9); sfx('splash', { v: .4 }); }, hit: (s, api) => { api.say('철썩! 물풍선에 맞았어요'); } }, bump: (s, st, api) => api.stun(.6), done: (get) => live().every((s) => get(s).b >= need), hud: (st) => ({ title: '되찾은 등불', v: live().reduce((a, s) => a + Math.min(need, st(s).b), 0), n: 0, sub: `${live().reduce((a, s) => a + Math.min(need, st(s).b), 0)} / ${Math.max(1, live().length) * need}` }) }); await line(...HOME); await talk('ei');
     }],
-    ['end', '끝 장면', HOME, async () => { music('board'); await talk('ej', 1, 2); sfx('gull', { r: .5 }); light(.3, .5, 1.2); await talk('ej', 3, 3); const k = new Chick(G.W, G.scene, { x: 2, y: 4.2, s: 1.5 }); k.air = true; k.fly = 1; k.h = 4.8; k.g.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: '#2b2340' }); }); G.actors.push(k); shot({ x: 0, y: 2.4, h: 2.2, w: 9, pit: 9 }, { speed: 1.6 }); glad('wow', 4); tween(5, (u) => { k.x = lerp(3, -.4, E.out(u)); k.h = 5 - u * 1.4 + Math.sin(u * 14) * .08; }); await talk('ej', 4, 4); join_('왕', 9, 9); await talk('ej', 5); await curtain(END); G.scene.remove(k.g); }],
+    ['end', '끝 장면', HOME, async () => { music('board'); await talk('ej', 1, 2); sfx('gull', { r: .5 }); light(.3, .5, 1.2); await talk('ej', 3, 3); const k = new King(G.W, G.scene, { x: 2, y: 4.2 }); k.g.scale.setScalar(1.45); k.air = true; k.fly = 1; k.h = 4.8; k.g.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: '#2b2340' }); }); G.actors.push(k); shot({ x: 0, y: 2.4, h: 2.2, w: 9, pit: 9 }, { speed: 1.6 }); glad('wow', 4); tween(5, (u) => { k.x = lerp(3, -.4, E.out(u)); k.h = 5 - u * 2.5 + Math.sin(u * 14) * .08; }); await talk('ej', 4, 4); join_('왕', 9, 9); await talk('ej', 5); await curtain(END); G.scene.remove(k.g); }],
   ],
 });
 const boom_ = (x, y) => { sfx('appear-up', { v: .6 }); stars(x, y, 2.0, 18, '#ffe08a'); };

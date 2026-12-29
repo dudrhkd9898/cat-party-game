@@ -4,7 +4,7 @@ import { G, shot, shake, walk, tag, wait, tween, E, height } from './stage.js';
 import { at } from './world.js';
 import { clay, tinted } from './look.js';
 import { PLACE, TOPY, MS } from './set.js';
-import { Cat, Gull, Hen, dressGuard, loadHalf, KIND, IDLE } from './actors.js';
+import { Cat, Gull, Hen, King, dressGuard, loadHalf, KIND, IDLE } from './actors.js';
 import { Bear } from './bear.js';
 import { say, tip, tipAll, goal, talkState, setFace, ask } from './talk.js';
 import { sfx, music, voice } from './sound.js';
@@ -51,8 +51,8 @@ export const wear = (cat, o, [x, y, z] = [0, .47, 0], s = 1) => { const k = .403
 /** 고르지 않은 고양이 가운데 k 번째 종류(마을 고양이로 씀) */
 const spareKinds = () => { const used = kids().map((s) => KIND[X.get('slot' + s)?.cat]); return ['fold_white', 'calico', 'fold_gray', 'sand', 'tux', 'fold_cream', 'hood'].filter((k) => !used.includes(k)); };
 function born(w) {
-  const o = { x: 0, y: -1 }; let a; if (w === '섬') a = dressGuard(new Cat(G.W, G.scene, 'manul', o), G.W.G); else if (w === '닭') a = new Hen(G.W, G.scene, o); else if (w === '곰') a = new Bear(G.W, G.scene, o); else if (w === '끼') a = new Chick(G.W, G.scene, o); else if (w === '불') a = new Dog(G.W, G.scene, o); else if (w === '왕') a = new Chick(G.W, G.scene, { ...o, s: 1.05 }); else { const k = '주책솔도방'.indexOf(w), K = spareKinds(), kind = K[(k < 2 ? k : k - 2) % K.length]; a = new Cat(G.W, G.scene, kind, o); a.pic = kind; setFace(w, `img/cat-${kind}.webp`); }
-  if (w === '왕') a.r = .5; G.actors.push(a); return a;
+  const o = { x: 0, y: -1 }; let a; if (w === '섬') a = dressGuard(new Cat(G.W, G.scene, 'manul', o), G.W.G); else if (w === '닭') a = new Hen(G.W, G.scene, o); else if (w === '곰') a = new Bear(G.W, G.scene, o); else if (w === '끼') a = new Chick(G.W, G.scene, o); else if (w === '불') a = new Dog(G.W, G.scene, o); else if (w === '왕') a = new King(G.W, G.scene, o); else { const k = '주책솔도방'.indexOf(w), K = spareKinds(), kind = K[(k < 2 ? k : k - 2) % K.length]; a = new Cat(G.W, G.scene, kind, o); a.pic = kind; setFace(w, `img/cat-${kind}.webp`); }
+  G.actors.push(a); return a;
 }
 export const leave = (m) => { if (!m) return; G.scene.remove(m.g); const i = G.actors.indexOf(m); if (i >= 0) G.actors.splice(i, 1); for (const k in A) if (A[k] === m) delete A[k]; };
 

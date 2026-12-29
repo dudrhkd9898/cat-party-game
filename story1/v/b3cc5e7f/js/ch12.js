@@ -20,7 +20,7 @@ const thing = { 낮: () => blob('#ffc83d', .2), 빛: () => blob('#ffe79a', .16),
 
 export default tale({
   n: 12, place: LAND.face, who: '끼왕', text: D12, end: END, pics: ['w-king'], set: (p) => { wallFace(p); bookshop(p); p.light(0, [...'빨노노빨노노빨노']); p.light(1, [...'파초파초파초파초']); p.light(2, [...'빨빨파빨빨파빨빨']); p.face.eyes(.5); },
-  state(i, p) { P = p; const k = A.king; if (k && !k.hat) { k.hat = 1; const s = mesh('Star'); s.scale.setScalar(.75); s.position.set(0, .90, .02); s.rotation.x = 1.1; k.b.add(s); } if (k) k.low = past('ate') ? 0 : .22; },
+  state(i, p) { P = p; if (A.king) A.king.low = past('ate') ? 0 : .22; },
   scenes: [
     ['come', '대왕 갈매기', HOME, async () => { music('title'); await line(...HOME, { now: true, who: [...G.team.filter(Boolean), A.ch, A.kk], w: 6 }); const k = A.king; k.air = true; k.fly = 1; k.x = 1.6; k.y = 2; k.h = 4.5; shot({ x: .2, y: .6, h: 1.4, w: 7.4, pit: 14 }, { now: true }); await wait(.5); const f = tween(3.2, (u) => { const e = E.io(u); k.x = lerp(3.4, 1.7, e); k.y = lerp(3.6, -.6, e); k.h = lerp(5, height(1.7, -.6), e); k.face = -.5; }); glad('fluster', 3); await f; k.air = false; k.fly = 0; shake(1.6); sfx('fall'); puff(k.x, k.y, .1, 14, 1.7); await line(...HOME); await talk('ea'); }],
     ['ate', '과일 모으기', HOME, async () => { music('fun'); await talk('eb'); await hunt({ id: 'fr', text: '대왕에게 드릴 과일을 모아요', say: 'Rk1', n: 2, at: [[-5.4, -.3], [-3.7, -2.3], [-1.0, -2.5], [2.9, -2.2], [5.6, -.7], [3.6, 1.3], [-3.6, .5], [4.6, -1.8]], make: (i) => { const g = mesh(['Pear', 'Banana', 'Grapes', 'Tomato'][i % 4]); g.userData.k = 1.3; return g; } }); A.king.low = 0; }],
