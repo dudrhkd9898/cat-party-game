@@ -57,13 +57,13 @@ def F26():      # 해마
     pts=[(.006,.232,0),(.018,.206,0),(.026,.172,0),(.028,.134,0),(.024,.096,0),(.014,.060,0),(-.002,.030,0),(-.024,.012,0),(-.048,.020,0),(-.056,.042,0),(-.044,.058,0),(-.028,.054,0),(-.024,.042,0),(-.031,.036,0)]; C=path(pts,110); r=np.interp(np.linspace(0,1,110),[0,.10,.25,.40,.52,.66,.80,.92,1],[.026,.027,.029,.027,.0225,.0165,.0120,.0080,.0050]); bl=lambda u:np.exp(-(np.clip(np.abs(u-.27)-.06,0,1)/.085)**2)
     def pt(q): u=(q.a*(109+4)-2)/109 if q.a.max()<=1.001 else q.a; k=sm(.38,.62,-q.N[...,0])*sm(.06,.13,u)*sm(.60,.47,u); t=.62+top(q,.08)+spk(q,.012,7); return cat(t-.15*np.exp(-(np.sin(u*2*pi/.050)/.24)**2)*k,k,base,pale)
     I.add(tube(C,r,c,m=26,mod=lambda u,q:1+.80*bl(u)*np.clip(np.cos(q),0,1)**1.3,paint=pt))
-    C0=(-.004,.244,0); R=(.043,.039,.037); I.add(ell(C0,R,c,'clay',16,24,paint=skin(.09))); I.add(tube(path([(-.030,.236,0),(-.054,.226,0),(-.074,.220,0)],12),np.interp(np.linspace(0,1,12),[0,.5,.85,1],[.023,.0135,.0125,.0140]),c,m=16,cap=False,paint=skin(.08)),lathe([(.0060,-.004),(.0085,.002),(.0145,.0015),(.0160,-.003),(.0148,-.008)],nr=18,col=c,kind='clay').at(T(-.075,.2195,0,rz=72)),ell((-.0760,.2192,0),(.0030,.0074,.0074),'#3f8a6d','clay',6,12))
-    for s in (-1,1): f=onell(C0,R,1.); I.add(eye((-.020,.251,s*(f(-.020,.251)-.0012)),.0122,(-.35,.10,s),hl=(-.42*s,.55,.72)),ell((0,0,0),(.0088,.0062,.0016),'#f0b7ae','clay',5,12,ao=0).at(orient_((.004,.232,s*(f(.004,.232)-.0002)),(.1,-.3,s))))
+    C0=(-.004,.244,0); R=(.043,.039,.037); I.add(ell(C0,R,c,'clay',16,24,paint=lambda q:cat(.60+top(q,.09)+spk(q,.014,6)+spk(q,.010,1.6,3),soft(.0088-np.hypot((q.P[...,0]-.006),(q.P[...,1]-.231)*1.35),.0022)*.8,base,tone('#f0b7ae')))); I.add(tube(path([(-.030,.236,0),(-.054,.226,0),(-.074,.220,0)],12),np.interp(np.linspace(0,1,12),[0,.5,.85,1],[.023,.0135,.0125,.0140]),c,m=16,cap=False,paint=skin(.08)),lathe([(.0060,-.004),(.0085,.002),(.0145,.0015),(.0160,-.003),(.0148,-.008)],nr=18,col=c,kind='clay').at(T(-.0735,.2202,0,rz=106)),ell((0,.0010,0),(.0098,.0018,.0098),'#3f8a6d','clay',6,14,ao=0).at(T(-.0735,.2202,0,rz=106)))
+    for s in (-1,1): f=onell(C0,R,1.); I.add(eye((-.020,.251,s*(f(-.020,.251)-.0012)),.0122,(-.35,.10,s),hl=(-.42*s,.55,.72)))
     I.add(finp([(0,.012),(.016,.034),(.034,.038),(.043,.020),(.045,0),(.041,-.020),(.030,-.032),(.014,-.022),(0,-.012)],.011,dk,T(.050,.156,0,rz=4),ribs=5,root=(-.02,0)))
     E=path([(-.036,.262,0),(-.022,.278,0),(.002,.284,0),(.026,.272,0),(.042,.246,0),(.050,.212,0),(.055,.176,0),(.056,.138,0),(.051,.100,0),(.040,.064,0),(.026,.036,0)],111); t=nrm(np.gradient(E,axis=0)); nn=np.stack([-t[:,1],t[:,0],0*t[:,0]],-1); u=np.linspace(0,1,111); k=(u*11.)%1; h=.0025+.0165*np.sin(pi*k)**.75*np.interp(u,[0,.10,.8,1],[.75,1,.8,.35]); G=np.stack([E-nn*.014,E-nn*.004,E+nn*h[:,None]*.5,E+nn*h[:,None]],1); I.add(thick(G,.013,dk,'clay',back=1.,paint=lambda q:.60+top(q,.07)+spk(q,.010,7))); return I
 def F27():      # 가오리: 앞이 -x, 등이 보이게 앞으로 기울임
-    I=Item('F27'); c='#7ba4d4'; ns=47; s=np.sin(np.linspace(-pi/2,pi/2,ns)); W=.150; ch=lambda a:.172*np.clip(1-a**2.1,0,1)**.62+.005; xm=lambda a:-.010+.030*a**1.5; y0=lambda a:.018+.062*a**2.4; th=lambda a:.027*np.clip(1-a**2,0,1)**.75+.0032; m=30; q=np.linspace(0,2*pi,m+1); a_=np.abs(s)
-    P=np.stack([np.stack([xm(a)+ch(a)/2*np.cos(q),y0(a)+th(a)*np.where(np.sin(q)>0,1.25,.62)*np.abs(np.sin(q))**.85*np.sign(np.sin(q)),np.full(m+1,W*z)],-1) for a,z in zip(a_,s)]); ctr=np.stack([xm(a_),y0(a_),W*s],-1); M=T(0,.104,0,rx=38)@T(0,-.03,0,ry=-24); hy=lambda x,z:(lambda a:float(y0(a)+th(a)*1.25*math.sqrt(max(0,1-((x-xm(a))/(ch(a)/2))**2))**.85))(abs(z)/W)
+    I=Item('F27'); c='#7ba4d4'; ns=47; s=np.sin(np.linspace(-pi/2,pi/2,ns)); W=.182; ch=lambda a:.176*np.clip(1-a**1.32,0,1)**.80+.006-.016*np.exp(-((a-.62)/.20)**2); xm=lambda a:-.010+.052*a**1.6; y0=lambda a:.018+.078*a**2.6; th=lambda a:.029*np.clip(1-a**1.7,0,1)**.8+.0034; m=30; q=np.linspace(0,2*pi,m+1); a_=np.abs(s)
+    P=np.stack([np.stack([xm(a)+ch(a)/2*np.cos(q),y0(a)+th(a)*np.where(np.sin(q)>0,1.25,.62)*np.abs(np.sin(q))**.85*np.sign(np.sin(q)),np.full(m+1,W*z)],-1) for a,z in zip(a_,s)]); ctr=np.stack([xm(a_),y0(a_),W*s],-1); M=T(0,.112,0,rx=50)@T(0,-.03,0,ry=-10); hy=lambda x,z:(lambda a:float(y0(a)+th(a)*1.25*math.sqrt(max(0,1-((x-xm(a))/(ch(a)/2))**2))**.85))(abs(z)/W)
     I.add(Part(P,c,'clay',(0,1),out=P-ctr[:,None]+1e-6,paint=lambda k:cat(.62+top(k,.10)+spk(k,.012,8),sm(.02,-.10,np.sin(k.b*2*pi)),tone(c),tone('#f1e9dc'))).at(M))
     for s_ in (-1,1):
         x,z=-.056,s_*.047; y=hy(x,z); I.add(ell((x+.004,y-.004,z*.96),(.0190,.0115,.0165),c,'clay',9,16,paint=skin(.08)).at(M)); e=eye((x-.0035,y+.0040,z*1.03),.0102,(-.40,.62,s_*.66),hl=(-.35,.85,.35)); I.add(*[p.at(*[M@k for k in p.M]) for p in (e if isinstance(e,(list,tuple)) else [e])])
@@ -129,6 +129,104 @@ def F32():      # 별똥고기: 빛나는 별 얼굴과 긴 꼬리
     lt=lambda q:np.clip(np.array([250,232,160.])+18*np.clip(q.N[...,2:3],0,1)-26*np.exp(-(np.sin(np.arctan2(q.P[...,1],q.P[...,0]+.02)*9)/.18)**2)[...,None],0,255)
     for pts,rz in (([(0,-.012),(.026,.002),(.056,.030),(.084,.066),(.110,.082),(.114,.070),(.104,.040),(.082,.010),(.050,-.014),(.020,-.024)],6),([(0,.012),(.024,-.004),(.048,-.030),(.070,-.056),(.098,-.070),(.108,-.062),(.100,-.036),(.080,-.010),(.050,.010),(.020,.020)],-2)): I.add(slab(poly(pts,40),.010,(0,0,0),'#fdf0b4','lamp',.9,.002,cen=np.mean(pts,0),rings=3,plane='xy',back=True,paint=lt).at(T(.040,.098,-.006,rz=rz)))
     return I
-NEWF=[F21,F22,F23,F24,F25,F26,F27,F28,F29,F30,F31,F32]
+# ── 꽃 ──
+def pet(I,n,pts,t,col,r0,M,a0=0,tilt=0,s_=1.,z=0,**k):
+    for i in range(n): I.add(petal(pts,t,col,M@T(0,0,z,rz=-(a0+i*360/n))@T(0,r0,0,rx=tilt)@np.diag([s_,s_,1,1.]),**k))
+sy=lambda L:L+[(-x,y) for x,y in L[::-1] if x>1e-6]      # 반쪽 테두리 → 온 테두리
+def B13():      # 나팔꽃
+    I=Item('B13'); I.add(rod([(.000,-.006,0),(-.008,.060,-.004),(.004,.120,-.012),(.022,.176,-.030)],[.0185,.0165,.0150,.0140],GRN,'clay',n=12,nr=10,paint=skin(.08,.012),up=(0,0,1)))
+    lf=[(0,-.007),(.018,-.026),(.032,-.021),(.050,-.032),(.066,-.022),(.066,-.008),(.092,.002),(.068,.013),(.070,.028),(.052,.034),(.032,.023),(.018,.025),(0,.007)]
+    for s,x,y,rz in ((-1,-.006,.092,16),(1,.000,.050,20)): I.add(rod([(x,y,0),(x+s*.016,y+.010,.004),(x+s*.034,y+.016,.006)],[.0080,.0068,.0060],GRN,'clay',n=6,nr=8),slab(poly([(a*s,b) for a,b in lf][::s],40),.011,(0,0,0),GRN,'clay',.9,.003,cen=(s*.044,0),rings=3,plane='xy',back=True,paint=lambda c,s=s:.60+top(c,.06)-.11*np.exp(-(c.P[...,1]/.0028)**2)*(np.abs(c.P[...,0])<.08)-.09*np.exp(-((np.abs(c.P[...,1])-.62*(np.abs(c.P[...,0])-.026))/.0026)**2)*(np.abs(c.P[...,0])>.028)*(np.abs(c.P[...,0])<.062)).at(T(x+s*.026,y+.014,.006,ry=-s*16,rz=s*rz)))
+    d=nrm(A3(-.16,.50,.84)); M=orient_((.004,.262,.030),d)@np.diag([1.42,1.42,1.42,1.]); n=90; a=np.linspace(0,2*pi,n+1); w=lambda k:1+.050*k*np.cos(a*5)
+    pr=((.002,-.044,0),(.011,-.038,0),(.017,-.026,0),(.026,-.013,.2),(.042,-.003,.6),(.060,.003,.9),(.074,.003,1.),(.081,-.003,1.),(.080,-.009,1.),(.066,-.010,.9),(.044,-.017,.5),(.028,-.031,.2),(.018,-.050,0),(.0125,-.070,0),(.0100,-.084,0),(.002,-.086,0)); P=np.array([np.stack([r*w(k)*np.cos(a),r*w(k)*np.sin(a),z+.004*k*np.cos(a*5)],-1) for r,z,k in pr]); o=np.zeros(P.shape); o[:7]=[0,0,1.]; o[:4,:,:2]=-P[:4,:,:2]*30; o[7:,:,:2]=P[7:,:,:2]*20; o[8:,:,2]=-.4
+    pu,wh=tone('#8a70c6'),tone('#f3ecdf')
+    def pt(c):
+        x,y=c.P[...,0],c.P[...,1]; r=np.hypot(x,y); th=np.arctan2(y,x); k=np.zeros(r.shape); g=(np.round(th*5/(2*pi)))*(2*pi/5); e=np.abs(r*np.sin(th-g)); inn=c.a<.47; k=np.where(inn,np.maximum(soft(.0095*(1-r/.082)+.0012-e,.0016)*(r<.080),sm(.030,.018,r)),sm(-.020,-.044,c.P[...,2])); t=.62+top(c,.07)-.07*np.exp(-((np.cos(th*5)+1)/.12)**2)*inn-.12*sm(.020,.006,r)*inn; return cat(t,k,pu,wh)
+    I.add(Part(P,'#8a70c6','clay',(0,1),out=o,paint=pt).at(M)); I.add(rod([(0,0,-.030),(.001,.002,-.006),(.002,.004,.012)],[.0042,.0040,.0050],'#f3e3a0','clay',n=6,nr=9).at(M),ell((.002,.005,.015),(.0066,.0066,.0066),'#f0d77f','clay',7,10).at(M))
+    for i in range(5): I.add(petal(sy([(0,-.004),(.0080,.006),(.0065,.022),(0,.036)]),.006,GRN,M@T(0,0,-.088,rz=i*72)@T(0,.006,0,rx=62),vein=.06,back=True))
+    I.add(ell((0,0,-.086),(.0145,.0145,.0110),GRN,'clay',8,12).at(M)); return I
+def B14():      # 민들레: 노란 꽃과 솜털
+    I=Item('B14'); I.add(rod([(-.006,-.006,.004),(-.016,.070,.006),(-.040,.150,.010)],[.0125,.0115,.0110],GRN,'clay',n=10,nr=10,paint=skin(.08,.012),up=(0,0,1)),rod([(.010,-.006,-.004),(.020,.100,-.006),(.050,.232,-.008)],[.0135,.0125,.0115],GRN,'clay',n=12,nr=10,paint=skin(.08,.012),up=(0,0,1)))
+    lf=[(0,-.012),(.018,-.016),(.028,-.034),(.040,-.022),(.054,-.038),(.066,-.022),(.084,-.028),(.098,-.006),(.112,.016),(.090,.024),(.078,.014),(.066,.030),(.052,.016),(.038,.030),(.026,.014),(.006,.012)]
+    for s,rz in ((-1,20),(1,28)): I.add(slab(poly([(a*s,b) for a,b in lf][::s],60),.011,(0,0,0),GRN,'clay',.9,.003,cen=(s*.052,-.002),rings=3,plane='xy',back=True,paint=lambda c:.60+top(c,.06)-.11*np.exp(-(c.P[...,1]/.0030)**2)).at(T(s*.006,.024,.010,ry=-s*22,rz=s*rz)))
+    M=T(-.046,.172,.018,rx=-24,rz=10)@np.diag([1.06,1.06,1.06,1.]); p1=sy([(0,-.008),(.0060,.004),(.0078,.028),(.0062,.044),(0,.047)]); 
+    for n,r0,t,s_,z,a0,cl in ((17,.026,0,1.,-.004,0,'#f2c83e'),(15,.020,18,.92,.004,10,'#f4d04a'),(12,.013,38,.80,.010,4,'#f2c83e'),(8,.007,58,.62,.014,20,'#efbf36')): pet(I,n,p1,.009,cl,r0,M,a0,t,s_,z,vein=.06,back=n>16)
+    I.add(ell((0,0,.018),(.0135,.0135,.013),'#f0bf38','clay',8,12,paint=lambda c:.60+top(c,.06)+spk(c,.05,1.6)).at(M),ell((0,0,-.012),(.022,.022,.012),GRN,'clay',7,14).at(M))
+    g=(math.sqrt(5)-1)*pi; C0=np.array([.056,.292,-.008]); n=46; L=[]
+    for i in range(n): z=1-2*(i+.5)/n; q=math.sqrt(1-z*z); v=np.array([q*math.cos(g*i),z,q*math.sin(g*i)]); L.append(T(*(C0+v*.0495),s=1.16+.16*math.sin(i*3.1)))
+    fz=lambda c:.78+top(c,.07)+spk(c,.030,1.5)+spk(c,.020,4); I.add(ell((0,0,0),(.0165,.0165,.0165),'#f8f4ea','clay',8,12,paint=fz,ao=.28).at(*L),ell(tuple(C0),(.055,.055,.055),'#efe9da','clay',8,14)); return I
+def B15():      # 해바라기
+    I=stem(Item('B15')); M=FM(.300); p=sy([(0,-.010),(.0095,.002),(.0132,.020),(.0092,.038),(0,.050)]); pet(I,15,p,.011,'#efb032',.040,M,12,0,1.,-.005,vein=.13,back=True); pet(I,15,p,.011,'#f4bf40',.037,M,0,10,.96,.004,vein=.13)
+    br=lambda c:.56+top(c,.05)+spk(c,.045,1.5)-.16*np.exp(-((np.hypot(c.P[...,0],c.P[...,1])-.0225)/.0022)**2)+.05*sm(.022,.010,np.hypot(c.P[...,0],c.P[...,1])); I.add(ell((0,0,.004),(.0425,.0425,.0190),'#7c4e36','clay',12,30,paint=br).at(M)); q=np.linspace(0,2*pi,61); I.add(rod([(.0268*math.cos(t),.0268*math.sin(t),.0040+.0190*math.sqrt(1-(.0268/.0425)**2)) for t in q],.0042,'#83543a','clay',nr=8,paint=lambda c:.56+top(c,.05)+spk(c,.05,1.5)).at(M),rod([(.0405*math.cos(t),.0405*math.sin(t),.0060) for t in q],.0062,'#6c4330','clay',nr=8,paint=lambda c:.56+top(c,.05)+spk(c,.05,1.5)).at(M)); return I
+def B16():      # 무궁화
+    I=stem(Item('B16')); M=FM(.296); p=sy([(0,-.014),(.017,-.002),(.036,.026),(.041,.050),(.030,.069),(.012,.074),(0,.072)]); pa,rd=tone('#f8d5da'),tone('#c93b52')
+    def pt(c): x,y=c.P[...,0],c.P[...,1]; lim=.0215+.0075*np.cos(np.clip(x/.0145,-2.2,2.2)*pi*1.0)+.004-.35*np.abs(x)*.6; k=soft(lim-y,.0016)*sm(.030,.022,np.abs(x)); return cat(.66+top(c,.05)+.03*c.N[...,2]-.05*np.exp(-(np.sin(np.arctan2(x,y+.03)*17)/.20)**2)*sm(.01,.05,y),k,pa,rd)
+    for i in range(5): I.add(petal(p,.012,'#f8d5da',M@T(0,0,.0016*(i%2)-(.001 if i==4 else 0),rz=-(i*72))@T(0,.016,0,rx=4,ry=7),cup=.007,n=30,paint=pt,back=True))
+    I.add(rod([(0,0,.004),(.004,.008,.026),(.011,.024,.046),(.018,.040,.060)],[.0072,.0062,.0056,.0050],'#f6e7b4','clay',n=10,nr=10).at(M)); g=2.39996; C=A3(.0165,.037,.0575); ax=nrm(A3(.007,.016,.014)); I.add(ell((0,0,0),(.0040,.0040,.0040),'#efc956','clay',5,8,ao=.6).at(*[M@T(*(C+ax*(h*.020-.012)+.0070*(nrm(np.cross(ax,A3(1,0,0)))*math.cos(i*g)+nrm(np.cross(ax,np.cross(ax,A3(1,0,0))))*math.sin(i*g))*(1-.5*h))) for i in range(22) for h in [(i+.5)/22]])); return I
+def B17():      # 코스모스
+    I=stem(Item('B17')); M=FM(.296); p=sy([(0,-.012),(.0095,.000),(.0220,.028),(.0275,.054),(.0225,.066),(.0130,.0635),(.0075,.0725),(0,.0660)]); ln=lambda c:.64+top(c,.06)+.03*c.N[...,2]-.08*np.exp(-(np.sin(np.arctan2(c.P[...,0],c.P[...,1]+.055)*2*pi/.105+pi/2)/.22)**2)*sm(-.004,.02,c.P[...,1]); pet(I,8,p,.011,'#f2adca',.017,M,0,2,1.,0,paint=ln,back=True); core(I,.0215,'#f4d468',M@T(0,0,.009)); return I
+def B18():      # 튤립
+    I=Item('B18'); I.add(rod([(0,-.006,0),(.002,.080,0),(.000,.184,0)],[.0175,.0155,.0150],GRN,'clay',n=9,nr=10,paint=skin(.08,.012),up=(0,0,1)))
+    lf=[(0,-.004),(.020,.002),(.046,.040),(.066,.086),(.080,.146),(.078,.148),(.048,.118),(.018,.074),(-.004,.026)]
+    for s,z,rz in ((-1,.010,2),(1,.006,-2)): I.add(slab(poly([(a*s,b) for a,b in lf][::s],44),.013,(0,0,0),GRN,'clay',.9,.004,cen=(s*.030,.060),rings=3,plane='xy',back=True,paint=lambda c,s=s:.60+top(c,.05)-.10*np.exp(-((np.abs(c.P[...,0])-.006-.40*c.P[...,1])/.0030)**2)).at(T(s*.004,.004,z,ry=-s*12,rz=rz)))
+    v=np.linspace(0,1,15); R=np.interp(v,[0,.10,.25,.45,.65,.85,1],[.006,.030,.0475,.0560,.0535,.0450,.0360]); Y=.176+.134*v
+    for i,(a0,dr,cl,h) in enumerate(((90+58,-.007,'#cf474f',.96),(90-58,-.007,'#cf474f',.96),(-90,-.004,'#c6424a',1.),(90+122,0,'#dc5358',.98),(90-122,0,'#dc5358',.98),(90,.0035,'#e5625f',1.))):
+        fi=np.radians(44 if i==5 else 66)*np.clip(1-v**3.2,0,1)**.55*np.interp(v,[0,.2,1],[1.,1.,.92])+.02; q=np.linspace(-1,1,13); G=np.array([[((r+dr-.0035*abs(b)**2*0)*math.cos(math.radians(a0)+f*b),.176+(y-.176)*h-.010*abs(b)**2.2*vv,(r+dr)*math.sin(math.radians(a0)+f*b)) for b in q] for r,y,f,vv in zip(R,Y,fi,v)]); 
+        nn=np.cross(np.gradient(G,axis=0),np.gradient(G,axis=1)); sgn=1 if (nn*(G-np.array([0,.24,0]))).sum()>0 else -1; I.add(thick(G[:,::sgn],.0085,cl,'clay',back=.8,paint=lambda c:.61+top(c,.07)+.02*c.N[...,2]+spk(c,.012,7)-.05*np.exp(-((c.b-.5)/.02)**2)*0))
+    return I
+def B19():      # 장미
+    I=stem(Item('B19')); M=FM(.292,.004,-12); rd='#c5434c'; p=sy([(0,-.024),(.028,-.012),(.046,.012),(.046,.036),(.030,.052),(.010,.057),(0,.056)]); f=lambda c:.60+top(c,.07)+.09*sm(.034,.056,np.hypot(c.P[...,0]*.75,c.P[...,1]))-.12*sm(.018,-.012,c.P[...,1])+spk(c,.010,7)
+    for n,r0,s_,t,z,a0 in ((5,.030,1.06,6,-.010,0),(5,.023,.94,20,.002,36),(5,.016,.76,34,.012,10),(4,.010,.58,48,.020,40)): 
+        for i in range(n): I.add(petal(p,.010,rd,M@T(0,0,z+.0012*(i%2),rz=-(a0+i*360/n))@T(0,r0,0,rx=t,rz=7)@np.diag([s_,s_,1,1.]),dome=.001,cup=.012,vein=0,n=26,paint=f,back=n==5 and r0>.02))
+    for r,h,a0,z in ((.0215,.020,20,.022),(.0150,.026,150,.022),(.0088,.031,280,.022)): a=np.linspace(0,math.radians(320),23)+math.radians(a0); w=np.interp(np.arange(23),[0,22],[1.06,.84]); P=np.array([np.stack([r*(1+.10*v**3)*np.cos(a)*w,r*(1+.10*v**3)*np.sin(a)*w,np.full(23,z+h*v)],-1) for v in (0,.35,.7,1.)]); I.add(thick(P,.0068,rd,'clay',back=.7,paint=lambda c:.60+.10*np.clip(c.N[...,2],0,1)).at(M))
+    I.add(ell((0,0,.042),(.0050,.0050,.012),rd,'clay',6,9).at(M),ell((0,0,-.016),(.030,.030,.014),GRN,'clay',7,14).at(M)); pet(I,5,sy([(0,-.004),(.011,.008),(.008,.028),(0,.044)]),.007,GRN,.026,M@T(0,0,-.022),36,-8,1.,0,vein=.06,back=True); return I
+def B20():      # 연꽃과 연잎
+    I=Item('B20'); n=100; a=np.linspace(math.radians(-38),math.radians(302),n); R=.122*(1+.018*np.sin(a*5+1)+.010*np.sin(a*9)); o=np.concatenate([[[ .012,-.010]],np.stack([R*np.cos(a),R*np.sin(a)],-1),[[.012,-.010]]]); gr=lambda c:.60+top(c,.05)-.09*np.exp(-(np.sin(np.arctan2(c.P[...,2],c.P[...,0])*7)/.10)**2)*sm(.02,.05,np.hypot(c.P[...,0],c.P[...,2]))+spk(c,.014,8); I.add(slab(o,.015,(0,.0085,0),'#7ba863','clay',.9,.002,cen=(0,.004),rings=4,plane='xz',back=True,top=lambda x,z:.010*(np.hypot(x,z)/.122)**4,paint=gr))
+    p=sy([(0,-.010),(.016,.002),(.0265,.028),(.0215,.056),(.0100,.074),(0,.081)]); f=lambda c:cat(.80+top(c,.05)+spk(c,.010,7),sm(.030,.078,c.P[...,1])*.70,tone('#ffe0e5'),tone('#f8b0c1'))
+    for n,r0,t,s_,y,a0 in ((8,.030,66,.98,.022,0),(8,.024,42,1.04,.026,22.5),(6,.020,26,.94,.030,0)):
+        for i in range(n): I.add(petal(p,.010,'#f3aabb',T(0,y,0,ry=a0+i*360/n+180)@T(0,.006,-r0,rx=-t)@np.diag([s_,s_,1,1.]),dome=.001,cup=.013,vein=0,n=26,paint=f,back=True))
+    I.add(ell((0,.052,0),(.0200,.0220,.0200),'#f1cf62','clay',9,14)); g=2.39996; I.add(ell((0,0,0),(.0042,.0062,.0042),'#f4d978','clay',6,8,ao=.6).at(*[T(r*math.cos(i*g),.072-.30*r,r*math.sin(i*g)) for i in range(20) for r in [.0195*math.sqrt((i+.5)/20)]])); return I
+def B21():      # 눈송이꽃
+    I=stem(Item('B21')); M=FM(.312,.010,-6)@np.diag([1.04,1.04,1.04,1.]); wb,bl=tone('#eef7fd'),tone('#9ccaf0'); f=lambda c:cat(.78+top(c,.04)+.05*c.N[...,2],sm(.074,.014,np.hypot(c.P[...,0],c.P[...,1]))*.9,wb,bl)
+    def cap(a,b,r): a,b=A3(*a),A3(*b); return rod([tuple(a),tuple((a+b)/2),tuple(b)],[r,r*.98,r*.94],'#eaf4fb','clay',n=7,nr=12,paint=f)
+    for i in range(6):
+        q=math.radians(90+i*60); u=A3(math.cos(q),math.sin(q),0); w=A3(-u[1],u[0],0); I.add(cap(u*.004,u*.086,.0098).at(M),ell(tuple(u*.0865),(.0096,.0096,.0094),'#eaf4fb','clay',8,12,paint=f).at(M))
+        for k,l in ((.036,.027),(.060,.025)):
+            for s in (-1,1): e=u*k+(u*math.cos(math.radians(50))+w*s*math.sin(math.radians(50)))*l; I.add(cap(u*k,e,.0080).at(M),ell(tuple(e),(.0078,.0078,.0076),'#eaf4fb','clay',7,10,paint=f).at(M))
+        q2=q+math.radians(30); v=A3(math.cos(q2),math.sin(q2),0); I.add(cap(u*.026,v*.0205,.0072).at(M),cap(v*.0205,A3(math.cos(q+pi/3),math.sin(q+pi/3),0)*.026,.0072).at(M))
+    I.add(ell((0,0,0),(.0135,.0135,.0125),'#a4cdee','clay',8,14,paint=f).at(M)); return I
+def heart(w,n=50): t=np.linspace(0,2*pi,n+1); x=16*np.sin(t)**3; y=13*np.cos(t)-5*np.cos(2*t)-2*np.cos(3*t)-np.cos(4*t); return np.stack([x,y+2.5],-1)*(w/32)
+def puffy(o,H,col,paint=None,kind='clay',cen=(0,0),p=.55,ex=2.3):      # 테두리 o 를 앞뒤로 볼록하게
+    o=np.asarray(o,float); q=A3(*cen); S=[.001,.22,.42,.60,.75,.87,.95,.99,1.]; z=lambda s:H*max(0,1-s**ex)**p; P=np.array([np.c_[q+(o-q)*s,np.full(len(o),z(s))] for s in S]+[np.c_[q+(o-q)*s,np.full(len(o),-z(s))] for s in (.99,.92,.78,.55,.28,.001)]); return Part(P,col,kind,(0,1),out=np.concatenate([P[...,:2]*.4-q*.4,np.sign(P[...,2:])*.03+P[...,2:]],-1),paint=paint)
+def B22():      # 하트꽃: 휘어진 줄기에 매달린 하트 셋
+    I=Item('B22'); L=[(-.066,-.006,0),(-.070,.080,0),(-.062,.158,0),(-.036,.222,0),(.012,.262,0),(.064,.268,0),(.098,.250,0)]; I.add(rod(L,[.0185,.0165,.0145,.0125,.0108,.0092,.0078],GRN,'clay',n=30,nr=11,paint=skin(.08,.012),up=(0,0,1)))
+    lp=[(0,-.010),(.022,-.022),(.052,-.022),(.080,-.006),(.092,.010),(.070,.016),(.036,.014),(.006,.010)]
+    for s,x,y,rz,k in ((-1,-.076,.044,-34,.92),(-1,-.060,.178,-52,.62),(1,.052,.268,28,.52)): I.add(slab(poly([(a*s,b) for a,b in lp][::s],26),.011,(0,0,0),GRN,'clay',.9,.003,cen=(s*.045,-.002),rings=2,plane='xy',back=True,paint=lambda c:.60+top(c,.06)-.11*np.exp(-((c.P[...,1]-(np.abs(c.P[...,0])-.045)*.12+.002)/.0028)**2)).at(T(x,y,.002,rz=s*rz*(-1 if s<0 else 1)*(1 if s>0 else 1))@np.diag([k,k,k**.5,1.])))
+    pk=lambda c:.68+top(c,.09)+.03*c.N[...,2]+.16*np.exp(-((c.N@nrm(A3(-.45,.60,.66))-1)/.05)**2)
+    for x0,y0,x,y,w,rz in ((-.044,.206,-.020,.150,.066,-8),(.010,.260,.036,.196,.066,-4),(.090,.254,.098,.206,.052,6)):
+        I.add(rod([(x0,y0,0),((x0+x)/2+.012,max(y0,y+.02)-.004,.003),(x,y+w*.36,.004)],[.0068,.0060,.0055],GRN,'clay',n=9,nr=9)); M=T(x,y,.005,rz=rz); I.add(puffy(heart(w,60)[::-1],w*.25,'#f07d9a',pk,cen=(0,.004)).at(M),lathe([(0,-.018),(.0055,-.0145),(.0066,-.0095),(.0036,-.001),(0,.002)],nr=12,col='#f6ecd6',kind='clay').at(M@T(0,-w*.47,0,s=w/.062)))
+    return I
+def B23():      # 고양이꽃
+    I=stem(Item('B23')); og='#ee9b52'; C0=(.010,.232,.004); R=(.0880,.0745,.0600); f=onell(C0,R,1.); st=lambda c:.61+top(c,.09)+spk(c,.012,8)
+    I.add(ell(C0,R,og,'clay',22,34,pw=.94,paint=st)); f=lambda x,y,h=onell(C0,R,1.):h(x,y)+.0012
+    for s in (-1,1):
+        E=T(C0[0]+s*.056,C0[1]+.052,C0[2],rz=-s*20); I.add(slab(poly([(-.032,-.020),(-.026,.014),(-.010,.040),(.004,.050),(.016,.042),(.028,.014),(.032,-.020),(0,-.030)] if s>0 else [(-.032,-.020),(-.028,.014),(-.016,.042),(-.004,.050),(.010,.040),(.026,.014),(.032,-.020),(0,-.030)],40)[::1],.030,(0,0,0),og,'clay',1.,.003,cen=(0,.004),rings=3,plane='xy',back=True,paint=st).at(E),slab(poly([(-.018,-.010),(-.013,.012),(0,.032),(.013,.012),(.018,-.010)],26),.006,(0,0,.0155),'#fbe3c8','clay',.9,.001,cen=(0,.006),rings=2,plane='xy',back=False).at(E))
+        I.add(eye((C0[0]+s*.0335,.236,f(C0[0]+s*.0335,.236)-.0014),.0100,(s*.36,.05,.93),hl=(-.42,.55,.72),col='#3a2620'))
+        for dy in (-.004,.008): x=np.linspace(.052,.074,5); I.add(rod([(C0[0]+s*q,.216+dy+(q-.052)*.12*(1 if dy>0 else -1),f(C0[0]+s*q,.216+dy)-.0006) for q in x],.0016,'#c97a36','clay',nr=5,ao=0))
+        t=np.linspace(0,pi,9); I.add(rod([(C0[0]+s*(.0085-.0085*math.cos(q)),.2145-.0062*math.sin(q),f(C0[0]+s*(.0085-.0085*math.cos(q)),.2145-.0062*math.sin(q))-.0004) for q in t],.0017,'#8a4a2a','clay',nr=6,ao=0))
+    I.add(ell((C0[0],.2220,f(C0[0],.2220)-.0004),(.0072,.0052,.0044),'#ee8f98','clay',7,12)); return I
+def B24():      # 왕관꽃
+    I=stem(Item('B24')); go='#ecc463'; n=144; a=np.linspace(0,2*pi,n+1)[:-1]; N_=6; k=np.abs(((a*N_/(2*pi)+.5)%1)-.5)*2; h=.040+.058*(1-k)**1.25; S=T(.010,.176,0,rx=7)@np.diag([1.22,1.22,1.22,1.]); ph=a+pi/2; loops=[]; outs=[]
+    for i in range(n):
+        d=A3(math.cos(ph[i]),0,math.sin(ph[i])); L=[]; O=[]
+        for v in np.linspace(0,1,7): y=h[i]*v; r=.0700+.016*(y/.098); L.append(d*(r+.0042)+A3(0,y,0)); O.append(d)
+        L.append(d*(.0700+.016*(h[i]/.098))+A3(0,h[i]+.0040,0)); O.append(A3(0,1,0))
+        for v in np.linspace(1,0,7): y=h[i]*v; r=.0700+.016*(y/.098); L.append(d*(r-.0042)+A3(0,y,0)); O.append(-d)
+        L.append(L[0]); O.append(O[0]); loops.append(L); outs.append(O)
+    P=np.array(loops+[loops[0]]); O=np.array(outs+[outs[0]]); gl=lambda c:.63+top(c,.09)+spk(c,.012,6)+.05*c.N[...,2]; I.add(Part(P,go,'clay',(1,1),out=O,paint=gl).at(S)); b=np.linspace(0,2*pi,73); I.add(rod([(.0725*math.cos(q),.004,.0725*math.sin(q)) for q in b],.0105,go,'clay',nr=10,paint=gl).at(S),rod([(.0755*math.cos(q),.034,.0755*math.sin(q)) for q in b],.0046,'#f3d47f','clay',nr=8,paint=gl).at(S),ell((0,.004,0),(.070,.006,.070),'#c79a43','clay',6,30).at(S))
+    for i in range(N_): q=pi/2+i*2*pi/N_; r=.0700+.016*1.0; I.add(ell((r*math.cos(q),.106,r*math.sin(q)),(.0115,.0115,.0115),go,'clay',9,14,paint=gl).at(S))
+    for i in range(12): q=pi/2+i*2*pi/12; big=i%2==0; d=(math.cos(q),.05,math.sin(q)); cl=['#6fa9dc','#ee8fb0','#8fcf9c'][(i//2 if big else (i+1)//2+1)%3]; r=.0120 if big else .0078; I.add(ell((0,0,0),(r,r,r*.62),cl,'clay',8,14,paint=lambda c:.62+top(c,.08)+.24*np.exp(-((c.N@nrm(A3(-.4,.6,.7))-1)/.06)**2)).at(S@orient_((.0785*d[0],.0195,.0785*d[2]),d)))
+    return I
+NEWF=[F21,F22,F23,F24,F25,F26,F27,F28,F29,F30,F31,F32]; NEWB=[B13,B14,B15,B16,B17,B18,B19,B20,B21,B22,B23,B24]
 if __name__=='__main__':
-    A=sys.argv[1] if len(sys.argv)>1 else ''; L=[f() for f in NEWF if not A or A=='all' or f.__name__ in A.split(',')]; bake(L,'fine_test',2048,2048,den=560)
+    A=sys.argv[1] if len(sys.argv)>1 else ''; L=[f() for f in NEWF+NEWB if A=='all' or f.__name__ in A.split(',') or (A=='B' and f in NEWB) or (A=='F' and f in NEWF)]; bake(L,'fine_fish2' if A=='all' else 'fine_test',2048,2048,den=560)

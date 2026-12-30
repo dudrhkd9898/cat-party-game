@@ -47,8 +47,17 @@ const fish = () => angle(quiz, skill, MATHS), bloom = (q, m) => { const o = flow
 async function plant() {
   const m = G.me; m.want = Math.atan2(BED[0] - m.x, -(BED[1] - m.y)); shot({ x: BED[0] - .3, y: BED[1] - .5, h: .3, w: 4.4, pit: 28 }); goal('문제를 풀어서 씨앗을 심어요'); await wait(.8); goal(null); if (!await quiz(skill(KORS), '꽃밭 문제')) return; sfx('hole'); puff(BED[0], BED[1] - .3, .05, 6, .8, '#d9ab78'); goal('하나 더! 물을 주면 꽃이 피어요'); await wait(1.2); goal(null); if (!await quiz(skill(KORS), '꽃밭 문제')) return; sfx('splash', { v: .4 }); const f = pickR(FLOWER, 1 + Math.floor(Math.random() * 1.6)), fresh = gain(f); garden(); await wait(1.2); await prize(f, fresh, '꽃밭에 또 피었어요.');
 }
-/** 여기 있는 아이들이 피운 꽃을 꽃밭에 심어 둠(한 아이가 한 줄) */
-const beds = new Map(); function garden() { kids().forEach((s) => { const k = X.get('slot' + s)?.kid, own = V.own[k] || {}; FLOWER.forEach((f, i) => { const id = s + f.id; if (!own[f.id] || beds.has(id)) return; const x = BED[0] - 1.05 + i * .19, y = BED[1] + .36 - s * .38 + (i % 2) * .07, o = flowerMesh(G.W, f); prop(o, x, y, { s: .84 }); beds.set(id, o); if (!G.rush) { o.scale.setScalar(.01); tween(.7, (u) => o.scale.setScalar(Math.max(.01, .84 * E.back(u)))); } }); }); }
+/** 여기 있는 아이들이 피운 꽃을 꽃밭에 심어 둠. 한 아이가 한 줄, 열두 송이까지(귀한 꽃과 새로 피운 꽃부터) */
+const beds = new Map(); function garden() {
+  kids().forEach((s) => {
+    const k = X.get('slot' + s)?.kid, own = V.own[k] || {}, L = FLOWER.filter((f) => own[f.id]).sort((a, b) => b.r - a.r || own[b.id] - own[a.id]).slice(0, 12).sort((a, b) => FLOWER.indexOf(a) - FLOWER.indexOf(b)), y0 = BED[1] + .36 - s * .38;
+    for (const [id, o] of beds) if (id.startsWith(s + 'b') && !L.some((f) => s + f.id === id)) { G.scene.remove(o); beds.delete(id); }
+    L.forEach((f, i) => {
+      const id = s + f.id, x = BED[0] + (i - (L.length - 1) / 2) * .19, y = y0 + (i % 2) * .07, old = beds.get(id); if (old) { const a = old.position.clone(), b = at(x, y, height(x, y)); if (a.distanceTo(b) > .01) { if (G.rush) old.position.copy(b); else tween(.5, (u) => old.position.lerpVectors(a, b, E.out(u))); } return; }
+      const o = flowerMesh(G.W, f); prop(o, x, y, { s: .84 }); beds.set(id, o); if (!G.rush) { o.scale.setScalar(.01); tween(.7, (u) => o.scale.setScalar(Math.max(.01, .84 * E.back(u)))); }
+    });
+  });
+}
 // ───────── 맷돌, 부탁, 상점, 집 ─────────
 async function mill() {
   const m = G.me, k = kid(); m.want = Math.PI; for (let i = 0; i < 40; i++) { const mine = V.words[k] || {}, pic = IDEA.filter((w) => !mine[w]).sort(() => Math.random() - .5).slice(0, 3), r = await writeWord({ n: 3, pic, title: pic.length ? '이런 것도 나와요! 무엇이든 써 봐요' : '무엇이든 써 봐요', stop: '그만하기' }); if (r.stop) return; if (THING[r.word]) { const fresh = !mine[r.word]; add('word', { k, w: r.word, ink: inkOut(r.S) }); if (fresh && Object.keys(V.coins[k] || {}).filter((u) => u.startsWith(`mill.${day()}.`)).length < 5) add('coin', { k, u: `mill.${day()}.${r.word}`, v: 1 }); } await drop1(r); await wait(.6); }
