@@ -1,0 +1,13 @@
+// 폭포와 동굴(9챕터, 받은 그림 22): 바깥의 폭포는 땅 자료(tools/make_fall.py)에, 동굴의 벽과 못, 수정과 고사리는 tools/make_cave.py 에 있음. 여기에는 책상과 일기장, 빛, 동굴을 보였다 감추는 일
+import { prop, solid, G, THREE, at, puff, light, twinkle } from './tale.js';
+export const FALL = [-1.7, 2.55], CAVE = [20, -.7], DESK = [CAVE[0] + 2.02, CAVE[1] + .52];
+export function dressFalls(P) {
+  let k = 0; G.every.push((dt) => { if (G.dark || G.rush) return; k -= dt; if (k < 0) { k = .16; puff(FALL[0] + (Math.random() - .5) * 1.7, FALL[1] - .30, .02, 1, .8, '#ffffff'); } });
+  const r = -.52, c = Math.cos(r), s = Math.sin(r), on = (u, v) => [DESK[0] + u * c + v * s, DESK[1] + u * s - v * c]; P.desk = prop('DeskB', ...DESK, { r }); { const [x, y] = on(-.28, -.04); prop('LampO', x, y, { h: .46, r: .3 }); } { const [x, y] = on(.13, .03); P.diary = prop('BookO', x, y, { h: .462, s: 1.12, r: r + .06 }); P.shut = prop('DiaryC', x, y, { h: .462, s: .74, r: r + .12 }); P.open = (v) => { P.diary.visible = v; P.shut.visible = !v; }; P.open(false); } { const [x, y] = on(-.20, .55); prop('StoolR', x, y, { r: .4 }); } void solid;
+  twinkle(DESK[0], DESK[1] - .1, .75); P.glow = []; for (const [x, y, h, col, v, d] of [[DESK[0] - .35, DESK[1] - .25, .95, '#ffc877', 3.0, 4.6], [CAVE[0] - .1, CAVE[1] + 1.35, .75, '#b48dff', 2.0, 3.6], [CAVE[0] - 1.85, CAVE[1] + 1.05, 1.15, '#a8ecf6', 3.4, 5.2]]) { const l = new THREE.PointLight(col, 0, d, 1.3); l.position.copy(at(x, y, h)); l.userData.v = v; G.scene.add(l); P.glow.push(l); }
+  // 폭포 뒤로 비쳐 드는 빛과, 동굴 둘레의 어둠
+  const g = G.W.extra?.cave; if (g) { const q = document.createElement('canvas'), z = q.getContext('2d'); q.width = q.height = 128; const w = z.createLinearGradient(0, 0, 0, 128); w.addColorStop(0, '#d4f4f6'); w.addColorStop(.45, '#f7ffff'); w.addColorStop(1, '#c4eef2'); z.fillStyle = w; z.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 2.3), new THREE.MeshBasicMaterial({ map: t, fog: false })); o.position.copy(at(CAVE[0] - 2.36 - .16, CAVE[1] + 1.66 + .19, 1.02)); o.rotation.y = .70; g.add(o);
+    const v = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 14), new THREE.MeshBasicMaterial({ color: '#3a3239', side: THREE.BackSide, fog: false })); v.position.copy(at(CAVE[0], CAVE[1] - 6, 0)); g.add(v); g.visible = false; } return P;
+}
+/** 동굴 안팎을 바꿈: 안이면 동굴만 보이고 어두워지며 등불과 수정이 비춤 */
+export const inCave = (P, v, sec = .6) => { light(v ? .34 : 1, v ? .66 : 1, sec); for (const l of P.glow) l.intensity = v ? l.userData.v : 0; const g = G.W.extra?.cave; if (g) { g.visible = v; G.W.water.visible = !v; const W = G.W; W.out ||= W.place.bound; W.place = { ...W.place, bound: v ? [CAVE[0] - 1.8, CAVE[0] + 1.9, CAVE[1] - 1.2, CAVE[1] + 1.6] : W.out }; } };
