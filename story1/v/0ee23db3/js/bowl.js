@@ -72,7 +72,7 @@ function aim(L) {
 /** quizIt(문제, 이름) → 풀었으면 참 */
 export async function bowl(quizIt) {
   const s = my(), m = G.me, L = lane[s], k = kid(), id = 'bw.' + s; let n = Math.floor(Math.random() * 1e6) * 10; if (!L) return; const send = (o) => put(id, { n: ++n, ...o }), port = innerHeight > innerWidth, view = () => shot({ x: CX + LX[s], y: CY + OY - .10, h: .10, w: port ? 1.86 : 3.6, pit: 32 }, { speed: 4 });
-  const [px, py] = spot(), B = document.body.classList, mz = m.mark?.scale.x; B.add('bowl_'); m.mark?.scale.setScalar(.0001); await tween(.3, ((x, y) => (u) => { m.x = x + (px - x) * u; m.y = y + (py - y) * u; })(m.x, m.y)); m.want = Math.PI; m.path = null; try { await match(); } finally { B.remove('bowl_'); if (mz) m.mark.scale.setScalar(mz); $('throw').hidden = true; m.want = null; }
+  const [px, py] = spot(), B = document.body.classList; B.add('bowl_'); m.nomark = true; await tween(.3, ((x, y) => (u) => { m.x = x + (px - x) * u; m.y = y + (py - y) * u; })(m.x, m.y)); m.want = Math.PI; m.path = null; try { await match(); } finally { B.remove('bowl_'); m.nomark = false; $('throw').hidden = true; m.want = null; }
   async function match() {
   for (;;) {
     const T = []; for (let r = 0; r < 2; r++) {

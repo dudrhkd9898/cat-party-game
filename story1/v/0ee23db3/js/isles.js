@@ -14,10 +14,10 @@ import { kid } from './who.js';
 import { sfx } from './sound.js';
 import { goal, talkState } from './talk.js';
 import { puff, stars } from './mill.js';
-import { fineMesh } from './tent.js';
+import { fineMesh, addFine } from './tent.js';
 import { news, pic } from './news.js';
 /** 열리는 차례. land = 새로 솟는 섬(없으면 있던 곳에 물건이 옴) */
-export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }, /* { id: 'mallow', n: '마시멜로 굽기' } */], EACH = 3;
+export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }, { id: 'mallow', n: '마시멜로 굽기' }, /* { id: 'dig', n: '보물찾기', land: 'B' } */], EACH = 3;
 const SEA = -.62, LANDS = {
   A: { c: [-4.15, -7.45], half: [2.2, 2.45], p: 5, a: [-4.15, -3.62], b: [-4.15, -5.18], ch: 'x', buoy: [-4.15, -4.95], look: [-3.7, -6.25, 11.4], sg: [-3.40, -3.44] },
   B: { c: [1.35, -7.35], half: [2.2, 1.55], p: 2.7, a: [-.55, -3.68], b: [.12, -6.12], ch: 'y', buoy: [-.2, -5.2], look: [.6, -5.9, 10.5], sg: [-1.24, -3.46] },
@@ -26,9 +26,11 @@ export const LANDC = Object.fromEntries(Object.entries(LANDS).map(([k, q]) => [k
 let D = null, F = null, geo = null, tex = null, mat = null; const grow = new THREE.Vector3(), up = new Map(), props = {};
 /** 섬마다 놓을 물건(놀이마다 따로 정함): (넣기) => 만들기. 넣기(물건, x, y, {r 각, s 크기, h 높이}) 의 x, y 는 섬 가운데에서 잰 자리 */
 export const furnish = (id, f) => { props[id] = f; };
-export const ready = async () => {
+/** 그 놀이에만 쓰는 묶음: 열릴 때가 된 것만 부름 */
+const PACK = { dig: 'fine_dig' }, got = {}, fileOf = (n) => PACK[PLAN[n - 1]?.id], load_ = (n) => { const f = fileOf(n); if (!f) return Promise.resolve(); return (got[f] ??= { p: loadFine(f).then((F_) => { addFine(F_); got[f].ok = true; }) }).p; }, has_ = (n) => !fileOf(n) || (load_(n), !!got[fileOf(n)].ok);
+export const ready = async () => { const more = Promise.all(Array.from({ length: Math.max(due(), opened()) }, (_, i) => load_(i + 1)));
   [D, F] = await Promise.all([get('data/islets.json'), loadFine('fine_islets', document.body.classList.contains('tv') ? '4' : '')]); geo = unpack(D.geo); mat = F.mat('cloth', { k: { k2: .03, fuzz: .02 } }); F.map.anisotropy = 8;
-  tex = await new Promise((ok) => { const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; ok(t); }; i.onerror = () => ok(null); i.src = 'data:image/png;base64,' + D.shore; });
+  tex = await new Promise((ok) => { const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; ok(t); }; i.onerror = () => ok(null); i.src = 'data:image/png;base64,' + D.shore; }); await more;
 };
 /** 바다: 솟아오른 섬 둘레에도 얕은 물빛과 물거품을 그림(캠핑장의 바다만 고침) */
 function sea() {
@@ -67,7 +69,7 @@ function plant(q) { const [x, y] = q.L.sg; q.sign.position.copy(at(x, y, G.W.hAt
 /** 카메라와 길 찾기가 새 섬까지 닿게 */
 const B0 = [-4.8, 7.0, -3.0, 2.2]; function reach() { const b = [...B0]; for (const q of up.values()) { if (!q.L) continue; const [x, y] = q.L.c, [hx, hy] = q.L.half; b[0] = Math.min(b[0], x + hx * .3); b[2] = Math.min(b[2], y + hy * .05); } if (float) { const [x, y] = LANDS[PLAN[float.userData.n - 1].land].buoy; b[0] = Math.min(b[0], x + 2.2); b[2] = Math.min(b[2], y + 1.35); } G.W.place.bound = b; if (up.size) mapSize(-11.8, -10, 21.2, 15.4); }
 /** 바로 있던 것처럼 놓음 */
-function settle(n) { if (up.has(n)) return; const q = PLAN[n - 1].land ? build(n) : { n, id: PLAN[n - 1].id, bits: [] }; up.set(n, q); if (q.L) finish(q); else { props[q.id]?.(q); q.done = true; } }
+function settle(n) { if (up.has(n) || !has_(n)) return; const q = PLAN[n - 1].land ? build(n) : { n, id: PLAN[n - 1].id, bits: [] }; up.set(n, q); if (q.L) finish(q); else { props[q.id]?.(q); q.done = true; } }
 /** 솟아오르는 장면. see = 이 기기가 그쪽을 바라볼 수 있는지 */
 async function rise(n, see) {
   const P = PLAN[n - 1], q = build(n), L = q.L, [cx, cy] = L.c, bell = (i, v = .5) => sfx('bell-score' + (1 + i % 8), { v }); up.set(n, q); q.g.position.y = -1.7; q.g.visible = false; for (const o of [...q.bits, ...q.bridge, ...q.posts]) o.visible = false; for (const b of q.blocks) b.off = true; q.g.visible = true;
@@ -87,11 +89,11 @@ function buoy() {
 }
 /** 장면이 열린 뒤. take(f) = 이 패드가 바쁘지 않으면 f 를 하고 참, 바쁘면 거짓 */
 export function live(take) {
-  sea(); for (let i = 1; i <= opened(); i++) settle(i); buoy(); let t = 3.4, seen = 0, slow = 0;
+  sea(); for (let i = 1; i <= opened(); i++) settle(i); buoy(); let t = 3.4, seen = 0, slow = 0, rising = 0;
   each((dt) => {
     if (float) { float.position.y = SEA + .01 + Math.sin(G.t * 1.3) * .025; float.rotation.set(Math.sin(G.t * .9) * .04, .06 + Math.sin(G.t * .5) * .05, Math.cos(G.t * 1.1) * .035); }
-    const k = fact('isle'); if (k && k !== seen) { seen = k; if (!up.has(k)) { if (G.rush || X.age(`${S.step}/isle`) > 5000) settle(k); else { const go = async (see) => { if (float) { const f = float; float = null; tween(.5, (u) => f.scale.setScalar(Math.max(.001, 1 - u))).then(() => G.scene.remove(f)); } if (PLAN[k - 1].land) await rise(k, see); else { settle(k); await up.get(k).arrive?.(see); } if (lead()) mark(k); if (TV()) shot('follow'); }; if (TV()) go(true); else if (!take(() => go(true))) go(false); } } }
-    slow -= dt; if (slow < 0) { slow = 1; if (!fact('isle')) for (let i = 1; i <= opened(); i++) settle(i); buoy(); }
+    const k = Math.min(fact('isle') || 0, PLAN.length); /* 다른 기기가 더 새 판이면 내가 모르는 놀이는 건너뜀 */ if (k && k !== seen) { seen = k; if (!up.has(k)) { if (G.rush || X.age(`${S.step}/isle`) > 5000) settle(k); else { const go = async (see) => { rising = k; await load_(k); if (up.has(k)) return; if (float) { const f = float; float = null; tween(.5, (u) => f.scale.setScalar(Math.max(.001, 1 - u))).then(() => G.scene.remove(f)); } if (PLAN[k - 1].land) await rise(k, see); else { settle(k); await up.get(k).arrive?.(see); } if (lead()) mark(k); if (TV()) shot('follow'); rising = 0; }; if (TV()) go(true); else if (!take(() => go(true))) go(false); } } }
+    slow -= dt; if (slow < 0) { slow = 1; for (let i = 1; i <= Math.max(opened(), seen); i++) if (i !== rising) settle(i); buoy(); }
     t -= dt; if (t > 0 || fact('isle') || !lead()) return; t = 1.5; if (due() > opened()) put('isle', opened() + 1);
   });
 }

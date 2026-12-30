@@ -63,9 +63,9 @@ function late() {
   watchCard(); if (G.on !== shown) document.body.classList.toggle('play', shown = G.on || !!G.carry);
 }
 /** 1초에 두 번: 음악은 한 기기에서만, 이야기에서 너무 뒤처졌으면 다시 들어옴, 끊긴 것을 알림 */
-let lost = 0; function pulse() {
+let lost = 0, metAt = -1e9; function pulse() {
   const alone = !tvOn(); onlyMe(TV() || (alone && (G.playing ? lead() : my() === 0))); if (!G.playing) return; if ((X.get('at') ?? 0) > S.step + 1) { (window.__go = 1, location.reload()); return; } S.secs += .5; if (Math.round(S.secs * 2) % 40 === 0) save();
-  const cut = !TV() && !others().length && kids().length > 1 && !status().up; lost = cut ? lost + 1 : 0; $('lost').hidden = lost < 8;
+  const met = others().some((p) => p.role !== 'sir'); if (met) metAt = now(); /* 아무도 안 보이면 알림. 인터넷은 되는데 1분이 넘도록 안 보이면 친구들이 정말 나간 것으로 봄 */ const cut = !SOLO && !met && kids().length > (TV() ? 0 : 1) && (!status().up || now() - metAt < 60000); lost = cut ? lost + 1 : 0; const L_ = $('lost'); L_.hidden = lost < 8; if (lost === 8) { const b = el('button', '', '새로 열기'); b.onclick = () => { tab.set('nb-back', '1'); window.__go = 1; location.reload(); }; L_.replaceChildren(el('span', '', TV() ? '패드와 끊겼어요. 다시 잇는 중이에요.' : '친구들과 끊겼어요. 다시 잇는 중이에요.'), b); }
   if (TV()) { $('sndOn').hidden = soundOn(); const L = kids().map((s) => mark(s, present(s) ? 'on' : 'offline')).join(''), b = $('here'); if (b.dataset.v !== L) { b.dataset.v = L; b.innerHTML = L; } b.hidden = false; }
 }
 

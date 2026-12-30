@@ -26,9 +26,9 @@ const S = [null, null, null], v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
 const tint = (m, g) => { if (g < .8) m.color.copy(WHITE).lerp(IVORY, g / .8); else if (g <= 1.2) m.color.copy(IVORY).lerp(GOLD, Math.min(1, (g - .8) / .2)); else if (g < 1.5) m.color.copy(GOLD).lerp(BROWN, (g - 1.2) / .3); else m.color.copy(BROWN).lerp(BLACK, Math.min(1, (g - 1.5) / .4)); };
 function sticks() {
   if (on) return; on = true; each((dt) => { for (const s of [0, 1, 2]) {
-    const v = fact('mal.' + s), m = G.team[s]; if (!v || !m || !kids().includes(s)) { if (S[s]) { G.scene.remove(S[s].g); S[s] = null; } continue; }
-    const q = S[s] ??= (() => { const g = new THREE.Group(), st = fineMesh('MalStk'), geo = fineMesh('Mal').children[0].geometry, mt = new THREE.MeshLambertMaterial({ color: '#fff8ee', emissive: '#ff9a3c', emissiveIntensity: 0 }), ml = new THREE.Mesh(geo, mt); ml.castShadow = true; ml.rotation.x = Math.PI / 2; ml.position.z = -1.0; g.add(st, ml); G.scene.add(g); return { g, st, ml, mt, c: 0, k: 0 }; })();
-    q.k = Math.min(1, q.k + dt * 2.6); q.c = s === my() && q.mine != null ? q.mine : q.c + ((v.g || 0) - q.c) * Math.min(1, dt * 4); tint(q.mt, q.c); q.mt.emissiveIntensity = .10 + .08 * Math.sin(G.t * 7 + s); const a = m.face ?? 0, hx = m.x + Math.sin(a) * .17, hy = m.y - Math.cos(a) * .17; v1.copy(at(hx, hy, height(m.x, m.y) + (m.lift || 0) + .235)); v2.copy(at(FIRE[0] + (hx - FIRE[0]) * .16, FIRE[1] + (hy - FIRE[1]) * .16, .50 + Math.sin(G.t * 2.1 + s) * .012)); if (v.eat) v2.lerp(v1, .82); const d = v2.clone().sub(v1), l = d.length(); q.g.position.copy(v1); q.g.quaternion.setFromUnitVectors(Z, d.normalize()); q.g.scale.setScalar(E.out(q.k)); q.st.scale.z = l; q.ml.position.z = -l; q.ml.rotation.y += dt * 1.4; q.ml.visible = !v.none; if (v.g > 1.45 && Math.random() < dt * 5) puff(v2.x, -v2.z, v2.y + .1, 1, .5, '#5a4a4a');
+    const v = fact('mal.' + s), m = G.team[s]; if (m && !v !== !m.toast) m.toast = m.nomark = !!v; if (!v || !m || !kids().includes(s)) { if (S[s]) { G.scene.remove(S[s].g); S[s] = null; } continue; }
+    const q = S[s] ??= (() => { const g = new THREE.Group(), st = fineMesh('MalStk'), geo = fineMesh('Mal').children[0].geometry, mt = new THREE.MeshLambertMaterial({ color: '#fff8ee', emissive: '#ff9a3c', emissiveIntensity: 0 }), ml = new THREE.Mesh(geo, mt); ml.castShadow = true; ml.scale.setScalar(1.3); ml.rotation.x = Math.PI / 2; ml.position.z = -1.0; g.add(st, ml); G.scene.add(g); return { g, st, ml, mt, c: 0, k: 0 }; })();
+    q.k = Math.min(1, q.k + dt * 2.6); q.c = s === my() && q.mine != null ? q.mine : q.c + ((v.g || 0) - q.c) * Math.min(1, dt * 4); tint(q.mt, q.c); q.mt.emissiveIntensity = .10 + .08 * Math.sin(G.t * 7 + s); const a = m.face ?? 0, hx = m.x + Math.sin(a) * .17, hy = m.y - Math.cos(a) * .17; v1.copy(at(hx, hy, height(m.x, m.y) + (m.lift || 0) + .235)); v2.copy(at(FIRE[0] + (hx - FIRE[0]) * .16, FIRE[1] + (hy - FIRE[1]) * .16, .50 + Math.sin(G.t * 2.1 + s) * .012)); if (v.eat) v2.lerp(v1, .82); const d = v2.clone().sub(v1), l = d.length(); q.g.position.copy(v1); q.g.quaternion.setFromUnitVectors(Z, d.normalize()); q.g.scale.setScalar(E.out(q.k)); q.st.scale.z = l; q.ml.position.z = -l; q.ml.rotation.y += dt * 1.4; q.ml.visible = !v.none; if (v.g > 1.45 && Math.random() < dt * 5) puff(v2.x, -v2.z, v2.y + .1, 1, .2, '#5a4a4a');
   } });
 }
 // ───────── 한 판 ─────────
@@ -44,7 +44,7 @@ function one(o, n) {
 }
 /** m 이 자리에 앉은 뒤에 부름 */
 export async function roast(m) {
-  const s = my(), k = kid(), view = () => shot({ x: (m.x + FIRE[0]) / 2, y: (m.y + FIRE[1]) / 2 - .02, h: .44, w: innerHeight > innerWidth ? 1.75 : 3.2, pit: 19 }, { speed: 3 }); document.body.classList.add('bowl_');
+  const s = my(), k = kid(), view = () => { const dx = m.x - FIRE[0], port = innerHeight > innerWidth; shot({ x: m.x + (FIRE[0] - m.x) * .44, y: m.y + (FIRE[1] - m.y) * .44, h: port ? .30 : .46, w: port ? 1.86 : 3.0, pit: 20, yaw: m.y > FIRE[1] + .1 ? 0 : dx < 0 ? 32 : -32 }, { speed: 3 }); }; document.body.classList.add('bowl_');
   try {
     for (;;) {
       let n = 0, why = ''; for (;;) {
