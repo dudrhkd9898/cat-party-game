@@ -10,10 +10,11 @@ import { note } from './store.js';
 import { desk, board, speaker, idle, bad, pic } from './desk.js';
 import { easeAll, isEasy } from './ease.js';
 import { TV, my, has, fact, put, share, until, each, hands, live, kids, duty, mark, X, key } from './co.js';
-import { lvl, begin } from './level.js';
+import { lvl, begin, peeked } from './level.js';
 import { q as Q_, jo } from './ko.js';
+import { clockSvg, timeText } from './art.js'; export { clockSvg, timeText };
 import { inkPack } from './leaf.js';
-export const __k = { cur: null }; const ms = (t) => new Promise((r) => setTimeout(r, t)), say_ = (v) => (typeof v === 'string' && L[v] ? { id: v, t: L[v][1] } : { t: v });
+export const __k = { cur: null }; const ms = (t) => new Promise((r) => setTimeout(r, t)), say_ = (v) => (typeof v === 'string' && L[v] ? { id: v, t: L[v][1] } : v?.id ? v : { t: v });
 export const rec = (q, target, read, ok, tries, o = {}) => note({ kind: '문제', q, target, read, ok, tries, ...o });
 const mix = (A, seed = Math.random()) => { const B = [...A]; let s = Math.floor(seed * 1e6) + 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = B.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [B[i], B[k]] = [B[k], B[i]]; } return B; };
 export { mix };
@@ -49,7 +50,7 @@ export const picks = (o0, halt) => { const o = three(o0); return page('picks ' +
   __k.cur = { type: 'picks', get busy() { return busy; }, auto(wrong) { if (busy) return; const want = o.cards.map((c, i) => (wrong ? !c.ok : c.ok) ? i : -1).filter((i) => i >= 0).slice(0, o.multi && !wrong ? 99 : 1); B.forEach((b, i) => { if (want.includes(i) !== b.classList.contains('on') && (o.multi || want.includes(i))) b.click(); }); go.click(); } };
 }); };
 /** 바르게 쓴 낱말 고르기(쉬운 문제의 앞부분) */
-export const spellPick = ({ title, word, wrong, halt, q = '바르게 쓴 낱말', sk }) => picks({ q, sk, title, target: word, cols: 1, cls: 'spell', cards: mix([word, ...wrong]).map((w) => ({ t: w, ok: w === word, why: `${Q_(w, '을', '를')} 다시 봐요. 받침과 모음자를 잘 살펴봐요.` })), done: '맞아요! 이제 기억해서 써 봐요.', stay: 1300 }, halt);
+export const spellPick = ({ title, word, wrong, halt, text, q = '바르게 쓴 낱말', sk }) => picks({ q, sk, title, text, target: word, cols: 1, cls: 'spell', cards: mix([word, ...wrong]).map((w) => ({ t: w, ok: w === word, why: `${Q_(w, '을', '를')} 다시 봐요. 받침과 모음자를 잘 살펴봐요.` })), done: '맞아요! 이제 기억해서 써 봐요.', stay: 1300 }, halt);
 
 // ───────── 차례로 놓기(혼자) ─────────
 /** o = {q, title, items [글…], extra [쓰지 않는 카드…], answers [[차례…]…](items 의 번호), wide 줄마다 하나씩, why(놓은 것) → 할 말} */
@@ -69,7 +70,7 @@ export const order = (o, halt) => page('order ' + (o.wide ? 'wide' : ''), halt, 
 export const nums = (o, halt) => page('nums ' + (o.cls || ''), halt, (T) => {
   const { D } = T, box = el('div', 'nleft'), eq = el('div', 'eq'), K = el('div', 'nkeys'), go = el('button', 'go', o.label || '다 적었어요'), V = [], C = []; let at = 0, tries = 0, busy = false; head(D, o); if (o.vis) { const v = typeof o.vis === 'string' ? el('div', 'vis') : o.vis; if (typeof o.vis === 'string') v.innerHTML = o.vis; box.append(v); }
   for (const line of o.eq.split('\n')) { const r = el('div', 'eqr'); for (const t of line.split(/(□|◇|[+\-=−]|\s+)/).filter((x) => x && x.trim())) { if (t === '□' || t === '◇') { const i = C.length, b = el('button', t === '□' ? 'bl' : 'bl op'); b.onclick = () => { if (busy) return; T.go(); sfx('tap', { v: .5 }); if (t === '◇') { V[i] = V[i] === '+' ? '−' : '+'; next(i); } else at = i; paint(); }; C.push(b); r.append(b); } else r.append(el(/^[+\-=−]$/.test(t) ? 'i' : /\d/.test(t) ? 'b' : 'span', '', t.replace('-', '−'))); } eq.append(r); }
-  const isOp = (i) => C[i].classList.contains('op'), next = (i) => { const k = C.findIndex((_, q) => (V[q] == null || V[q] === '') && q > i); const j = k >= 0 ? k : C.findIndex((_, q) => V[q] == null || V[q] === ''); if (j >= 0) at = j; }; box.append(eq); { const l = lvl(o.sk), h = l === 1 ? o.soft ?? o.hint : l ? null : o.hint; /* soft = 답을 알려 주지 않는 귀띔 */ if (h) box.append(el('p', 'clue1', say_(h).t)); } const max = o.max || 2;
+  const isOp = (i) => C[i].classList.contains('op'), next = (i) => { const k = C.findIndex((_, q) => (V[q] == null || V[q] === '') && q > i); const j = k >= 0 ? k : C.findIndex((_, q) => V[q] == null || V[q] === ''); if (j >= 0) at = j; }; box.append(eq); { const l = lvl(o.sk), h = l === 1 ? o.soft ?? o.hint : l ? null : o.hint; /* soft = 답을 알려 주지 않는 귀띔 */ if (h) box.append(el('p', 'clue1', say_(h).t)); else if (l === 2 && (o.soft ?? o.hint)) { /* '도전'에서도 눌러서 볼 수 있음. 보고 맞힌 것은 단계를 올릴 때 세지 않음 */ const b = el('button', 'hint_', '힌트 보기'); b.onclick = () => { if (busy) return; T.go(); sfx('tap', { v: .5 }); peeked(); b.replaceWith(el('p', 'clue1', say_(o.soft ?? o.hint).t)); }; box.append(b); } } const max = o.max || 2;
   const paint = () => { C.forEach((b, i) => { b.textContent = V[i] ?? (isOp(i) ? '?' : ''); b.classList.toggle('now', i === at && !busy); }); go.disabled = C.some((_, i) => V[i] == null || V[i] === ''); go.classList.toggle('hey', !go.disabled); };
   const type = (n) => { if (busy) return; T.go(); sfx('tap', { v: .5 }); if (isOp(at)) next(at); let v = V[at] ?? ''; if (isOp(at)) return; if (fresh === at) v = ''; if (n === 'x') v = v.slice(0, -1); else if (v.length < max) v += n; fresh = -1; V[at] = v; C[at].classList.remove('no'); const w = String(o.ans?.[at] ?? ''); if (n !== 'x' && v.length >= Math.max(w.length, o.len || 1) && C.length > 1 && v.length >= max) next(at); paint(); }; let fresh = -1; for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) { const b = el('button', '', n); b.onclick = () => type(n); K.append(b); } const x = el('button', 'del', '지우기'), z = el('button', '', '0'); x.onclick = () => type('x'); z.onclick = () => type(0); K.append(x, z); const R = el('div', 'nright'); R.append(K, go); const W = el('div', 'nwrap'); W.append(box, R); D.d.append(W); paint(); tell(D, o.title); T.nag(28, (k) => { if (!busy) tell(D, k % 2 && o.hint ? o.hint : o.title); });
   go.onclick = async () => {
@@ -90,9 +91,6 @@ export const space = (o, halt) => page('space', halt, (T) => {
 });
 
 // ───────── 시계 ─────────
-/** 시계 그림. h 는 4.5 처럼(4시 30분의 짧은바늘), m 은 0~59 */
-export const clockSvg = (h, m, cls = '') => `<svg viewBox="-110 -110 220 220" class="clk ${cls}"><circle r="104" class="rim"/><circle r="92" class="fc"/>${Array.from({ length: 60 }, (_, i) => `<path d="M0 -${i % 5 ? 88 : 86}V-90" transform="rotate(${i * 6})" class="tk${i % 5 ? '' : ' b'}"/>`).join('')}${Array.from({ length: 12 }, (_, i) => { const a = (i + 1) * Math.PI / 6; return `<text x="${(Math.sin(a) * 70).toFixed(1)}" y="${(-Math.cos(a) * 70 + 8).toFixed(1)}">${i + 1}</text>`; }).join('')}<g class="hh" transform="rotate(${h * 30})"><path d="M0 10V-44"/><circle cy="-44" r="15" class="gr"/></g><g class="mh" transform="rotate(${m * 6})"><path d="M0 12V-72"/><circle cy="-72" r="15" class="gr"/></g><circle r="8" class="pin"/></svg>`;
-export const timeText = (h, m) => `${h}시${m ? ` ${m}분` : ''}`;
 /** o = {q, title, h, m, mode 'set'(바늘 돌리기) | 'read'(읽어서 적기), text, fixM 긴바늘은 맞춰 둠} */
 export const clock = (o, halt) => (o.mode === 'read' ? nums({ q: o.q, sk: 'clock', title: o.title, vis: clockSvg(o.h + o.m / 60, o.m, 'big'), eq: o.easy ? `□ 시${o.m ? ' 30 분' : ''}` : '□ 시 □ 분', ans: o.easy ? [o.h] : [o.h, o.m], hint: o.hint, why: (U) => (U[0] === (o.h % 12) + 1 && o.m ? `짧은바늘이 ${o.h}와 ${o.h % 12 + 1} 사이에 있어요. 아직 ${o.h % 12 + 1}시가 안 됐어요.` : U[0] === (o.m ? 6 : 12) ? '짧은바늘이 몇 시를 나타내요. 짧은바늘을 봐요.' : o.m && U[1] !== o.m ? '긴바늘이 6을 가리키면 30분이에요.' : !o.m && U[1] ? '긴바늘이 12를 가리키면 0분이에요.' : '짧은바늘과 긴바늘을 하나씩 다시 봐요.') }, halt) : page('clock', halt, (T) => {
   const { D } = T, wrap = el('div', 'cwrap'), go = el('button', 'go', '이 시각이에요'); let h = o.h0 ?? 12, m = o.fixM ? o.m : 0, tries = 0, busy = false; if (h === o.h) h = 9; head(D, o); wrap.innerHTML = clockSvg(h, m, 'big set'); D.d.append(wrap, go); const S = wrap.firstElementChild, HH = S.querySelector('.hh'), MH = S.querySelector('.mh'); const paint = () => { HH.setAttribute('transform', `rotate(${h * 30})`); MH.setAttribute('transform', `rotate(${m * 6})`); }; if (o.fixM) MH.classList.add('lock');

@@ -129,8 +129,8 @@ export async function alone(o) {
 }
 /** 낱말 하나를 손으로 씀(글씨는 끝 카드에 보임). it = {w 낱말, id 들려줄 소리, title, line, x [틀린 낱말…](쉬운 문제: 바른 것 고르고 기억해서 쓰기), steps, focus} */
 export async function pen(it, easy, halt, q, more = {}) {
-  if (easy && it.x) { const v = await spellPick({ q, title: it.pick || '바르게 쓴 낱말을 골라요', word: it.w, wrong: it.x, halt }); if (!v) return null; }
-  const r = await writeWord({ targets: [it.w], title: it.title || '낱말을 써요', line: it.line, lead: it.id, help: it.id || it.hid ? { [it.w]: it.id || it.hid } : undefined, steps: it.steps, focus: it.focus, wrong: it.wrong, flash: easy, halt, ...more }); if (r.stop) return null; X.set(`ink${it.w}${my()}`, inkOut(r.S)); return r;
+  if (easy && it.x) { /* 고를 때에도 문장을 보여 주고 읽어 줌 */ if (it.id) voice(it.id, true); const v = await spellPick({ q, title: it.pick || '바르게 쓴 낱말을 골라요', word: it.w, wrong: it.x, halt, text: it.id && it.line ? { t: it.line, id: it.id } : it.line }); if (!v) return null; }
+  const r = await writeWord({ targets: [it.w], title: it.title || '낱말을 써요', line: it.line, lead: it.id, help: it.id || it.hid ? { [it.w]: it.id || it.hid } : undefined, steps: it.steps, focus: it.focus, wrong: it.wrong, hint: it.hint, hear: it.hear, flash: easy, halt, ...more }); if (r.stop) return null; X.set(`ink${it.w}${my()}`, inkOut(r.S)); return r;
 }
 /** 받아쓰기. o = {parts [어절…], focus [어절마다 획순을 볼 낱자], wrong [(읽은 글) → 소리 이름…], at, hit} 소리는 script.js 의 dictLines */
 export function dictation(o) {

@@ -4,7 +4,8 @@ import { tale, line, prop, solid, sheet, talk, glad, A, G, X, mesh, sfx, music, 
 import { treats, drop1, IDEA } from './story.js';
 import { LAND } from './lands.js';
 import { LAND as LAND_ } from './world.js';
-import { item, solve, weak, nextKind, MATHS, KORS } from './bank.js';
+import { item, weak, nextKind, open_, MATHS, KORS } from './bank.js';
+import { solve } from './solve.js';
 import { eased } from './ease.js';
 import { study } from './report.js';
 import { V, add, setting, watch } from './vault.js';
@@ -35,7 +36,7 @@ const SHOP = [5.35, 1.75], BED = [6.35, -1.0], FIRE = [-.1, -.1], GD = [1.62, .9
 const day = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 let turn = Math.floor(Math.random() * 3), count = 0;
 /** 다음에 낼 배움: 세 번에 한 번은 약한 것, 나머지는 골고루 */
-function skill(L) { const R = study(kid()).S.filter((s) => s.lv < 2 && s.L.length && L.includes(s.sk)).map((s) => s.sk), _ = turn++; return R.length && turn % 3 === 1 ? R[Math.floor(turn / 3) % R.length] : nextKind(L); }
+function skill(L0) { const L = open_(L0), R = study(kid()).S.filter((s) => s.lv < 2 && s.L.length && L.includes(s.sk)).map((s) => s.sk), _ = turn++; return R.length && turn % 3 === 1 ? R[Math.floor(turn / 3) % R.length] : nextKind(L); }
 /** 요즘 풀었던 문제가 곧바로 또 나오지 않게, 여러 번 뽑아 보고 안 나왔던 것(다 나왔으면 가장 오래된 것)을 냄 */
 const mark_ = (o) => { const t = [o.title, o.text, o.eq, o.w, o.line, o.items, o.h, o.m, o.it?.text, o.target].map((v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))).join('|'); let h = 7; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0; return h.toString(36); };
 function newItem(sk) { const K = 'nb-seen-' + kid(); let L = []; try { L = JSON.parse(localStorage.getItem(K)) || []; } catch { /* 처음 */ } let best = null, at = 1e9; for (let i = 0; i < 60 && at >= 0; i++) { const it = item(sk, Math.floor(Math.random() * 1e6) + 1), n = L.lastIndexOf(mark_(it)); if (n < at) { at = n; best = it; } } L.push(mark_(best)); try { localStorage.setItem(K, JSON.stringify(L.slice(-900))); } catch { /* 저장을 못 쓰는 곳 */ } return best; }

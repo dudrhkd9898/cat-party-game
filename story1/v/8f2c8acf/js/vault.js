@@ -38,8 +38,10 @@ const DO = {
   /** 잡은 물고기: id 와 크기 cm. best = 물고기마다 가장 큰 것, day = 날마다 가장 큰 것, n = 모두 몇 마리 */
   fish: (e, t) => { const f = V.fish[e.k] ??= { best: {}, day: {}, n: 0 }, q = { id: e.id, cm: e.cm, t }, d = dayOf(t); f.n++; f.best[e.id] = larger(f.best[e.id], q); f.day[d] = larger(f.day[d], q); },
   word: (e, t) => { const w = (V.words[e.k] ??= {})[e.w] ??= { n: 0, t, ink: null }; w.n++; if (e.ink && t >= w.t) w.ink = e.ink; w.t = Math.max(w.t, t); },
-  set: (e, t) => { later(V.sets, e.s, t, e.v); },
+  set: (e, t) => { if (e.s === 'tpin') pinned(e, t); else later(V.sets, e.s, t, e.v); },
 };
+/** 선생님 비밀번호: 문(gate.js)이 생기기 전(2026-12-30 저녁 8시)에는 늦게 정한 것이 이겼음. 그 뒤로는 처음 정한 것이 남고, 지금 비밀번호를 아는 사람(was)만 바꿈. 다른 곳에서 새로 지은 비밀번호가 우리 반 것을 덮지 못하게 */
+export const GATED = Date.UTC(2026, 11, 30, 11); const PINS = []; function pinned(e, t) { PINS.push([t, e.v, e.was]); PINS.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)); let c = null; for (const [t_, v, was] of PINS) if (!c || t_ < GATED || was === c.v) c = { t: t_, v }; V.sets.tpin = c; }
 const apply = (E) => { const e = E[3], m = e && (V.alias[e.k] || (E[2] === 'at' && e.who?.some((k) => V.alias[k]))); DO[E[2]]?.(m ? { ...e, ...(e.k ? { k: canon(e.k) } : {}), ...(e.who ? { who: e.who.map(canon) } : {}) } : e, E[1]); V.n++; last = Math.max(last, Math.min(E[1], now() + 864e5)); };
 export const watch = (f) => { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); };
 
@@ -59,11 +61,18 @@ addEventListener('pagehide', () => { if (mt) mirrorNow(); }); document.addEventL
 // ───────── 불러오기 ─────────
 const open = () => new Promise((ok) => { try { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('ev'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => ok(null); setTimeout(() => ok(null), 4000); } catch { ok(null); } });
 const readAll = () => new Promise((ok) => { if (!db) return ok([]); try { const L = [], c = db.transaction('ev').objectStore('ev').openCursor(); c.onsuccess = () => { const q = c.result; if (!q) return ok(L); L.push([String(q.key).split(':')[0], q.value]); q.continue(); }; c.onerror = () => ok(L); } catch { ok([]); } });
-let ready = null; export const load = () => (ready ??= (async () => {
+/** 이 기기에 적힌 것만 읽음(문밖에서도 함) */
+let ready = null; export const local = () => (ready ??= (async () => {
   navigator.storage?.persist?.().catch(() => {}); db = await open(); for (const [d, E] of await readAll()) keep(d, E); const lost = []; try { for (const [d, L] of JSON.parse(localStorage.getItem(LS)) || []) for (const E of L) if (keep(d, E)) lost.push([d, E]); } catch { /* 처음 */ } if (lost.length) disk(lost); { let o = null; try { o = JSON.parse(kept.get(MINE())); } catch { /* 처음 */ } const L = o && LOG.get(o.d); if (L && L.max === o.n && L.ev.size === o.n) { DEV = o.d; seq = o.n; } else DEV = rid(); }
+})());
+/** 이 기기에 적힌 것을 읽고, 이어진 기기들과 나누기 시작함(문 안에 들어온 뒤에만) */
+let shared = false; export async function load() {
+  await local(); if (shared) return; shared = true;
   on('vv', (o, p) => { vvs.set(p.id, o.vv); tellMissing(o.vv, p); }); on('vl', (o) => { lit[o.dv] = Math.max(lit[o.dv] || 0, o.n); heardAt.set('l' + o.dv, performance.now()); for (const f of subs) f('light', {}); }); on('ve', (o) => { const got = []; for (const E of o.ev) if (keep(o.dv, E)) got.push([o.dv, E]); heardAt.set(o.dv, performance.now()); if (got.length) { disk(got); for (const f of subs) for (const [, E] of got) f(E[2], E[3]); } });
   setInterval(() => { if (others().length) { const s = sum(); if (s !== told || ++quiet > 14) { told = s; quiet = 0; cast({ k: 'vv', vv: mine() }); } } }, 1100);
-})());
+}
+/** 이 기기가 스스로 적은 일들 */
+export const own = () => [...(LOG.get(DEV)?.ev.values() || [])];
 // ───────── 서로 채워 주기 ─────────
 const LIGHT = new Set(['kid', 'in', 'bye', 'join', 'at', 'coin', 'own', 'wear', 'tent', 'set', 'fish', 'rec']), gave = new Map(), vvs = new Map(), lit = {};
 /** 이어진 기기들이 가진 것 가운데 가벼운 것(별명, 코인…)을 모두 받았는지. 아직 아무 말도 못 들었으면 null */

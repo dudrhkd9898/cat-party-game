@@ -10,7 +10,8 @@ def pin(g,v):
     g.wait_for_timeout(420)
 class B0:
     def __init__(s,p): s.b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=ARGS); s.err=[]
-    def ctx(s,wh,touch=True): return s.b.new_context(viewport={'width':wh[0],'height':wh[1]},device_scale_factor=1,has_touch=touch,is_mobile=touch)
+    def ctx(s,wh,touch=True):      # 예전 판(oldtest)은 어제 한 것으로: 문이 생긴 때(vault.js 의 GATED)보다 앞이어야 쓰던 TV 로 봄
+        c=s.b.new_context(viewport={'width':wh[0],'height':wh[1]},device_scale_factor=1,has_touch=touch,is_mobile=touch); c.add_init_script("if(location.pathname.includes('/oldtest/')){ const R=Date.now; Date.now=()=>R()-864e5; }"); return c
     def open(s,c,u,n):
         g=c.new_page(); g.on('pageerror',lambda e: (s.err.append((n,str(e)[:300])),print('!!',n,str(e)[:300],(getattr(e,'stack',None) or '')[:400]))); g.on('console',lambda m: print('!!',n,m.text[:300]) if m.type=='error' and 'favicon' not in m.text and '404' not in m.text else None); g.goto(u); return g
 def nickname(g,n,cat):
@@ -108,3 +109,9 @@ if N=='4':
       # 다른 곳에서 새로 지은 비밀번호 사건이 뒤늦게 섞여 들어와도 그대로
       h0=s.evaluate("__v0.V.sets.tpin.v"); s.evaluate("__v0.add('set',{s:'tpin',v:'abcdefabcdef'})"); s.wait_for_timeout(300); ok('엉뚱한 비밀번호는 덮지 못함',s.evaluate("__v0.V.sets.tpin.v")==h0); tv.wait_for_timeout(1500); ok('TV 도 같은 비밀번호',tv.evaluate("__v0.V.sets.tpin.v")==h0)
       s.close(); s=b.open(b.ctx((412,892)),f'{U}/co/teacher.html?{H}&r={room}','새폰'); s.wait_for_selector('.gate input',timeout=20000); s.fill('.gate input','2580'); s.click('.gate .go'); s.wait_for_function("document.querySelector('.gate .err').textContent.includes('달라요')",timeout=15000); s.fill('.gate input','7777'); s.click('.gate .go'); s.wait_for_selector('.pass',timeout=20000); ok('새 비밀번호로 열림',True); say('오류',b.err); b.b.close()
+if N=='5':
+  # TV 에서는 허락하지 못하게: TV 에 알림만 뜨고, 선생님 화면에서 허락
+  with sync_playwright() as p:
+    b=B0(p); tv=b.open(b.ctx((1600,900),False),f'{U}/co/index.html?{H}&new=1','tv'); ready(tv); room=tv.evaluate("__t.status().room"); (tv.is_visible('#hOpen') and tv.click('#hOpen'))
+    s=b.open(b.ctx((412,892)),f'{U}/co/teacher.html?{H}&r={room}','선생님'); s.wait_for_selector('.gate input',timeout=20000); s.fill('.gate input','2580'); s.click('.gate .go'); s.wait_for_selector('.pass',timeout=20000); s.click('text=TV에서는 허락하지 못하게 하기'); tv.wait_for_function("document.querySelector('#hGate').innerText.includes('선생님 화면에서')",timeout=15000); ok('TV 의 문 단추가 사라짐: '+tv.inner_text('#hGate').replace('\n',' '),tv.locator('#hGate button').count()==0)
+    a=b.open(b.ctx((800,1165)),f'{U}/co/index.html?{H}&r={room}','a'); kidname(a,'하늘'); tv.wait_for_selector('#calls .call',timeout=15000); tv.wait_for_timeout(500); tv.screenshot(path=D+'60_locked.png'); ok('TV 에는 알림만: '+tv.inner_text('#calls').replace('\n',' '),tv.locator('#calls button').count()==0); s.wait_for_selector('#calls button',timeout=9000); s.screenshot(path=D+'61_teacher.png',full_page=True); s.click('#calls button:text-is("오늘만 허락")'); a.wait_for_function("document.querySelector('#porch').hidden",timeout=15000); ok('선생님 화면에서 허락',True); s.click('text=TV에서도 허락할 수 있게 하기'); tv.wait_for_function("document.querySelectorAll('#hGate button').length===3",timeout=15000); ok('다시 켜면 단추가 돌아옴',True); say('오류',b.err); b.b.close()

@@ -37,12 +37,14 @@ const notes = {}; export function ding(kind, midi, { v = 1, d = 0 } = {}) {
 }
 const box_ = (k) => k === 'box';
 const duck = (v, s) => gM.gain.setTargetAtTime(S.set.music ? v : 0, AC.currentTime, s);
+/** 연습 문제의 문장(audio/say): 이름이 '@'로 시작하면 그때 받아 옴. 못 받으면 두 번 더 */
+const far = {}, fetch_ = (id, k = 0) => from(`audio/say/${id.slice(1)}.mp3`, 'arrayBuffer').then((A) => dec(A, [0, A.byteLength])).catch(() => (k > 1 ? null : new Promise((r) => setTimeout(r, 500)).then(() => fetch_(id, k + 1)))), farOf = async (id) => { const b = await (far[id] ??= fetch_(id)); if (!b) delete far[id]; const K = Object.keys(far); if (K.length > 24) delete far[K[0]]; return b; };
 /** 대사를 읽음(여러 줄이면 차례로, must = 목소리를 꺼 두어도). 끝나면(또는 끊기면) 풀리는 약속: 진짜 말로 읽었으면 true, 옹알옹알이거나 못 읽었으면 false(읽을 시간을 따로 주어야 함) */
 export async function voice(ids, must = false) {
   hush(); const me = now = {}; let read = false;
   for (const id of [ids].flat()) { if (vT?.[id] && L[id] && mono(L[id][1]) !== L[id][1]) continue;      // 혼자 할 때 '친구에게 말해 줘' 같은 말은 건너뜀
     if (AC && vT && !vT[id] && L[id] && bab && S.set.voice && AC.state === 'running') { duck(.20, .1); me.s = chirp(AC, gV, bab, beats(L[id][1], L[id][0])); await me.s.done; me.s = null; if (now !== me) return false; duck(.30, .5); continue; }
-    if (!AC || !vT?.[id] || !(S.set.voice || must)) break; const K = vK + '|' + id; let b = vbuf.get(K); if (!b) { b = await dec(vA, vT[id]); vbuf.set(K, b); if (vbuf.size > 50) vbuf.delete(vbuf.keys().next().value); } if (now !== me || !b || AC.state !== 'running') break; read = true;
+    const at_ = id[0] === '@'; if (!AC || !(at_ ? from : vT?.[id]) || !(S.set.voice || must)) break; const K = vK + '|' + id; let b = at_ ? await farOf(id) : vbuf.get(K); if (!b && !at_) { b = await dec(vA, vT[id]); vbuf.set(K, b); if (vbuf.size > 50) vbuf.delete(vbuf.keys().next().value); } if (now !== me || !b || AC.state !== 'running') break; read = true;
     duck(.07, .08); await new Promise((ok) => { const s = me.s = AC.createBufferSource(); s.buffer = b; s.connect(gT); s.onended = ok; s.start(); }); if (now !== me) return true;
   }
   if (now === me) { now = null; if (read) gM.gain.setTargetAtTime(S.set.music ? .30 : 0, AC.currentTime, .5); } return read;

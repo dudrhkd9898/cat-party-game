@@ -1,8 +1,7 @@
 // 수학 연습 문제 더하기(12/30): 수를 바꾸어 가며 만들어 내는 꼴 스물여섯 가지. bank.js 가 읽어서 함께 씀
 //  R(n) = 0~n-1 가운데 하나. sk = 선생님 보고서에 적을 배움(book.js 의 SKILL)
-import { dots, pairsOf, frame10, frame20, svg } from './art.js';
-import { clockSvg, timeText } from './kit.js';
-import { ST } from './sums.js';
+import { dots, pairsOf, frame10, frame20, svg, clockSvg, timeText } from './art.js';
+import { ST } from './st.js';
 import { jo } from './ko.js';
 const N = (o) => ({ t: 'nums', ...o }), eul = (n) => jo(n, '을', '를'), eun = (n) => jo(n, '은', '는'), gwa = (n) => jo(n, '과', '와'), iga = (n) => jo(n, '이', '가'), ye = (n) => jo(n, '이에요', '예요');
 const mix = (L, R) => { const B = [...L]; for (let i = B.length - 1; i > 0; i--) { const k = R(i + 1); [B[i], B[k]] = [B[k], B[i]]; } return B; }, one = (L, R) => L[R(L.length)], same = (A, B) => [...A].sort((a, b) => a - b).join() === [...B].sort((a, b) => a - b).join();

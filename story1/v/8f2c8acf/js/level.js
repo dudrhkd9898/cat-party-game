@@ -21,12 +21,14 @@ export const run = { on: 0, sk: null, force: null, up: { 국: 0, 수: 0 }, miss:
 /** 스스로 고른 어려운 문제인지(틀리거나 바꿔도 아이의 단계를 내리지 않음) */
 export const above = (sj) => run.force != null && run.force > levelOf(kid(), sj);
 /** 새 문제가 화면에 나옴 */
-export const begin = () => { run.t = now(); run.miss = 0; run.done = false; };
+export const begin = () => { run.t = now(); run.miss = 0; run.done = run.hint = false; };
+/** '도전'에서 힌트를 눌러 봄 */
+export const peeked = () => { run.hint = true; };
 export const move = (sj, d) => { const k = kid(); if (!k || setting('lvfix')) return; const a = levelOf(k, sj), b = Math.max(0, Math.min(2, a + d)); run.up[sj] = 0; if (a !== b) add('lv', { k, sj, v: b }); };
 /** 한 번에 맞혔을 때 '빠르다'고 볼 시간(초)과, 넘으면 '오래 걸렸다'고 볼 시간 */
 export const quick = (o) => (o.kind === '쓰기' ? 12 + 10 * [...(o.target || '가')].length : ['read', 'poem', 'sent', 'order', 'jamo'].includes(o.sk) ? 50 : 30), slow = (o) => quick(o) * 3;
 onNote((o) => {
   if (!run.on || run.done || !/^(쓰기|문제|빗|지도 조각|갈매기 주문)$/.test(o.kind) || typeof o.ok !== 'boolean') return; const sj = subject(o.sk || run.sk), s = (now() - run.t) / 1000;
   const hard = above(sj), low = run.force != null && run.force < levelOf(kid(), sj);
-  if (!o.ok) { if (++run.miss === 2) { run.done = true; if (!hard) move(sj, -1); } return; } run.done = true; if (low) return; if (s > slow(o)) { if (!hard) move(sj, -1); return; } if (run.miss || (o.tries || 1) > 1 || o.first === false || s > quick(o)) { run.up[sj] = 0; return; } if (++run.up[sj] >= 2) move(sj, 1);
+  if (!o.ok) { if (++run.miss === 2) { run.done = true; if (!hard) move(sj, -1); } return; } run.done = true; if (low) return; if (s > slow(o)) { if (!hard) move(sj, -1); return; } if (run.miss || run.hint || (o.tries || 1) > 1 || o.first === false || s > quick(o)) { run.up[sj] = 0; return; } if (++run.up[sj] >= 2) move(sj, 1);
 });

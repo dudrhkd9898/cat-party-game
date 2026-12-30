@@ -1,9 +1,8 @@
 // 다시 푸는 문제 은행: 배움(book.js 의 SKILL)마다 문제를 만들어 냄. 15챕터의 '다시 만난 문제'와 수학·국어 놀이가 함께 씀
-//  item(배움, 씨앗) → {t 틀, sk, …그 틀의 값, e 쉬운 판에서 바꿀 값}, solve(문제, 쉬운지, 신호, 문제 이름) → 푼 값(그만두면 null)
-import { nums, picks, order, space, clock, pattern, mix } from './kit.js';
-import { pen } from './tale.js';
-import { dots, tens, pairsOf, frame20 } from './art.js';
-import { ST, storyEq } from './sums.js';
+//  item(배움, 씨앗) → {t 틀, sk, …그 틀의 값, e 쉬운 판에서 바꿀 값}. 푸는 것은 solve.js. 이 파일은 화면 없이도 돌아감(선생님 화면의 '연습 문제'가 그대로 불러 씀)
+import { dots, tens, frame20 } from './art.js';
+import { ST } from './st.js';
+import { setting } from './vault.js';
 import { jo } from './ko.js';
 import { WORDS2, SWAP2, PICK2, ORDER2, SPACE2, SENT2, GROUP2, DIARY2, FEEL2 } from './bank2.js';
 import { READ } from './bank_read.js';
@@ -78,7 +77,14 @@ function tale_(R, big) {
   if (k < 2) { const a = big ? 10 * (2 + R(4)) + 1 + R(4) : 5 + R(5), b = big ? 10 * (1 + R(3)) + 1 + R(5) : 11 - a + R(4); return ST(a, '+', b, k ? `${ng} ${a}${c} 있었는데 ${b}${c}가 더 생겼어요. 모두 몇 ${c}일까요?` : `${nr} 치즈는 ${a}${c}, 끼룩이는 ${b}${c} 찾았어요. 모두 몇 ${c}일까요?`); }
   const a = big ? 10 * (3 + R(4)) + 5 + R(4) : 11 + R(7), b = big ? 10 * (1 + R(2)) + 1 + R(4) : a - 10 + 1 + R(9 - (a - 10)); return ST(a, '−', b, k === 2 ? `${n} ${a}${c} 가운데 ${b}${c}를 친구에게 주었어요. 몇 ${c}가 남았을까요?` : `${nr} 치즈는 ${a}${c}, 곰은 ${b}${c} 찾았어요. 치즈는 곰보다 몇 ${c} 더 찾았을까요?`);
 }
-const word = (L, R) => { const o = L[R(L.length)]; return { t: 'pen', w: o.w, line: o.line, x: o.x, title: '빈칸에 알맞은 글자를 써요', hintT: o.hint }; };
+/** 빈칸을 채운 문장과, 그것을 읽은 소리의 이름표(audio/say/<이름>.mp3, 느린 것은 뒤에 s). 문장이 바뀌면 이름도 바뀜. 소리는 tools/voice_bank.py 가 만듦 */
+const full = (o) => { let i = 0; const W = [...o.w]; return [...o.line].map((c) => (c === '□' ? W[i++] : c)).join(''); }, sayId = (t) => { let h = 2166136261, g = 5381; for (const c of t) { const n = c.charCodeAt(0); h = Math.imul(h ^ n, 16777619) >>> 0; g = (Math.imul(g, 33) + n) >>> 0; } return '@' + h.toString(36) + (g % 1296).toString(36); };
+/** 읽어 줄 문장 모두 [이름표, 문장] */
+export const SAY = () => Object.values(WORDS).flat().map((o) => [sayId(full(o)), full(o)]);
+/** 처음부터 보여 주는 힌트: 풀이에 답 글자가 그대로 적혀 있으면 베껴 쓰게 되므로, 따옴표 안의 받침 있는 답 글자를 □ 로 가림(‘앞에’ → ‘□에’) */
+const TIP = { 잠옷: '밤에 잘 때 입는 것이에요. 받침이 두 군데 있어요.', 같이: '들리는 소리와 글자가 달라요. 받침이 숨어 있어요.', 닭장: '아침에 우는 동물이 사는 곳이에요. 첫 글자의 받침이 두 개예요.', 흙탕물: '흙이 섞인 물이에요. 첫 글자의 받침이 두 개예요.' }, bat = (c) => c >= '가' && c <= '힣' && (c.charCodeAt(0) - 0xAC00) % 28 > 0;
+const veil = (h, w) => TIP[w] || (/^‘.’[과와] ‘.’[을를] 하나씩/.test(h) ? '들리는 소리와 글자가 달라요. 한 글자씩 끊어서 생각해 봐요.' : h.replace(/‘[^’]*’/g, (q) => [...q].map((c) => (bat(c) && w.includes(c) ? '□' : c)).join('')));
+const word = (L, R) => { const o = L[R(L.length)]; return { t: 'pen', w: o.w, line: o.line, x: o.x, title: '잘 듣고 빈칸에 써요', id: sayId(full(o)), hintT: o.hint, tip: veil(o.hint, o.w) }; };
 /** 그림일기 하나를 짓고 한 가지를 빼 놓음 */
 function diary_(R) { const S = DIARY2[R(4)], [did, felt] = S.d[R(S.d.length)], d = `${S.m[R(3)]}월 ${1 + R(28)}일 ${'월화수목금토일'[R(7)]}요일`, w = S.w[R(4)], K = ['날짜', '날씨', '겪은 일', '생각이나 느낌'], k = R(4); return { text: [`${w}.\n${did} ${felt}`, `${d}.\n${did} ${felt}`, `${d}, ${w}.\n${FEEL2[R(FEEL2.length)]}`, `${d}, ${w}.\n${did}`][k], ok: [K[k]], no: K.filter((_, i) => i !== k), title: '이 일기에 빠진 것은 무엇일까요?' }; }
 const KOR = {
@@ -97,16 +103,15 @@ const KOR = {
 Object.assign(MATH, MATH2); export const MATHS = Object.keys(MATH), KORS = Object.keys(KOR), hasItem = (sk) => !!(MATH[sk] || KOR[sk]);
 /** 문제 하나를 만듦(같은 씨앗이면 늘 같은 문제) */
 export function item(sk, seed) { const f = MATH[sk] || KOR[sk]; const it = f(rng(seed + sk.length * 977 + sk.charCodeAt(0) * 31)); it.sk ??= sk; if (it.e && 'cards' in it.e && !it.e.cards) delete it.e.cards; return it; }
+/** 깊은 곳에서 내는 어려운 배움(얕은 곳은 수학의 모든 배움을 쉬운 판으로) */
+export const HARD = ['ten', 'sub3', 'add10', 'sub10', 'seq', 'add2', 'sub2', 'story', 'mix', 'bundle', 'chart', 'clock', 'three', 'split', 'same', 'samed', 'big3', 'between', 'riddle', 'clock2', 'rule', 'table', 'count3', 'long', 'cells', 'chain', 'fit', 'make', 'hide', 'queue', 'halve', 'step1', 'tale2', 'tale3'];
+/** 선생님이 꺼 둔 종류를 뺌(모두 꺼져 있으면 모두 켠 것으로 봄) */
+export const offs = () => setting('skip') || [], open_ = (L) => { const no = offs(), A = no.length ? L.filter((k) => !no.includes(k)) : L; return A.length ? A : L; };
+/** 종류마다 가진 문제의 수(수학은 수가 계속 바뀌므로 없음) */
+export const sizeOf = (k) => WORDS[k]?.length ?? PICK[k]?.length ?? { swap: SWAP.length, order: ORDER.length, space: SPACE.length, sent: SENT2.length }[k] ?? 0;
 /** 얼마나 자주 낼지(적지 않은 것은 1). 문제가 많은 것은 자주, 적은 것은 드물게 */
 const OFTEN = { hundred: .3, about100: .5, shape: .5, near100: .5, compare: .5, chart: .7, story: .6, mix: .8, tale2: .7, tale3: .8, read: 2.6, sound: 2, twin: 1.4, spell: 1.5, sent: 1.3, mimic: 1.2, homo: 1.2, group: .5, poem: .6, punct: .9, when: .7, reason: .8, space: .7 }; let late = [];
 /** L 가운데 다음에 낼 것: 방금 낸 꼴은 되도록 다시 내지 않음 */
-export function nextKind(L, w1 = Math.random()) { const A = L.filter((k) => !late.includes(k)), B = A.length ? A : L; let t = B.reduce((a, k) => a + (OFTEN[k] ?? 1), 0) * w1, k = B.at(-1); for (const q of B) { t -= OFTEN[q] ?? 1; if (t < 0) { k = q; break; } } late = [...late, k].slice(-7); return k; }
-/** 문제를 냄 */
-export async function solve(it, easy, halt, q) {
-  const o = { q, ...it, ...(easy && it.e ? it.e : {}) }; delete o.e; if (it.t === 'story') return storyEq(q, it.sk, easy ? { ...it.it, ...it.it.e } : it.it, easy, halt); if (it.t === 'nums') return nums(o, halt); if (it.t === 'order') return order(o, halt); if (it.t === 'space') return space(o, halt); if (it.t === 'clock') return clock(o, halt); if (it.t === 'pattern') return pattern(o, halt);
-  if (it.t === 'picks') { o.cards = o.cards.map((c) => (c.dot && o.dot ? { ...c, svg: pairsOf(c.dot) } : { ...c, svg: c.svg || undefined })); return picks(o, halt); }
-  return pen({ ...it, wrong: (t) => ({ t: `맷돌이 ‘${t}’로 읽었어요. ${it.hintT}` }) }, easy, halt, q, { sk: it.sk });
-}
+export function nextKind(L0, w1 = Math.random()) { const L = open_(L0), A = L.filter((k) => !late.includes(k)), B = A.length ? A : L; let t = B.reduce((a, k) => a + (OFTEN[k] ?? 1), 0) * w1, k = B.at(-1); for (const q of B) { t -= OFTEN[q] ?? 1; if (t < 0) { k = q; break; } } late = [...late, k].slice(-7); return k; }
 /** 이 아이에게 다시 낼 배움 n 개: 약한 것부터, 국어와 수학을 번갈아. R = report 의 study 결과 */
-export function weak(R, n = 4, seed = 1) { const g = rng(seed), low = (R?.S || []).filter((s) => s.lv < 2 && s.L.length && hasItem(s.sk)).map((s) => s.sk), pool = (L) => { const a = low.filter((k) => L.includes(k)), b = shuffle(L.filter((k) => !a.includes(k)), g); return [...a, ...b]; }, K = pool(['twin', 'homo', 'sound', 'order', 'about', 'swap', 'read', 'spell', 'sent']), M = pool(['sub10', 'add10', 'sub2', 'clock', 'seq', 'mix', 'bundle', 'three', 'same', 'chain', 'between']), out = [], kf = !low.length || KORS.includes(low[0]); const all = [...new Set([...low, ...K, ...M])]; void all; const A = [...low.filter((k) => KORS.includes(k)), ...K].filter((v, i, L) => L.indexOf(v) === i), B = [...low.filter((k) => MATHS.includes(k)), ...M].filter((v, i, L) => L.indexOf(v) === i); for (let i = 0; i < n; i++) { const L = (i % 2 === 0) === kf ? A : B, k = L.shift() || (L === A ? B : A).shift(); if (k) out.push(k); } return out; }
-void mix;
+export function weak(R, n = 4, seed = 1) { const g = rng(seed), no = offs(), low = (R?.S || []).filter((s) => s.lv < 2 && s.L.length && hasItem(s.sk) && !no.includes(s.sk)).map((s) => s.sk), pool = (L0) => { const L = open_(L0); const a = low.filter((k) => L.includes(k)), b = shuffle(L.filter((k) => !a.includes(k)), g); return [...a, ...b]; }, K = pool(['twin', 'homo', 'sound', 'order', 'about', 'swap', 'read', 'spell', 'sent']), M = pool(['sub10', 'add10', 'sub2', 'clock', 'seq', 'mix', 'bundle', 'three', 'same', 'chain', 'between']), out = [], kf = !low.length || KORS.includes(low[0]); const all = [...new Set([...low, ...K, ...M])]; void all; const A = [...low.filter((k) => KORS.includes(k)), ...K].filter((v, i, L) => L.indexOf(v) === i), B = [...low.filter((k) => MATHS.includes(k)), ...M].filter((v, i, L) => L.indexOf(v) === i); for (let i = 0; i < n; i++) { const L = (i % 2 === 0) === kf ? A : B, k = L.shift() || (L === A ? B : A).shift(); if (k) out.push(k); } return out; }
