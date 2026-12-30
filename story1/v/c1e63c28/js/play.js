@@ -22,6 +22,7 @@ import { roast, roastNews } from './roast.js';
 import { isOpen } from './isles.js';
 import { dig, digNews, spot as mapAt } from './dig.js';
 import { link, linkNews, spot as skyAt } from './link.js';
+import { nextGift, giveGift, giftNews } from './gift.js';
 import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { nameOf, toy, toys } from './fun.js';
@@ -125,11 +126,11 @@ export default tale({
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
-      take = (f) => { if (busy || !G.on || G.deco || inn) return false; go_(f); return true; }; let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
+      take = (f) => { if (busy || !G.on || G.deco || inn) return false; go_(f); return true; }; /* 도감을 채웠으면 선물 */ let gt = 2.5; each((dt) => { gt -= dt; if (gt > 0 || my() < 0) return; gt = 1; const n = !busy && nextGift(); if (n) take(() => giveGift(n)); }); let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
       each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [nameOf(q.g), () => (q.g.fun && !q.g.sit ? toy(q) : rest(q))]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
       window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); } { const n = refund(); if (n) { sfx('get'); goal(`상점 값이 내려서 코인 ${n}개를 돌려받았어요!`); await wait(4.5); if (!busy) goal(null); } }
     }
-    isles((f) => take(f)); bowlNews(); roastNews(); digNews(); linkNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);
+    isles((f) => take(f)); bowlNews(); roastNews(); digNews(); linkNews(); giftNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);
   }]],
 });
 const tab_ = () => { try { if (localStorage.getItem('nb-play-hi') || talkState.quick) return true; localStorage.setItem('nb-play-hi', '1'); } catch { return true; } return false; };

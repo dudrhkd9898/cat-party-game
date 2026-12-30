@@ -30,3 +30,16 @@
 ### 가벼운 모양 (../lod/lod.mjs)
 - 모양마다 세모 차례를 하나 더(l) 넣음. 점은 함께 쓰므로 모양이 바뀌면 다시 돌려야 함: node lod.mjs fine_tree (이름 없이 돌리면 l 이 없는 것만). 묶음을 다시 구우면 l 이 사라지므로 pack3.py 가 올리기 전에 스스로 돌림
 - 그림자는 늘 가벼운 모양(js/stage.js 의 S.render), 나무·덤불·바위는 그래픽 '아주 높음'만 본디 모양(js/world.js 의 detail)
+
+## 2026-12-30: 캠핑장의 새 섬과 놀이, 새 옷·가구·물고기·꽃
+### 물건
+- gear20 황금 왕좌 · gear21 가장 큰 물고기 판 · gear22 솔방울 볼링 · gear23 마시멜로 굽기 · gear24 보물섬(→ fine_dig) · gear26 물고기 12와 꽃 12(→ fine_fish2) · gear27 새 옷 16(→ fine_hat2, fine_wear2) · gear28 랜턴·깔개·의자, gear29 침대, gear30 꾸미기 8과 새 가구 굽기(→ fine_gear2~4) · gear31 별섬(→ fine_star) · gear32 도감 선물 넷(→ fine_gift) · steps 발자국의 상점 그림
+- 묶음마다 `python3 gearNN.py all`, 캠핑장 놀이 물건은 `python3 play_all.py`(→ fine_play). 이름을 주면 fine_test 에 구움 → `python3 ../gearshot.py fine_test 이름 나갈.jpg '{"yaw":-35,"pit":24}'`(각도는 도)
+- 상점·도감의 그림: `python3 ../iconf.py 묶음 '[["g-이름","모양",yaw,pit]]' 220`(각도는 라디안) → co/img/g-이름.webp
+- 묶은 뒤 `node ../lod/slim.mjs 묶음` 으로 쓸데없는 세모를 덜어 냄
+### 섬
+- ../make_islets.py: 볼링·보물·별 섬(islets.json, fine_islets). 이야기를 3·6·9·12개 끝낼 때 놀이가 하나씩 열림(js/isles.js 의 PLAN, PACK)
+### 움직이는 가구 (js/fun.js)
+- 부품을 따로 구워(gear.js 의 part) TICK 에서 돌림: 오르골, 팝콘, 기차, 지구본, 분수, 그네, 피아노, 별밤 램프(sky: 켜짐은 fact 'sky.자리')
+### 새 문제를 넣었으면
+- `node ../bank_chk.mjs all`: 국어·수학 놀이 문제의 빈칸, 답, 글자, 보기, 깊은 곳 목록을 살핌

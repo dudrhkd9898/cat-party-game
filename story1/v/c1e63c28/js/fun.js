@@ -4,15 +4,16 @@
 import * as THREE from 'three';
 import { G, tween } from './stage.js';
 import { cast, on } from './net.js';
-import { my, each } from './co.js';
+import { my, each, put, fact } from './co.js';
 import { sfx, ding } from './sound.js';
 import { el } from './talk.js';
 import { stars, puff } from './mill.js';
 import { float1 } from './dress.js';
 import { inn, spotOf } from './tent.js';
 import { rail, RAIL } from './gear.js';
-const DO = { swing: '그네 타기', piano: '피아노 치기', music: '태엽 감기', corn: '팝콘 튀기기', fount: '물 뿜기', train: '기차 출발!', globe: '빙글 돌리기' };
-export const nameOf = (g) => DO[g.fun] || (g.lie ? '눕기' : '앉기');
+import { STARS } from './goods.js';
+const DO = { swing: '그네 타기', piano: '피아노 치기', music: '태엽 감기', corn: '팝콘 튀기기', fount: '물 뿜기', train: '기차 출발!', globe: '빙글 돌리기', sky: '별밤 켜기' };
+export const nameOf = (g) => (g.fun === 'sky' && night > .5 ? '별밤 끄기' : DO[g.fun]) || (g.lie ? '눕기' : '앉기');
 const HUE = ['#ef7f86', '#f4a567', '#f0c84e', '#8cc97c', '#6fb7e6', '#7f93e0', '#b48be0', '#ef8fc0'], NOTE = [60, 62, 64, 65, 67, 69, 71, 72], NAME = ['도', '레', '미', '파', '솔', '라', '시', '도'], v3 = new THREE.Vector3();
 /** 오르골의 노래(브람스의 자장가): [몇째 음, 박자] */
 const LULL = [[3, .5], [3, .5], [5, 2], [3, .5], [3, .5], [5, 2], [3, .5], [5, .5], [8, 1], [7, 1], [6, 1], [6, 1], [5, 1], [2, .5], [3, .5], [4, 1], [2, 1], [2, .5], [3, .5], [4, 2], [2, .5], [4, .5], [7, .5], [6, .5], [5, 1], [7, 1], [8, 2]], BEAT = .50;
@@ -25,12 +26,28 @@ function run(id, mine = false) {
 }
 on('fun', (o) => { if (inn && inn.s === o.h && !G.rush) run(o.id); });
 /** 단추를 눌러 갖고 놈 */
-export async function toy(q) { const m = G.me, [x, y] = spotOf(q); m.want = Math.atan2(x - m.x, -(y - m.y)); m.feel('joy', 2, true); tween(.55, (u) => { m.tilt = .34 * Math.sin(u * Math.PI); }); run(q.g.id, true); cast({ k: 'fun', h: inn.s, id: q.g.id }); await new Promise((r) => setTimeout(r, 650)); m.tilt = 0; if (q.g.fun === 'corn') setTimeout(() => { if (G.me === m) { sfx('chew', { v: .5 }); m.feel('joy', 1.6, true); } }, 2600); }
+export async function toy(q) { const m = G.me, [x, y] = spotOf(q); m.want = Math.atan2(x - m.x, -(y - m.y)); m.feel('joy', 2, true); tween(.55, (u) => { m.tilt = .34 * Math.sin(u * Math.PI); }); if (q.g.fun === 'sky') put('sky.' + inn.s, fact('sky.' + inn.s) ? 0 : 1); else { run(q.g.id, true); cast({ k: 'fun', h: inn.s, id: q.g.id }); } await new Promise((r) => setTimeout(r, 650)); m.tilt = 0; if (q.g.fun === 'corn') setTimeout(() => { if (G.me === m) { sfx('chew', { v: .5 }); m.feel('joy', 1.6, true); } }, 2600); }
 
 // ───────── 움직이는 모습 ─────────
 let cornG = null, cornM = null, dropG = null, dropM = null;
 function kernel() { if (!cornG) { cornG = new THREE.IcosahedronGeometry(.0175, 1); const P = cornG.attributes.position; for (let i = 0; i < P.count; i++) { v3.fromBufferAttribute(P, i); const k = 1 + .34 * Math.sin(v3.x * 330 + 1) * Math.sin(v3.y * 300) * Math.sin(v3.z * 310 + 2); P.setXYZ(i, v3.x * k, v3.y * k, v3.z * k); } cornG.computeVertexNormals(); cornM = new THREE.MeshLambertMaterial({ color: '#fff4d2' }); } const o = new THREE.Mesh(cornG, cornM); o.castShadow = true; return o; }
+/** 별밤 램프: 방이 어두워지고 텐트 밖이 밤하늘로 바뀜. 별자리 열두 가지가 텐트 둘레를 천천히 돎. 켜고 끈 것은 'sky.자리'로 모두가 함께 앎(나중에 온 친구에게도 켜져 보임). night 0 낮 ~ 1 밤 */
+let night = 0, lit = null; const TW = {}, tex1 = (id) => (TW[id] ??= (() => { const t = new THREE.TextureLoader().load(`img/g-${id}.webp`); t.colorSpace = THREE.SRGBColorSpace; return t; })());
+const twinkle = () => (TW.star ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const k = c.getContext('2d'), g = k.createRadialGradient(32, 32, 0, 32, 32, 30); for (const [a, b] of [[0, 'rgba(255,252,230,1)'], [.18, 'rgba(255,240,180,.9)'], [.5, 'rgba(190,200,255,.22)'], [1, 'rgba(190,200,255,0)']]) g.addColorStop(a, b); k.fillStyle = g; k.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })());
+const DAY = new THREE.Color('#ffffff'), NIGHT = new THREE.Color(.15, .25, .62), q3 = new THREE.Vector3(), glowOf = (o = {}) => new THREE.Sprite(new THREE.SpriteMaterial({ map: twinkle(), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0, ...o }));
+function dusk(n) { const W = G.W; if (!W?.sun) return; lit ??= { s: W.sun.intensity, h: W.hemi.intensity, c: W.hemi.color.clone(), n: new THREE.Color('#7f97f2') }; night = n; W.sun.intensity = lit.s * (1 - .88 * n); W.hemi.intensity = lit.h * (1 - .46 * n); W.hemi.color.copy(lit.c).lerp(lit.n, .85 * n); inn?.g.getObjectByName('dome')?.material.color.copy(DAY).lerp(NIGHT, n); if (n <= 0) lit = null; }
+/** 밤하늘에 뜨는 것: far 먼 별(점), near 방 안에 떠다니는 별, ring 둘레를 도는 별자리, halo 램프의 빛 */
+function heaven(q) {
+  const g = new THREE.Group(), { w, d } = inn.hall, far = [0, 1, 2].map((k) => { const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q3.set(Math.random() - .5, Math.random() - .62, Math.random() - .5).normalize().multiplyScalar(18.5).toArray(p, i * 3); } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(p, 3)); const o = new THREE.Points(b, new THREE.PointsMaterial({ map: twinkle(), color: ['#fff3cf', '#cfe0ff', '#ffffff'][k], size: [15, 10, 22][k] * Math.min(2, devicePixelRatio), sizeAttenuation: false, fog: false, depthWrite: false, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })); if (k === 2) b.setDrawRange(0, 90); o.renderOrder = -7; o.frustumCulled = false; g.add(o); return o; });
+  const near = Array.from({ length: 30 }, () => { const o = glowOf(); o.userData = { x: (Math.random() - .5) * w, y: .16 + Math.random() ** 1.3 * 1.05, z: (Math.random() - .5) * d, p: Math.random() * 6.3, r: .05 + Math.random() ** 2 * .09 }; o.renderOrder = 3; g.add(o); return o; });
+  const ring = STARS.map((c, i) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex1(c.id), transparent: true, depthWrite: false, fog: false, opacity: 0 })); o.userData.a = i / STARS.length * 6.2832; o.renderOrder = -6; g.add(o); return o; }), halo = glowOf({ color: '#9db6ff', depthTest: false }); halo.position.set(q.o.position.x, q.h + .02, q.o.position.z); halo.scale.setScalar(1.15); halo.renderOrder = 4; g.add(halo); inn.g.add(g); return { g, far, near, ring, halo };
+}
 const TICK = {
+  sky(q, S, dt) {
+    const on_ = !!fact('sky.' + inn.s); if (S.on != null && S.on !== on_ && !G.rush) sfx(on_ ? 'appear-up' : 'swish', { v: .5, r: .8 }); S.on = on_; if (!on_ && !(S.k > 0)) return; S.k = Math.max(0, Math.min(1, (S.k || 0) + (on_ ? dt / 1.3 : -dt / .7))); const n = S.k * S.k * (3 - 2 * S.k), H = S.H ??= heaven(q), c = G.cam; S.t = (S.t || 0) + dt; dusk(n); H.g.visible = n > .01; H.halo.material.opacity = n * (.50 + .10 * Math.sin(S.t * 1.3));
+    H.far.forEach((o, i) => { o.material.opacity = n * (.72 + .28 * Math.sin(S.t * (.9 + i * .5) + i * 2)); }); for (const o of H.near) { const u = o.userData, a = .55 + .45 * Math.sin(S.t * 1.7 + u.p); o.position.set(u.x + Math.sin(S.t * .16 + u.p) * .06, u.y + Math.sin(S.t * .23 + u.p * 2) * .04, u.z); o.material.opacity = n * a; o.scale.setScalar(u.r * (.8 + .35 * a)); }
+    /* 카메라에서 13m 떨어진 곳에, 화면 가장자리를 따라 놓음(텐트에 가려졌다 나타남) */ const F = 13, hh = Math.tan(c.fov * Math.PI / 360) * F, ww = hh * c.aspect, s = Math.min(hh, ww) * (c.aspect < 1 ? .40 : .36); for (const o of H.ring) { const a = o.userData.a + S.t * .035; q3.set(Math.cos(a) * ww * .80, Math.sin(a) * hh * .80, -F).applyMatrix4(c.matrixWorld).sub(inn.g.position); o.position.copy(q3); o.scale.setScalar(s * (1 + .03 * Math.sin(S.t * .9 + a * 3))); o.material.opacity = n * .95; }
+  },
   music(q, S, dt) { const p = q.o.userData.part?.d12m; if (S.i == null || !p) return; S.t += dt; S.v = Math.min(1, (S.v || 0) + dt * 2); p.rotation.y += dt * 2.0 * S.v; while (S.i < LULL.length && S.t >= S.next) { const [n, b] = LULL[S.i++]; ding('box', NOTE[n - 1] + 12, { v: .8 }); S.next += b * BEAT; const [x, y] = spotOf(q); float1('note', HUE[n - 1], x + (Math.random() - .5) * .22, y, q.h + .30, { w: .10, life: 1.5, up: .34 }); } if (S.i >= LULL.length && S.t > S.next + .5) { S.i = null; S.v = 0; } },
   corn(q, S, dt) {
     if (S.t == null) return; S.t += dt; S.P ??= []; S.next -= dt; if (S.t < 2.6 && S.next <= 0) { S.next = .10 + Math.random() * .09; let p = S.P.find((o) => !o.on); if (!p && S.P.length < 26) { p = { o: kernel() }; q.o.add(p.o); S.P.push(p); } if (p) { Object.assign(p, { on: true, t: 0, x: (Math.random() - .5) * .22, y: .40, z: .125, u: (Math.random() - .5) * .7, v: 1.0 + Math.random() * .75, w: .35 + Math.random() * .55 }); p.o.visible = true; p.o.scale.setScalar(1); if (S.n++ % 2 === 0) sfx('land', { v: .16, r: 2.1 + Math.random() * .7 }); } }
@@ -51,7 +68,7 @@ const LEN = .43;
 /** 그네에 앉은 동안 흔들림. 멈추는 함수를 돌려줌 */
 export function sway(q, f, lift) { const m = G.me; let t = 0; const off = each((dt) => { t += dt; const a = .40 * Math.min(1, t / 2.2) * Math.sin(t * 2.75); m.x = q.x + Math.sin(f) * LEN * Math.sin(a); m.y = q.y - Math.cos(f) * LEN * Math.sin(a); m.px = m.x; m.py = m.y; m.lift = lift + LEN * (1 - Math.cos(a)); m.tilt = -a * .75; m.face = f; }); return () => { off(); m.tilt = 0; }; }
 /** 놀이가 열릴 때 한 번: 방 안의 것들이 움직임 */
-export function toys() { let g = 0; each((dt) => { if (!inn) return; g -= dt; for (const q of inn.items) { const f = q.g.fun; if (f) TICK[f]?.(q, state(q), dt); else if (q.g.glow && g <= 0) { const [x, y] = spotOf(q); stars(x + (Math.random() - .5) * .26, y - .05, .20 + Math.random() * .36, 1, HUE[Math.floor(Math.random() * 8)]); } } if (g <= 0) g = .55; }); }
+export function toys() { let g = 0; each((dt) => { if (!inn) { if (night > 0) dusk(0); return; } if (night > 0 && !inn.items.some((q) => q.g.fun === 'sky' && q.o.userData.fun?.k > 0)) dusk(0); g -= dt; for (const q of inn.items) { const f = q.g.fun; if (f) TICK[f]?.(q, state(q), dt); else if (q.g.glow && g <= 0) { const [x, y] = spotOf(q); stars(x + (Math.random() - .5) * .26, y - .05, .20 + Math.random() * .36, 1, HUE[Math.floor(Math.random() * 8)]); } } if (g <= 0) g = .55; }); }
 
 // ───────── 피아노 ─────────
 const SONG = [['작은 별', '1155665 4433221 5544332 5544332 1155665 4433221'], ['비행기', '3212333 222 355 3212333 22321'], ['나비야', '533 422 1234555 5333 422 1355333 2222234 3333345 533 422 1355333'], ['기쁨의 노래', '33455432 1123322 33455432 1123211']].map(([n, t]) => [n, t.replace(/ /g, '').split('').map((q) => +q - 1)]);

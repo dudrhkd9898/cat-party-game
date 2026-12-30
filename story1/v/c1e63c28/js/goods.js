@@ -43,6 +43,7 @@ export const WEAR = [
   { id: 'balloon', n: '둥실 풍선', slot: 'back', hang: 'hand_l', v: 40 },
   { id: 'wings', n: '나비 날개', slot: 'back', v: 110, flap: 'wing' },
   mine('shellbag', '거북 등딱지 가방', 'back', 90), mine('rcape', '무지개 망토', 'back', 120, { drape: 1 }), mine('awing', '천사 날개', 'back', 140, { flap: 'awing' }), mine('rocket', '로켓 배낭', 'back', 160),
+  /* 도감 선물(gift.js): 상점에서는 살 수 없음 */ { id: 'whale', n: '꼬마 고래 배낭', slot: 'back', v: 999, gift: 'fish', pack: 'fine_gift' }, { id: 'brolly', n: '꽃비 우산', slot: 'back', v: 999, gift: 'flower', pack: 'fine_gift', hang: 'hand_l', stiff: .30, rain: ['#f59ab8', '#fbd3e0', '#ffffff'] },
   { id: 'star', n: '별 발자국', slot: 'step', v: 70, c: ['#ffd65a', '#fff3c0'], make: () => G(ball('#ffd65a', .05, [0, .05, 0], undefined, 'glow'), ball('#fff3c0', .034, [.10, .10, 0], undefined, 'glow'), ball('#ffb36b', .028, [-.09, .12, 0], undefined, 'glow')) },
   { id: 'petal', n: '꽃잎 발자국', slot: 'step', v: 100, c: ['#ff9fc0', '#ffd6e4'], make: () => G(flower5('#ff9fc0', .11, [0, .05, 0]), flower5('#ffd6e4', .075, [.11, .11, 0]), flower5('#ff9fc0', .06, [-.10, .12, 0])) },
   { id: 'st-heart', n: '하트 발자국', slot: 'step', v: 90, shape: 'heart', c: ['#f2718f', '#f7a3b8'] }, { id: 'st-note', n: '음표 발자국', slot: 'step', v: 90, shape: 'note', c: ['#5a8fd8', '#e98a4a', '#6bb26a'] }, { id: 'st-snow', n: '눈송이 발자국', slot: 'step', v: 110, shape: 'snow', c: ['#7db9e8', '#a4c8f0'] }, { id: 'st-rain', n: '무지개 발자국', slot: 'step', v: 160, shape: 'dot', c: ['#f08a8a', '#f6b26b', '#f7dc78', '#93cf8a', '#83b6ec', '#b496e0'] },

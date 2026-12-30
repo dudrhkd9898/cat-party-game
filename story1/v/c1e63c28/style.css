@@ -571,3 +571,12 @@ body.piano_ #innBar, body.piano_ #act { display: none; }
 /* 연습 문제의 넓은 그림(수 배열표, 모양 세기, 땅의 넓이)과 수 카드 */
 .kit .art.broad { width: min(92vw, clamp(320px, 80vmin, 720px)); }
 .kit .art.cards { width: clamp(210px, 40vmin, 400px); }
+/* 도감 선물 띠 */
+#album .gift { display: flex; align-items: center; gap: 16px; background: #fff3cf; border-radius: 24px; padding: 10px 20px; margin: 4px 0 12px; }
+#album .gift img { width: clamp(62px, 10vmin, 92px); height: auto; filter: brightness(0) opacity(.22); }
+#album .gift.got img { filter: none; }
+#album .gift > div { flex: 1; display: grid; gap: 8px; font-size: clamp(21px, 3vmin, 29px); }
+#album .gift b { font-weight: 400; }
+#album .gift .bar { position: relative; height: 30px; border-radius: 99px; background: #f1dfb6; overflow: hidden; }
+#album .gift .bar i { position: absolute; inset: 0 auto 0 0; background: #ffc83d; border-radius: 99px; }
+#album .gift .bar span { position: relative; display: block; text-align: center; line-height: 30px; font-size: 20px; color: #5a3624; }

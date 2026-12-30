@@ -53,7 +53,7 @@ const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width
 /** 텐트 안의 방: 네모칸 바닥, 천 벽, 알전구(tools/fine/tents.py 의 Room1~3) */
 function shell(T) {
   const g = new THREE.Group(), b = T.d * C / 2; g.add(fineMesh('Room' + (TENT.indexOf(T) + 1)));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 18), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(4, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#54406e'); q.addColorStop(.5, '#8a5c78'); q.addColorStop(1, '#6a4a5e'); x.fillStyle = q; x.fillRect(0, 0, w, h); }) })); dome.renderOrder = -8; g.add(dome);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 18), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(4, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#54406e'); q.addColorStop(.5, '#8a5c78'); q.addColorStop(1, '#6a4a5e'); x.fillStyle = q; x.fillRect(0, 0, w, h); }) })); dome.renderOrder = -8; dome.name = 'dome'; g.add(dome);
   const mat_ = fineMesh('DoorMat'); mat_.position.set(0, -.012, b + .22); g.add(mat_); return g;
 }
 /** 나중에 부르는 가구의 묶음을 불러 둠 */
