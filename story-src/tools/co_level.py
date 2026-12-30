@@ -12,7 +12,7 @@ with sync_playwright() as p:
     g.evaluate("()=>{const k=sessionStorage.getItem('nb-kid');__v0.add('set',{s:'lvfix',v:0});for(const sj of ['국','수'])__v0.add('lv',{k,sj,v:1});}"); print('다시 보통',lv())
     g.evaluate("(()=>{const m=__t.G.me;m.x=-3.0;m.y=-.35;})()"); bot(g)
     for i in range(3): 
-        g.evaluate('(n)=>{__play.go(n)}',0); g.wait_for_timeout(500); press(g,'#asks button','큰 그림자'); wait_free(g,120); print('낚시(맞힘) 뒤',lv(),flush=True)
+        g.evaluate('(n)=>{__play.go(n)}',0); g.wait_for_timeout(500); g.click('#spot .hi'); wait_free(g,120); print('낚시(맞힘) 뒤',lv(),flush=True)
         if lv()[1]==2: break
-    g.evaluate("()=>{bot.kbad=2}"); g.evaluate('(n)=>{__play.go(n)}',0); g.wait_for_timeout(500); press(g,'#asks button','작은 그림자'); wait_free(g,120); print('낚시(두 번 틀림) 뒤',lv(),flush=True)
+    g.evaluate("()=>{bot.kbad=2}"); g.evaluate('(n)=>{__play.go(n)}',0); g.wait_for_timeout(500); g.click('#spot .lo'); wait_free(g,120); print('낚시(두 번 틀림) 뒤',lv(),flush=True)
     print('기록',g.evaluate("(()=>{const k=sessionStorage.getItem('nb-kid');return __v0.V.notes[k].map(o=>[o.kind,o.sk,o.ok,o.l])})()"),c.err[:3]); c.close()

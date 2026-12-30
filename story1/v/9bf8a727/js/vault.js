@@ -11,7 +11,10 @@ let DEV = '', seq = 0, last = 0, db = null; const MINE = () => 'nb-vault-dev-' +
 
 // ───────── 모은 것 ─────────
 /** kids 아이들, prog 어디까지 했는지, notes 푼 기록, sets 선생님이 정한 것 */
-export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, tent: {}, lv: {}, alias: {}, gone: new Set(), n: 0 };
+export const V = { kids: {}, prog: {}, notes: {}, coins: {}, own: {}, wear: {}, words: {}, sets: {}, tent: {}, lv: {}, fish: {}, alias: {}, gone: new Set(), n: 0 };
+/** 잡은 물고기 둘 가운데 더 큰 것(같으면 먼저 잡은 것) */
+const larger = (a, b) => (!a ? b : !b ? a : b.cm > a.cm || (b.cm === a.cm && b.t < a.t) ? b : a);
+export const dayOf = (t = now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 /** 두 별명을 합쳤으면 남긴 쪽의 이름표 */
 export const canon = (id) => { let n = 0; while (V.alias[id] && n++ < 9) id = V.alias[id]; return id; };
 const later = (o, k, t, v) => { if (!(k in o) || t >= o[k].t) o[k] = { t, v }; };
@@ -20,7 +23,7 @@ const DO = {
   in: (e, t) => { const k = V.kids[canon(e.id)]; if (k) k.seen = Math.max(k.seen || 0, t); },
   bye: (e) => { V.gone.add(e.id); },
   /** 같은 아이의 두 별명 합치기: id 의 모든 것을 to 로. 앞서 온 일은 여기서 옮기고, 뒤에 오는 일은 canon 이 옮김 */
-  join: (e) => { const a = canon(e.id), b = canon(e.to); if (a === b) return; V.alias[a] = b; V.gone.add(a); const mv = (o, f) => { const p = o[a]; if (p) { o[b] ??= Array.isArray(p) ? [] : {}; f(o[b], p); delete o[a]; } }; mv(V.coins, (x, y) => { for (const u in y) if (!(u in x) || y[u][1] < x[u][1]) x[u] = y[u]; }); mv(V.own, (x, y) => { for (const w in y) x[w] = Math.min(x[w] || Infinity, y[w]); }); mv(V.notes, (x, y) => { x.push(...y); }); for (const o of [V.wear, V.tent, V.lv]) mv(o, (x, y) => { for (const s in y) later(x, s, y[s].t, y[s].v); }); mv(V.words, (x, y) => { for (const w in y) { const q = x[w]; if (!q) x[w] = y[w]; else { q.n += y[w].n; q.ink ??= y[w].ink; q.t = Math.max(q.t, y[w].t); } } }); const p = V.prog['solo:' + a]; if (p) { const q = V.prog['solo:' + b] ??= {}; for (const c in p) if (!q[c] || p[c].far > q[c].far) q[c] = p[c]; delete V.prog['solo:' + a]; } if (V.kids[a] && V.kids[b]) V.kids[b].seen = Math.max(V.kids[b].seen || 0, V.kids[a].seen || 0); },
+  join: (e) => { const a = canon(e.id), b = canon(e.to); if (a === b) return; V.alias[a] = b; V.gone.add(a); const mv = (o, f) => { const p = o[a]; if (p) { o[b] ??= Array.isArray(p) ? [] : {}; f(o[b], p); delete o[a]; } }; mv(V.coins, (x, y) => { for (const u in y) if (!(u in x) || y[u][1] < x[u][1]) x[u] = y[u]; }); mv(V.own, (x, y) => { for (const w in y) x[w] = Math.min(x[w] || Infinity, y[w]); }); mv(V.notes, (x, y) => { x.push(...y); }); { const p = V.fish[a]; if (p) { const q = V.fish[b] ??= { best: {}, day: {}, n: 0 }; q.n += p.n; for (const m of ['best', 'day']) for (const i in p[m]) q[m][i] = larger(q[m][i], p[m][i]); delete V.fish[a]; } } for (const o of [V.wear, V.tent, V.lv]) mv(o, (x, y) => { for (const s in y) later(x, s, y[s].t, y[s].v); }); mv(V.words, (x, y) => { for (const w in y) { const q = x[w]; if (!q) x[w] = y[w]; else { q.n += y[w].n; q.ink ??= y[w].ink; q.t = Math.max(q.t, y[w].t); } } }); const p = V.prog['solo:' + a]; if (p) { const q = V.prog['solo:' + b] ??= {}; for (const c in p) if (!q[c] || p[c].far > q[c].far) q[c] = p[c]; delete V.prog['solo:' + a]; } if (V.kids[a] && V.kids[b]) V.kids[b].seen = Math.max(V.kids[b].seen || 0, V.kids[a].seen || 0); },
   /** 텐트 안의 가구 자리: v = {x, y, r} 또는 null(넣어 둠) */
   tent: (e, t) => { later(V.tent[e.k] ??= {}, e.w, t, e.v); },
   /** 난이도: 아이마다 과목(sj)마다 0 쉬움, 1 보통, 2 도전 */
@@ -30,6 +33,8 @@ const DO = {
   coin: (e, t) => { const m = V.coins[e.k] ??= {}; if (!(e.u in m) || t < m[e.u][1]) m[e.u] = [e.v, t]; },
   own: (e, t) => { const o = V.own[e.k] ??= {}; o[e.w] = Math.min(o[e.w] || Infinity, t); },
   wear: (e, t) => { later(V.wear[e.k] ??= {}, e.s, t, e.w); },
+  /** 잡은 물고기: id 와 크기 cm. best = 물고기마다 가장 큰 것, day = 날마다 가장 큰 것, n = 모두 몇 마리 */
+  fish: (e, t) => { const f = V.fish[e.k] ??= { best: {}, day: {}, n: 0 }, q = { id: e.id, cm: e.cm, t }, d = dayOf(t); f.n++; f.best[e.id] = larger(f.best[e.id], q); f.day[d] = larger(f.day[d], q); },
   word: (e, t) => { const w = (V.words[e.k] ??= {})[e.w] ??= { n: 0, t, ink: null }; w.n++; if (e.ink && t >= w.t) w.ink = e.ink; w.t = Math.max(w.t, t); },
   set: (e, t) => { later(V.sets, e.s, t, e.v); },
 };
@@ -58,7 +63,7 @@ let ready = null; export const load = () => (ready ??= (async () => {
   setInterval(() => { if (others().length) { const s = sum(); if (s !== told || ++quiet > 14) { told = s; quiet = 0; cast({ k: 'vv', vv: mine() }); } } }, 1100);
 })());
 // ───────── 서로 채워 주기 ─────────
-const LIGHT = new Set(['kid', 'in', 'bye', 'join', 'at', 'coin', 'own', 'wear', 'tent', 'set']), gave = new Map(), vvs = new Map(), lit = {};
+const LIGHT = new Set(['kid', 'in', 'bye', 'join', 'at', 'coin', 'own', 'wear', 'tent', 'set', 'fish']), gave = new Map(), vvs = new Map(), lit = {};
 /** 이어진 기기들이 가진 것 가운데 가벼운 것(별명, 코인…)을 모두 받았는지. 아직 아무 말도 못 들었으면 null */
 export function caught() { const L = others(); if (!L.length) return null; let heard = 0; for (const p of L) { const v = vvs.get(p.id); if (!v) continue; heard++; for (const d in v) if (v[d] > (LOG.get(d)?.max || 0) && v[d] > (lit[d] || 0)) return false; } return heard ? true : null; }
 let told = '', quiet = 0; const heardAt = new Map(), mine = () => Object.fromEntries([...LOG].map(([d, L]) => [d, L.max])), sum = () => JSON.stringify(mine()) + others().map((p) => p.id).sort().join();
@@ -77,6 +82,8 @@ export function restore(text) { let o; try { o = JSON.parse(text); } catch { ret
 
 // ───────── 자주 묻는 것 ─────────
 export const kidList = () => Object.values(V.kids).filter((k) => k.nick && !V.gone.has(k.id)).sort((a, b) => (b.seen || b.t0) - (a.seen || a.t0));
+/** 가장 큰 물고기와 잡은 아이 {k, id, cm, t}. day 를 주면 그날 것만. 없으면 null */
+export const topFish = (day = 0) => { let b = null; for (const k in V.fish) { if (V.gone.has(k) || !V.kids[k]?.nick) continue; const f = V.fish[k]; for (const q of day ? [f.day[day]] : Object.values(f.best)) if (q && larger(b, q) === q) b = { k, ...q }; } return b; };
 export const coinsOf = (k) => Object.values(V.coins[k] || {}).reduce((a, [v]) => a + v, 0);
 export const hashPin = async (id, pin) => { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('nyang ' + id + ' ' + pin))); return Array.from(h.slice(0, 6), (b) => ('0' + b.toString(16)).slice(-2)).join(''); };
 export const newId = rid, setting = (s, d = null) => V.sets[s]?.v ?? d;

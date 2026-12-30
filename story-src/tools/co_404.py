@@ -8,7 +8,10 @@ with sync_playwright() as p:
     for g,n in zip(c.G,c.names): g.on('response',lambda r,n=n: bad.append((n,r.status,r.url)) if r.status>=400 and 'favicon' not in r.url else None)
     CH=int(os.environ.get('CH','1'))
     for k in (0,1):      # 패드는 TV 의 챕터로 한 번 새로 열리므로, 모두 그 챕터가 된 것을 두 번 봄
-        for g in c.G: g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%CH,timeout=170000)
+        for g in c.G:
+            g.wait_for_function("window.__t && __t.ch===%d && document.querySelector('#load').hidden"%CH,timeout=170000)
+            try: g.evaluate("__t.G.blind=true")
+            except Exception: pass
         c.G[0].wait_for_timeout(1500)
     for g in c.G: g.evaluate("__t.G.blind=true")
     P=c.G[1:]; P[0].wait_for_timeout(2200)

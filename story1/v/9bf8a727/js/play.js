@@ -13,8 +13,9 @@ import { ask, el, talkState } from './talk.js';
 import { writeWord } from './write.js';
 import { inkOut } from './store.js';
 import { THING } from './mill.js';
-import { FISH, FLOWER, fishMesh, flowerMesh, byId } from './goods.js';
-import { closet, album, coin } from './room.js';
+import { FLOWER, flowerMesh } from './goods.js';
+import { POND, RIM, REC, fish as angle, rods, gots, record, look as seeRec, kingPanel } from './angler.js';
+import { closet, album, coin, refund } from './room.js';
 import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { cast } from './net.js';
@@ -22,7 +23,7 @@ import { tvOn } from './co.js';
 import { TENT, tentOf } from './gear.js';
 import { rod } from './goods.js';
 import { jo } from './ko.js';
-const POND = [-4.95, .85], RIM = [1.32, 1.06], SHOP = [5.35, 1.75], BED = [6.35, -1.0], FIRE = [-.1, -.1], GD = [1.62, .98], MILL = [-3.1, -2.1], MOOR = [4.02, -2.08], BOARD = [5.55, -2.15], $ = (i) => document.getElementById(i); let P;
+const SHOP = [5.35, 1.75], BED = [6.35, -1.0], FIRE = [-.1, -.1], GD = [1.62, .98], MILL = [-3.1, -2.1], MOOR = [4.02, -2.08], BOARD = [5.55, -2.15], $ = (i) => document.getElementById(i); let P;
 const day = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 let turn = Math.floor(Math.random() * 3), count = 0;
 /** 다음에 낼 배움: 두 번에 한 번은 약한 것, 나머지는 골고루 */
@@ -30,22 +31,13 @@ function skill(L) { const R = study(kid()).S.filter((s) => s.lv < 2 && s.L.lengt
 /** 요즘 풀었던 문제가 곧바로 또 나오지 않게, 여러 번 뽑아 보고 안 나왔던 것(다 나왔으면 가장 오래된 것)을 냄 */
 const mark_ = (o) => [o.title, o.text, o.eq, o.w, o.line, o.items, o.h, o.m, o.it?.text].map((v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))).join('|');
 function newItem(sk) { const K = 'nb-seen-' + kid(); let L = []; try { L = JSON.parse(localStorage.getItem(K)) || []; } catch { /* 처음 */ } let best = null, at = 1e9; for (let i = 0; i < 24 && at >= 0; i++) { const it = item(sk, Math.floor(Math.random() * 1e6) + 1), n = L.lastIndexOf(mark_(it)); if (n < at) { at = n; best = it; } } L.push(mark_(best)); try { localStorage.setItem(K, JSON.stringify(L.slice(-80))); } catch { /* 저장을 못 쓰는 곳 */ } return best; }
-/** 문제 하나. 다 풀면 참 */
-async function quiz(sk, q) { const it = newItem(sk), h = new AbortController(), id = 'pl' + my() + '.' + ++count; if (window.__play) __play.it = it; const v = await eased(id, h.signal, (easy, halt) => solve(it, easy, halt, q), sk); G.me?.feel('joy', 1.6, true); return v != null; }
+/** 문제 하나. 다 풀면 참(도중에 쉬운 문제로 바꾸었으면 'easy'). force = 아이의 단계 대신 쓸 단계 */
+async function quiz(sk, q, force = null) { const it = newItem(sk), h = new AbortController(), id = 'pl' + my() + '.' + ++count; if (window.__play) __play.it = it; const v = await eased(id, h.signal, (easy, halt) => solve(it, easy, halt, q), sk, force); G.me?.feel('joy', 1.6, true); return v == null ? false : has(`ez.${id}.${my()}`) ? 'easy' : true; }
 const pickR = (L, r) => { const w = [[0], [.88, .12, 0], [.42, .52, .06], [0, .60, .40]][r]; let k = Math.random(), t = 0; for (const [i, p] of w.entries()) { k -= p; if (k < 0) { t = i + 1; break; } } const own = V.own[kid()] || {}, C = L.filter((q) => q.r === (t || 1)), N = C.filter((q) => !own[q.id]); return N.length && Math.random() < .72 ? N[Math.floor(Math.random() * N.length)] : C[Math.floor(Math.random() * C.length)]; };
 /** 받은 것을 크게 보여 줌 */
 const prize = (q, fresh, verb) => new Promise((ok) => { const m = $('prize'), c = el('div', 'card'), i = new Image(), b = el('button', 'go', '좋아요!'); i.src = `img/g-${q.id}.webp`; i.alt = ''; c.append(el('p', 'new', fresh ? '처음 만났어요!' : `${'★'.repeat(q.r)}`), i, el('h2', '', q.n), el('p', '', q.t || verb)); if (fresh) c.append(coin('+2')); c.append(b); c.classList.add('r' + q.r); m.replaceChildren(c); m.hidden = false; sfx(q.r > 2 ? 'crown' : 'get'); sfx('fanfare', { v: q.r > 1 ? .8 : .5 }); const end = () => { m.hidden = true; ok(); }; b.onclick = end; if (talkState.quick) setTimeout(end, 300); });
 function gain(q) { const k = kid(), fresh = !V.own[k]?.[q.id]; if (fresh) { add('own', { k, w: q.id }); add('coin', { k, u: 'new.' + q.id, v: 2 }); } put('got.' + my(), { id: q.id, n: ++count }); return fresh; }
-// ───────── 낚시 ─────────
-async function fish() {
-  const n = await ask([['작은 그림자 (문제 1개)', 1], ['큰 그림자 (문제 2개)', 2], ['반짝이는 그림자 (문제 3개)', 3], ['그만하기', 0]]); if (!n) return; const m = G.me, a = Math.atan2(POND[0] - m.x, -(POND[1] - m.y)), L = Math.max(.6, dist(m, ...POND) - .35), to = [m.x + Math.sin(a) * Math.min(L, 1.25), m.y - Math.cos(a) * Math.min(L, 1.25)]; m.want = a; put('rod.' + my(), { x: to[0], y: to[1], n }); sfx('swish'); shot({ x: (m.x + to[0]) / 2, y: (m.y + to[1]) / 2, h: .4, w: 3.6, pit: 27 }); await wait(1.5); sfx('splash', { v: .5 }); goal('입질이 왔어요! 문제를 풀어서 끌어 올려요'); await wait(1.0); goal(null);
-  for (let i = 0; i < n; i++) if (!await quiz(skill(MATHS), '낚시 문제')) { put('rod.' + my(), 0); return; } const f = pickR(FISH, n), fresh = gain(f); put('rod.' + my(), 0); await wait(1.2); await prize(f, fresh, '연못에 다시 놓아주었어요.');
-}
-/** 모든 기기에서: 저마다의 낚싯대와 찌 */
-function rods() { const R = [null, null, null]; each(() => { for (const s of kids()) { const v = fact('rod.' + s), m = G.team[s]; if (!v || !m) { if (R[s]) { G.scene.remove(R[s].g); R[s] = null; } continue; } if (!R[s]) { const g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(.008, .015, 1, 8), new THREE.MeshLambertMaterial({ color: '#8a5a34' })), ln = new THREE.Mesh(new THREE.CylinderGeometry(.003, .003, 1, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' })), bob = mesh('BuoyRed'); bob.scale.setScalar(.30); g.add(pole, ln, bob); G.scene.add(g); R[s] = { g, pole, ln, bob, t: 0 }; } const r = R[s], T = G.t * 3; r.t = Math.min(1, r.t + G.dt / .7 || r.t + .03); const h0 = at(m.x, m.y, height(m.x, m.y) + .26), b = at(v.x, v.y, -.10 + Math.sin(T) * .015), tip_ = h0.clone().lerp(b, .55); tip_.y = h0.y + .52; const bp = h0.clone().lerp(b, E.out(r.t)); bp.y += Math.sin(r.t * Math.PI) * .5; stretch(r.pole, h0, tip_); stretch(r.ln, tip_, bp); r.bob.position.copy(bp); if (r.t >= 1 && Math.random() < .02) G.W.water.userData.ring?.(v.x, v.y, .5); } }); }
-const UP = new THREE.Vector3(0, 1, 0), stretch = (o, a, b) => { const d = b.clone().sub(a), l = d.length(); o.position.copy(a).addScaledVector(d, .5); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(UP, d.normalize()); };
-/** 모든 기기에서: 누가 무엇을 얻으면 머리 위로 톡 */
-function gots() { const seen = [0, 1, 2].map((s) => fact('got.' + s)?.n); each(() => { for (const s of kids()) { const v = fact('got.' + s), m = G.team[s]; if (!v || v.n === seen[s]) continue; seen[s] = v.n; const q = byId(v.id); if (!m || !q || G.rush) continue; const o = q.k ? flowerMesh(G.W, q) : fishMesh(G.W, q); G.scene.add(o); stars(m.x, m.y, 1, 14, q.r > 2 ? '#ffd65a' : '#fff3c0'); if (q.m) sfx('splash', { v: .4 }); tween(2.6, (u) => { const k = Math.min(1, u * 4); o.position.copy(at(m.x, m.y, (m.h || 0) + .55 + .45 * E.back(k))); o.rotation.y = u * 6; o.scale.setScalar((q.k ? 1.4 : 1.25) * Math.min(1, k * 1.4) * (u > .88 ? (1 - u) / .12 : 1) + .001); }).then(() => drop(o)); m.feel('wow', 2, true); } }); }
+const fish = () => angle(quiz, skill, MATHS), bloom = (q, m) => { const o = flowerMesh(G.W, q); G.scene.add(o); stars(m.x, m.y, 1, 14, q.r > 2 ? '#ffd65a' : '#fff3c0'); tween(2.6, (u) => { const k = Math.min(1, u * 4); o.position.copy(at(m.x, m.y, (m.h || 0) + .55 + .45 * E.back(k))); o.rotation.y = u * 6; o.scale.setScalar(1.4 * Math.min(1, k * 1.4) * (u > .88 ? (1 - u) / .12 : 1) + .001); }).then(() => drop(o)); m.feel('wow', 2, true); };
 // ───────── 꽃밭 ─────────
 async function plant() {
   const m = G.me; m.want = Math.atan2(BED[0] - m.x, -(BED[1] - m.y)); shot({ x: BED[0] - .3, y: BED[1] - .5, h: .3, w: 4.4, pit: 28 }); goal('문제를 풀어서 씨앗을 심어요'); await wait(.8); goal(null); if (!await quiz(skill(KORS), '꽃밭 문제')) return; sfx('hole'); puff(BED[0], BED[1] - .3, .05, 6, .8, '#d9ab78'); goal('하나 더! 물을 주면 꽃이 피어요'); await wait(1.2); goal(null); if (!await quiz(skill(KORS), '꽃밭 문제')) return; sfx('splash', { v: .4 }); const f = pickR(FLOWER, 1 + Math.floor(Math.random() * 1.6)), fresh = gain(f); garden(); await wait(1.2); await prize(f, fresh, '꽃밭에 또 피었어요.');
@@ -90,7 +82,7 @@ function strings() {
   const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.036, 12, 9), new THREE.MeshBasicMaterial({ fog: false }), L.length), o = new THREE.Object3D(), c = new THREE.Color(); L.forEach(([v, h], i) => { o.position.copy(v); o.position.y -= .045; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(h)); }); G.scene.add(im);
 }
 const mine = () => my(), tents = () => kids().filter((s) => s !== mine()).map((s) => ['똑똑 두드리기', () => doorOf(s), .62, () => knock(s, tip)]);
-const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, warm], ['이야기 하러 가기', () => BOARD, 1.0, sail]];
+const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, warm], ['이야기 하러 가기', () => BOARD, 1.0, sail], ['기록 보기', () => [REC[0], REC[1] - .50], .55, seeRec]];
 /** 모닥불 둘레에서 가장 가까운 앉을 자리 */
 const ringAt = (m) => { if (!m) return FIRE; const d = Math.hypot(m.x - FIRE[0], m.y - FIRE[1]) || 1, r = Math.min(d, 1.02); return [FIRE[0] + (m.x - FIRE[0]) / d * r, FIRE[1] + (m.y - FIRE[1]) / d * r]; };
 /** 연못가에서 가장 가까운 물가 */
@@ -104,20 +96,20 @@ export default tale({
   set(p) {
     const W = G.W, w = W.water.material.uniforms; w.uA.value.set('#dccfb4'); w.uB.value.set('#a9b9ae'); w.uD.value.set('#8fb0ae'); { const q = W.pond.material.uniforms; q.uA.value.set('#a9d2c6'); q.uB.value.set('#5fa3a4'); q.uD.value.set('#4a8f9c'); } W.sun.intensity = 2.3; W.hemi.intensity = 1.5;
     { const h = thing(fineMesh('Shop'), ...SHOP), q = name('냥냥 상점', .76, '#c2703d'); q.position.set(0, 1.425, .20); h.add(q); p.open = name('장사 중', .42, '#e0605a'); p.shut = name('준비 중', .42, '#8c779f'); p.veil = fineMesh('ShopShut'); h.add(p.veil); for (const o of [p.open, p.shut]) { o.position.set(0, .245, .436); h.add(o); } solid(...SHOP, .86); }
-    board('낚시터', -3.26, 1.24, { r: .10 }); board('꽃밭', 7.15, -.06, { r: -.12 }); board('이야기', ...BOARD, { arrow: true, r: -.05, s: 1.08 });
+    board('낚시터', -3.26, 1.24, { r: .10 }); record(prop); board('꽃밭', 7.15, -.06, { r: -.12 }); board('이야기', ...BOARD, { arrow: true, r: -.05, s: 1.08 });
     p.sea = fineMesh('Raft'); prop(p.sea, MOOR[0] + .62 + .40, MOOR[1] - 1.80 - .27, { r: -.62 }); p.sea.position.y = -.655; thing(fineMesh('Moor'), ...MOOR, { solid: .10 }); thing(fineMesh('Pier'), -3.70, .67); for (const [x, y] of [[-4.19, .335], [-3.21, .335], [-4.19, 1.005], [-3.21, 1.005]]) solid(x, y, .07); thing(fineMesh('Bed'), ...BED); thing(fineMesh('Plaza'), ...MILL, { r: .2 }); if (p.plat) p.plat.visible = false;
     { const Y = W.info.yard, soft = fineField(Y); soft.layers.set(LAND_); G.scene.add(soft); for (const [n, x, y, s] of Y) if (n !== 'Pebble') solid(x, y, ({ Palm: .17, PoleL: .07, Fern2: .16, Rock4: .07 }[n] || (n[0] === 'B' ? .25 : .19)) * s); }
     fire(); strings(); return {};
   },
   state(i, p) { P = p; },
   scenes: [['play', '캠핑장', [0, -1.7], async () => {
-    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(); gots(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
+    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(mesh); gots(bloom); kingPanel(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
       let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
       each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [q.g.lie ? '눕기' : '앉기', () => rest(q)]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
-      window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); }
+      window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); } { const n = refund(); if (n) { sfx('get'); goal(`상점 값이 내려서 코인 ${n}개를 돌려받았어요!`); await wait(4.5); if (!busy) goal(null); } }
     }
     await until('quit', () => has('stop')); offV(); stopT(); roam(false);
   }]],

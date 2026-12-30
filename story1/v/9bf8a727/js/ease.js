@@ -7,7 +7,7 @@ import { note, onNote } from './store.js';
 import { on } from './net.js';
 import { my, has, put, fact, each, live } from './co.js';
 import { lead } from './net.js';
-import { run as LV, lvl, softAll, begin, move, subject } from './level.js';
+import { run as LV, lvl, softAll, begin, move, subject, above } from './level.js';
 const $ = (i) => document.getElementById(i), now = () => performance.now();
 /** 몇 초가 지나거나 몇 번 틀리면 단추가 나오는지 */
 export const WAIT = { sec: 80, miss: 3 };
@@ -18,12 +18,12 @@ onNote((o) => { if (cur && o.ok === false && o.kind !== '획순') { cur.miss++; 
 const top_ = () => { cur = list[list.length - 1] || null; paint(); };
 function paint() { const b = $('ez'), v = !!cur && cur.open; if (b.hidden === v) { b.hidden = !v; document.body.classList.toggle('ez', v); if (v) { sfx('bell-pick', { v: .6 }); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } } }
 setInterval(() => { if (!cur || document.hidden) return; cur.t += .5; const o = cur.open || cur.t >= WAIT.sec || cur.miss >= WAIT.miss; if (o !== cur.open) { cur.open = o; } paint(); }, 500);
-function press() { const c = cur; if (!c) return; list.splice(list.indexOf(c), 1); note({ kind: '쉬운 문제', target: c.id, after: Math.round(c.t), miss: c.miss }); sfx('appear-up', { v: .6 }); top_(); if (!c.all) move(subject(LV.sk), -1); c.go(); }
+function press() { const c = cur; if (!c) return; list.splice(list.indexOf(c), 1); note({ kind: '쉬운 문제', target: c.id, after: Math.round(c.t), miss: c.miss }); sfx('appear-up', { v: .6 }); top_(); if (!c.all) { const sj = subject(LV.sk); if (!above(sj)) move(sj, -1); if (LV.force) LV.force = 0; } c.go(); }
 $('ez').onclick = press; on('ez', (o) => { if (o.s === my()) press(); });
 /** 지금 푸는 문제를 알려 둠 → {off} */
 function watch(id, go, all = false) { const c = { id, go, all, t: 0, miss: 0, open: false }; list.push(c); top_(); return { off() { const i = list.indexOf(c); if (i >= 0) { list.splice(i, 1); top_(); } }, get state() { return c; } }; }
-/** sk = 배움 이름(과목을 알 수 있게. 이야기의 문제는 없어도 됨) */
-export async function eased(id, halt, run, sk = null) { LV.on++; LV.sk = sk; begin(); try { return await eased_(id, halt, run); } finally { LV.on--; LV.sk = null; } }
+/** sk = 배움 이름(과목을 알 수 있게. 이야기의 문제는 없어도 됨), force = 아이의 단계 대신 쓸 단계(0 쉬움, 2 도전) */
+export async function eased(id, halt, run, sk = null, force = null) { LV.on++; LV.sk = sk; LV.force = force; begin(); try { return await eased_(id, halt, run); } finally { LV.on--; LV.sk = null; LV.force = null; } }
 async function eased_(id, halt, run) {
   const s = my(), K = `ez.${id}.${s}`; for (;;) {
     if (!has(K) && lvl() === 0) return run(true, halt); /* 난이도가 '쉬움'이면 처음부터 쉬운 판 */ const easy = has(K); if (easy) { mode.easy++; try { return await run(true, halt); } finally { mode.easy--; } } const c = new AbortController(), stop = () => c.abort(); let sw = false; if (halt) { if (halt.aborted) stop(); else halt.addEventListener('abort', stop); }

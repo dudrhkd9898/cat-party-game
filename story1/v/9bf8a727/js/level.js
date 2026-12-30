@@ -13,10 +13,13 @@ export const levelOf = (k, sj) => V.lv[k]?.[sj]?.v ?? START;
 /** 지금 푸는 문제의 과목 */
 export const subject = (sk) => { const s = (sk && SKILL[sk]?.s) || problem(X.get('ch') || 1, env.scene())?.[2]; return s === '국' ? '국' : '수'; };
 /** 이 패드의 아이가 지금 푸는 단계(혼자 푸는 문제가 아니면 도전으로 봄) */
-export const lvl = (sk) => (run.on ? levelOf(kid(), subject(sk || run.sk)) : 2);
+export const lvl = (sk) => (run.force ?? (run.on ? levelOf(kid(), subject(sk || run.sk)) : 2));
 /** 함께 푸는 문제를 쉬운 판으로 낼지 */
 export const softAll = (seats) => { const sj = subject(), L = seats.map((s) => X.get('slot' + s)?.kid).filter(Boolean); return L.length > 0 && L.some((k) => levelOf(k, sj) < 2); };
-export const run = { on: 0, sk: null, up: { 국: 0, 수: 0 }, miss: 0, t: 0, done: false };
+/** force: 아이의 단계와 상관없이 정해진 단계로 냄(낚시의 얕은 곳 0, 깊은 곳 2). null 이면 아이의 단계 */
+export const run = { on: 0, sk: null, force: null, up: { 국: 0, 수: 0 }, miss: 0, t: 0, done: false };
+/** 스스로 고른 어려운 문제인지(틀리거나 바꿔도 아이의 단계를 내리지 않음) */
+export const above = (sj) => run.force != null && run.force > levelOf(kid(), sj);
 /** 새 문제가 화면에 나옴 */
 export const begin = () => { run.t = now(); run.miss = 0; run.done = false; };
 export const move = (sj, d) => { const k = kid(); if (!k || setting('lvfix')) return; const a = levelOf(k, sj), b = Math.max(0, Math.min(2, a + d)); run.up[sj] = 0; if (a !== b) add('lv', { k, sj, v: b }); };
@@ -24,5 +27,6 @@ export const move = (sj, d) => { const k = kid(); if (!k || setting('lvfix')) re
 export const quick = (o) => (o.kind === '쓰기' ? 12 + 10 * [...(o.target || '가')].length : 30), slow = (o) => quick(o) * 3;
 onNote((o) => {
   if (!run.on || run.done || !/^(쓰기|문제|빗|지도 조각|갈매기 주문)$/.test(o.kind) || typeof o.ok !== 'boolean') return; const sj = subject(o.sk || run.sk), s = (now() - run.t) / 1000;
-  if (!o.ok) { if (++run.miss === 2) { run.done = true; move(sj, -1); } return; } run.done = true; if (s > slow(o)) { move(sj, -1); return; } if (run.miss || (o.tries || 1) > 1 || o.first === false || s > quick(o)) { run.up[sj] = 0; return; } if (++run.up[sj] >= 2) move(sj, 1);
+  const hard = above(sj), low = run.force != null && run.force < levelOf(kid(), sj);
+  if (!o.ok) { if (++run.miss === 2) { run.done = true; if (!hard) move(sj, -1); } return; } run.done = true; if (low) return; if (s > slow(o)) { if (!hard) move(sj, -1); return; } if (run.miss || (o.tries || 1) > 1 || o.first === false || s > quick(o)) { run.up[sj] = 0; return; } if (++run.up[sj] >= 2) move(sj, 1);
 });

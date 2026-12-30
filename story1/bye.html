@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffe3bd">
+<title>오늘은 여기까지!</title>
+<style>
+/* 게임을 끝낸 패드가 머무는 곳. 게임은 아무것도 돌지 않음. 다시 하려면 QR 코드로 새로 들어옴 */
+@font-face{font-family:Jua;src:url(fonts/Jua.woff2) format("woff2");font-display:swap}
+*{box-sizing:border-box;margin:0}
+body{min-height:100dvh;display:grid;place-items:center;padding:24px 20px;background:linear-gradient(#ffd9b0,#ffe9cf 46%,#fff3e0);color:#49324a;font-family:Jua,"Apple SD Gothic Neo",sans-serif;text-align:center;word-break:keep-all;user-select:none}
+main{display:grid;justify-items:center;gap:20px;background:#fff7e8;border-radius:40px;padding:36px 34px 34px;width:min(620px,100%);box-shadow:0 9px 0 #e6cda6}
+h1{font-weight:400;font-size:clamp(42px,9vmin,72px);line-height:1.15}
+img{width:min(260px,46vw);aspect-ratio:1;object-fit:contain}
+.me{display:grid;gap:4px;background:#fffdf7;border-radius:26px;padding:14px 34px 12px;font-size:clamp(24px,4vmin,32px)}
+.me b{font-weight:400;font-size:1.3em}
+.me span{color:#b06a00}
+.me small,.qr{color:#7d6380;font-size:clamp(20px,3vmin,26px)}
+p{font-size:clamp(28px,5vmin,40px)}
+</style>
+</head>
+<body>
+<main>
+<h1>오늘은 여기까지!</h1>
+<img id="cat" src="img/cat-orange.webp" alt="">
+<div class="me" id="me" hidden><b></b><span></span><small></small></div>
+<p>다음에 또 만나요!</p>
+<div class="qr">다시 할 때는 TV에 나온 QR 코드를 찍어요.</div>
+</main>
+<script>
+try { const o = JSON.parse(sessionStorage.getItem('nb-bye')); if (o && o.nick) { const m = document.getElementById('me'); m.children[0].textContent = o.nick; m.children[1].textContent = '오늘 모은 코인 ' + o.today + '개'; m.children[2].textContent = '모두 ' + o.all + '개'; m.hidden = false; } if (o && /^[\w-]+$/.test(o.cat || '')) document.getElementById('cat').src = 'img/cat-' + o.cat + '.webp'; } catch (e) { /* 적어 둔 것이 없음 */ }
+// 뒤로 가기로 게임에 되돌아가지 않게 머무름
+history.pushState(1, ''); addEventListener('popstate', function () { history.pushState(1, ''); });
+</script>
+</body>
+</html>
