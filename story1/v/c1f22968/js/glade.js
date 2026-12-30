@@ -1,0 +1,2 @@
+// 2챕터의 곳: 숲 어귀(3챕터도 씀). 땅과 심은 것은 tools/make_glade.py 가 빚음(data/glade.json). 앞을 감아 도는 강, 창고 지을 흙 마당, 해변에서 올라온 길(오른쪽), 깊은 숲으로 가는 길(왼쪽 뒤)
+export const GLADE = { data: 'glade', packs: ['base'], fine: ['fine_tree', 'fine_shed', 'fine_tool'], sky: [[0, '#a9cbe8'], [.30, '#cfe4ea'], [.47, '#f3f2dc'], [.5, '#f4f1da'], [1, '#e6ecd0']], fog: '#ecefd8', sun: '#fff0cc', hemi: ['#eef5ff', '#dcd9b4'], bound: [-4.2, 5.8, -3.0, 2.2] };

@@ -10,7 +10,7 @@ OLD={'have','new','more','two','kit3','play'}      # 이제 안 쓰는 옛 모�
 drop=lambda f: (f.endswith('.json') and os.path.basename(f)[:-5] in OLD) or f.endswith('-pic.json') or f.endswith('drawn.json') or f.endswith('rapier.js') or f.endswith('qrcode.mjs')
 big=[f for d in ('data','audio','fonts','img','lib') for f in glob.glob(f'{A}/{d}/**/*.*',recursive=True) if os.path.isfile(f) and not drop(f)]
 for f in big: t=P+f[len(A):]; os.makedirs(os.path.dirname(t),exist_ok=True); shutil.copy(f,t)
-tab={os.path.relpath(f,A):H(f) for f in big if re.match(r'(data|audio)/',os.path.relpath(f,A))}
+tab={os.path.relpath(f,A):H(f) for f in big if re.match(r'(data|audio)/(?!say/)',os.path.relpath(f,A))}      # audio/say 는 이름이 곧 표식(문장이 바뀌면 이름도 바뀜)
 h=open(A+'/index.html',encoding='utf-8').read()
 for a,b in ((' href="style.css"',f' href="v/{ver}/style.css"'),('<script type="module" src="js/main.js"></script>',f'<script>window.__v={json.dumps(tab,separators=(",",":"))}</script>\n<script type="module" src="v/{ver}/js/main.js"></script>')): assert h.count(a)==1,a; h=h.replace(a,b)
 open(P+'/index.html','w',encoding='utf-8').write(h); h=open(A+'/teacher.html',encoding='utf-8').read()
