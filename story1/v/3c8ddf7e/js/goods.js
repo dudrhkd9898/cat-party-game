@@ -13,7 +13,7 @@ export const rbox = (c, w, h, d, r, p, rot, k) => { const g = new THREE.BoxGeome
 export const rod = (c, r, a, b, r2 = r) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), o = part(new THREE.CylinderGeometry(r2, r, d.length(), 14), c, A.clone().lerp(B, .5).toArray()); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o; };
 export const tube = (c, r, P, flat = 1) => part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new THREE.Vector3(...p))), 28, r, 10), c, [0, 0, 0], undefined, [1, 1, flat]);
 /** 옷. slot: hat 머리 위 · face 얼굴 · back 등과 목 · step 발자국. 모양은 data/fine_hat·fine_wear(tools/fine/wears.py). on = 모자 자리 [높이, 앞, 크기, 앞뒤 기울기, 옆 기울기, 옆], fold·sand = 머리가 다른 고양이의 자리 */
-const hat = (id, n, v, on, fold, sand) => ({ id, n, slot: 'hat', v, on, fold: { on: fold }, sand: { on: sand } });
+const hat = (id, n, v, on, fold, sand) => ({ id, n, slot: 'hat', v, on, fold: { on: fold }, sand: { on: sand } }), hat2 = (...a) => ({ ...hat(...a), two: 1 }), mine = (id, n, slot, v, o = {}) => ({ id, n, slot, v, two: 1, ...o });      // two = 새 옷 묶음(tools/fine/gear27.py), per = 머리마다 따로 빚은 것
 export const WEAR = [
   hat('sprout', '새싹 핀', 10, [.4735, .000, 1, -.05, 0, 0], [.4745, .000, 1.08, -.05, 0, 0], [.4655, .000, 1, -.05, 0, 0]),
   hat('ribbon', '빨간 리본', 25, [.488, .050, .66, -.10, -.30, .068], [.482, .062, .74, -.25, -.34, .078], [.470, .052, .70, -.15, -.10, .062]),
@@ -27,15 +27,25 @@ export const WEAR = [
   hat('chick', '끼룩이 모자', 90, [.474, .000, .98, 0, 0, 0], [.476, .000, 1.06, 0, 0, 0], [.464, .000, 1, 0, 0, 0]),
   hat('witch', '마법사 모자', 100, [.443, .004, 1.06, -.10, .04, 0], [.442, .002, 1.12, -.10, .04, 0], [.442, -.006, 1, -.14, .04, 0]),
   hat('crown', '작은 왕관', 130, [.450, .003, 1.10, -.04, 0, 0], [.448, .000, 1.20, -.04, 0, 0], [.440, -.008, 1, -.08, 0, 0]),
+  mine('muff', '털 귀마개', 'hat', 35, { per: 1 }), mine('bee', '꿀벌 더듬이', 'hat', 45, { per: 1 }), mine('bunny', '토끼 귀', 'hat', 60, { per: 1 }),
+  hat2('explorer', '탐험가 모자', 50, [.440, .000, 1, -.08, 0, 0], [.436, .000, 1.10, -.08, 0, 0], [.436, -.006, 1, -.12, 0, 0]),
+  hat2('berry', '딸기 모자', 70, [.434, .000, 1, -.08, 0, 0], [.432, .000, 1.10, -.08, 0, 0], [.428, -.006, 1, -.12, 0, 0]),
+  hat2('pumpkin', '호박 모자', 80, [.434, .000, 1, -.08, 0, 0], [.432, .000, 1.08, -.08, 0, 0], [.428, -.006, 1, -.12, 0, 0]),
+  hat2('pirate', '해적 모자', 95, [.442, .000, 1, -.08, 0, 0], [.438, .000, 1.10, -.08, 0, 0], [.436, -.006, 1, -.12, 0, 0]),
+  mine('helmet', '우주 헬멧', 'hat', 150, { per: 1 }),
   { id: 'glasses', n: '동그란 안경', slot: 'face', v: 20 },
   { id: 'shades', n: '멋쟁이 안경', slot: 'face', v: 35 },
+  mine('goggle', '물안경', 'face', 30), mine('starg', '별 안경', 'face', 45), mine('heartg', '하트 안경', 'face', 45),
+  mine('bow', '나비넥타이', 'back', 35, { bone: 'neck_01' }),
   { id: 'scarf', n: '줄무늬 목도리', slot: 'back', bone: 'neck_01', v: 60 },
   { id: 'bag', n: '꼬마 배낭', slot: 'back', v: 85 },
-  { id: 'cape', n: '빨간 망토', slot: 'back', v: 30 },
+  { id: 'cape', n: '빨간 망토', slot: 'back', v: 30, drape: 1 },
   { id: 'balloon', n: '둥실 풍선', slot: 'back', hang: 'hand_l', v: 40 },
-  { id: 'wings', n: '나비 날개', slot: 'back', v: 110 },
+  { id: 'wings', n: '나비 날개', slot: 'back', v: 110, flap: 'wing' },
+  mine('shellbag', '거북 등딱지 가방', 'back', 90), mine('rcape', '무지개 망토', 'back', 120, { drape: 1 }), mine('awing', '천사 날개', 'back', 140, { flap: 'awing' }), mine('rocket', '로켓 배낭', 'back', 160),
   { id: 'star', n: '별 발자국', slot: 'step', v: 70, c: ['#ffd65a', '#fff3c0'], make: () => G(ball('#ffd65a', .05, [0, .05, 0], undefined, 'glow'), ball('#fff3c0', .034, [.10, .10, 0], undefined, 'glow'), ball('#ffb36b', .028, [-.09, .12, 0], undefined, 'glow')) },
   { id: 'petal', n: '꽃잎 발자국', slot: 'step', v: 100, c: ['#ff9fc0', '#ffd6e4'], make: () => G(flower5('#ff9fc0', .11, [0, .05, 0]), flower5('#ffd6e4', .075, [.11, .11, 0]), flower5('#ff9fc0', .06, [-.10, .12, 0])) },
+  { id: 'st-heart', n: '하트 발자국', slot: 'step', v: 90, shape: 'heart', c: ['#f2718f', '#f7a3b8'] }, { id: 'st-note', n: '음표 발자국', slot: 'step', v: 90, shape: 'note', c: ['#5a8fd8', '#e98a4a', '#6bb26a'] }, { id: 'st-snow', n: '눈송이 발자국', slot: 'step', v: 110, shape: 'snow', c: ['#7db9e8', '#a4c8f0'] }, { id: 'st-rain', n: '무지개 발자국', slot: 'step', v: 160, shape: 'dot', c: ['#f08a8a', '#f6b26b', '#f7dc78', '#93cf8a', '#83b6ec', '#b496e0'] },
 ];
 export const SLOT = { hat: '모자', face: '안경', back: '등과 목', step: '발자국' };
 /** 감정 표현. v 0 = 처음부터 있음. mood 표정, clip 몸짓, icon 머리 위 그림(SVG), sec */
