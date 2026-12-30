@@ -69,11 +69,19 @@ let lost = 0, metAt = -1e9; function pulse() {
   if (TV()) { $('sndOn').hidden = soundOn(); const L = kids().map((s) => mark(s, present(s) ? 'on' : 'offline')).join(''), b = $('here'); if (b.dataset.v !== L) { b.dataset.v = L; b.innerHTML = L; } b.hidden = false; }
 }
 
+// ───────── 새 판 ─────────
+/** 모이는 화면에서 기다리는 동안 사이트에 새 판이 올라왔으면 저절로 새로 엶(1분에 한 번 살핌). 20초 안에 만졌거나 별명을 쓰는 중이면 미룸. 놀이 중에는 챕터가 바뀔 때 새 판이 됨 */
+const MARK = import.meta.url.match(/\/v\/(\w+)\//)?.[1] || Q.get('mark'); let looked = now(), touched = now(); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = now(); }, true);
+async function renew() {
+  const idle = () => !G.playing && !turning && !document.hidden && now() - touched > 20000 && (TV() || (kid() && $('who').hidden)); if (!MARK || !idle() || now() - looked < 60000) return; looked = now();
+  try { const v = (await (await fetch(location.pathname, { cache: 'no-store' })).text()).match(/src="v\/(\w+)\/js\/main\.js"/)?.[1]; if (!v || v === MARK || tab.get('nb-new') === v || !idle()) return; tab.set('nb-new', v); if (TV() && $('hOpen').hidden) tab.set('nb-back', '2'); turning = true; $('fade').classList.remove('off'); setTimeout(() => (window.__go = 1, location.reload()), 320); } catch { /* 인터넷이 끊긴 동안 */ }
+}
+
 // ───────── 모이는 곳 ─────────
 async function lobby(ch) {
   if (SOLO) { soloHome(ch); return; }
   let t = 0; const wave = (dt) => { t += dt; if (t > 5) { t = 0; ch.clip = ch.clip ? null : ['Dance_Loop']; if (ch.clip) t = 3; } }; G.every.push(wave); const leave = () => { const i = G.every.indexOf(wave); if (i >= 0) G.every.splice(i, 1); ch.clip = null; };
-  guide(null); const t0 = now(), b = setInterval(() => { if (G.playing) { clearInterval(b); return; } seeTv(); if (back() && !playing() && now() - t0 > 700 && (TV() || (!shutCamp() && !tvHere() && now() - t0 > 2500))) X.set('~on', Date.now()); }, 300);
+  guide(null); const t0 = now(), b = setInterval(() => { if (G.playing) { clearInterval(b); return; } seeTv(); renew(); if (back() && !playing() && now() - t0 > 700 && (TV() || (!shutCamp() && !tvHere() && now() - t0 > 2500))) X.set('~on', Date.now()); }, 300);
   if (TV()) tvLobby(leave); else { await login(); padLobby(leave); }
 }
 /** 다시 시작할 때 이어 쓸 것: 자리와 아이들의 글씨 */
