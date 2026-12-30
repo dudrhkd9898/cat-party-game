@@ -11,7 +11,7 @@ with sync_playwright() as p:
     for i,g in enumerate(P):
         g.wait_for_selector('#who .new',timeout=20000); 
         if i==0: g.screenshot(path=D+'/1_who.png')
-        g.click('#who .new'); g.fill('#who input',NICK[i]); 
+        g.wait_for_function("!document.querySelector('#who .new').disabled",timeout=30000); g.click('#who .new'); g.wait_for_timeout(250); (g.locator('.sure').count() and g.click('.sure button >> nth=0')); g.wait_for_selector('#who input'); g.fill('#who input',NICK[i]); 
         if i==0: g.screenshot(path=D+'/2_nick.png')
         g.click('#who .go'); g.wait_for_timeout(150)
         if i==0: g.click('.pkeys button:text-is("1")'); g.click('.pkeys button:text-is("2")'); g.screenshot(path=D+'/3_pin.png'); g.click('.pkeys button:text-is("3")'); g.click('.pkeys button:text-is("4")'); g.wait_for_timeout(420)
