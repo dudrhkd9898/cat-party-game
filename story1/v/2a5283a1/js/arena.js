@@ -1,0 +1,40 @@
+// 우당탕 놀이: 들판에 놓인 것을 제 고양이로 달려가 주움. 무엇을 주워야 하는지는 배운 것을 써서 저마다 정함(3, 5, 11챕터). 모든 기기가 같은 표(it.번호, tk.번호, st.자리)를 봄. 앞장이 새것을 놓음
+import { G, S, X, TV, my, live, kids, has, fact, put, until, each, hands, roam, dist, SHAPE, lead, sfx, goal, guide, stars, puff, wait, tween, E, prop, drop, gone, A, face, at, height, THREE, music, shake } from './tale.js';
+import { tagAt } from './desk.js';
+import { rec } from './kit.js';
+import { easeAll, isEasy } from './ease.js';
+import { el } from './talk.js';
+import { route } from './stage.js';
+import { progress } from './guide.js';
+export const __a = window.__a = { cur: null };
+/** TV 와 패드 위쪽에 보이는 판: 함께 모은 만큼 */
+function hud(o, st) { let h = document.getElementById('hud'); if (!h) { h = el('div'); h.id = 'hud'; document.body.append(h); } h.hidden = false; let sig = ''; const off = each(() => { const t = o.hud(st), k = JSON.stringify(t); if (k === sig) return; sig = k; h.replaceChildren(el('b', '', t.title), ...(t.n ? [Object.assign(el('div', 'dots'), { innerHTML: Array.from({ length: t.n }, (_, i) => `<i class="${i < t.v ? 'on' : ''}"></i>`).join('') })] : []), ...(t.sub ? [el('span', '', t.sub)] : [])); }); return () => { off(); h.hidden = true; }; }
+/**
+ * o = {id, q 문제 이름, title 할 일, say, box [x0, x1, y0, y1], n 한꺼번에 놓일 수, make(v) → 물건, label(v) → 물건 위의 글, deal(놓여 있는 값들, 상태) → 새로 놓을 값(앞장), first(s) 처음 상태, state 글,
+ *   take(s, v, st, api) 내 패드에서 주웠을 때: api.set(새 상태), api.say(글), api.note(목표, 한 것, 맞음), api.stun(초) → 'keep' 이면 물건을 그대로 둠,
+ *   over(s, st, 쉬운지) 머리 위에 보일 글, want(v, st) 봇이 골라야 할 것인지, done() → 모두 끝났는지, hud(상태) → {title, v, n, sub}, rain {every, make, r, hit(s, api)} 하늘에서 떨어지는 것, slow 살금살금이면 {check(t) → 지금 멈춰야 하는지, caught(s, api)}}
+ */
+export async function arena(o) {
+  const K = 'ar.' + o.id; if (has(K)) return until(K); const me = my(), T = new Map(), tags = {}, k_ = (n, i) => `${n}${o.id}.${i}`, st = (s) => fact(k_('st', s)) ?? o.first(s), ez = easeAll(o.q); A.ch.tag = null; roam(true); goal(o.title, o.say); let stun = 0, last = 0, nextId = 0, spawnT = 0, rainT = 3, tries = 0; const offH = hud(o, st);
+  const api = { set: (v) => put(k_('st', me), v), say: (t) => goal(t), note: (target, read, ok, sk) => { tries = ok ? 0 : tries + 1; rec(o.q, target, read, ok, Math.max(1, tries), { sk: sk || o.sk }); }, stun(sec = 1) { stun = G.t + sec; G.on = false; G.me.path = null; put(k_('hu', me), (fact(k_('hu', me)) || 0) + 1); }, get easy() { return isEasy(o.q); } };
+  const live_ = () => [...T.entries()].filter(([i]) => !has(k_('tk', i))), free = () => { for (let k = 0; k < 40; k++) { const x = o.box[0] + Math.random() * (o.box[1] - o.box[0]), y = o.box[2] + Math.random() * (o.box[3] - o.box[2]); if (G.W.free(x, y) < .28 || G.blocks.some((b) => !b.off && !b.seg && Math.hypot(x - b.x, y - b.y) < b.r + .3)) continue; if (live_().every(([, q]) => Math.hypot(q.x - x, q.y - y) > .85) && G.team.every((c) => !c || dist(c, x, y) > .7)) return [+x.toFixed(2), +y.toFixed(2)]; } return null; };
+  const add = (i, v) => { const q = o.make(v.v); prop(q, v.x, v.y, { s: q.userData.k || 1, r: i * 1.7 }); const it = { ...v, q, t: o.label ? tagAt(o.label(v.v), () => [v.x, v.y, height(v.x, v.y) + (q.userData.top || .55)], 'num') : null }; T.set(i, it); if (!G.rush) { const y1 = q.position.y; tween(.4, (u) => { q.position.y = y1 + 1.6 * (1 - E.bounce(u)); }).then(() => sfx('tap', { v: .15 })); } }, rains = [];
+  const off = each((dt) => {
+    // 새로 놓인 것, 누가 주운 것
+    for (const kx of X.keys(`${S.step}/${k_('it', '')}`)) { const i = +kx.slice(kx.lastIndexOf('.') + 1); nextId = Math.max(nextId, i + 1); if (!T.has(i) && !has(k_('tk', i))) add(i, X.get(kx)); }
+    for (const [i, it] of T) { const w = fact(k_('tk', i)); if (w && !it.gone) { it.gone = true; it.t?.off(); const m = G.team[w - 1], a = it.q.position.clone(), s0 = it.q.scale.x; if (m && !G.rush) { sfx('get', { v: .4 }); tween(.35, (u) => { it.q.position.lerpVectors(a, at(m.x, m.y, .7), u); it.q.scale.setScalar(s0 * (1 - .6 * u)); }).then(() => drop(it.q)); } else drop(it.q); } }
+    if (lead()) { spawnT -= dt; if (spawnT < 0) { spawnT = .4; if (live_().length < o.n) { const v = o.deal(live_().map(([, q]) => q.v), st), p = v != null && free(); if (p) put(k_('it', nextId++), { x: p[0], y: p[1], v }); } } if (o.rain) { rainT -= dt; if (rainT < 0) { rainT = o.rain.every * (.7 + Math.random() * .6); const A_ = live(), c = G.team[A_[Math.floor(Math.random() * A_.length)]], p = Math.random() < .6 && c ? [c.x + (Math.random() - .5) * .9, c.y + (Math.random() - .5) * .7] : free(); if (p) put(k_('rn', Math.floor(G.t * 10)), { x: +p[0].toFixed(2), y: +p[1].toFixed(2) }); } } }
+    if (o.rain) for (const kx of X.keys(`${S.step}/${k_('rn', '')}`)) { if (rains.includes(kx)) continue; rains.push(kx); if (!G.rush && X.age(kx) < 900) fall(X.get(kx)); }
+    // 머리 위의 글, 부딪혀 어지러운 것
+    for (const s of kids()) { const m = G.team[s]; if (!m) continue; const t = o.over(s, st(s), isEasy(o.q)); if (!tags[s]) { tags[s] = tagAt(t, () => [m.x, m.y, m.h + (TV() ? 1.05 : .98)], 'have s' + s); tags[s].v = t; tags[s].hu = fact(k_('hu', s)) || 0; } if (tags[s].v !== t) { tags[s].v = t; tags[s].d.textContent = t; tags[s].d.classList.remove('pop'); void tags[s].d.offsetWidth; tags[s].d.classList.add('pop'); } const h = fact(k_('hu', s)) || 0; if (h > tags[s].hu) { tags[s].hu = h; if (!G.rush) { m.feel('fluster', 1.4, true); m.d.hit?.({ k: .5 }); sfx('hit-soft', { v: .7 }); puff(m.x, m.y, .3, 6, 1); tween(.9, (u) => { m.tilt = Math.sin(u * 22) * .25 * (1 - u); }).then(() => { m.tilt = 0; }); } } }
+    // 내 고양이
+    const m = G.me; if (!m || me < 0 || !live().includes(me)) return; if (stun) { if (G.t < stun) return; stun = 0; G.on = !!G.roam; } if (o.slow && m.sp > .5 && o.slow.check(G.t)) { o.slow.caught(me, api); return; } if (!G.on || G.t - last < .3) return;
+    for (const [i, it] of live_()) if (dist(m, it.x, it.y) < .45 && !it.skip) { last = G.t; const r = o.take(me, it.v, st(me), api); if (r === 'keep') { it.skip = true; wait(1.2).then(() => { it.skip = false; }); continue; } put(k_('tk', i), me + 1); progress(); break; }
+  });
+  async function fall(p) { const q = o.rain.make(), ring = new THREE.Mesh(new THREE.CircleGeometry(o.rain.r, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3b2a44', transparent: true, opacity: .0, depthWrite: false })); ring.position.copy(at(p.x, p.y, height(p.x, p.y) + .02)); G.scene.add(ring, q); await tween(1.25, (u) => { ring.material.opacity = .15 + .3 * u; ring.scale.setScalar(.5 + .5 * u); q.position.copy(at(p.x, p.y, height(p.x, p.y) + .15 + 4.2 * (1 - u * u))); q.rotation.x += .06; }); drop(ring); drop(q); o.rain.land?.(p); shake(.4); const m = G.me; if (m && G.on && dist(m, p.x, p.y) < o.rain.r + .12) { o.rain.hit(me, api); api.stun(.9); } }
+  if (me >= 0) guide({ id: o.title, at: () => null, say: o.say }); const old = G.onBump; G.onBump = (s) => { if (G.t > stun + 1.2 && G.on) o.bump?.(me, st(me), api, s); };
+  __a.cur = { auto(wrong) { const m = G.me; if (!m || !G.on || m.path?.length) return; if (o.slow?.check(G.t + .3)) return; const s = st(me), L = live_().map(([, q]) => q), W = L.filter((q) => o.want(q.v, s)); const P = wrong ? L.filter((q) => !W.includes(q)) : W; if (!P.length) return; const b = P.reduce((a, c) => (dist(m, a.x, a.y) < dist(m, c.x, c.y) ? a : c)); m.path = route(m, b.x, b.y); m.path.push([b.x, b.y]); } };
+  await until(K, () => live().length && o.done((s) => st(s))); off(); offH(); ez(); G.onBump = old; __a.cur = null; for (const s in tags) tags[s].off(); for (const [, it] of T) { it.t?.off(); if (it.q.parent) gone(it.q); } guide(null); goal(null); roam(false); hands(false); sfx('fanfare', { v: .6 });
+}
+/** 숫자 물건: 생선 몇 마리(작은 더미) */
+export const fishPile = (n) => { const g = new THREE.Group(); for (let i = 0; i < n; i++) { const o = G.W.mesh('Fish' + i % 3), r = i ? .10 + .05 * Math.floor(i / 5) : 0, a = i * 2.4; o.position.set(Math.cos(a) * r, .05 + Math.floor(i / 4) * .06, Math.sin(a) * r); o.rotation.y = a; o.scale.setScalar(1.05); g.add(o); } g.userData.k = 1.15; g.userData.top = .62; return g; };
