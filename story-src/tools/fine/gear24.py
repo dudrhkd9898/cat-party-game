@@ -121,7 +121,7 @@ def Tr12():      # 별 보석
     for s,z in ((.001,.056),(.35,.040),(.62,.026),(.86,.013),(1.,.0),(.86,-.013),(.45,-.034),(.001,-.050)): rows.append(np.stack([R*s*np.sin(a),R*s*np.cos(a),np.full(len(a),z)],-1))
     P=np.array(rows); 
     def pt(c): b=np.arctan2(c.P[...,0],c.P[...,1]); f=np.floor((b/(2*pi)*n*2)%(n*2)); return .56+.22*((f%2)==0)+.10*np.sin(f*1.7)+.10*np.clip(c.N[...,1],-1,1)+.12*np.exp(-(np.hypot(c.P[...,0]+.02,c.P[...,1]-.03)/.03)**2)
-    I.add(Part(P,tone('#8fd8ff',.60,.9),'metal',(0,1),out=P*np.array([.3,.3,6.]),paint=pt,den=1.2).at(T(0,.136,0,rx=-6))); I.add(lathe([(0,.0),(.050,.0),(.056,.008),(.040,.018),(.020,.022),(0,.022)],nr=24,col=AU,kind='metal',paint=gold)); return I
+    I.add(Part(P,tone('#8fd8ff',.60,.9),'metal',(0,1),out=P*np.array([.3,.3,6.]),paint=pt,den=1.2).at(T(0,.156,0,rx=-6))); I.add(lathe([(0,.0),(.050,.0),(.056,.008),(.042,.020),(.022,.028),(.017,.052),(.024,.066),(0,.070)],nr=24,col=AU,kind='metal',paint=gold)); return I
 ISLE=[Anchor,BarrelT,BoatU,FlagR,FlagB]+[lambda i=i:Peg(i) for i in range(5)]+[RockT,ShellT,MapS,HoleD,ChestB,ChestL]; TREAS=[Tr1,Tr2,Tr3,Tr4,Tr5,Tr6,Tr7,Tr8,Tr9,Tr10,Tr11,Tr12]
 def Crab_(): I=G14.Crab(); I.name='CrabT'; return I
 if __name__=='__main__':

@@ -24,21 +24,21 @@ const $ = (i) => document.getElementById(i), [CX, CY] = LANDC.B, R = (n) => Math
 const MARKS = [
   { id: 'boat', n: '뒤집힌 배', m: 'BoatU', x: .30, y: .96, rx: .70, ry: .32, r: .05, b: [[-.36, 0, .27], [0, 0, .30], [.36, 0, .24]], say: '바다에 떠다니던 것이에요. 지금은 뒤집혀 있어요.' },
   { id: 'palm', n: '야자나무', m: 'Palm', x: 1.66, y: .70, rx: .14, ry: .14, r: .6, s: .86, b: [[0, 0, .15]], say: '키가 아주 크고, 잎이 넓고 길어요.' },
-  { id: 'rock', n: '커다란 바위', m: 'RockT', x: -1.36, y: -.34, rx: .42, ry: .34, r: 0, b: [[0, 0, .39]], say: '아주 크고 단단해요. 위에 앉아서 쉴 수 있어요.' },
+  { id: 'rock', n: '커다란 바위', m: 'RockT', x: -1.42, y: -.64, rx: .42, ry: .34, r: 0, b: [[0, 0, .39]], say: '아주 크고 단단해요. 위에 앉아서 쉴 수 있어요.' },
   { id: 'red', n: '빨간 깃발', m: 'FlagR', x: -.62, y: .24, rx: .10, ry: .10, r: 0, b: [[0, 0, .09]], say: '바람이 불면 펄럭여요. 딸기와 색깔이 같아요.' },
   { id: 'anchor', n: '닻', m: 'Anchor', x: .16, y: -.10, rx: .26, ry: .16, r: .1, b: [[0, 0, .22]], say: '배를 멈출 때 바다에 던져요. 쇠로 만들어서 무거워요.' },
   { id: 'blue', n: '파란 깃발', m: 'FlagB', x: .94, y: .16, rx: .10, ry: .10, r: 0, b: [[0, 0, .09]], say: '바람이 불면 펄럭여요. 맑은 하늘과 색깔이 같아요.' },
   { id: 'barrel', n: '나무통', m: 'BarrelT', x: 1.62, y: -.36, rx: .19, ry: .19, r: .4, b: [[0, 0, .20]], say: '나무로 만든 둥근 것이에요. 안에 물건을 담아요.' },
   { id: 'shell', n: '조개껍데기', m: 'ShellT', x: .74, y: -.58, rx: .20, ry: .13, r: -.1, b: [[0, 0, .18]], say: '바닷가에서 볼 수 있어요. 부채처럼 생겼어요.' },
-], MAPS = [-1.70, .60], PEGY = -1.10, PEGX = [-1.04, -.52, 0, .52, 1.04], PEGH = [.34, .52, .24, .66, .43], ORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'], DIR = { 앞: [0, -1], 뒤: [0, 1], 왼쪽: [-1, 0], 오른쪽: [1, 0] };
+], MAPS = [-1.62, .64], PEGY = -1.10, PEGX = [-1.04, -.52, 0, .52, 1.04], PEGH = [.34, .52, .24, .66, .43], ORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'], DIR = { 앞: [0, -1], 뒤: [0, 1], 왼쪽: [-1, 0], 오른쪽: [1, 0] };
 const SETS = [[47, 74, 50, 38, 83], [62, 26, 59, 95, 70], [35, 53, 41, 90, 18], [81, 19, 60, 44, 78], [56, 65, 23, 99, 40], [72, 27, 88, 31, 64]], nums = () => SETS[(X.ep || 0) % SETS.length];
 const inside = (x, y, m = 0) => (Math.abs(x) / (2.2 - m)) ** 2.7 + (Math.abs(y) / (1.55 - m)) ** 2.7 < 1, W = (x, y) => [CX + x, CY + y];
 furnish('dig', (q) => {
   for (const L of MARKS) { q.set(fineMesh(L.m), L.x, L.y, { r: L.r, s: L.s || 1 }); for (const [x, y, r] of L.b) q.block(L.x + x, L.y + y, r); }
   q.set(fineMesh('MapS'), ...MAPS, { r: .16 }); q.block(...MAPS, .10, { seg: [MAPS[0] - .32, MAPS[1] + .05, MAPS[0] + .32, MAPS[1] - .05] });
   const plate = [], N = nums(); PEGX.forEach((x, i) => { const g = new THREE.Group(), c = document.createElement('canvas'), m = new THREE.Mesh(new THREE.PlaneGeometry(.196, .147), null); c.width = 256; c.height = 192; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; m.material = new THREE.MeshLambertMaterial({ map: t, transparent: true }); m.position.set(0, PEGH[i] - .097, .0685); g.add(fineMesh('Peg' + i), m); q.set(g, x, PEGY); q.block(x, PEGY, .07); const f = () => { const k = c.getContext('2d'); k.clearRect(0, 0, 256, 192); k.fillStyle = '#4a2a18'; k.font = '150px Jua, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(N[i], 128, 106); t.needsUpdate = true; }; plate.push(f); f(); document.fonts?.load('40px Jua', '0').then(f).catch(() => {}); });
-  for (const [n, x, y, s, r] of [['Fern2', 1.86, 1.02, .55, 0], ['Fern2', -1.92, -.62, .5, 1], ['Rock3', 1.30, .98, .5, 2], ['Rock4', -.98, .92, 1, 0], ['Rock4', 1.94, -.02, 1.1, 1]]) q.set(fineMesh(n), x, y, { s, r });
-  const top = signOf('보물찾기 1등을\n기다려요', 1.0); q.set(top, -1.94, -.02, { r: .1 }); q.block(-1.94, -.02, .07); let t = 0; each((dt) => { t -= dt; if (t > 0) return; t = 1; const r = topRec('dig'); top.userData.say(r ? `보물찾기 1등\n${V.kids[r.k]?.nick} ${r.v}개` : '보물찾기 1등을\n기다려요'); }); watchAll();
+  for (const [n, x, y, s, r] of [['Fern2', 1.86, 1.02, .55, 0], ['Fern2', 1.72, -.98, .5, 1], ['Rock3', 1.30, .98, .5, 2], ['Rock4', -.98, .92, 1, 0], ['Rock4', 1.94, -.02, 1.1, 1]]) q.set(fineMesh(n), x, y, { s, r });
+  const top = signOf('보물찾기 1등을\n기다려요', 1.0); q.set(top, -2.04, -.08, { r: .12 }); q.block(-2.04, -.08, .07); let t = 0; each((dt) => { t -= dt; if (t > 0) return; t = 1; const r = topRec('dig'); top.userData.say(r ? `보물찾기 1등\n${V.kids[r.k]?.nick} ${r.v}개` : '보물찾기 1등을\n기다려요'); }); watchAll();
 });
 /** 서서 시작하는 자리(지도 앞). 안 열렸으면 먼 곳 */
 export const spot = () => (isOpen('dig') ? W(MAPS[0] + .04, MAPS[1] - .36) : [99, 99]);
@@ -74,9 +74,11 @@ function paw(c, sec) { let t = 0; return new Promise((ok) => { const off = each(
 function hole(x, y) { const g = fineMesh('HoleD'); g.position.copy(at(x, y, height(x, y) + .002)); g.rotation.y = Math.random() * 6; g.scale.setScalar(.01); G.scene.add(g); const q = { g, x, y }; holes.push(q); if (holes.length > 9) gone(holes[0]); return q; }
 const gone = (q) => { const i = holes.indexOf(q); if (i < 0) return; holes.splice(i, 1); tween(.8, (u) => q.g.scale.setScalar(Math.max(.001, (1 - u) * .86))).then(() => G.scene.remove(q.g)); };
 async function show(s, v) {
-  const c = G.team[s], x = v.x, y = v.y, mine = s === my(); if (!c) return; if (c !== G.me) c.want = null; const q = hole(x, y); const p = paw(c, 1.35); for (let i = 0; i < 7; i++) { sfx(i % 2 ? 'flop' : 'land', { v: mine || TV() ? .34 : .16, r: 1.25 + Math.random() * .3 }); puff(x + (Math.random() - .5) * .16, y, height(x, y) + .06, 3, .5, '#f0d3a0'); tween(.16, (u) => q.g.scale.setScalar((i + u) / 7 * .86 + .01)); await wait(.18); } await p;
+  const c = G.team[s], x = v.x, y = v.y, mine = s === my(); if (!c) return; if (c !== G.me) c.want = null; const q = hole(x, y); const p = paw(c, 1.35); for (let i = 0; i < 7; i++) { sfx(i % 2 ? 'flop' : 'land', { v: mine || TV() ? .34 : .16, r: 1.25 + Math.random() * .3 }); puff(x + (Math.random() - .5) * .16, y, height(x, y) + .06, 3, .5, '#f0d3a0'); tween(.16, (u) => q.g.scale.setScalar((i + u) / 7 * .86 + .01)); await wait(.18); } await p; if (mine && v.id) aside(c, x, y);
   if (v.id) await chest(x, y, v.id, mine); else if (v.crab) await crab(x, y); setTimeout(() => gone(q), 9000);
 }
+/** 보물 상자에 끼이지 않게 옆으로 비켜서서 바라봄 */
+function aside(c, x, y) { const S_ = [-1, 1].map((d) => [x + d * .50, y + .03]).filter(([a, b]) => free(a - CX, b - CY)), [a, b] = S_.sort((p, q) => Math.hypot(p[0] - c.x, p[1] - c.y) - Math.hypot(q[0] - c.x, q[1] - c.y))[0] || [x, y + .46], x0 = c.x, y0 = c.y; sfx('jump', { v: .4 }); tween(.34, (u) => { c.x = x0 + (a - x0) * u; c.y = y0 + (b - y0) * u; c.lift = Math.sin(u * Math.PI) * .16; }).then(() => { c.lift = 0; c.want = a < x ? .7 : a > x ? -.7 : 0; }); }
 /** 보물 상자가 올라와 열리고, 보물이 떠오름 */
 async function chest(x, y, id, mine) {
   const T = TREASURE.find((q) => q.id === id), g = new THREE.Group(), lid = new THREE.Group(), L = fineMesh('ChestL'), J = fineMesh(T.m), h = height(x, y); L.position.set(0, 0, 0); lid.add(L); lid.position.set(0, .150, -.100); g.add(fineMesh('ChestB'), lid); g.position.copy(at(x, y, h - .30)); g.scale.setScalar(1.05); G.scene.add(g); sfx('appear-up', { v: .6, r: .9 }); puff(x, y, h + .1, 9, 1, '#f0d3a0');
@@ -103,7 +105,7 @@ export async function dig() {
         const act = await new Promise((ok) => { const kd = (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); end(1); } }, off = each(() => { const [x, y] = xy(); if (y > 1.75 || !inside(x, y, -.35)) end(0); }), end = (v) => { off(); removeEventListener('keydown', kd); scoop.onclick = quit.onclick = null; ok(v); }; scoop.onclick = () => end(1); quit.onclick = () => { sfx('tap'); end(0); }; addEventListener('keydown', kd); if (talkState.quick) setTimeout(() => { [m.x, m.y] = W(...c.at); m.px = m.x; m.py = m.y; end(1); }, 260); });
         if (!act) { out = true; break; } const [x, y] = front(), [mx, my_] = xy(), good = c.ok(x, y) || c.ok(mx, my_), T = good ? treasure(i) : null; tries++; G.on = false; m.path = null; m.want = null; D.classList.add('busy'); shot({ x: CX + x, y: CY + y + .02, h: .34, w: innerHeight > innerWidth ? 2.3 : 3.4, pit: 30 }, { speed: 3.4 }); const v = { n: ++n, x: +(CX + x).toFixed(2), y: +(CY + y).toFixed(2), ...(T ? { id: T.id } : { crab: tries === 1 || R(3) === 0 }) }; put('dg.' + s, v); const p = show(s, v);
         note({ kind: '보물찾기', q: '보물찾기', target: plain(c.t), read: where(x, y), ok: good, tries, sk: c.sk });
-        if (good) { found = true; await wait(2.2); const fresh = !V.own[k]?.[T.id]; add('own', { k, w: T.id }); put('dgn', { n: R(1e9), s, id: T.id }); add('rec', { k, g: 'dig', v: (V.rec[k]?.dig?.best?.v || 0) + 1 }); m.feel('joy', 3, true); sfx(T.r > 2 ? 'fanfare' : 'win', { v: .7 }); shout(`${T.n}!`, fresh ? '새로운 보물이에요!' : T.t, 2.4, T.r > 1 ? 'gold' : ''); await p; got.push(T); bagUp(); sfx('get'); }
+        if (good) { found = true; await wait(2.2); const fresh = !V.own[k]?.[T.id]; add('own', { k, w: T.id }); put('dgn', { n: R(1e9), s, id: T.id }); add('rec', { k, g: 'dig', v: (V.rec[k]?.dig?.best?.v || 0) + 1 }); m.feel('joy', 3, true); sfx(T.r > 2 ? 'fanfare' : 'win', { v: .7 }); shout(`${T.n}!`, fresh ? '새로운 보물이에요!' : T.t, 2.4, 'low' + (T.r > 1 ? ' gold' : '')); await p; got.push(T); bagUp(); sfx('get'); }
         else { c.miss++; await p; m.feel('sad', 1.6, true); const w = where(x, y); if (c.miss >= 2) paper.classList.add('hint'); await shout('여기가 아니에요', `여기는 ${w}${/뒤$/.test(w) ? '예요' : '이에요'}`, 2.3); if (c.miss === 3) { goal('별이 반짝이는 곳을 봐요'); setTimeout(() => goal(null), 3600); } }
         D.classList.remove('busy'); if (!found) { shot('follow'); G.on = true; }
       }

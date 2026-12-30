@@ -17,7 +17,7 @@ import { puff, stars } from './mill.js';
 import { fineMesh, addFine } from './tent.js';
 import { news, pic } from './news.js';
 /** 열리는 차례. land = 새로 솟는 섬(없으면 있던 곳에 물건이 옴) */
-export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }, { id: 'mallow', n: '마시멜로 굽기' }, /* { id: 'dig', n: '보물찾기', land: 'B' } */], EACH = 3;
+export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }, { id: 'mallow', n: '마시멜로 굽기' }, { id: 'dig', n: '보물찾기', land: 'B' }], EACH = 3;
 const SEA = -.62, LANDS = {
   A: { c: [-4.15, -7.45], half: [2.2, 2.45], p: 5, a: [-4.15, -3.62], b: [-4.15, -5.18], ch: 'x', buoy: [-4.15, -4.95], look: [-3.7, -6.25, 11.4], sg: [-3.40, -3.44] },
   B: { c: [1.35, -7.35], half: [2.2, 1.55], p: 2.7, a: [-.55, -3.68], b: [.12, -6.12], ch: 'y', buoy: [-.2, -5.2], look: [.6, -5.9, 10.5], sg: [-1.24, -3.46] },
