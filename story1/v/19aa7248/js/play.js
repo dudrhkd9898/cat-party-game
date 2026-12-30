@@ -16,6 +16,8 @@ import { THING } from './mill.js';
 import { FLOWER, flowerMesh } from './goods.js';
 import { POND, RIM, REC, fish as angle, rods, gots, record, look as seeRec, kingPanel } from './angler.js';
 import { closet, album, coin, refund } from './room.js';
+import { live as isles } from './isles.js';
+import { bowl, bowlNews, spot as laneAt } from './bowl.js';
 import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { cast } from './net.js';
@@ -32,7 +34,7 @@ function skill(L) { const R = study(kid()).S.filter((s) => s.lv < 2 && s.L.lengt
 const mark_ = (o) => [o.title, o.text, o.eq, o.w, o.line, o.items, o.h, o.m, o.it?.text].map((v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))).join('|');
 function newItem(sk) { const K = 'nb-seen-' + kid(); let L = []; try { L = JSON.parse(localStorage.getItem(K)) || []; } catch { /* 처음 */ } let best = null, at = 1e9; for (let i = 0; i < 24 && at >= 0; i++) { const it = item(sk, Math.floor(Math.random() * 1e6) + 1), n = L.lastIndexOf(mark_(it)); if (n < at) { at = n; best = it; } } L.push(mark_(best)); try { localStorage.setItem(K, JSON.stringify(L.slice(-80))); } catch { /* 저장을 못 쓰는 곳 */ } return best; }
 /** 문제 하나. 다 풀면 참(도중에 쉬운 문제로 바꾸었으면 'easy'). force = 아이의 단계 대신 쓸 단계 */
-async function quiz(sk, q, force = null) { const it = newItem(sk), h = new AbortController(), id = 'pl' + my() + '.' + ++count; if (window.__play) __play.it = it; const v = await eased(id, h.signal, (easy, halt) => solve(it, easy, halt, q), sk, force); G.me?.feel('joy', 1.6, true); return v == null ? false : has(`ez.${id}.${my()}`) ? 'easy' : true; }
+async function quiz(sk, q, force = null, given = null) { const it = given || newItem(sk), h = new AbortController(), id = 'pl' + my() + '.' + ++count; if (window.__play) __play.it = it; const v = await eased(id, h.signal, (easy, halt) => solve(it, easy, halt, q), sk, force); G.me?.feel('joy', 1.6, true); return v == null ? false : has(`ez.${id}.${my()}`) ? 'easy' : true; }
 const pickR = (L, r) => { const w = [[0], [.88, .12, 0], [.42, .52, .06], [0, .60, .40]][r]; let k = Math.random(), t = 0; for (const [i, p] of w.entries()) { k -= p; if (k < 0) { t = i + 1; break; } } const own = V.own[kid()] || {}, C = L.filter((q) => q.r === (t || 1)), N = C.filter((q) => !own[q.id]); return N.length && Math.random() < .72 ? N[Math.floor(Math.random() * N.length)] : C[Math.floor(Math.random() * C.length)]; };
 /** 받은 것을 크게 보여 줌 */
 const prize = (q, fresh, verb) => new Promise((ok) => { const m = $('prize'), c = el('div', 'card'), i = new Image(), b = el('button', 'go', '좋아요!'); i.src = `img/g-${q.id}.webp`; i.alt = ''; c.append(el('p', 'new', fresh ? '처음 만났어요!' : `${'★'.repeat(q.r)}`), i, el('h2', '', q.n), el('p', '', q.t || verb)); if (fresh) c.append(coin('+2')); c.append(b); c.classList.add('r' + q.r); m.replaceChildren(c); m.hidden = false; sfx(q.r > 2 ? 'crown' : 'get'); sfx('fanfare', { v: q.r > 1 ? .8 : .5 }); const end = () => { m.hidden = true; ok(); }; b.onclick = end; if (talkState.quick) setTimeout(end, 300); });
@@ -82,7 +84,7 @@ function strings() {
   const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.036, 12, 9), new THREE.MeshBasicMaterial({ fog: false }), L.length), o = new THREE.Object3D(), c = new THREE.Color(); L.forEach(([v, h], i) => { o.position.copy(v); o.position.y -= .045; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(h)); }); G.scene.add(im);
 }
 const mine = () => my(), tents = () => kids().filter((s) => s !== mine()).map((s) => ['똑똑 두드리기', () => doorOf(s), .62, () => knock(s, tip)]);
-const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, warm], ['이야기 하러 가기', () => BOARD, 1.0, sail], ['기록 보기', () => [REC[0], REC[1] - .50], .55, seeRec]];
+const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, warm], ['이야기 하러 가기', () => BOARD, 1.0, sail], ['기록 보기', () => [REC[0], REC[1] - .50], .55, seeRec], ['볼링 하기', laneAt, .52, () => bowl((it, q) => quiz(it.sk, q, null, it))]];
 /** 모닥불 둘레에서 가장 가까운 앉을 자리 */
 const ringAt = (m) => { if (!m) return FIRE; const d = Math.hypot(m.x - FIRE[0], m.y - FIRE[1]) || 1, r = Math.min(d, 1.02); return [FIRE[0] + (m.x - FIRE[0]) / d * r, FIRE[1] + (m.y - FIRE[1]) / d * r]; };
 /** 연못가에서 가장 가까운 물가 */
@@ -103,15 +105,15 @@ export default tale({
   },
   state(i, p) { P = p; },
   scenes: [['play', '캠핑장', [0, -1.7], async () => {
-    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(mesh); gots(bloom); kingPanel(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
+    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(mesh); gots(bloom); kingPanel(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0, take = () => false; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
-      let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
+      take = (f) => { if (busy || !G.on || G.deco || inn) return false; go_(f); return true; }; let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
       each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [q.g.lie ? '눕기' : '앉기', () => rest(q)]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
       window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); } { const n = refund(); if (n) { sfx('get'); goal(`상점 값이 내려서 코인 ${n}개를 돌려받았어요!`); await wait(4.5); if (!busy) goal(null); } }
     }
-    await until('quit', () => has('stop')); offV(); stopT(); roam(false);
+    isles((f) => take(f)); bowlNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);
   }]],
 });
 const tab_ = () => { try { if (localStorage.getItem('nb-play-hi') || talkState.quick) return true; localStorage.setItem('nb-play-hi', '1'); } catch { return true; } return false; };

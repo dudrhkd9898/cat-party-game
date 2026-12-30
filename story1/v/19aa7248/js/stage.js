@@ -58,10 +58,12 @@ export function screen(x, y, h) { const p = at(x, y, h).project(cam); return [(p
 /** 부두처럼 바다 위에 놓인 길: {a, b, w 반너비, h 높이, pad 양 끝이 땅에 닿은 다리면 땅 쪽으로 더 걸어 나갈 길이(높이는 그대로 땅)}. pad 가 없으면 b 쪽은 바다 */
 export const decks = [];
 const deckAt = (x, y) => { for (const d of decks) { const vx = d.b[0] - d.a[0], vy = d.b[1] - d.a[1], L = Math.hypot(vx, vy), u = ((x - d.a[0]) * vx + (y - d.a[1]) * vy) / L, s = Math.abs((x - d.a[0]) * -vy + (y - d.a[1]) * vx) / L, e = d.pad || 0; if (u > -.05 - e && u < L + .05 + e && s < d.w + .05) return { d, on: u > -.05 && u < L + .05, f: Math.min(u + .3 + e, e ? L - u + .3 + e : L - u, d.w - s) }; } return null; };
+/** 바다에서 솟아오른 작은 섬 {x, y 가운데, hx, hy 반너비, p 모서리(클수록 네모), h 높이, on} */
+export const isles = []; const isleAt = (x, y) => { let b = null; for (const q of isles) { if (!q.on) continue; const f = (1 - Math.pow(Math.pow(Math.abs(x - q.x) / q.hx, q.p) + Math.pow(Math.abs(y - q.y) / q.hy, q.p), 1 / q.p)) * Math.min(q.hx, q.hy); if (f > -.3 && (!b || f > b.f)) b = { q, f }; } return b; };
 /** 텐트 안처럼 섬과 떨어져 있는 네모난 방 {x, y 가운데, w, d} */
 export const halls = []; const hallAt = (x, y) => (x < 30 ? null : halls.find((h) => Math.abs(x - h.x) < h.w / 2 + 1.5 && Math.abs(y - h.y) < h.d / 2 + 1.5));
-export const room = (x, y) => { if (x > 30) { const h = hallAt(x, y); return h ? Math.min(h.w / 2 - Math.abs(x - h.x), h.d / 2 - Math.abs(y - h.y)) + .05 : 1; } const f = W.free(x, y), d = deckAt(x, y); return d ? Math.max(f, d.f) : f; };
-export const height = (x, y) => { if (x > 30) return 0; const d = deckAt(x, y), g = W.hAt(x, y); return d?.on ? Math.max(g, d.d.h) : g; };
+export const room = (x, y) => { if (x > 30) { const h = hallAt(x, y); return h ? Math.min(h.w / 2 - Math.abs(x - h.x), h.d / 2 - Math.abs(y - h.y)) + .05 : 1; } const f = W.free(x, y), d = deckAt(x, y), i = isles.length ? isleAt(x, y) : null, v = d ? Math.max(f, d.f) : f; return i ? Math.max(v, i.f - .14) : v; };
+export const height = (x, y) => { if (x > 30) return 0; const d = deckAt(x, y), i = isles.length ? isleAt(x, y) : null, g = i && i.f > 0 ? Math.max(W.hAt(x, y), i.q.h) : W.hAt(x, y); return d?.on ? Math.max(g, d.d.h) : g; };
 /** 움직인 뒤 막힌 곳에서 밀어냄 */
 function slide(m) {
   const r = m.r; for (let n = 0; n < 3; n++) { const f = room(m.x, m.y); if (f < r) { const e = .06, gx = room(m.x + e, m.y) - room(m.x - e, m.y), gy = room(m.x, m.y + e) - room(m.x, m.y - e), L = Math.hypot(gx, gy) || 1; m.x += gx / L * (r - f); m.y += gy / L * (r - f); } else break; }
@@ -70,9 +72,9 @@ function slide(m) {
 G.slide = slide;
 const open = (x, y, r) => { if (room(x, y) < r) return false; for (const b of G.blocks) { if (b.off) continue; let d; if (b.seg) { const [x0, y0, x1, y1] = b.seg, vx = x1 - x0, vy = y1 - y0, u = clamp(((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy), 0, 1); d = Math.hypot(x - x0 - vx * u, y - y0 - vy * u); } else d = Math.hypot(x - b.x, y - b.y); if (d < b.r + r) return false; } return true; };
 /** 누른 곳까지의 길(칸 0.2m). 갈 수 없는 곳이면 가장 가까운 곳까지 */
-const Q0 = .2, NX = 80, NY = 52;
+const Q0 = .2; let NX = 80, NY = 52, RX = -7, RY = -5; /** 길을 찾는 범위(섬이 넓어지면 늘림): 왼쪽 아래 x, y 와 칸 수 */ export const mapSize = (x, y, w, h) => { RX = x; RY = y; NX = Math.round(w / Q0); NY = Math.round(h / Q0); };
 export function route(m, tx, ty) {
-  const H0 = hallAt(m.x, m.y), X0 = H0 ? H0.x - 8 : -7, Y0 = H0 ? H0.y - 5 : -5, id = (i, j) => j * NX + i, ci = (x) => clamp(Math.round((x - X0) / Q0), 0, NX - 1), cj = (y) => clamp(Math.round((y - Y0) / Q0), 0, NY - 1), s = id(ci(m.x), cj(m.y)), g = [ci(tx), cj(ty)], from = new Int32Array(NX * NY).fill(-1), cost = new Float32Array(NX * NY).fill(1e9), heap = [[0, s]]; cost[s] = 0; from[s] = s; let best = s, bd = 1e9, ok = {};
+  const H0 = hallAt(m.x, m.y), X0 = H0 ? H0.x - 8 : RX, Y0 = H0 ? H0.y - 5 : RY, id = (i, j) => j * NX + i, ci = (x) => clamp(Math.round((x - X0) / Q0), 0, NX - 1), cj = (y) => clamp(Math.round((y - Y0) / Q0), 0, NY - 1), s = id(ci(m.x), cj(m.y)), g = [ci(tx), cj(ty)], from = new Int32Array(NX * NY).fill(-1), cost = new Float32Array(NX * NY).fill(1e9), heap = [[0, s]]; cost[s] = 0; from[s] = s; let best = s, bd = 1e9, ok = {};
   const free = (n) => (ok[n] ??= open(X0 + n % NX * Q0, Y0 + Math.floor(n / NX) * Q0, m.r * .95)), H = (n) => Math.hypot(n % NX - g[0], Math.floor(n / NX) - g[1]);
   while (heap.length) { let a = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[a][0]) a = i; const [, n] = heap.splice(a, 1)[0], h = H(n); if (h < bd) { bd = h; best = n; if (h < .5) break; } const i = n % NX, j = Math.floor(n / NX); for (const [di, dj, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [-1, 1, 1.41], [1, -1, 1.41], [-1, -1, 1.41]]) { const x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= NX || y >= NY) continue; const p = id(x, y); if (!free(p)) continue; const v = cost[n] + c; if (v < cost[p]) { cost[p] = v; from[p] = n; heap.push([v + H(p), p]); } } if (heap.length > 900) break; }
   const P = []; for (let n = best; from[n] !== n; n = from[n]) P.unshift([X0 + n % NX * Q0, Y0 + Math.floor(n / NX) * Q0]); if (bd < .75 && open(tx, ty, m.r * .9)) P.push([tx, ty]);
