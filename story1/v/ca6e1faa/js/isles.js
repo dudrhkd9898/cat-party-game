@@ -17,7 +17,7 @@ import { puff, stars } from './mill.js';
 import { fineMesh } from './tent.js';
 import { news, pic } from './news.js';
 /** 열리는 차례. land = 새로 솟는 섬(없으면 있던 곳에 물건이 옴) */
-export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }], EACH = 3;
+export const PLAN = [{ id: 'bowl', n: '솔방울 볼링', land: 'A' }, /* { id: 'mallow', n: '마시멜로 굽기' } */], EACH = 3;
 const SEA = -.62, LANDS = {
   A: { c: [-4.15, -7.45], half: [2.2, 2.45], p: 5, a: [-4.15, -3.62], b: [-4.15, -5.18], ch: 'x', buoy: [-4.15, -4.95], look: [-3.7, -6.25, 11.4], sg: [-3.40, -3.44] },
   B: { c: [1.35, -7.35], half: [2.2, 1.55], p: 2.7, a: [-.55, -3.68], b: [.12, -6.12], ch: 'y', buoy: [-.2, -5.2], look: [.6, -5.9, 10.5], sg: [-1.24, -3.46] },
@@ -79,7 +79,12 @@ async function rise(n, see) {
   plant(q); show(q.sign, 1); puff(...q.signAt, .1, 8, 1); for (const b of q.blocks) b.off = false; finish(q); q.sign.scale.setScalar(1); sfx('fanfare', { v: .8 }); sfx('crown', { v: .7 }); goal(null); news(['새 놀이가 열렸어요!', P.n], 6); for (const c of G.team) c?.feel('joy', 3, true); await wait(see ? 2.6 : .1);
 }
 // ───────── 다음 섬 알림 ─────────
-let float = null; function buoy() { const n = opened() + 1, P = PLAN[n - 1], L = P && LANDS[P.land]; if (!L || up.has(n)) { if (float) { G.scene.remove(float); float = null; } return; } if (!float || float.userData.n !== n) { if (float) G.scene.remove(float); const g = new THREE.Group(), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = 236; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(.66, .304), new THREE.MeshLambertMaterial({ map: t, transparent: true })); g.add(fineMesh('FloatS')); m.position.set(0, .505, .0445); g.add(m); let old = ''; g.userData = { n, say: (s) => { if (s === old) return; old = s; const f = () => { write(x, s, 512, 236); t.needsUpdate = true; }; f(); document.fonts?.load('40px Jua', '냥').then(f).catch(() => {}); } }; g.position.copy(at(...L.buoy, SEA)); G.scene.add(g); float = g; reach(); } float.userData.say(due() >= n ? '곧 새 섬이\n올라와요!' : `새 섬까지\n이야기 ${left()}개!`); }
+let float = null, post = null; const POST = [1.42, -.02];
+function buoy() {
+  const n = opened() + 1, P = PLAN[n - 1], L = P && LANDS[P.land], word = (land) => (due() >= n ? (land ? '곧 새 섬이\n올라와요!' : '곧 새 놀이가\n와요!') : `새 ${land ? '섬' : '놀이'}까지\n이야기 ${left()}개!`); if (post && (!P || L || up.has(n) || fact('isle') === n)) { G.scene.remove(post); G.blocks.splice(G.blocks.indexOf(post.userData.b), 1); post = null; }
+  /* 땅이 새로 생기지 않는 놀이는 그 자리에 팻말을 세워 둠 */ if (P && !L && !up.has(n) && fact('isle') !== n) { if (!post) { post = signOf('', 1); post.position.copy(at(...POST, G.W.hAt(...POST))); post.rotation.y = -.1; G.scene.add(post); G.blocks.push(post.userData.b = { x: POST[0], y: POST[1], r: .08 }); } post.userData.say(word(false)); }
+  if (!L || up.has(n)) { if (float) { G.scene.remove(float); float = null; } return; } if (!float || float.userData.n !== n) { if (float) G.scene.remove(float); const g = new THREE.Group(), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = 236; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(.66, .304), new THREE.MeshLambertMaterial({ map: t, transparent: true })); g.add(fineMesh('FloatS')); m.position.set(0, .505, .0445); g.add(m); let old = ''; g.userData = { n, say: (s) => { if (s === old) return; old = s; const f = () => { write(x, s, 512, 236); t.needsUpdate = true; }; f(); document.fonts?.load('40px Jua', '냥').then(f).catch(() => {}); } }; g.position.copy(at(...L.buoy, SEA)); G.scene.add(g); float = g; reach(); } float.userData.say(word(true));
+}
 /** 장면이 열린 뒤. take(f) = 이 패드가 바쁘지 않으면 f 를 하고 참, 바쁘면 거짓 */
 export function live(take) {
   sea(); for (let i = 1; i <= opened(); i++) settle(i); buoy(); let t = 3.4, seen = 0, slow = 0;
