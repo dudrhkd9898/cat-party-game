@@ -19,7 +19,7 @@ import { jo } from './ko.js';
 const $ = (i) => document.getElementById(i), UP = new THREE.Vector3(0, 1, 0), WATER = -.115;
 export const POND = [-4.95, .85], RIM = [1.32, 1.06], REC = [-4.86, 2.52];
 /** 깊은 곳에서 내는 어려운 배움(얕은 곳은 수학의 모든 배움을 쉬운 판으로) */
-export const HARD = ['ten', 'sub3', 'add10', 'sub10', 'seq', 'add2', 'sub2', 'story', 'mix', 'bundle', 'chart', 'clock'];
+export const HARD = ['ten', 'sub3', 'add10', 'sub10', 'seq', 'add2', 'sub2', 'story', 'mix', 'bundle', 'chart', 'clock', 'three', 'split', 'same', 'samed', 'big3', 'between', 'riddle', 'clock2', 'rule', 'table', 'count3', 'long', 'cells', 'chain', 'fit', 'make', 'hide', 'queue', 'halve', 'step1', 'tale2', 'tale3'];
 const nickOf = (k) => V.kids[k]?.nick || '친구', pic = (id, c = '') => { const i = new Image(); i.src = `img/g-${id}.webp`; i.alt = ''; i.draggable = false; if (c) i.className = c; return i; };
 
 // ───────── 무엇이 얼마나 큰지 ─────────
