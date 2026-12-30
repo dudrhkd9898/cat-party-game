@@ -5,6 +5,9 @@ import { pen } from './tale.js';
 import { dots, tens, pairsOf, frame20 } from './art.js';
 import { ST, storyEq } from './sums.js';
 import { jo } from './ko.js';
+import { WORDS2, SWAP2, PICK2, ORDER2, SPACE2, SENT2, GROUP2, DIARY2, FEEL2 } from './bank2.js';
+import { READ } from './bank_read.js';
+import { MATH2 } from './bank3.js';
 const rng = (s) => { let a = (s * 2654435761) >>> 0 || 7; return (n = 1) => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; }; };
 const N = (o) => ({ t: 'nums', ...o }), eul = (n) => jo(n, '을', '를'), eun = (n) => jo(n, '은', '는');
 const shuffle = (L, R) => { const B = [...L]; for (let i = B.length - 1; i > 0; i--) { const k = R(i + 1); [B[i], B[k]] = [B[k], B[i]]; } return B; };
@@ -16,8 +19,8 @@ const patch = (n, q) => `<svg viewBox="0 0 240 150" class="art" aria-hidden="tru
 // ───────── 국어 표 ─────────
 const W = (w, line, x, hint) => ({ w, line, x, hint });
 const WORDS = {
-  twin: [W('닭', '아침마다 □이 울어요.', ['닥', '달'], '‘닭이’라고 이어서 말해 봐요. 받침이 두 개예요.'), W('흙', '화분에 □을 담아요.', ['흑', '흘'], '‘흙을’이라고 이어서 말해 봐요. 받침이 두 개예요.'), W('값', '물건의 □을 물어봐요.', ['갑', '갓'], '‘값이’라고 이어서 말해 봐요. 받침이 두 개예요.'), W('없다', '필통에 지우개가 □□.', ['업다', '엇다'], '‘없어요’라고 말해 봐요. 받침이 두 개예요.'), W('넓다', '운동장이 아주 □□.', ['널다', '넙다'], '‘넓어요’라고 말해 봐요.'), W('짧다', '내 연필이 더 □□.', ['짤다', '짭다'], '‘짧아요’라고 말해 봐요.'), W('밝다', '보름달이 □□.', ['박다', '발다'], '‘밝아요’라고 말해 봐요.'), W('앉다', '의자에 □□.', ['안다', '앋다'], '‘앉아요’라고 말해 봐요.'), W('많다', '사탕이 아주 □□.', ['만다', '맞다'], '‘많아요’라고 말해 봐요.'), W('굵다', '무가 팔뚝만큼 □□.', ['국다', '굴다'], '‘굵어요’라고 말해 봐요.'), W('읽다', '동화책을 □□.', ['익다', '일다'], '‘읽어요’라고 말해 봐요.')],
-  sound: [W('앞', '칠판 □에 서요.', ['압', '앏'], '‘앞에’라고 천천히 말해 봐요.'), W('옆', '친구 □에 앉아요.', ['엽', '엎'], '‘옆에’라고 천천히 말해 봐요.'), W('밑', '책상 □에 연필이 떨어졌어요.', ['믿', '밋'], '‘밑에’라고 천천히 말해 봐요.'), W('밖', '창문 □에 눈이 와요.', ['박', '밧'], '‘밖에’라고 천천히 말해 봐요.'), W('숲', '□에서 새가 울어요.', ['숩', '숨'], '‘숲에’라고 천천히 말해 봐요.'), W('꽃', '봄에 □이 피어요.', ['꼿', '꽂'], '‘꽃이’라고 천천히 말해 봐요.'), W('부엌', '□□에서 밥을 지어요.', ['부억', '부엇'], '‘부엌에’라고 천천히 말해 봐요.'), W('무릎', '넘어져서 □□이 아파요.', ['무릅', '무릇'], '‘무릎이’라고 천천히 말해 봐요.')],
+  twin: [W('닭', '아침마다 □이 울어요.', ['닥', '달'], '‘닭이’라고 이어서 말해 봐요. 받침이 두 개예요.'), W('흙', '화분에 □을 담아요.', ['흑', '흘'], '‘흙을’이라고 이어서 말해 봐요. 받침이 두 개예요.'), W('값', '물건의 □을 물어봐요.', ['갑', '갓'], '‘값이’라고 이어서 말해 봐요. 받침이 두 개예요.'), W('없다', '필통에 지우개가 □□.', ['업다', '엇다'], '‘없어요’라고 말해 봐요. 받침이 두 개예요.'), W('넓다', '운동장이 아주 □□.', ['널다', '넙다'], '‘넓어요’라고 말해 봐요.'), W('짧다', '내 연필이 더 □□.', ['짤다', '짭다'], '‘짧아요’라고 말해 봐요.'), W('밝다', '보름달이 □□.', ['박다', '발다'], '‘밝아요’라고 말해 봐요.'), W('앉다', '의자에 □□.', ['안다', '않다'], '‘앉아요’라고 말해 봐요.'), W('많다', '사탕이 아주 □□.', ['만다', '맞다'], '‘많아요’라고 말해 봐요.'), W('굵다', '무가 팔뚝만큼 □□.', ['국다', '굴다'], '‘굵어요’라고 말해 봐요.'), W('읽다', '동화책을 □□.', ['익다', '일다'], '‘읽어요’라고 말해 봐요.')],
+  sound: [W('앞', '칠판 □에 서요.', ['압', '앗'], '‘앞에’라고 천천히 말해 봐요.'), W('옆', '친구 □에 앉아요.', ['엽', '엎'], '‘옆에’라고 천천히 말해 봐요.'), W('밑', '책상 □에 연필이 떨어졌어요.', ['믿', '밋'], '‘밑에’라고 천천히 말해 봐요.'), W('밖', '창문 □에 눈이 와요.', ['박', '밧'], '‘밖에’라고 천천히 말해 봐요.'), W('숲', '□에서 새가 울어요.', ['숩', '숨'], '‘숲에’라고 천천히 말해 봐요.'), W('꽃', '봄에 □이 피어요.', ['꼿', '꽂'], '‘꽃이’라고 천천히 말해 봐요.'), W('부엌', '□□에서 밥을 지어요.', ['부억', '부엇'], '‘부엌에’라고 천천히 말해 봐요.'), W('무릎', '넘어져서 □□이 아파요.', ['무릅', '무릇'], '‘무릎이’라고 천천히 말해 봐요.')],
   homo: [W('낮', '해가 떠 있는 □에 놀아요.', ['낫', '낯'], '‘낮에’라고 이어서 말해 봐요.'), W('빗', '머리를 □으로 빗어요.', ['빛', '빚'], '‘빗으로’라고 이어서 말해 봐요.'), W('빛', '촛불에서 □이 나요.', ['빗', '빚'], '‘빛이’라고 이어서 말해 봐요.'), W('잎', '가을에 □이 떨어져요.', ['입', '잊'], '‘잎이’라고 이어서 말해 봐요.'), W('입', '□을 크게 벌리고 노래해요.', ['잎', '잇'], '‘입을’이라고 이어서 말해 봐요.'), W('낫', '농부가 □으로 벼를 베어요.', ['낮', '낯'], '‘낫으로’라고 이어서 말해 봐요.')],
   mood: [W('기쁘다', '상을 받아서 □□□.', ['기뿌다', '기브다'], '좋은 일이 생겼을 때의 마음이에요.'), W('슬프다', '아끼던 컵이 깨져서 □□□.', ['슬푸다', '슬쁘다'], '눈물이 날 것 같은 마음이에요.'), W('고맙다', '친구가 도와주어서 □□□.', ['고맘다', '고맛다'], '도움을 받았을 때의 마음이에요.'), W('무섭다', '천둥이 쳐서 □□□.', ['무섶다', '무섬다'], '깜짝 놀라 숨고 싶은 마음이에요.'), W('반갑다', '오랜만에 친구를 만나서 □□□.', ['반갚다', '방갑다'], '보고 싶던 사람을 만났을 때의 마음이에요.')],
 };
@@ -36,6 +39,18 @@ const PICK = {
 const WHY = { aim: '그 문장은 까닭이나 있었던 일이에요. 읽는 사람에게 무엇을 해 달라고 하나요?', diary: '그것은 일기에 들어 있어요. 하나씩 짚으며 찾아봐요.', think: '글에 나온 일이에요. 글을 읽고 든 마음이 담긴 문장을 찾아봐요.', about: '글에 잠깐 나오는 말이에요. 세 문장이 모두 무엇을 말하는지 봐요.', live: '그 일을 겪었을 때의 마음이 드러나나요? 마음이 담긴 문장을 찾아봐요.' };
 const ORDER = [['아침에 일어나 이를 닦았다.', '점심에 비빔밥을 먹었다.', '저녁에 숙제를 했다.', '밤에 일기를 쓰고 잤다.'], ['먼저 밀가루를 반죽했다.', '반죽을 별 모양으로 찍었다.', '잠시 뒤 오븐에 구웠다.', '마침내 과자를 나누어 먹었다.'], ['봄에 새싹이 돋았다.', '여름에 잎이 우거졌다.', '가을에 열매가 익었다.', '겨울에 가지만 남았다.'], ['월요일에 씨앗을 심었다.', '이틀 뒤 물을 주었다.', '일주일 뒤 싹이 돋았다.', '한 달 뒤 꽃이 피었다.']];
 const SPACE = [{ text: '나물좀주세요', see: '목이 너무 말라요.', ok: [[0], [0, 2]], odd: { 1: '나물 ∨ 좀 주세요? 나물을 달라는 말이 되었어요!', '1,2': '나물 ∨ 좀 ∨ 주세요? 나물을 달라는 말이 되었어요!' }, e: { fix: [2], ok: [[0, 2]] } }, { text: '아기가죽을먹는다', see: '아기가 배가 고파서 숟가락을 들었어요.', ok: [[2], [2, 4]], odd: { 1: '아기 ∨ 가죽을 먹는다? 가죽은 먹는 것이 아니에요!', '1,4': '아기 ∨ 가죽을 ∨ 먹는다? 가죽은 먹는 것이 아니에요!' }, e: { fix: [4], ok: [[2, 4]] } }, { text: '오늘밤나무를심었다', see: '밤이 열리는 나무를 오늘 심었어요.', ok: [[1], [1, 5]], odd: { 2: '오늘밤 ∨ 나무를 심었다? 깜깜한 밤에 나무를 심었다는 말이 되었어요!', '2,5': '오늘밤 ∨ 나무를 ∨ 심었다? 깜깜한 밤에 나무를 심었다는 말이 되었어요!' }, e: { fix: [5], ok: [[1, 5]] } }];
+// ───────── 더한 문제(bank2.js, bank_read.js)를 합침 ─────────
+for (const k in WORDS2) (WORDS[k] ??= []).push(...WORDS2[k]); for (const k in PICK2) (PICK[k] ??= []).push(...PICK2[k]); PICK.read = READ; ORDER.push(...ORDER2);
+Object.assign(WHY, { read: '글을 다시 읽고 답이 있는 곳을 찾아봐요.', mimic: '소리나 모습을 떠올리며 넣어서 읽어 봐요. 어울리나요?', reason: '그것이 까닭이 될까요? “왜?”라고 물어보고 다시 읽어 봐요.', heart: '한 말과 행동을 따라 해 봐요. 나라면 어떤 마음일까요?', poem: '시에 나온 말을 하나씩 떠올려 그림을 그려 봐요.' });
+const J1 = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], J2 = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'], J3 = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'], cut = (c) => { const n = c.charCodeAt(0) - 0xAC00; return [J1[Math.floor(n / 588)], J2[Math.floor(n % 588 / 28)], J3[n % 28]]; };
+/** 두 글자가 어느 한 자리만 다른지 → '받침을 ㅁ으로' */
+const ENDS = { ㄱ: '으로', ㄴ: '으로', ㄷ: '으로', ㄹ: '로' }, how1 = (a, b) => { const A = cut(a), B = cut(b), D = [0, 1, 2].filter((i) => A[i] !== B[i]); return D.length === 1 && (D[0] !== 2 || (A[2] && B[2])) ? `${['첫 자음자를', '모음자를', '받침을'][D[0]]} ${B[D[0]]}${D[0] === 1 ? '로' : ENDS[B[D[0]]] || '으로'}` : null; };
+for (const [a, b] of SWAP2) { const h = how1(a, b); if (h && !SWAP.some((q) => q[0] === a && q[2] === b)) SWAP.push([a, h, b]); }
+/** 띄어 읽기: '나비가 위로 날아간다'처럼 띄어 놓은 글에서 자리를 셈 */
+const gaps = (t) => { const G_ = []; let n = -1; for (const c of t) c === ' ' ? G_.push(n) : n++; return G_; };
+for (const [good, bad, see, say] of SPACE2) { const g = gaps(good), b = gaps(bad); SPACE.push({ text: good.replace(/ /g, ''), see, ok: g.length > 1 ? [[g[0]], g] : [g], odd: { [b[0]]: say, [b.join()]: say }, max: Math.max(1, g.length), e: g.length > 1 ? { fix: [g[1]], ok: [g] } : {} }); }
+/** 글자의 짜임에 쓰는 한 글자 낱말(받침이 하나씩 있음) */
+const SYL = [...'달별곰문손발눈책강산꽃빛낮숲콩종병벽등땅빵꿀뿔떡팥밭솥옷못붓빗맛북박국집입밥탑삽칼털풀줄굴길실연신돈논감밤땀잠짐김섬솜봄몸춤숨꿈껌양약용역공총창침칠목묵불볼물말벌상장잔방답점턱']; const near = (w, i) => SYL.filter((c) => c !== w && cut(c)[i] === cut(w)[i]);
 // ───────── 만들기 ─────────
 const MATH = {
   bundle(R) { const t = 3 + R(5), u = 11 + R(8); return N({ title: `10개씩 ${t}묶음과 낱개 ${u}개는 모두 몇 개일까요?`, eq: '모두 □ 개', ans: [t * 10 + u], hint: '낱개 10개는 한 묶음으로 바꿀 수 있어요.', why: () => `낱개 ${u}개는 10개씩 1묶음과 ${u - 10}개예요.`, e: { title: `낱개 ${u}개를 먼저 묶어 봐요`, eq: `낱개 ${u} 개는 1 묶음과 □ 개\n모두 □ 개`, ans: [u - 10, t * 10 + u], vis: tens([t * 10, u]) } }); },
@@ -64,16 +79,28 @@ function tale_(R, big) {
   const a = big ? 10 * (3 + R(4)) + 5 + R(4) : 11 + R(7), b = big ? 10 * (1 + R(2)) + 1 + R(4) : a - 10 + 1 + R(9 - (a - 10)); return ST(a, '−', b, k === 2 ? `${n} ${a}${c} 가운데 ${b}${c}를 친구에게 주었어요. 몇 ${c}가 남았을까요?` : `${nr} 치즈는 ${a}${c}, 곰은 ${b}${c} 찾았어요. 치즈는 곰보다 몇 ${c} 더 찾았을까요?`);
 }
 const word = (L, R) => { const o = L[R(L.length)]; return { t: 'pen', w: o.w, line: o.line, x: o.x, title: '빈칸에 알맞은 글자를 써요', hintT: o.hint }; };
+/** 그림일기 하나를 짓고 한 가지를 빼 놓음 */
+function diary_(R) { const S = DIARY2[R(4)], [did, felt] = S.d[R(S.d.length)], d = `${S.m[R(3)]}월 ${1 + R(28)}일 ${'월화수목금토일'[R(7)]}요일`, w = S.w[R(4)], K = ['날짜', '날씨', '겪은 일', '생각이나 느낌'], k = R(4); return { text: [`${w}.\n${did} ${felt}`, `${d}.\n${did} ${felt}`, `${d}, ${w}.\n${FEEL2[R(FEEL2.length)]}`, `${d}, ${w}.\n${did}`][k], ok: [K[k]], no: K.filter((_, i) => i !== k), title: '이 일기에 빠진 것은 무엇일까요?' }; }
 const KOR = {
   swap(R) { const [a, how, b] = SWAP[R(SWAP.length)]; return { t: 'pen', w: b, title: `‘${a}’의 ${how} 바꾸면?`, line: `${a} → □`, x: [a], hintT: `${a}의 ${how} 바꾸어 천천히 읽어 봐요.` }; },
   order(R) { const L = ORDER[R(ORDER.length)]; return { t: 'order', wide: true, title: '일이 일어난 차례대로 놓아요', items: L, answers: [[0, 1, 2, 3]], no: '때를 나타내는 말을 찾아봐요.', e: { fix: { 0: 0, 3: 3 } } }; },
   space(R) { const o = SPACE[R(SPACE.length)]; return { t: 'space', title: '뜻이 통하게 띄어 읽을 곳을 눌러요', max: 2, ...o }; },
+  /** 세 낱말에서 낱자를 하나씩 모아 새 글자 만들기 */
+  jamo(R) { for (;;) { const w = SYL[R(SYL.length)], [a, b, c] = [0, 1, 2].map((i) => { const L = near(w, i); return L[R(L.length)]; }); if (!a || !b || !c || new Set([a, b, c]).size < 3) continue; const [i, v, f] = cut(w), x = shuffle(SYL.filter((q) => q !== w && [0, 1, 2].filter((k) => cut(q)[k] !== cut(w)[k]).length === 1), R).slice(0, 2); if (x.length < 2) continue; return { t: 'pen', w, title: '세 낱말에서 하나씩 모으면 어떤 글자가 될까요?', line: `‘${a}’의 첫 자음자, ‘${b}’의 모음자, ‘${c}’의 받침 → □`, x, hintT: `${i}, ${v}, ${jo(f, '을', '를')} 모아 봐요.`.replace(/([ㄱ-ㅎ])를/, '$1을') }; } },
+  /** 카드를 놓아 문장 만들기. 누구를·무엇이 같은 엉뚱한 카드가 섞임 */
+  sent(R) { const [s, at, o, v] = SENT2[R(SENT2.length)], S = jo(s, '이', '가'), O = jo(o, '을', '를'), four = R(2), items = four ? [S, at, O, v] : [S, O, v], perm = four ? [[0, 1, 2, 3], [1, 0, 2, 3], [0, 2, 1, 3], [2, 0, 1, 3], [1, 2, 0, 3], [2, 1, 0, 3]] : [[0, 1, 2], [1, 0, 2]]; return { t: 'order', title: '말이 되게 문장을 만들어요. 쓰지 않는 카드도 있어요', items, extra: four ? [R(2) ? jo(s, '을', '를') : jo(o, '이', '가')] : [jo(s, '을', '를'), jo(o, '이', '가')], count: items.length, answers: perm, seed: R(997) / 997, no: '누가 무엇을 하나요? 소리 내어 읽어 봐요.', why: () => `누가 ${v.replace(/다$/, '')}다고 했을까요? 소리 내어 읽어 봐요.`.replace(/누가 .*다고 했을까요\?/, '누가, 무엇을, 어찌하는지 차례대로 놓았나요?'), e: { extra: [] } }; },
+  /** 무리가 다른 낱말 */
+  group(R) { for (;;) { const A = GROUP2[R(GROUP2.length)], B = GROUP2[R(GROUP2.length)], w = B.w[R(B.w.length)]; if (A === B || A.w.includes(w) || A.w.some((q) => B.w.includes(q))) continue; const L = shuffle(A.w, R).slice(0, 3), mk = (Q) => shuffle([w, ...Q], R).map((t) => ({ t, ok: t === w, why: `‘${t}’의 무리에 드는 낱말이 또 있는지 찾아봐요.` })); return { t: 'picks', title: '무리가 다른 낱말 하나를 골라요', cols: 2, target: w, cards: mk(L), done: `맞아요! 나머지는 ${jo(A.n, '이에요', '예요')}.`, e: { cards: mk(L.slice(0, 2)) } }; } },
   ...Object.fromEntries(Object.keys(WORDS).map((k) => [k, (R) => word(WORDS[k], R)])),
-  ...Object.fromEntries(Object.keys(PICK).map((k) => [k, (R) => { const o = PICK[k][R(PICK[k].length)], mk = (no) => shuffle([...o.ok, ...no], R).map((t) => ({ t, ok: o.ok.includes(t), why: o.why || WHY[k] || '글을 다시 읽고 어울리는지 살펴봐요.' })), long = [...o.ok, ...o.no].some((t) => t.length > 9); return { t: 'picks', title: o.title, text: o.text, read: false, cols: long ? 1 : 2, cls: long ? 'long_' : '', target: o.ok[0], cards: mk(o.no), e: { cards: mk(o.no.slice(0, 1)) } }; }])),
+  ...Object.fromEntries(Object.keys(PICK).map((k) => [k, (R) => { const o = k === 'diary' && R(5) ? diary_(R) : PICK[k][R(PICK[k].length)], mk = (no) => shuffle([...o.ok, ...no], R).map((t) => ({ t, ok: o.ok.includes(t), why: o.why || WHY[k] || '글을 다시 읽고 어울리는지 살펴봐요.' })), long = [...o.ok, ...o.no].some((t) => t.length > 9); return { t: 'picks', title: o.title, text: o.text, read: false, cols: long ? 1 : 2, cls: long ? 'long_' : '', target: o.ok[0], cards: mk(o.no), e: { cards: mk(o.no.slice(0, 1)) } }; }])),
 };
-export const MATHS = Object.keys(MATH), KORS = Object.keys(KOR), hasItem = (sk) => !!(MATH[sk] || KOR[sk]);
+Object.assign(MATH, MATH2); export const MATHS = Object.keys(MATH), KORS = Object.keys(KOR), hasItem = (sk) => !!(MATH[sk] || KOR[sk]);
 /** 문제 하나를 만듦(같은 씨앗이면 늘 같은 문제) */
 export function item(sk, seed) { const f = MATH[sk] || KOR[sk]; const it = f(rng(seed + sk.length * 977 + sk.charCodeAt(0) * 31)); it.sk ??= sk; if (it.e && 'cards' in it.e && !it.e.cards) delete it.e.cards; return it; }
+/** 얼마나 자주 낼지(적지 않은 것은 1). 문제가 많은 것은 자주, 적은 것은 드물게 */
+const OFTEN = { hundred: .3, about100: .5, shape: .5, near100: .5, compare: .5, chart: .7, story: .6, mix: .8, tale2: .7, tale3: .8, read: 2.6, sound: 2, twin: 1.4, spell: 1.5, sent: 1.3, mimic: 1.2, homo: 1.2, group: .5, poem: .6, punct: .9, when: .7, reason: .8, space: .7 }; let late = [];
+/** L 가운데 다음에 낼 것: 방금 낸 꼴은 되도록 다시 내지 않음 */
+export function nextKind(L, w1 = Math.random()) { const A = L.filter((k) => !late.includes(k)), B = A.length ? A : L; let t = B.reduce((a, k) => a + (OFTEN[k] ?? 1), 0) * w1, k = B.at(-1); for (const q of B) { t -= OFTEN[q] ?? 1; if (t < 0) { k = q; break; } } late = [...late, k].slice(-7); return k; }
 /** 문제를 냄 */
 export async function solve(it, easy, halt, q) {
   const o = { q, ...it, ...(easy && it.e ? it.e : {}) }; delete o.e; if (it.t === 'story') return storyEq(q, it.sk, easy ? { ...it.it, ...it.it.e } : it.it, easy, halt); if (it.t === 'nums') return nums(o, halt); if (it.t === 'order') return order(o, halt); if (it.t === 'space') return space(o, halt); if (it.t === 'clock') return clock(o, halt); if (it.t === 'pattern') return pattern(o, halt);

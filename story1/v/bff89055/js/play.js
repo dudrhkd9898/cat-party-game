@@ -4,7 +4,7 @@ import { tale, line, prop, solid, sheet, talk, glad, A, G, X, mesh, sfx, music, 
 import { treats, drop1, IDEA } from './story.js';
 import { LAND } from './lands.js';
 import { LAND as LAND_ } from './world.js';
-import { item, solve, weak, MATHS, KORS } from './bank.js';
+import { item, solve, weak, nextKind, MATHS, KORS } from './bank.js';
 import { eased } from './ease.js';
 import { study } from './report.js';
 import { V, add, setting, watch } from './vault.js';
@@ -33,11 +33,11 @@ import { jo } from './ko.js';
 const SHOP = [5.35, 1.75], BED = [6.35, -1.0], FIRE = [-.1, -.1], GD = [1.62, .98], MILL = [-3.1, -2.1], MOOR = [4.02, -2.08], BOARD = [5.55, -2.15], $ = (i) => document.getElementById(i); let P;
 const day = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 let turn = Math.floor(Math.random() * 3), count = 0;
-/** 다음에 낼 배움: 두 번에 한 번은 약한 것, 나머지는 골고루 */
-function skill(L) { const R = study(kid()).S.filter((s) => s.lv < 2 && s.L.length && L.includes(s.sk)).map((s) => s.sk), base = L.filter((k) => !['space', 'story'].includes(k)); turn++; return R.length && turn % 2 ? R[Math.floor(turn / 2) % R.length] : base[Math.floor(Math.random() * base.length)]; }
+/** 다음에 낼 배움: 세 번에 한 번은 약한 것, 나머지는 골고루 */
+function skill(L) { const R = study(kid()).S.filter((s) => s.lv < 2 && s.L.length && L.includes(s.sk)).map((s) => s.sk), _ = turn++; return R.length && turn % 3 === 1 ? R[Math.floor(turn / 3) % R.length] : nextKind(L); }
 /** 요즘 풀었던 문제가 곧바로 또 나오지 않게, 여러 번 뽑아 보고 안 나왔던 것(다 나왔으면 가장 오래된 것)을 냄 */
-const mark_ = (o) => [o.title, o.text, o.eq, o.w, o.line, o.items, o.h, o.m, o.it?.text].map((v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))).join('|');
-function newItem(sk) { const K = 'nb-seen-' + kid(); let L = []; try { L = JSON.parse(localStorage.getItem(K)) || []; } catch { /* 처음 */ } let best = null, at = 1e9; for (let i = 0; i < 24 && at >= 0; i++) { const it = item(sk, Math.floor(Math.random() * 1e6) + 1), n = L.lastIndexOf(mark_(it)); if (n < at) { at = n; best = it; } } L.push(mark_(best)); try { localStorage.setItem(K, JSON.stringify(L.slice(-80))); } catch { /* 저장을 못 쓰는 곳 */ } return best; }
+const mark_ = (o) => { const t = [o.title, o.text, o.eq, o.w, o.line, o.items, o.h, o.m, o.it?.text, o.target].map((v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))).join('|'); let h = 7; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0; return h.toString(36); };
+function newItem(sk) { const K = 'nb-seen-' + kid(); let L = []; try { L = JSON.parse(localStorage.getItem(K)) || []; } catch { /* 처음 */ } let best = null, at = 1e9; for (let i = 0; i < 60 && at >= 0; i++) { const it = item(sk, Math.floor(Math.random() * 1e6) + 1), n = L.lastIndexOf(mark_(it)); if (n < at) { at = n; best = it; } } L.push(mark_(best)); try { localStorage.setItem(K, JSON.stringify(L.slice(-900))); } catch { /* 저장을 못 쓰는 곳 */ } return best; }
 /** 문제 하나. 다 풀면 참(도중에 쉬운 문제로 바꾸었으면 'easy'). force = 아이의 단계 대신 쓸 단계 */
 async function quiz(sk, q, force = null, given = null) { const it = given || newItem(sk), h = new AbortController(), id = 'pl' + my() + '.' + ++count; if (window.__play) __play.it = it; const v = await eased(id, h.signal, (easy, halt) => solve(it, easy, halt, q), sk, force); G.me?.feel('joy', 1.6, true); return v == null ? false : has(`ez.${id}.${my()}`) ? 'easy' : true; }
 const pickR = (L, r) => { const w = [[0], [.88, .12, 0], [.42, .52, .06], [0, .60, .40]][r]; let k = Math.random(), t = 0; for (const [i, p] of w.entries()) { k -= p; if (k < 0) { t = i + 1; break; } } const own = V.own[kid()] || {}, C = L.filter((q) => q.r === (t || 1)), N = C.filter((q) => !own[q.id]); return N.length && Math.random() < .72 ? N[Math.floor(Math.random() * N.length)] : C[Math.floor(Math.random() * C.length)]; };

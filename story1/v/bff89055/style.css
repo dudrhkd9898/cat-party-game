@@ -568,3 +568,6 @@ body.piano_ #innBar, body.piano_ #act { display: none; }
 @keyframes skyGot { 0% { transform: translate(-50%, 60px) scale(.9); opacity: 0; } 100% { transform: translateX(-50%); opacity: 1; } }
 @media (orientation: landscape) { #sky .got { left: auto; right: 22px; bottom: 50%; transform: translateY(50%); width: 330px; animation: none; } }
 #album .its.night .it:not(.no) img { background: #2c3766; border-radius: 14px; }
+/* 연습 문제의 넓은 그림(수 배열표, 모양 세기, 땅의 넓이)과 수 카드 */
+.kit .art.broad { width: min(92vw, clamp(320px, 80vmin, 720px)); }
+.kit .art.cards { width: clamp(210px, 40vmin, 400px); }

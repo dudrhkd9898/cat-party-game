@@ -24,7 +24,7 @@ export const above = (sj) => run.force != null && run.force > levelOf(kid(), sj)
 export const begin = () => { run.t = now(); run.miss = 0; run.done = false; };
 export const move = (sj, d) => { const k = kid(); if (!k || setting('lvfix')) return; const a = levelOf(k, sj), b = Math.max(0, Math.min(2, a + d)); run.up[sj] = 0; if (a !== b) add('lv', { k, sj, v: b }); };
 /** 한 번에 맞혔을 때 '빠르다'고 볼 시간(초)과, 넘으면 '오래 걸렸다'고 볼 시간 */
-export const quick = (o) => (o.kind === '쓰기' ? 12 + 10 * [...(o.target || '가')].length : 30), slow = (o) => quick(o) * 3;
+export const quick = (o) => (o.kind === '쓰기' ? 12 + 10 * [...(o.target || '가')].length : ['read', 'poem', 'sent', 'order', 'jamo'].includes(o.sk) ? 50 : 30), slow = (o) => quick(o) * 3;
 onNote((o) => {
   if (!run.on || run.done || !/^(쓰기|문제|빗|지도 조각|갈매기 주문)$/.test(o.kind) || typeof o.ok !== 'boolean') return; const sj = subject(o.sk || run.sk), s = (now() - run.t) / 1000;
   const hard = above(sj), low = run.force != null && run.force < levelOf(kid(), sj);
