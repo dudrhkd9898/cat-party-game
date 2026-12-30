@@ -21,6 +21,7 @@ import { bowl, bowlNews, spot as laneAt } from './bowl.js';
 import { roast, roastNews } from './roast.js';
 import { isOpen } from './isles.js';
 import { dig, digNews, spot as mapAt } from './dig.js';
+import { link, linkNews, spot as skyAt } from './link.js';
 import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
 import { nameOf, toy, toys } from './fun.js';
@@ -99,7 +100,7 @@ function strings() {
   const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.036, 12, 9), new THREE.MeshBasicMaterial({ fog: false }), L.length), o = new THREE.Object3D(), c = new THREE.Color(); L.forEach(([v, h], i) => { o.position.copy(v); o.position.y -= .045; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(h)); }); G.scene.add(im);
 }
 const mine = () => my(), tents = () => kids().filter((s) => s !== mine()).map((s) => ['똑똑 두드리기', () => doorOf(s), .62, () => knock(s, tip)]);
-const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, fireside], ['이야기 하러 가기', () => BOARD, 1.0, sail], ['기록 보기', () => [REC[0], REC[1] - .50], .55, seeRec], ['볼링 하기', laneAt, .52, () => bowl((it, q) => quiz(it.sk, q, null, it))], ['보물찾기', mapAt, .50, async () => { while (await dig()); }]];
+const SPOTS = [['낚시하기', () => (G.me ? near1(G.me) : POND), .74, fish], ['꽃 가꾸기', () => clampBox(G.me, BED, 1.10, .50), .52, plant], ['맷돌 돌리기', () => MILL, 1.55, mill], ['오늘의 부탁', () => GD, .72, errand], ['상점 가기', () => [SHOP[0], SHOP[1] - 1.05], .85, shop], ['내 텐트 들어가기', () => (mine() >= 0 ? doorOf(mine()) : [99, 99]), .62, () => enter(mine())], ['불 쬐기', () => ringAt(G.me), .42, fireside], ['이야기 하러 가기', () => BOARD, 1.0, sail], ['기록 보기', () => [REC[0], REC[1] - .50], .55, seeRec], ['볼링 하기', laneAt, .52, () => bowl((it, q) => quiz(it.sk, q, null, it))], ['보물찾기', mapAt, .50, async () => { while (await dig()); }], ['별 잇기', skyAt, .52, async () => { while (await link()); }]];
 /** 모닥불 둘레에서 가장 가까운 앉을 자리 */
 const ringAt = (m) => { if (!m) return FIRE; const d = Math.hypot(m.x - FIRE[0], m.y - FIRE[1]) || 1, r = Math.min(d, 1.02); return [FIRE[0] + (m.x - FIRE[0]) / d * r, FIRE[1] + (m.y - FIRE[1]) / d * r]; };
 /** 연못가에서 가장 가까운 물가 */
@@ -128,7 +129,7 @@ export default tale({
       each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [nameOf(q.g), () => (q.g.fun && !q.g.sit ? toy(q) : rest(q))]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
       window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); } { const n = refund(); if (n) { sfx('get'); goal(`상점 값이 내려서 코인 ${n}개를 돌려받았어요!`); await wait(4.5); if (!busy) goal(null); } }
     }
-    isles((f) => take(f)); bowlNews(); roastNews(); digNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);
+    isles((f) => take(f)); bowlNews(); roastNews(); digNews(); linkNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);
   }]],
 });
 const tab_ = () => { try { if (localStorage.getItem('nb-play-hi') || talkState.quick) return true; localStorage.setItem('nb-play-hi', '1'); } catch { return true; } return false; };

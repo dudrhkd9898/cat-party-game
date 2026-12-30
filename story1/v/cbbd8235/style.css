@@ -552,3 +552,19 @@ body.bowl_ :is(#mineMk, #stick, #call, #emoB) { visibility: hidden; }
 @keyframes pianoKey { 0% { transform: translateY(9px); filter: brightness(.93); } 100% { transform: none; filter: none; } }
 @keyframes pianoNext { 50% { filter: brightness(1.10); transform: translateY(-6px); } }
 body.piano_ #innBar, body.piano_ #act { display: none; }
+/* 별 잇기: 화면 가득한 밤하늘 */
+#sky { position: fixed; inset: 0; z-index: 34; background: #0c102c; touch-action: none; user-select: none; -webkit-user-select: none; }
+#sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#sky .rule { position: absolute; left: 0; right: 0; top: calc(26px + env(safe-area-inset-top)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 190px); padding: 14px 26px; border-radius: 24px; background: rgba(255, 246, 228, .96); color: #5a3624; font-size: clamp(21px, 3.3vw, 32px); text-align: center; transition: opacity .5s; pointer-events: none; }
+#sky .rule b { color: #c8620f; font-weight: 400; }
+#sky .rule.off { opacity: 0; }
+#sky .quiet { position: absolute; left: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); font: inherit; font-size: 20px; padding: 10px 18px; border: 0; border-radius: 16px; background: rgba(255, 246, 228, .92); color: #5a3624; text-decoration: none; }
+#sky .got { position: absolute; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 18px 22px 20px; border-radius: 30px; background: #fff6e4; color: #5a3624; text-align: center; box-shadow: 0 10px 30px rgba(10, 14, 50, .4); animation: skyGot .45s cubic-bezier(.2, 1.4, .4, 1); }
+#sky .got h2 { margin: 0 0 2px; font-size: 38px; font-weight: 400; }
+#sky .got p { margin: 2px 0 10px; font-size: 21px; }
+#sky .got .took { color: #8a5f34; font-size: 19px; }
+#sky .got button { font: inherit; font-size: 24px; margin: 4px 6px 0; padding: 12px 26px; border: 0; border-radius: 20px; background: #f1e2c8; color: #5a3624; }
+#sky .got button.go { background: #ffc83d; box-shadow: 0 4px 0 #e0a21d; }
+@keyframes skyGot { 0% { transform: translate(-50%, 60px) scale(.9); opacity: 0; } 100% { transform: translateX(-50%); opacity: 1; } }
+@media (orientation: landscape) { #sky .got { left: auto; right: 22px; bottom: 50%; transform: translateY(50%); width: 330px; animation: none; } }
+#album .its.night .it:not(.no) img { background: #2c3766; border-radius: 14px; }
