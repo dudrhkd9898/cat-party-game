@@ -40,7 +40,7 @@ export const X = {
   dump: () => [...M].map(([k, e]) => [k, e.v]),
 };
 function heard(o) { if (o.ep < ep) return; if (o.ep > ep) { ep = o.ep; M.clear(); sum = 0; save(); for (const f of H.epoch || []) f(false); } for (const [k, v, s, a] of o.e) put(k, v, s, a); }
-let fullAt = -1e9; const full = () => { const t = now(); if (t - fullAt < 1500) return; fullAt = t; for (const c of cut([...M].map(([k, e]) => [k, e.v, e.s, e.a]))) cast({ k: 's', ep, e: c }); };
+let fullAt = -1e9; const full = (wide) => { const t = now(); if (t - fullAt < 1500) return; fullAt = t; for (const c of cut([...M].map(([k, e]) => [k, e.v, e.s, e.a]))) (wide ? both : cast)({ k: 's', ep, e: c }); };
 
 // ───────── 누가 있는지 ─────────
 const LATE = 5200;
@@ -64,7 +64,7 @@ const sent = new Map();      // 서버를 여러 곳 거치므로 같은 것이 
 /** 모두에게. fast = 금방 낡는 것(고양이 자리): 늦은 길로는 가끔만 */
 export function cast(o, fast = false) {
   if (SOLO && o.k !== 'vv' && o.k !== 've') return;
-  const m = mark(o); let relay = false; for (const p of peers.values()) { if (p.gone) continue; if (p.d.B) p.d.B.tell(m); else if (now() - p.seen < 9000) relay = true; } if (!peers.size) relay = !fast; if (!relay) return; if (fast) { const t = now(); if (t - fastAt < 130) return; fastAt = t; const B = BUS.find((q) => q.ok && [...peers.values()].some((p) => !p.d.B && t - (p.ch[q.name] || -1e9) < 6000)) || BUS.find((q) => q.ok); B?.tell(m); return; } for (const B of BUS) B.tell(m);
+  const m = mark(o); let relay = false; for (const p of peers.values()) { if (p.gone) continue; if (p.d.B) { p.d.B.tell(m); if (now() - p.d.heard > DOUBT) relay = true; } else if (now() - p.seen < 9000) relay = true; } if (!peers.size) relay = !fast; if (!relay) return; if (fast) { const t = now(); if (t - fastAt < 130) return; fastAt = t; const B = BUS.find((q) => q.ok && [...peers.values()].some((p) => (!p.d.B || t - p.d.heard > DOUBT) && t - (p.ch[q.name] || -1e9) < 6000)) || BUS.find((q) => q.ok); B?.tell(m); return; } for (const B of BUS) B.tell(m);
 }
 function mqtt(name, url, user) {
   const B = { name, ok: false, err: '' }; let ws = null, buf = new Uint8Array(0), beat = 0, tries = 0; const str = (s) => { const b = enc(s); return [b.length >> 8, b.length & 255, ...b]; }, topic = () => 'nyangbong/story2/' + HASH;
@@ -80,21 +80,26 @@ let beatAt = -1e9; const beatAll = () => { beatAt = now(); const o = mark(hi());
 export { beatAll as beat };
 function hear(o, via) {
   if (!o?.i || o.i === me.id) return; const t = now(); let p = peers.get(o.i); if (o.k === 'by') { if (p && p.j === o.j) { p.gone = true; hangup(p); relead(); for (const f of H.bye || []) f(p); } return; }
-  let first = false; if (!p) { p = { id: o.i, j: o.j, role: 'pad', up: false, z: false, born: t, ch: {}, d: { n: 0, at: -1e9 }, diff: 0, ms: null }; peers.set(o.i, p); first = true; } else if (p.past?.has(o.j)) return; else if (o.j && p.j !== o.j) { if (via !== 'd' && o.k !== 'h') return; hangup(p); (p.past ??= new Set()).add(p.j); p.j = o.j; sent.delete(o.i); first = true; } if (first) setTimeout(beatAll, 40); const back = p.gone; p.gone = false; p.seen = t; if (via !== 'd') p.ch[via] = t;
+  let first = false; if (!p) { p = { id: o.i, j: o.j, role: 'pad', up: false, z: false, born: t, ch: {}, d: { n: 0, at: -1e9 }, diff: 0, ms: null }; peers.set(o.i, p); first = true; } else if (p.past?.has(o.j)) return; else if (o.j && p.j !== o.j) { if (via !== 'd' && o.k !== 'h') return; hangup(p); (p.past ??= new Set()).add(p.j); p.j = o.j; sent.delete(o.i); first = true; } if (first) setTimeout(beatAll, 40); const back = p.gone; p.gone = false; p.seen = t; if (via !== 'd') p.ch[via] = t; else p.d.heard = t;
   const Z = sent.get(o.i) || sent.set(o.i, { max: 0, seen: new Set() }).get(o.i); if (o.n != null) { if (o.n < Z.max - 400 || Z.seen.has(o.n)) return; Z.seen.add(o.n); Z.max = Math.max(Z.max, o.n); if (Z.seen.size > 900) for (const n of Z.seen) if (n < Z.max - 400) Z.seen.delete(n); }
-  if (o.k === 'h') { const w = p.up + '|' + p.z + '|' + p.role; p.role = o.r; p.kd = o.kd; p.up = o.u; p.z = o.z; if (w !== p.up + '|' + p.z + '|' + p.role) relead(); if (p.d.B && via === 'd') p.d.B.tell({ k: 'po', q: o.t, i: me.id, j: me.sid }); if (apart(p)) return; const same = o.ep === ep && o.c === M.size && o.m === sum; if (same) p.diff = 0; else { p.diff ||= t; if ((t - p.diff > 700 || back || first) && ep >= o.ep && M.size) full(); } return; }
+  if (o.k === 'h') { const w = p.up + '|' + p.z + '|' + p.role; p.role = o.r; p.kd = o.kd; p.up = o.u; p.z = o.z; if (w !== p.up + '|' + p.z + '|' + p.role) relead(); if (p.d.B && via === 'd') p.d.B.tell({ k: 'po', q: o.t, i: me.id, j: me.sid }); if (apart(p)) return; const same = o.ep === ep && o.c === M.size && o.m === sum; if (same) p.diff = 0; else { p.diff ||= t; if ((t - p.diff > 700 || back || first) && ep >= o.ep && M.size) full(t - p.diff > 2600); } return; }
   if (o.k === 'po') { p.ms = p.ms == null ? t - o.q : p.ms * .7 + (t - o.q) * .3; return; } if (apart(p) && o.k !== 'of' && o.k !== 'an' && o.k !== 'vv' && o.k !== 've') return; if (o.k === 's') { heard(o); return; } if (o.k === 'of') { if (o.to === me.id) offered(p, o).catch(() => {}); return; } if (o.k === 'an') { if (o.to === me.id) answered(p, o).catch(() => {}); return; } for (const f of H[o.k] || []) f(o, p);
 }
 // ── 바로 가는 길: 이름표가 앞선 쪽이 전화를 겁니다. 바깥 주소를 알려 주는 서버(STUN)만 쓰고 중계는 안 씀 ──
 const ICE = Q.get('nodirect') ? { iceTransportPolicy: 'relay', iceServers: [] } : { iceServers: Q.get('b') ? [] : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] };
-const all = (o) => { const m = mark(o); for (const B of BUS) B.tell(m); }, hangup = (p) => { p.d.pc?.close(); p.d = { n: 0, at: -1e9 }; };
+const all = (o) => { const m = mark(o); for (const B of BUS) B.tell(m); }, both = (o) => { const m = mark(o); for (const B of BUS) B.tell(m); for (const p of peers.values()) p.d.B?.tell(m); }, hangup = (p) => { p.d.pc?.close(); p.d = { n: 0, at: -1e9 }; };
 const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') { ok(); return; } pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') ok(); }); setTimeout(ok, 3000); }), line = (p) => { p.d.pc?.close(); p.d.dc = p.d.B = null; return p.d.pc = new RTCPeerConnection(ICE); };
-function wire(p, dc) { const d = p.d, B = { tell: (o) => { if (dc.readyState === 'open' && dc.bufferedAmount < 400000) try { dc.send(JSON.stringify(o)); } catch { /* 막 닫힘 */ } } }; d.dc = dc; dc.onopen = () => { d.B = B; B.tell(mark(hi())); }; dc.onmessage = (e) => { try { hear(JSON.parse(e.data), 'd'); } catch { /* 깨진 것 */ } }; dc.onclose = () => { if (d.dc === dc) { d.dc = d.B = null; d.at = now(); } }; }
+function wire(p, dc) { const d = p.d, B = { tell: (o) => { if (dc.readyState === 'open' && dc.bufferedAmount < 400000) try { dc.send(JSON.stringify(o)); } catch { /* 막 닫힘 */ } } }; d.dc = dc; dc.onopen = () => { d.heard = now(); d.B = B; B.tell(mark(hi())); }; dc.onmessage = (e) => { try { hear(JSON.parse(e.data), 'd'); } catch { /* 깨진 것 */ } }; dc.onclose = () => { if (d.dc === dc) { d.dc = d.B = null; d.at = now(); } }; }
 async function dial(p) { const d = p.d, g = ++d.n; d.at = now(); d.offer = null; const pc = line(p); wire(p, pc.createDataChannel('g')); await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); if (d.pc !== pc || p.d !== d) return; d.offer = { k: 'of', to: p.id, g: me.sid + g, sdp: pc.localDescription.sdp }; d.sent = now(); all(d.offer); }
 async function offered(p, o) { const d = p.d; if (d.g === o.g) { if (d.ans) all(d.ans); return; } d.g = o.g; d.ans = null; const pc = line(p); pc.ondatachannel = (e) => wire(p, e.channel); await pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); if (d.pc !== pc || p.d !== d) return; d.ans = { k: 'an', to: p.id, g: o.g, sdp: pc.localDescription.sdp }; all(d.ans); }
 async function answered(p, o) { const d = p.d; if (o.g !== me.sid + d.n || d.pc?.signalingState !== 'have-local-offer') return; d.offer = null; await d.pc.setRemoteDescription({ type: 'answer', sdp: o.sdp }); }
+/** 바로 가는 길이 조용하면: DOUBT 뒤에는 서버 길로도 함께 보내고, DEAD 뒤에는 그 길을 닫음(와이파이가 바뀌거나 패드가 잠들면 길이 '열림'인 채로 죽어 있어서, 보낸 것이 하나도 닿지 않던 일이 있었음) */
+const DOUBT = 1500, DEAD = 5000; let ticked = -1e9; function quiet_(t) {
+  if (t - ticked > 1600) for (const p of peers.values()) if (p.d.B) p.d.heard = Math.max(p.d.heard, t - DEAD + 1800); /* 내가 잠들었다 깨어난 것이면 잠깐 더 들어 봄 */ ticked = t;
+  for (const p of peers.values()) { const d = p.d; if (!d.B || (t - d.heard < DEAD && d.pc?.connectionState !== 'failed')) continue; try { d.pc?.close(); } catch { /* 이미 닫힘 */ } d.dc = d.B = null; d.offer = null; d.at = t; }
+}
 function tick() {
-  const t = now(), far = [...peers.values()].some((p) => !p.d.B && alive(p)); if (t - beatAt > (far || !peers.size ? 1000 : 2000)) beatAll(); else for (const p of peers.values()) if (p.d.B && t - (p.d.last || 0) > 800) { p.d.last = t; p.d.B.tell(mark(hi())); }
+  const t = now(); quiet_(t); const far = [...peers.values()].some((p) => !p.d.B && alive(p)); if (t - beatAt > (far || !peers.size ? 1000 : 2000)) beatAll(); else for (const p of peers.values()) if (p.d.B && t - (p.d.last || 0) > 800) { p.d.last = t; p.d.B.tell(mark(hi())); }
   for (const p of peers.values()) { if (t - p.seen > 60000) { p.d.pc?.close(); peers.delete(p.id); continue; } if (!alive(p) || !window.RTCPeerConnection || p.d.B || !(me.id < p.id)) continue; const d = p.d; if (!d.n || t - d.at > (d.n < 6 ? 11000 : 40000)) dial(p).catch(() => {}); else if (d.offer && t - d.sent > 2200) { d.sent = t; all(d.offer); } }
 }
 
