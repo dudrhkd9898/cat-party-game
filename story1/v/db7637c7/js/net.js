@@ -6,7 +6,7 @@
 // 주소: ?r=방 이름 · ?tv=1 · 시험용 ?b=ws://…(서버 바꾸기) ?nodirect=1(바로 가는 길 막기)
 const Q = new URLSearchParams(location.search), now = () => performance.now();
 const enc = (s) => new TextEncoder().encode(s), dec = (u) => new TextDecoder().decode(u), hex = (u) => Array.from(u, (b) => ('0' + b.toString(16)).slice(-2)).join(''), rid = (n = 6) => hex(crypto.getRandomValues(new Uint8Array(n)));
-const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } }, tab = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } };
+const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* 자리가 모자라면 다른 방에서 하던 것을 지우고 한 번 더 */ try { for (const q of Object.keys(localStorage)) if (q.startsWith('nb-co2-') && q !== k) localStorage.removeItem(q); localStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } } }, tab = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* 저장을 못 쓰는 곳 */ } } };
 export { kept, tab };
 
 /** 혼자 하기: 아이의 이름표(없으면 빈 글자). 혼자 할 때는 교실과 이야기를 나누지 않고, 지워지지 않는 저장(vv, ve)만 주고받음 */
@@ -38,6 +38,8 @@ export const X = {
   /** 모두 새로 시작함(처음부터, 장면 고르기). L = 이어 쓸 것 [[이름, 값]…] */
   fresh(L) { ep = Math.max(ep + 1, 1); M.clear(); sum = 0; const e = L.map(([k, v]) => { const s = clock + 1; put(k, v, s, me.id); return [k, v, s, me.id]; }); for (const c of cut(e)) cast({ k: 's', ep, e: c }); store(); beatAll(); for (const f of H.epoch || []) f(true); },
   dump: () => [...M].map(([k, e]) => [k, e.v]),
+  /** 미뤄 둔 저장을 지금 함. 화면이 새로 열리기 전에 꼭: 저장보다 먼저 새로 열리면 옛 챕터로 돌아가서, 다시 새로 열리기를 끝없이 되풀이함(2026-12-30, 빠른 폰에서) */
+  keep() { if (saving) store(); },
 };
 function heard(o) { if (o.ep < ep) return; if (o.ep > ep) { ep = o.ep; M.clear(); sum = 0; save(); for (const f of H.epoch || []) f(false); } for (const [k, v, s, a] of o.e) put(k, v, s, a); }
 let fullAt = -1e9; const full = (wide) => { const t = now(); if (t - fullAt < 1500) return; fullAt = t; for (const c of cut([...M].map(([k, e]) => [k, e.v, e.s, e.a]))) (wide ? both : cast)({ k: 's', ep, e: c }); };
@@ -119,7 +121,7 @@ export async function join(role) {
   try { const o = JSON.parse(kept.get('nb-co2-' + SPOT())); if (o?.e) { ep = o.ep; for (const [k, v, s, a] of o.e) put(k, v, s, a); } } catch { /* 처음 */ }
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc('nyangbong story ' + ROOM))); HASH = hex(h.slice(0, 8)); KEY = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']);
   const own = Q.get('b'); if (own) own.split(',').forEach((u, k) => mqtt('b' + (k + 1), u)); else { mqtt('s443', 'wss://public.cloud.shiftr.io/', 'public'); mqtt('q8084', 'wss://broker.emqx.io:8084/mqtt'); mqtt('h8884', 'wss://broker.hivemq.com:8884/mqtt'); mqtt('m8081', 'wss://test.mosquitto.org:8081/mqtt'); } for (const B of BUS) B.open(); setInterval(tick, 250);
-  document.addEventListener('visibilitychange', () => { me.z = document.hidden; if (!me.z) woke_ = true; relead(); beatAll(); }); addEventListener('online', () => { woke_ = true; }); navigator.connection?.addEventListener?.('change', () => { woke_ = true; }); addEventListener('pagehide', () => { const o = { k: 'by', i: me.id, j: me.sid }; for (const p of peers.values()) p.d.B?.tell(o); for (const B of BUS) B.tell(o); });
+  document.addEventListener('visibilitychange', () => { me.z = document.hidden; if (!me.z) woke_ = true; relead(); beatAll(); }); addEventListener('online', () => { woke_ = true; }); navigator.connection?.addEventListener?.('change', () => { woke_ = true; }); addEventListener('pagehide', () => { X.keep(); const o = { k: 'by', i: me.id, j: me.sid }; for (const p of peers.values()) p.d.B?.tell(o); for (const B of BUS) B.tell(o); });
 }
 /** 상태 한 줄(시험과 선생님 메뉴) */
 export const status = () => ({ room: ROOM, id: me.id, ep, n: M.size, bus: BUS.map((B) => B.name + (B.ok ? ' O' : ' X' + B.err)), peers: [...peers.values()].map((p) => ({ id: p.id, role: p.role, on: alive(p), direct: !!p.d.B, ms: p.ms && Math.round(p.ms) })), up: BUS.some((B) => B.ok), age: now() - T0 });
