@@ -13,6 +13,7 @@ import { jo } from './ko.js';
 import { rbox, rod } from './goods.js';
 import { stars, puff } from './mill.js';
 import { loadFine } from './fine.js';
+import { cars, sway, piano } from './fun.js';
 import { CELL as C, TENT, GEAR, KINDS, gearOf, tentOf, has, foot, fits, laid, vacant, layer } from './gear.js';
 const $ = (i) => document.getElementById(i), HX = 50, HY = (s) => s * 22, who = (s) => X.get('slot' + s)?.kid, nickOf = (s) => V.kids[who(s)]?.nick || '친구';
 /** 텐트 셋이 서는 곳(문은 앞쪽) */
@@ -55,22 +56,29 @@ function shell(T) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 18), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(4, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#54406e'); q.addColorStop(.5, '#8a5c78'); q.addColorStop(1, '#6a4a5e'); x.fillStyle = q; x.fillRect(0, 0, w, h); }) })); dome.renderOrder = -8; g.add(dome);
   const mat_ = fineMesh('DoorMat'); mat_.position.set(0, -.012, b + .22); g.add(mat_); return g;
 }
-const model = (g) => { const o = fineMesh(g.mesh) || (() => { const q = new THREE.Group(); q.add(G.W.mesh(g.mesh)); return q; })(), q = new THREE.Group(); q.add(o); if (g.s) o.scale.setScalar(g.s); if (g.kind === 'rug') { if (g.a > 1) o.scale.y = .55; o.traverse((m) => { m.castShadow = false; }); } return q; };
+/** 나중에 부르는 가구의 묶음을 불러 둠 */
+const packs = {}; export const gearReady = (g) => (g?.pack ? packs[g.pack] ??= loadFine(g.pack).then(addFine, (e) => { delete packs[g.pack]; throw e; }) : Promise.resolve());
+const build = (g) => { const o = fineMesh(g.mesh) || (() => { const q = new THREE.Group(); q.add(G.W.mesh(g.mesh)); return q; })(), q = new THREE.Group(); q.add(o); if (g.s) o.scale.setScalar(g.s); if (g.kind === 'rug') { if (g.a > 1) o.scale.y = .55; o.traverse((m) => { m.castShadow = false; }); }
+  for (const [n, x, h, z] of g.part || []) { const p = fineMesh(n), t = new THREE.Group(); t.position.set(x, h, z); if (g.fun === 'globe') t.rotation.z = -.401; t.add(p); q.add(t); (q.userData.part ??= {})[n] = g.fun === 'train' ? t : p; } if (g.fun === 'train') cars(q.userData.part, .22); q.userData.ready = true; return q; };
+/** 가구 하나. 아직 못 받은 묶음이면 빈 채로 두었다가 오는 대로 채움 */
+const model = (g) => { if (!g.pack || fineMesh(g.mesh)) return build(g); const q = new THREE.Group(), go = (k = 0) => gearReady(g).then(() => { const b = build(g); q.add(...b.children); Object.assign(q.userData, b.userData); }, () => { if (k < 8) setTimeout(() => go(k + 1), 1500 * (k + 1)); }); go(); return q; };
 export const gearMesh = (g) => (g.slot === 'tent' ? fineMesh(g.mesh) : model(g));
 /** 가구를 그 칸에 놓음 */
 function seat(o, g, p, T, h = 0) { const [a, b] = foot(g, p.r); o.position.set((p.x + a / 2) * C - T.w * C / 2, h + (layer(g) === 'body' || layer(g) === 'lamp' ? .001 : 0), -((p.y + b / 2) * C - T.d * C / 2)); o.rotation.y = -p.r * Math.PI / 2; }
 function furnish(keep = null) {
   if (!inn) return; const L = laid(inn.k), old = new Map(inn.items.map((q) => [q.g.id, q])); for (const q of inn.items) if (!L.some((n) => n.g === q.g) && q.g !== keep) inn.g.remove(q.o);
   inn.items = L.map((q) => { const o = old.get(q.g.id)?.o || model(q.g); if (!o.parent) { inn.g.add(o); if (!G.rush && inn.done) tween(.35, (u) => o.scale.setScalar(Math.max(.01, E.back(u)))); } seat(o, q.g, q, inn.T, q.h); return { ...q, o }; });
-  for (const b of inn.wall) G.blocks.splice(G.blocks.indexOf(b), 1); inn.wall = []; if (!G.deco) for (const q of inn.items) { if (layer(q.g) !== 'body' || q.g.lie) continue; const [a, b] = foot(q.g, q.r), x = HX + q.o.position.x, y = HY(inn.s) - q.o.position.z, w = { x, y, r: .12 }; if (a !== b) { const e = (Math.max(a, b) - 1) * C / 2; w.seg = a > b ? [x - e, y, x + e, y] : [x, y - e, x, y + e]; } inn.wall.push(w); G.blocks.push(w); } inn.done = true;
+  for (const b of inn.wall) G.blocks.splice(G.blocks.indexOf(b), 1); inn.wall = []; if (!G.deco) for (const q of inn.items) { const W = q.g.wall; if (layer(q.g) !== 'body' || q.g.lie || W === 0) continue; const [a, b] = foot(q.g, q.r), [x, y] = spotOf(q), w = { x, y, r: W > 0 ? W : .12 }, f = q.o.rotation.y; if (W === 'back') { const cx = x - Math.sin(f) * .24, cy = y + Math.cos(f) * .24, ux = Math.cos(f) * .27, uy = Math.sin(f) * .27; Object.assign(w, { x: cx, y: cy, seg: [cx - ux, cy - uy, cx + ux, cy + uy] }); } else if (a !== b) { const e = (Math.max(a, b) - 1) * C / 2; w.seg = a > b ? [x - e, y, x + e, y] : [x, y - e, x, y + e]; } inn.wall.push(w); G.blocks.push(w); } inn.done = true;
 }
+/** 방 안의 물건이 놓인 자리 */
+export const spotOf = (q) => [HX + q.o.position.x, HY(inn.s) - q.o.position.z];
 /** 방 전체가 보이는 카메라 */
 export const look_ = (now = false) => { const T = inn.T, W = T.w * C, D = T.d * C, port = innerHeight > innerWidth; shot(G.deco ? { x: HX, y: HY(inn.s) + .10, h: .10, w: Math.max(W * 1.25 + .5, D * 2.0), min: port ? W + .42 : (W + .55) / .68, pit: 56 } : { x: HX, y: HY(inn.s) + (port ? .15 : .12), h: [.34, .46, .42][TENT.indexOf(T)], w: port ? Math.max(W * 1.18 + .5, D * 1.75 + .5) : D * 1.95 + 1.1, min: W + .50, pit: 38 }, { now }); };
 const veil = async (v) => { $('fade').classList.toggle('off', !v); await new Promise((r) => setTimeout(r, v ? 420 : 60)); };
 let back = null;
 /** 그 자리의 텐트로 들어감 */
 export async function enter(s) {
-  const m = G.me; if (!m || inn) return; G.on = false; m.path = null; sfx('swish'); await veil(true); const k = who(s), T = tentOf(k); back = doorOf(s); inn = { s, k, T, g: shell(T), items: [], wall: [], done: false }; inn.g.position.copy(at(HX, HY(s), 0)); G.scene.add(inn.g); G.W.water.visible = false; inn.hall = { x: HX, y: HY(s), w: T.w * C, d: T.d * C }; halls.push(inn.hall); furnish();
+  const m = G.me; if (!m || inn) return; G.on = false; m.path = null; sfx('swish'); await veil(true); const k = who(s), T = tentOf(k); await Promise.race([Promise.all(laid(k).map((q) => gearReady(q.g).catch(() => {}))), new Promise((r) => setTimeout(r, 6000))]); back = doorOf(s); inn = { s, k, T, g: shell(T), items: [], wall: [], done: false }; inn.g.position.copy(at(HX, HY(s), 0)); G.scene.add(inn.g); G.W.water.visible = false; inn.hall = { x: HX, y: HY(s), w: T.w * C, d: T.d * C }; halls.push(inn.hall); furnish();
   m.x = HX + (my() === s ? 0 : (my() - 1) * .2); m.y = HY(s) - T.d * C / 2 + .16; m.h = 0; m.px = m.x; m.py = m.y; m.face = Math.PI; m.lift = 0; document.body.classList.add('inn_'); look_(true); bar(); await veil(false); sfx('land', { v: .4 }); G.on = !!G.roam;
 }
 export async function leave() {
@@ -80,8 +88,8 @@ function drop_() { for (const b of inn.wall) G.blocks.splice(G.blocks.indexOf(b)
 /** 텐트 안의 단추들: 꾸미기, 옷장, 도감, 나가기 */
 let extra = []; export const setBar = (L) => { extra = L; };
 function bar() { const b = $('innBar'), mine = inn.s === my(), B = (t, f, c = '') => { const q = el('button', c, t); q.onclick = () => { if (G.on) { sfx('tap'); f(); } }; return q; }; b.replaceChildren(el('b', '', mine ? '내 텐트' : `${nickOf(inn.s)}의 텐트`), ...(mine ? [B('꾸미기', () => deco(), 'go'), ...extra.map(([t, f]) => B(t, f))] : []), B('나가기', () => leave())); b.hidden = false; }
-/** 텐트 안에서 앉거나 누울 수 있는 것 가운데 가장 가까운 것 */
-export function restSpot(m) { if (!inn || G.deco) return null; let b = null, d = .60; for (const q of inn.items) { if (!q.g.sit && !q.g.lie) continue; const x = HX + q.o.position.x, y = HY(inn.s) - q.o.position.z, [a, c] = foot(q.g, q.r), k = Math.hypot(Math.max(0, Math.abs(m.x - x) - (a - 1) * C / 2), Math.max(0, Math.abs(m.y - y) - (c - 1) * C / 2)); if (k < d) { d = k; b = { x, y, g: q.g, r: q.r }; } } return b; }
+/** 텐트 안에서 앉거나 눕거나 갖고 놀 수 있는 것 가운데 가장 가까운 것 */
+export function restSpot(m) { if (!inn || G.deco) return null; let b = null, d = .60; for (const q of inn.items) { if (!q.g.sit && !q.g.lie && !q.g.fun) continue; const [x, y] = spotOf(q), [a, c] = foot(q.g, q.r), k = Math.hypot(Math.max(0, Math.abs(m.x - x) - (a - 1) * C / 2), Math.max(0, Math.abs(m.y - y) - (c - 1) * C / 2)); if (k < d) { d = k; b = { x, y, g: q.g, r: q.r, o: q.o, h: q.h }; } } return b; }
 
 // ───────── 앉기, 눕기 ─────────
 /** 내 몸짓을 모두에게: {c 동작, l 높이, t 눕는 각, f 보는 쪽} 또는 0 */
@@ -90,10 +98,11 @@ const act_ = (m, v) => { m.clip = v?.c ? [v.c] : null; m.tilt = v?.t || 0; m.sle
 /** 모든 기기에서: 친구의 몸짓과 쿨쿨 */
 export function poses() { const old = [0, 0, 0]; let t = 0; each((dt) => { t -= dt; const puffZ = t <= 0; if (puffZ) t = 1.5; for (const s of kids()) { const m = G.team[s], v = fact('pose.' + s) || 0, sig = JSON.stringify(v); if (!m) continue; if (m !== G.me && sig !== old[s]) { old[s] = sig; act_(m, v); } if (puffZ && m.sleepy && !G.rush) stars(m.x, m.y + .1, (m.h || 0) + .55, 3, '#cfd8ff'); } }); }
 /** 의자에 앉거나 침대에 누움. 단추를 누르거나 움직이면 일어남 */
-export async function rest(q) {
-  const m = G.me, g = q.g, x0 = m.x, y0 = m.y, f = -q.r * Math.PI / 2; G.on = false; m.path = null; sfx('jump', { v: .5 }); await tween(.32, (u) => { m.x = x0 + (q.x - x0) * u; m.y = y0 + (q.y - y0) * u; m.lift = Math.sin(u * Math.PI) * .16 + (g.lie || g.sit) * u; }); m.want = null;
-  if (g.lie) { m.lift = g.lie + .02; m.face = g.across ? f - Math.PI / 2 : f; m.x = q.x + Math.sin(m.face) * .22; m.y = q.y - Math.cos(m.face) * .22; pose({ c: 'Idle_Loop', t: -Math.PI / 2 + .06, z: 1 }); m.feel('sad', 600, true); } else { m.face = f; m.lift = g.sit - .10; pose({ c: 'Sitting_Idle_Loop' }); m.feel('joy', 3, true); }
-  await getUp(g.lie ? '일어나기' : '일어서기'); m.feel('joy', 1.4, true); m.lift = 0; m.x = x0; m.y = y0; m.px = x0; m.py = y0; pose(0); sfx('land', { v: .4 });
+export async function rest(q0) {
+  const m = G.me, g = q0.g, x0 = m.x, y0 = m.y, f = -q0.r * Math.PI / 2, q = { ...q0, x: q0.x + Math.sin(f) * (g.at || 0), y: q0.y - Math.cos(f) * (g.at || 0) }; G.on = false; m.path = null; sfx('jump', { v: .5 }); await tween(.32, (u) => { m.x = x0 + (q.x - x0) * u; m.y = y0 + (q.y - y0) * u; m.lift = Math.sin(u * Math.PI) * .16 + (g.lie || g.sit) * u; }); m.want = null;
+  if (g.lie) { m.lift = g.lie + .02; m.face = g.across ? f - Math.PI / 2 : f; m.x = q.x + Math.sin(m.face) * .22; m.y = q.y - Math.cos(m.face) * .22; pose({ c: 'Idle_Loop', t: -Math.PI / 2 + .06, z: 1 }); m.feel('sad', 600, true); } else { m.face = g.fun === 'piano' ? f + Math.PI : f; m.lift = g.sit - .10; pose({ c: 'Sitting_Idle_Loop' }); m.feel('joy', 3, true); }
+  m.px = m.x; m.py = m.y; m.want = m.face;      // 옮겨 앉은 것을 걸은 것으로 보고 돌아서지 않게
+  const stop = g.fun === 'swing' ? sway(q, f, m.lift) : null; if (g.fun === 'piano') await piano(q0); else await getUp(g.lie ? '일어나기' : g.fun === 'swing' ? '내리기' : '일어서기'); stop?.(); m.feel('joy', 1.4, true); m.lift = 0; m.want = null; m.x = x0; m.y = y0; m.px = x0; m.py = y0; pose(0); sfx('land', { v: .4 });
 }
 /** '일어나기' 단추를 누를 때까지 기다림 */
 export const getUp = (t) => new Promise((ok) => { const b = $('act'); b.textContent = t; b.hidden = false; const f = () => { b.hidden = true; b.onclick = null; removeEventListener('keydown', kd); ok(); }, kd = (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); f(); } }; b.onclick = f; addEventListener('keydown', kd); });

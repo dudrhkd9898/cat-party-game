@@ -538,3 +538,17 @@ body.bowl_ :is(#mineMk, #stick, #call, #emoB) { visibility: hidden; }
 #dig .scoop { position: absolute; right: calc(34px + var(--sr)); bottom: calc(34px + var(--sb)); width: clamp(124px, 24vmin, 206px); aspect-ratio: 1; border-radius: 50%; padding: 0; font-size: clamp(32px, 6vmin, 56px); background: var(--sun); box-shadow: 0 8px 0 var(--sunD), 0 14px 22px #6b4a5a44; } #dig .scoop:active { translate: 0 5px; box-shadow: 0 3px 0 var(--sunD); } #dig.busy .scoop { opacity: .4; pointer-events: none; } #dig .quiet { position: absolute; left: calc(16px + var(--sl)); top: calc(150px + var(--st)); background: #fff7e8e6; border-radius: 99px; padding: 10px 22px; font-size: 24px; text-decoration: none; } body.dig_ :is(#act, #call, #emoB, #bar) { visibility: hidden; }
 #shout.low { top: 70%; }
 #purse em { position: absolute; left: 0; top: calc(100% + 10px); width: max-content; max-width: min(420px, 78vw); font-style: normal; font-size: clamp(20px, 2.9vmin, 26px); line-height: 1.35; background: #fff3c4; color: #5a3624; border-radius: 16px; padding: 10px 18px; box-shadow: 0 5px 0 #e8c77a; animation: ezin .35s; word-break: keep-all; }
+/* 고양이 피아노: 아래쪽의 건반 여덟 */
+#piano { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 12px max(12px, env(safe-area-inset-left)) calc(14px + env(safe-area-inset-bottom)); background: #fff6e4; border-radius: 30px 30px 0 0; box-shadow: 0 -8px 26px rgba(90, 54, 36, .22); touch-action: none; user-select: none; -webkit-user-select: none; }
+#piano .songs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#piano .songs button { font: inherit; font-size: 20px; padding: 9px 16px; border: 0; border-radius: 16px; background: #f1e2c8; color: #5a3624; }
+#piano .songs button.on { background: #ffc83d; }
+#piano .songs button.quiet { margin-left: auto; text-decoration: none; background: #fffdf7; box-shadow: 0 2px 0 rgba(90, 54, 36, .18); }
+#piano .tell_ { margin: 10px 4px 8px; font-size: 20px; color: #7a563f; text-align: center; }
+#piano .keys { display: flex; gap: 6px; max-width: 900px; margin: 0 auto; }
+#piano .keys button { flex: 1; height: clamp(120px, 21vh, 210px); border: 0; border-radius: 6px 6px 18px 18px; background: linear-gradient(#fffefb 0 58%, var(--c) 58% 100%); box-shadow: inset 0 -8px 0 rgba(90, 54, 36, .16), 0 3px 0 rgba(90, 54, 36, .20); font: inherit; font-size: clamp(20px, 3.6vw, 32px); color: #fff; text-shadow: 0 2px 3px rgba(60, 30, 20, .42); display: flex; align-items: flex-end; justify-content: center; padding: 0 0 20px; touch-action: none; }
+#piano .keys button.down { animation: pianoKey .22s ease-out; }
+#piano .keys button.next { outline: 6px solid #ffb300; outline-offset: -1px; animation: pianoNext .8s ease-in-out infinite; }
+@keyframes pianoKey { 0% { transform: translateY(9px); filter: brightness(.93); } 100% { transform: none; filter: none; } }
+@keyframes pianoNext { 50% { filter: brightness(1.10); transform: translateY(-6px); } }
+body.piano_ #innBar, body.piano_ #act { display: none; }

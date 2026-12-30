@@ -23,6 +23,7 @@ import { isOpen } from './isles.js';
 import { dig, digNews, spot as mapAt } from './dig.js';
 import { dressTeam, ready } from './dress.js';
 import { fineMesh, fineField, pitch, SPOT, doorOf, enter, leave, knock, inn, look_, setBar, restSpot, rest, pose, poses, getUp } from './tent.js';
+import { nameOf, toy, toys } from './fun.js';
 import { cast } from './net.js';
 import { tvOn } from './co.js';
 import { TENT, tentOf } from './gear.js';
@@ -119,12 +120,12 @@ export default tale({
   },
   state(i, p) { P = p; },
   scenes: [['play', '캠핑장', [0, -1.7], async () => {
-    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(mesh); gots(bloom); kingPanel(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0, take = () => false; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
+    music('fun'); ready(); const st = { gd: [...GD, .1], shop: [SHOP[0] + 1.0, SHOP[1] - 1.05, -.2] }; put1(A.gd, ...st.gd); put1(A.shop, ...st.shop); kids().forEach((s, i) => { if (!G.join) put1(G.team[s], -.9 + i * .7, -1.75, 0); }); put1(A.ch, 1.3, -1.8, 0); dressTeam(); pitch(); garden(); poses(); const offV = watch((t) => { if (t === 'own' || t === 'file') garden(); }), stopT = treats([MILL[0] + 1.75, MILL[1] + .30]); rods(mesh); toys(); gots(bloom); kingPanel(); A.ch.tag = { who: G.mid, gap: .9 }; roam(true); each(() => { P.open.visible = !!setting('shop'); P.shut.visible = P.veil.visible = !P.open.visible; }); let busy = false, nk = 0, take = () => false; each((dt) => { nk -= dt; if (nk < 0) { nk = 1; pitch(); } }); const b = $('act');
     if (my() >= 0) {
       setBar([['옷장', () => go_(() => near_(() => closet(false)))], ['도감', () => go_(() => album(G.again ? { jump: G.again } : {}))]]);
       const go_ = async (f) => { if (busy) return; busy = true; b.hidden = true; G.on = false; if (G.me) G.me.path = null; goal(null); try { await f(); } finally { busy = false; if (G.me && !G.deco) { G.on = !!G.roam; G.me.want = null; } goal(null); if (inn) look_(); else shot('follow'); } };
       take = (f) => { if (busy || !G.on || G.deco || inn) return false; go_(f); return true; }; let cur = null; const go = async () => { if (!cur) return; const f = cur; cur = null; sfx('tap'); await go_(f); }; const press = () => { if (!b.hidden && !busy) go(); }; const kd = (e) => { if (e.code === 'Space' && !e.repeat && !b.hidden && !busy) { e.preventDefault(); go(); } }; addEventListener('keydown', kd);
-      each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [q.g.lie ? '눕기' : '앉기', () => rest(q)]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
+      each(() => { if (busy || !G.on || !G.me || G.deco) { if (!busy && !b.hidden) b.hidden = true; return; } let best = null, d = 1; if (inn) { const q = restSpot(G.me); if (q) best = [nameOf(q.g), () => (q.g.fun && !q.g.sit ? toy(q) : rest(q))]; } else for (const [t, p, r, f] of [...SPOTS, ...tents()]) { const q = p(), k = dist(G.me, q[0], q[1]) / r; if (k < d) { d = k; best = [t, f]; } } cur = best?.[1] || null; if (b.hidden !== !best) b.hidden = !best; if (best && b.textContent !== best[0]) b.textContent = best[0]; if (b.onclick !== press) b.onclick = press; });
       window.__play = { go: (n) => { cur = SPOTS[n][3]; return go(); }, get busy() { return busy; }, enter, leave, rest, get inn() { return inn; } }; if (!tab_()) { await wait(.8); await tip('ea1', 500); await tip('ea2', 900); } { const n = refund(); if (n) { sfx('get'); goal(`상점 값이 내려서 코인 ${n}개를 돌려받았어요!`); await wait(4.5); if (!busy) goal(null); } }
     }
     isles((f) => take(f)); bowlNews(); roastNews(); digNews(); await until('quit', () => has('stop')); offV(); stopT(); roam(false);

@@ -12,7 +12,8 @@ const F = {}, asked = {};
 /** 그 옷이 든 묶음. 새 옷(two)은 따로 */
 const packOf = (it) => (it.slot === 'hat' ? 'fine_hat' : 'fine_wear') + (it.two ? '2' : ''), need = (w) => [...new Set(['hat', 'face', 'back'].map((s) => WEAR.find((q) => q.id === w[s])).filter(Boolean).map(packOf))];
 /** 옷 모양을 불러 둠: 입은 것에 드는 묶음만, w 가 없으면 모두(상점을 열 때) */
-export const ready = (w) => Promise.all((w ? need(w) : ['fine_hat', 'fine_wear', 'fine_hat2', 'fine_wear2']).map((n) => asked[n] ??= loadFine(n).then((f) => { F[n] = f; })));
+const again = (n, k = 0) => loadFine(n).then((f) => { F[n] = f; }, (e) => { if (k > 5) { delete asked[n]; throw e; } return new Promise((r) => setTimeout(r, 1500 * (k + 1))).then(() => again(n, k + 1)); });
+export const ready = (w) => Promise.all((w ? need(w) : ['fine_hat', 'fine_wear', 'fine_hat2', 'fine_wear2']).map((n) => asked[n] ??= again(n)));
 const headOf = (k) => (/^fold/.test(k) ? 'fold' : /sand|manul/.test(k) ? 'sand' : 'cat'), TAIL = { cat: '', fold: '_f', sand: '_s' };
 /** 옷 한 가지의 모양. head = 머리 모양(안경은 머리마다 따로 빚음) */
 export function wearMesh(it, head = 'cat') {
@@ -52,11 +53,13 @@ const TEX = {}, DRAW = {
   dot(k, c) { k.beginPath(); k.arc(32, 32, 25, 0, 7); k.fillStyle = c; k.fill(); },
 }, POOL = [], texOf = (s, c) => TEX[s + c] ??= (() => { const v = document.createElement('canvas'); v.width = v.height = 64; DRAW[s](v.getContext('2d'), c); const t = new THREE.CanvasTexture(v); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 let t = 0, nth = 0;
-function drop(c, it) {
+/** 작은 그림 하나를 그 자리에서 띄움. shape heart·note·snow·dot, c 색, h 높이, o = {w 크기, life, up} */
+export function float1(shape, c, x, y, h, { w = .13, life = 1.05, up = .26, op = 1, shrink = 0 } = {}) {
   let q = POOL.find((o) => !o.on); if (!q) { if (POOL.length > 70) return; q = { s: new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })) }; q.s.renderOrder = 3; POOL.push(q); }
-  const dot = it.shape === 'dot', h = height(c.x, c.y) + (c.lift || 0), r = dot ? 0 : (Math.random() - .5) * .16; q.on = true; q.t = 0; q.dot = dot; q.life = dot ? 1.7 : 1.05; q.w = dot ? .125 : .115 + Math.random() * .035; q.at = at(c.x + r, c.y + (dot ? .02 : .05), h + (dot ? .045 : .07)); q.tilt = (Math.random() - .5) * .7; const m = q.s.material; m.map = texOf(it.shape, it.c[nth++ % it.c.length]); m.needsUpdate = true; q.s.visible = true; if (q.s.parent !== G.scene) G.scene.add(q.s);
+  Object.assign(q, { on: true, t: 0, life, w, up, op, shrink, at: at(x, y, h), tilt: up ? (Math.random() - .5) * .7 : 0 }); const m = q.s.material; m.map = texOf(shape, c); m.needsUpdate = true; q.s.visible = true; if (q.s.parent !== G.scene) G.scene.add(q.s);
 }
-const fly = (dt) => { for (const q of POOL) { if (!q.on) continue; q.t += dt / q.life; if (q.t >= 1) { q.on = false; q.s.visible = false; continue; } const u = q.t, k = Math.min(1, u * 7); q.s.position.copy(q.at); if (!q.dot) q.s.position.y += .26 * (1 - (1 - u) ** 2); q.s.scale.setScalar(q.w * k * (q.dot ? 1 - u * .45 : 1)); q.s.material.rotation = q.dot ? 0 : q.tilt * (1 - u); q.s.material.opacity = (q.dot ? .85 : 1) * Math.min(1, (1 - u) * 2.6); } };
+const drop = (c, it) => { const h = height(c.x, c.y) + (c.lift || 0), col = it.c[nth++ % it.c.length]; if (it.shape === 'dot') float1('dot', col, c.x, c.y + .02, h + .045, { w: .125, life: 1.7, up: 0, op: .85, shrink: .45 }); else float1(it.shape, col, c.x + (Math.random() - .5) * .16, c.y + .05, h + .07, { w: .115 + Math.random() * .035 }); };
+const fly = (dt) => { for (const q of POOL) { if (!q.on) continue; q.t += dt / q.life; if (q.t >= 1) { q.on = false; q.s.visible = false; continue; } const u = q.t, k = Math.min(1, u * 7); q.s.position.copy(q.at); q.s.position.y += q.up * (1 - (1 - u) ** 2); q.s.scale.setScalar(q.w * k * (1 - u * q.shrink)); q.s.material.rotation = q.tilt * (1 - u); q.s.material.opacity = q.op * Math.min(1, (1 - u) * 2.6); } };
 export const trail = (dt) => {
   fly(dt); t -= dt; if (t > 0 || G.dark || G.rush) return; t = .08; tick_ ^= 1;
   for (const c of G.team) { if (!c?.on?.step || !(c.sp > .3) || !c.g.visible) continue; const it = WEAR.find((q) => q.id === c.on.step); if (!it || (tick_ && it.shape !== 'dot')) continue; if (it.shape) { if (it.shape === 'dot' || Math.random() < .72) drop(c, it); } else stars(c.x, c.y, .06, 2, it.c[Math.floor(Math.random() * it.c.length)]); }

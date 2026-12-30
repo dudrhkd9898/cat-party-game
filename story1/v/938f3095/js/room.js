@@ -11,7 +11,7 @@ import { kid, nick } from './who.js';
 import { my } from './co.js';
 import { whirl } from './whirl.js';
 import { GEAR, TENT, KINDS, tentOf } from './gear.js';
-import { gearMesh } from './tent.js';
+import { gearMesh, gearReady } from './tent.js';
 import { puff } from './mill.js';
 import { inkCanvas } from './write.js';
 import { inkIn } from './store.js';
@@ -28,7 +28,7 @@ export function closet(shop) {
   return new Promise((done) => {
     const P = $('shop'), k = kid(), WT = [...Object.entries(SLOT), ...(shop ? [['emo', '감정 표현']] : [])], GT = [['tent', '텐트'], ...Object.entries(KINDS)]; let part = 'wear', tab = 'hat', sel = null, view = null; const me = () => G.team[my()], T = () => (part === 'wear' ? WT : GT), change = (f) => { const c = me(); if (c?.g.visible) whirl(c, f); else f(); };
     /** 고른 물건을 고양이 자리에 크게 보여 주고 천천히 돌림 */
-    const spin = (dt) => { if (view) view.rotation.y += dt * .7; }; G.every.push(spin); const see = (q) => { const c = me(); if (view) { G.scene.remove(view); view = null; } if (!c) return; c.hide(!!q); if (!q) return; const o = gearMesh(q), b = new THREE.Box3().setFromObject(o), z = b.getSize(new THREE.Vector3()), s = Math.min(.52 / Math.max(z.x, z.z), .58 / z.y), g = new THREE.Group(); o.scale.setScalar(s); o.position.y = -b.min.y * s; g.add(o); g.position.copy(c.g.position); g.position.y += .02; g.rotation.y = -.5; G.scene.add(view = g); puff(c.x, c.y, .2, 8, .7); };
+    const spin = (dt) => { if (view) view.rotation.y += dt * .7; }; G.every.push(spin); let seeing = null; const see = (q) => { const c = me(); seeing = q; if (view) { G.scene.remove(view); view = null; } if (!c) return; c.hide(!!q); if (!q) return; gearReady(q).then(() => { if (seeing !== q || view) return; const o = gearMesh(q), b = new THREE.Box3().setFromObject(o), z = b.getSize(new THREE.Vector3()), s = Math.min(.52 / Math.max(z.x, z.z), .58 / z.y), g = new THREE.Group(); o.scale.setScalar(s); o.position.y = -b.min.y * s; g.add(o); g.position.copy(c.g.position); g.position.y += .02; g.rotation.y = -.5; G.scene.add(view = g); puff(c.x, c.y, .2, 8, .7); }).catch(() => {}); };
     const close = () => { const c = me(); see(null); G.every.splice(G.every.indexOf(spin), 1); c?.whirling?.(); if (c) c.trying = null; dressTeam(); P.hidden = true; P.replaceChildren(); document.body.classList.remove('shop_'); done(); };
     const list = () => (part === 'gear' ? (tab === 'tent' ? TENT : GEAR.filter((q) => q.kind === tab)) : tab === 'emo' ? EMO.filter((q) => q.v) : WEAR.filter((q) => q.slot === tab)).filter((q) => shop || has(q.id)).sort((a, b) => a.v - b.v);
     const paint = () => {

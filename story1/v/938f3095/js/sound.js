@@ -25,6 +25,17 @@ export function sfx(name, { v = 1, r = 1, d = 0, own = false } = {}) {
   heard.push(name); if (heard.length > 400) heard.shift(); if (!AC || AC.state !== 'running' || G.rush || (G.dark && !own)) return; let n = name; if (!buf[n]) { const L = Object.keys(sfxT || {}).filter((k) => k.replace(/\d+$/, '') === name); if (!L.length) return; turn[name] = ((turn[name] ?? -1) + 1) % L.length; n = L[turn[name]]; } if (!buf[n]) return;
   const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf[n]; s.playbackRate.value = r; g.gain.value = v; s.connect(g).connect(gS); s.start(AC.currentTime + d);
 }
+/** 건반('piano')과 오르골('box') 소리를 그 자리에서 만듦. midi 60 = 가운데 도. 한 번 만든 음은 남겨 둠 */
+const notes = {}; export function ding(kind, midi, { v = 1, d = 0 } = {}) {
+  if (!AC || AC.state !== 'running' || G.rush) return; const id = kind + midi;
+  if (!notes[id]) {
+    const sr = AC.sampleRate, f = 440 * 2 ** ((midi - 69) / 12), box = kind === 'box', sec = box ? 1.9 : 1.6, n = Math.floor(sr * sec), b = AC.createBuffer(1, n, sr), D = b.getChannelData(0), P = box ? [[1, 1, 2.6], [2.01, .22, 4.5], [5.42, .08, 15]] : [[1, 1, 2.9], [2, .40, 4.2], [3, .18, 5.8], [4, .08, 8], [5, .04, 11]];
+    for (const [m, a, k] of P) { if (f * m > 11000) continue; const w = 2 * Math.PI * f * m; for (let i = 0; i < n; i++) { const t = i / sr; D[i] += a * Math.exp(-k * t) * Math.sin(w * t); } }
+    for (let i = 0; i < n; i++) { const t = i / sr; D[i] *= Math.min(1, t / (box ? .003 : .007)) * Math.min(1, (sec - t) * 8) * .6; } notes[id] = b;
+  }
+  const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = notes[id]; g.gain.value = v * (box_(kind) ? .42 : .52); s.connect(g).connect(gS); s.start(AC.currentTime + d);
+}
+const box_ = (k) => k === 'box';
 const duck = (v, s) => gM.gain.setTargetAtTime(S.set.music ? v : 0, AC.currentTime, s);
 /** 대사를 읽음(여러 줄이면 차례로, must = 목소리를 꺼 두어도). 끝나면(또는 끊기면) 풀리는 약속: 진짜 말로 읽었으면 true, 옹알옹알이거나 못 읽었으면 false(읽을 시간을 따로 주어야 함) */
 export async function voice(ids, must = false) {
