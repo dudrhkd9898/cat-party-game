@@ -3,12 +3,21 @@
 //  · 깔개(rug) 위에는 다른 가구를 놓을 수 있고, 랜턴은 탁자(top) 위에 올라감
 import { V } from './vault.js';
 export const CELL = .42;
-/** 텐트 셋. w × d = 안의 칸 수 */
+/** 텐트 열하나(그림 그대로 늘어놓은 차례가 안의 방 Room1~11 의 번호). w × d = 안의 칸 수
+ *  door 텐트 가운데에서 문 앞에 서는 자리까지 · dx 문이 옆으로 치우친 만큼 · wall 못 지나가는 둥근 자리 [옆, 뒤, 반지름] · big 울타리를 넓힘 · pack 나중에 부르는 묶음(tools/fine/room8.py, 받은 그림 40·41) · sky 방 밖의 색 [위, 가운데, 아래] · light 방 안의 빛 [해, 위, 아래]. 없으면 캠핑장의 노을 */
 export const TENT = [
-  { id: 'tent1', n: '좁은 천막', v: 0, w: 3, d: 3, mesh: 'Tarp', slot: 'tent' },
-  { id: 'tent2', n: '세모 텐트', v: 120, w: 5, d: 4, mesh: 'Tent2', slot: 'tent' },
-  { id: 'tent3', n: '커다란 텐트', v: 300, w: 7, d: 5, mesh: 'Bell', slot: 'tent' },
-];
+  { id: 'tent1', n: '좁은 천막', v: 0, w: 3, d: 3, mesh: 'Tarp', door: .98, wall: [[-.30, .1, .36], [.30, .1, .36]] },
+  { id: 'tent2', n: '세모 텐트', v: 120, w: 5, d: 4, mesh: 'Tent2', door: 1.04, wall: [[-.30, .1, .52], [.30, .1, .52]] },
+  { id: 'tent3', n: '커다란 텐트', v: 300, w: 7, d: 5, mesh: 'Bell', door: 1.42, wall: [[0, .02, .86]], big: 1 },
+  { id: 'tent4', n: '버섯 텐트', v: 160, w: 5, d: 4, pack: 'fine_t4', door: 1.02, wall: [[0, .04, .80]], sky: ['#4f6a58', '#8a9a68', '#6b5a48'], light: ['#ffe8c8', '#fff5ec', '#dcc4aa'] },
+  { id: 'tent5', n: '수박 텐트', v: 200, w: 5, d: 5, pack: 'fine_t5', door: 1.06, wall: [[-.22, .03, .72], [.22, .03, .72]], sky: ['#4c7a5a', '#8fb878', '#5f8f5a'], light: ['#fff0dc', '#fff6f2', '#e6cabf'] },
+  { id: 'tent6', n: '눈집 텐트', v: 240, w: 6, d: 5, pack: 'fine_t6', door: 1.44, wall: [[0, .04, .96], [-.42, -1.0, .13], [.42, -1.0, .13]], sky: ['#5f86b8', '#a9cbe6', '#8fb0d0'], light: ['#f0f6ff', '#e4f1ff', '#a6c4e4'] },
+  { id: 'tent7', n: '고양이 텐트', v: 340, w: 7, d: 5, pack: 'fine_t7', door: 1.10, wall: [[-.20, .0, .76], [.20, .0, .76]], sky: ['#8a5a5e', '#d99a72', '#a8705c'], light: ['#ffe9cc', '#fff3e8', '#e2c2a6'] },
+  { id: 'tent8', n: '꽃밭 텐트', v: 420, w: 7, d: 6, pack: 'fine_t8', door: 1.16, wall: [[0, .0, .98]], sky: ['#8fb0e0', '#f3c6b8', '#8fae74'], light: ['#ffecd0', '#f4f5ff', '#cdd4a8'] },
+  { id: 'tent9', n: '해적선 텐트', v: 480, w: 8, d: 5, pack: 'fine_t9', door: 1.02, dx: .27, wall: [[-.62, .14, .42], [0, .0, .50], [.62, -.14, .40]], sky: ['#3f78a8', '#8cc4dc', '#3f86a8'], light: ['#fff0d4', '#eef6ff', '#ceb89c'] },
+  { id: 'tent10', n: '로켓 텐트', v: 560, w: 8, d: 6, pack: 'fine_t10', door: 1.00, wall: [[0, .0, .78]], sky: ['#15183c', '#2c2f6a', '#1c1f4a'], light: ['#fff9f0', '#f3f5ff', '#c9c8d0'] },
+  { id: 'tent11', n: '별빛 성 텐트', v: 700, w: 9, d: 6, pack: 'fine_t11', door: 1.00, wall: [[0, .02, .72], [-.78, .0, .25], [.78, .0, .25]], sky: ['#2c2a62', '#6a569e', '#4a3f7c'], light: ['#fff0f8', '#efeaff', '#c2b2dc'] },
+].map((t, i) => ({ slot: 'tent', mesh: 'Tent' + (i + 1), room: 'Room' + (i + 1), ...t, big: !!(t.big || t.pack) }));
 const L = (kind, T) => T.map(([m, n, v, a, b, o = {}]) => ({ id: 'x' + m, mesh: m, n, v, a, b, kind, ...o }));
 /** 나중에 부르는 묶음(tools/fine/gear28~30.py, 받은 그림 37~39) */
 const P2 = { pack: 'fine_gear2' }, P3 = { pack: 'fine_gear3' }, P4 = { pack: 'fine_gear4' }, PG = { pack: 'fine_gift' };
