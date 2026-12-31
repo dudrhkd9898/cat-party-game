@@ -66,7 +66,7 @@ export const order = (o, halt) => page('order ' + (o.wide ? 'wide' : ''), halt, 
 });
 
 // ───────── 빈칸에 수 적기(혼자) ─────────
-/** o = {q, title, eq '8 + 5 = 10 + □ = □'(□ 가 빈칸, ◇ 는 +/− 고르기), ans [3, 13], text, vis 그림 요소 또는 SVG 글(art.js), why(적은 것, 몇 번째) → 할 말, accept(적은 것) → 맞는지, max} */
+/** o = {q, title, eq '8 + 5 = 10 + □ = □'(□ 가 빈칸, ◇ 는 +/− 고르기), ans [3, 13], text, vis 그림 요소 또는 SVG 글(art.js), why(적은 것, 몇 번째) → 할 말, aid 한 번 틀리면 보여 줄 그림(처음부터 그림이 있으면 안 나옴), accept(적은 것) → 맞는지, max} */
 export const nums = (o, halt) => page('nums ' + (o.cls || ''), halt, (T) => {
   const { D } = T, box = el('div', 'nleft'), eq = el('div', 'eq'), K = el('div', 'nkeys'), go = el('button', 'go', o.label || '다 적었어요'), V = [], C = []; let at = 0, tries = 0, busy = false; head(D, o); if (o.vis) { const v = typeof o.vis === 'string' ? el('div', 'vis') : o.vis; if (typeof o.vis === 'string') v.innerHTML = o.vis; box.append(v); }
   for (const line of o.eq.split('\n')) { const r = el('div', 'eqr'); for (const t of line.split(/(□|◇|[+\-=−]|\s+)/).filter((x) => x && x.trim())) { if (t === '□' || t === '◇') { const i = C.length, b = el('button', t === '□' ? 'bl' : 'bl op'); b.onclick = () => { if (busy) return; T.go(); sfx('tap', { v: .5 }); if (t === '◇') { V[i] = V[i] === '+' ? '−' : '+'; next(i); } else at = i; paint(); }; C.push(b); r.append(b); } else r.append(el(/^[+\-=−]$/.test(t) ? 'i' : /\d/.test(t) ? 'b' : 'span', '', t.replace('-', '−'))); } eq.append(r); }
@@ -76,7 +76,7 @@ export const nums = (o, halt) => page('nums ' + (o.cls || ''), halt, (T) => {
   go.onclick = async () => {
     if (busy || go.disabled) return; busy = true; T.go(); tries++; const U = V.map((v, i) => (isOp(i) ? v : +v)), R_ = U.map((v, i) => v === o.ans[i]), right = o.accept ? o.accept(U) : R_.every(Boolean), full = (A) => { let k = 0; return o.eq.replace(/\n/g, ' / ').replace(/□|◇/g, () => A[k++]).replace(/-/g, '−'); }; rec(o.q, full(o.ans), full(U), right, tries, { sk: o.sk, why: right ? undefined : o.tag?.(U) }); paint();
     if (right) { eq.classList.add('ok'); sfx('get'); sfx('fanfare', { v: .35 }); tell(D, o.done || '맞아요!'); await ms(o.stay || 1700); T.end(U); return; }
-    sfx('cloud', { v: .5 }); const W_ = o.accept ? U.map((_, i) => i) : U.map((_, i) => i).filter((i) => !R_[i]); W_.forEach((i) => bad(C[i])); await tell(D, o.why?.(U, tries) || (tries > 2 && o.hint ? o.hint : '다시 세어 봐요.')); await ms(300); if (T.shut) return; for (const i of W_) V[i] = isOp(i) ? null : ''; at = W_[0]; busy = false; paint();
+    sfx('cloud', { v: .5 }); const W_ = o.accept ? U.map((_, i) => i) : U.map((_, i) => i).filter((i) => !R_[i]); W_.forEach((i) => bad(C[i])); if (o.aid && !o.vis && tries === 1) { const v = el('div', 'vis'); v.innerHTML = o.aid; box.prepend(v); } await tell(D, o.why?.(U, tries) || (tries > 2 && o.hint ? o.hint : '다시 세어 봐요.')); await ms(300); if (T.shut) return; for (const i of W_) V[i] = isOp(i) ? null : ''; at = W_[0]; busy = false; paint();
   };
   __k.cur = { type: 'nums', get busy() { return busy; }, auto(wrong) { if (busy) return; for (let i = 0; i < C.length; i++) { const w = String(wrong && !isOp(i) ? (+o.ans[i] + 1) : o.ans[i]); if (String(V[i] ?? '') === w) continue; if (isOp(i)) { C[i].click(); return; } C[i].click(); if (V[i]) { V[i] = ''; } for (const c of w) { at = i; type(+c); } return; } go.click(); } };
 });

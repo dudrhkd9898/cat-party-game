@@ -132,7 +132,7 @@ def bake(items,out,W=2048,H=2048,den=520,ground=True,extra=None,q=90,only=None,v
         if ground: g=3.; occ.append((np.array([[-g,-.0005,-g],[g,-.0005,-g],[g,-.0005,g],[-g,-.0005,g]]),np.array([[0,2,1],[0,3,2]])))
         TT=bvh(occ); G={0:[],1:[]}
         for p in it.parts:
-            nu,nw=p.P.shape[:2]; M0=p.M[0]; cu=min(26,max(4,nu)); cw=min(22,max(4,nw)); ii,jj=np.meshgrid(np.linspace(0,nu-1,cu),np.linspace(0,nw-1,cw),indexing='ij'); sP=np.stack([map_coordinates(p.P[...,k],[ii,jj],order=1) for k in range(3)],-1); sN=nrm(np.stack([map_coordinates(p.N[...,k],[ii,jj],order=1) for k in range(3)],-1))
+            nu,nw=p.P.shape[:2]; M0=p.M[0]; cu=min(26,max(4,nu)); cw=min(22,max(4,nw)); cu,cw=(getattr(p,'aog',None) or (cu,cw)); ii,jj=np.meshgrid(np.linspace(0,nu-1,cu),np.linspace(0,nw-1,cw),indexing='ij'); sP=np.stack([map_coordinates(p.P[...,k],[ii,jj],order=1) for k in range(3)],-1); sN=nrm(np.stack([map_coordinates(p.N[...,k],[ii,jj],order=1) for k in range(3)],-1))
             sz=max(.05,min(.22,np.ptp(np.concatenate([o[0] for o in occ[:len(occ)-(1 if ground else 0)]]) if len(occ)>1 else p.P.reshape(-1,3),axis=0).max()*.45)); ao=np.ones((cu,cw)) if not p.ao or p.kind=='glass' else occl(TT,xf(M0,sP.reshape(-1,3)),nrm(xf(M0,sN.reshape(-1,3),1)),far=sz,n=36,lift=.0022).reshape(cu,cw)
             c=C(); c.id=zlib.crc32((it.name+str(it.parts.index(p))).encode())%9973; c.la,c.lb=p.la,p.lb; tx,ty=p.tw,p.th; a=(np.arange(tx)+.5)/tx; b=(np.arange(ty)+.5)/ty; c.a,c.b=np.meshgrid(a,b,indexing='xy'); I,Jx=(c.a*(nu-1),c.b*(nw-1)) if p.uvp is not None else (np.interp(c.a,p.am,np.arange(nu)),np.interp(c.b,p.bm,np.arange(nw))); mc=lambda V,o=1:map_coordinates(V,[I,Jx],order=o,mode='nearest')
             if p.uvp is not None:
