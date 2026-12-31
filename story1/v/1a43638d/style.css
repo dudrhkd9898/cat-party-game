@@ -585,3 +585,29 @@ body.piano_ #innBar, body.piano_ #act { display: none; }
 .hint_ { justify-self: center; align-self: center; border-radius: 20px; padding: 8px 22px; font-size: clamp(19px, 3vmin, 30px); min-height: 48px; background: #e9f3d2; box-shadow: 0 5px 0 #b9d483; }
 /* 받아쓸 문장은 제목보다 크게 */
 body.pad #wLine { font-size: clamp(28px, 4.9vmin, 46px); }
+
+/* ───────── 들어오는 문 ───────── */
+#porch { position: fixed; inset: 0; z-index: 60; overflow: auto; touch-action: pan-y; display: grid; place-items: safe center; padding: calc(20px + var(--st)) 22px calc(20px + var(--sb)); background: linear-gradient(#ffe2ea, #fff1d6 55%, #e6f3dd); }
+#porch .go { font-size: clamp(26px, 3.8vw, 38px); padding: 14px 44px; border-radius: 28px; } #porch .quiet { font-size: clamp(20px, 2.6vw, 25px); }
+#porch .sub { max-width: 24em; }
+.visitor { display: grid; justify-items: center; gap: 14px; } .visitor p { position: relative; background: #fffdf7; border-radius: 28px; padding: 12px 34px; font-size: clamp(26px, 3.8vw, 38px); box-shadow: 0 6px 0 var(--creamD); } .visitor p::after { content: ''; position: absolute; left: 50%; bottom: -17px; width: 26px; height: 18px; margin-left: -13px; background: #fffdf7; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.visitor img { width: min(300px, 46vw, 34vh); aspect-ratio: 1; object-fit: contain; transform-origin: 50% 100%; animation: tiptoe 2.2s ease-in-out infinite; } .visitor.down img { animation: none; filter: saturate(.75); } @keyframes tiptoe { 0%, 62%, 100% { transform: none; } 14%, 40% { transform: translateY(-3.5%) rotate(-2.5deg); } 27%, 53% { transform: translateY(0) rotate(2deg); } }
+.tagme { background: #fffdf7; border-radius: 99px; padding: 6px 30px 4px; font-size: clamp(26px, 3.6vw, 36px); } .tagme:empty { display: none; }
+#hGate { position: fixed; left: 14px; top: 12px; font-size: 18px; background: var(--cream); border-radius: 20px; box-shadow: 0 5px 0 var(--creamD); padding: 8px 14px 10px; } #hGate > b { display: block; color: var(--soft); font-size: 15px; margin: 0 0 4px 2px; }
+.gk { display: grid; gap: 6px; } .gk .keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; } .gk button { font-size: 18px; min-height: 40px; min-width: 62px; padding: 4px 14px; border-radius: 14px; box-shadow: none; background: #fff; } .gk button.on { background: var(--sun); } .gk p { font-size: 16px; color: var(--soft); margin-left: 2px; } #menu .gk button { font-size: 21px; min-height: 50px; padding: 6px 20px; } #menu .gk p { font-size: 18px; }
+.calls { position: fixed; left: 50%; top: calc(14px + var(--st)); transform: translateX(-50%); z-index: 45; display: grid; gap: 12px; justify-items: center; width: min(1080px, calc(100vw - 28px)); }
+.call { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; width: 100%; background: var(--cream); border-radius: 32px; padding: 10px 22px 14px 18px; box-shadow: 0 7px 0 var(--creamD), 0 16px 34px #33233a66; animation: pop .4s; } .call > p:first-child { grid-column: 1 / 3; }
+.call img { width: clamp(70px, 6vw, 110px); aspect-ratio: 1; object-fit: contain; } .call p { font-size: clamp(23px, 1.9vw, 36px); line-height: 1.25; } .call p b { color: #b06a00; } .call p small { display: block; font-size: .68em; color: var(--soft); }
+.call .ks { display: flex; gap: 10px; align-items: center; } .call button { font-size: clamp(20px, 1.6vw, 30px); min-height: 56px; padding: 8px 20px; white-space: nowrap; } .calls .all { font-size: clamp(21px, 1.7vw, 32px); padding: 10px 34px; }
+/* 모이는 화면에서는 오른쪽에: 다른 패드가 찍을 QR 코드를 가리지 않게 */
+@media (orientation: landscape) { body:has(#host:not([hidden])) .calls { left: auto; right: 2vw; transform: none; width: 59vw; } body:has(#host:not([hidden])) .call { gap: 4px 14px; padding: 8px 16px 12px 12px; } body:has(#host:not([hidden])) .call p { font-size: clamp(21px, 1.65vw, 32px); } body:has(#host:not([hidden])) .call button { padding: 8px 15px; font-size: clamp(19px, 1.4vw, 27px); } }
+@media (max-width: 1000px) { .call { grid-template-columns: auto minmax(0, 1fr); } .call .ks { grid-column: 1 / 3; flex-wrap: wrap; justify-content: center; } }
+@media (orientation: portrait) { #hGate, #hGfx { position: static; } }
+.call .ks em, .gk .keys em { font-style: normal; background: #fff; border-radius: 14px; padding: 7px 16px 5px; } .call .ks em { font-size: clamp(19px, 1.4vw, 27px); color: var(--soft); } .gk .keys em { background: var(--sun); }
+.tagme i { font-style: normal; color: #b06a00; margin-left: .7em; } .call small.twin { color: #b0402f; }
+.booth { display: grid; justify-items: center; gap: 10px; margin-top: 8px; background: #fffdf7; border-radius: 28px; padding: 16px 24px 18px; box-shadow: 0 6px 0 var(--creamD); max-width: 520px; } .booth .qr { width: min(230px, 30vh); aspect-ratio: 1; } .booth .qr svg { width: 100%; height: 100%; } .booth p { font-size: clamp(18px, 2vw, 22px); color: var(--soft); }
+#porch h2, #porch .sub { text-wrap: balance; }
+@media (orientation: landscape) { #porch .wbox:has(.booth) { grid-template-columns: minmax(0, 1fr) auto; column-gap: clamp(24px, 4vw, 70px); width: min(1180px, 100%); } .wbox:has(.booth) > * { grid-column: 1; } .wbox .booth { grid-column: 2; grid-row: 1 / 4; align-self: center; width: min(400px, 40vw); } .wbox .booth .qr { width: min(320px, 46vh); } .wbox:has(.booth) h2 { font-size: clamp(28px, 3.6vw, 48px); } .wbox:has(.booth) .visitor img { width: min(240px, 34vh); } }
+
+/* TV 첫 화면: 자리 비우기 */
+.seat .outb{font-size:clamp(15px,1.25vw,22px);padding:2px 10px;margin:0;color:var(--soft)}

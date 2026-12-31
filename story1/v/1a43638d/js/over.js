@@ -22,3 +22,6 @@ function show(k, L) {
   if (pad) { try { sessionStorage.setItem('nb-bye', JSON.stringify(k ? of(k) : {})); } catch { /* 저장을 못 쓰는 곳 */ } mirrorNow(); for (const q of ['nb-kid', 'nb-solo', 'nb-step', 'nb-tv']) tab.set(q, ''); setTimeout(() => { mirrorNow(); window.__go = 1; location.replace('bye.html'); }, 3600); }
   else { const b = el('button', 'quiet', '처음 화면으로'); b.onclick = () => (window.__go = 1, location.reload()); c.append(b); } m.replaceChildren(c); m.hidden = false;
 }
+
+/** 선생님이 이 패드만 내보냄(seat.js): 저장하고 끝 화면으로 */
+export function depart(k) { if (shown) return; shown = true; G.hold = true; hush(); try { music(null); } catch { /* 소리 없음 */ } try { sessionStorage.setItem('nb-bye', JSON.stringify(k && V.kids[k] ? { nick: V.kids[k].nick, today: todays(k), all: coinsOf(k), cat: KIND[V.kids[k].cat] } : {})); } catch { /* 저장을 못 쓰는 곳 */ } if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); for (const q of ['nb-kid', 'nb-solo', 'nb-step', 'nb-tv']) tab.set(q, ''); tab.set('nb-back', '0'); mirrorNow(); setTimeout(() => { window.__go = 1; location.replace('bye.html'); }, 900); }
