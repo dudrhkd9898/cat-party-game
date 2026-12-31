@@ -1,4 +1,4 @@
-# 선생님 화면의 '글씨 모음' 시험. python3 co_ink.py [저장 파일] → shots/ink/
+# 선생님 화면의 글씨 모음 시험. 먼저 co_soloall.py 로 푼 저장(/tmp/vault_ink[AB].json) → co_inkfake.py 로 세 아이의 저장(/tmp/vault_kids.json) → python3 co_ink.py [저장 파일] → shots/ink/
 import sys, io; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 F=sys.argv[1] if len(sys.argv)>1 else '/tmp/vault_kids.json'; D='/home/claude/ch1/shots/ink/'; os.makedirs(D,exist_ok=True); bad=[]
 def ok(t,v,*x): print('  ' if v else '!!',t,*x); (None if v else bad.append(t))

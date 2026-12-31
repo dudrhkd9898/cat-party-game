@@ -36,3 +36,10 @@ table{border-collapse:collapse;width:100%}th{text-align:left;color:var(--soft);f
 .gk{display:grid;gap:10px}.pass{list-style:none;margin:0;padding:0;display:grid;gap:2px}.pass li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-bottom:1px solid var(--line);padding:9px 0}.pass b{font:20px Jua,sans-serif}.pass small{display:block;color:var(--soft)}.pass small.on{color:var(--grn)}.pass .keys{gap:8px}.pass button{font-size:16px;padding:7px 13px}.pass button.quiet{padding:6px 4px}
 .note{color:var(--soft);font-size:15px;word-break:keep-all}
 @media (max-width:560px){.gk .keys{gap:8px}.gk .keys button{font-size:18px;padding:10px 13px}}
+
+/* 글씨 모음: 화면에는 쪽을 늘어놓고, 인쇄할 때는 쪽 그림만 종이 가득 */
+.inkp .bar{margin-bottom:12px}.inkp .note{margin:2px 0 6px}.inkp.busy button{opacity:.45;pointer-events:none}
+.sheets{display:grid;gap:20px;justify-items:center;margin-top:14px}.sheets canvas{width:min(100%,780px);aspect-ratio:210/297;background:#fff;border-radius:6px;box-shadow:0 4px 18px #3f2d4029}
+.pgs,.askprint{display:none}@page ink{size:A4 portrait;margin:0}
+@media print{body.inkprint>:not(.pgs){display:none!important}body.inkprint .pgs{display:block;page:ink}.askprint{display:block}.pgs img{display:block;width:100%;max-height:296.6mm;object-fit:contain;break-after:page;break-inside:avoid}.pgs img:last-child{break-after:auto}}
+@media (max-width:560px){.inkp .bar{gap:8px}.inkp .bar button{font-size:17px;padding:9px 14px}}

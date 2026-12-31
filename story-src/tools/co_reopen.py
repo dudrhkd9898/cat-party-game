@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,'/home/claude/ch1/tools'); from co_open import *
 src=open('/home/claude/ch1/tools/co_solo.py').read(); exec(src[src.index('def ready'):src.index('with sync_playwright')]); T='/home/claude/ch1/shots/reopen/'; os.makedirs(T,exist_ok=True)
 def tvopen(tv):
-    u=tv.url.replace('&quick=1','').replace('?quick=1&','?').replace('&quick',''); tv.evaluate("sessionStorage.clear()"); tv.goto(u); ready(tv); tv.wait_for_timeout(700)
+    u=tv.url.replace('&quick=1','&free=1').replace('?quick=1&','?').replace('&quick',''); tv.evaluate("sessionStorage.clear()"); tv.goto(u); ready(tv); tv.wait_for_timeout(700)
     if tv.evaluate("!document.querySelector('#hOpen').hidden"): tv.mouse.click(400,300)
 S="[__t.G.playing,document.querySelector('#host').hidden,document.querySelector('#hGo').innerText,__t.X.has('~on'),[0,1,2].map(s=>!!__t.X.get('slot'+s)?.cat).join()]"
 with sync_playwright() as p:
@@ -10,8 +10,10 @@ with sync_playwright() as p:
     for n,g in zip(c.names,c.G): print('열림',n,flush=True); ready(g)
     tv=c['tv']; P=c.G[1:]; [g.set_default_timeout(25000) for g in c.G]; print(tv.url[-60:]); tv.wait_for_timeout(2500)
     def pick(P):
-        for g in P: g.wait_for_function('__t.my()>=0',timeout=20000); g.click('#pickList button[data-n="%s"]'%['삼색이','턱시도','하양이'][g.evaluate('__t.my()')]); g.wait_for_timeout(150); g.click('#pickGo')
-    pick(P); print('골랐음',flush=True); tv.wait_for_timeout(1200); tv.evaluate("document.querySelector('#hGo').click()"); [g.wait_for_function('__t.G.playing',timeout=60000) for g in c.G]; print('시작',flush=True); [g.evaluate('__t.G.blind=true') for g in c.G]; tv.wait_for_timeout(1500)
+        for g in P: g.wait_for_function('__t.my()>=0',timeout=20000)
+        for g in P:
+            if not g.evaluate("document.querySelector('#pickList').hidden"): g.click('#pickList button[data-n="%s"]'%['삼색이','턱시도','하양이'][g.evaluate('__t.my()')]); g.wait_for_timeout(150); g.click('#pickGo')
+    pick(P); print('골랐음',flush=True); tv.wait_for_function("!document.querySelector(\"#hGo\").disabled",timeout=20000); tv.evaluate("document.querySelector(\"#hGo\").click()"); [g.wait_for_function('__t.G.playing',timeout=60000) for g in c.G]; print('시작',flush=True); [g.evaluate('__t.G.blind=true') for g in c.G]; tv.wait_for_timeout(1500)
     tvopen(tv); print('새로 엶',flush=True); tv.wait_for_timeout(9000); print('① 하는 중에 TV만 새로 엶',tv.evaluate(S)); tv.screenshot(path=T+'a.png'); tv.evaluate("document.querySelector('#hGo').click()"); tv.wait_for_function('__t.G.playing',timeout=60000); print('   누르면 이어짐',tv.evaluate('__t.G.playing'),[g.evaluate('__t.G.playing') for g in P])
     urls=[g.url for g in P]; [g.goto('about:blank') for g in P]; tv.wait_for_timeout(1500); tvopen(tv); tv.wait_for_timeout(12000); print('② 모두 나간 뒤 TV를 새로 엶',tv.evaluate(S)); tv.screenshot(path=T+'b.png')
     for g,u in zip(P,urls): g.goto(u); ready(g)

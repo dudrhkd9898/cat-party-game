@@ -493,7 +493,7 @@ body.deco_ :is(#emoB,#gear,#mineMk,#goal,#call,#stick,#purse,#act){visibility:hi
 #deco .tell{text-align:center;font-size:clamp(20px,3vmin,29px);min-height:1.35em}#deco .tell.pop{animation:pop .3s}
 #deco .tools{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:12px}#deco .tools button{min-height:64px;padding:8px 10px;font-size:clamp(23px,3.6vmin,34px)}#deco .tools button:disabled{opacity:.38;box-shadow:none}
 #deco nav{display:flex;gap:8px;overflow-x:auto;touch-action:pan-x;padding-bottom:6px}#deco nav button{flex:none;min-height:46px;padding:5px 16px;font-size:clamp(19px,2.7vmin,26px);background:#fffdf7;box-shadow:0 4px 0 var(--creamD)}#deco nav .on{background:var(--sun);box-shadow:0 4px 0 var(--sunD)}
-:is(#shop,#deco) .part_{display:flex;gap:8px}#shop .part_ button{min-height:54px;padding:6px 20px;font-size:clamp(21px,3.1vmin,31px);background:#fffdf7}#shop .part_ .on{background:var(--leaf);box-shadow:0 6px 0 #7e9a3c}#shop footer .size{font-size:clamp(19px,2.7vmin,26px);color:var(--soft)}
+:is(#shop,#deco) .part_{display:flex;gap:8px}#shop .part_ button{min-height:54px;padding:6px 20px;font-size:clamp(21px,3.1vmin,31px);background:#fffdf7}#shop .part_ .on{background:var(--leaf);box-shadow:0 6px 0 #7e9a3c}#shop footer .size{font-size:clamp(19px,2.7vmin,26px);color:var(--soft)}#shop footer:has(.in_){grid-template-columns:auto auto;justify-content:center;gap:4px 16px}#shop footer:has(.in_) .size{grid-column:1/-1}#shop .in_{min-height:60px;padding:8px 22px;font-size:clamp(22px,3.2vmin,30px);background:#fffdf7}
 @media (orientation:landscape){#deco{left:auto;top:0;height:auto;width:min(40%,620px);border-radius:34px 0 0 34px;padding-top:calc(14px + var(--st));animation-name:side_}#deco nav{flex-wrap:wrap;overflow:visible}}
 @media (orientation:portrait){#shop header{flex-wrap:wrap;gap:10px}#shop .part_{order:4;width:100%}#shop .part_ button{flex:1}#innBar{gap:8px}#innBar button{padding:8px 14px}}
 #knock{position:fixed;left:50%;top:calc(92px + var(--st));transform:translateX(-50%);z-index:30;display:grid;gap:12px;width:min(640px,calc(100vw - 28px))}#knock div{background:var(--cream);border-radius:30px;padding:16px 20px 20px;box-shadow:0 7px 0 var(--creamD),0 16px 34px #33233a66;display:grid;grid-template-columns:auto 1fr 1fr;gap:12px;align-items:center;animation:pop .4s}#knock .mk{width:54px;height:54px}#knock p{grid-column:2/-1;font-size:clamp(23px,3.6vmin,34px)}#knock button{grid-column:span 1;font-size:clamp(23px,3.6vmin,34px)}#knock button.go{grid-column:1/3}
@@ -611,3 +611,22 @@ body.pad #wLine { font-size: clamp(28px, 4.9vmin, 46px); }
 
 /* TV 첫 화면: 자리 비우기 */
 .seat .outb{font-size:clamp(15px,1.25vw,22px);padding:2px 10px;margin:0;color:var(--soft)}
+
+/* 문제를 풀다가 나가기: 왼쪽 위. 문제 화면의 말 칸은 그만큼 비켜 줌. 반만 덮는 화면(글씨판)에서는 내 표시 옆에 */
+:root{--qw:clamp(74px,11vmin,92px)}
+#quit{position:fixed;left:calc(clamp(12px,2.6vmin,24px) + var(--sl));top:calc(clamp(10px,2.2vmin,20px) + var(--st));z-index:14;width:var(--qw);min-height:0;padding:7px 0 8px;display:grid;justify-items:center;gap:2px;font-size:clamp(18px,2.7vmin,23px);line-height:1;border-radius:20px}
+#quit[hidden]{display:none}#quit svg{width:clamp(28px,4.4vmin,36px)}
+body.quit_ #desk:not(.half)>.msg{width:calc(100% - var(--qw) - 12px);margin-left:calc(var(--qw) + 12px)}
+body.quit_:has(#write:not([hidden])) #quit,body.quit_:has(#desk.half:not([hidden])) #quit{left:calc(86px + var(--sl));top:calc(12px + var(--st))}
+#quitQ{position:fixed;inset:0;z-index:20;background:#33233ab8;display:grid;place-items:center;padding:20px}#quitQ[hidden]{display:none}
+#quitQ .card{width:min(620px,100%);display:grid;gap:16px;justify-items:center;text-align:center}#quitQ h2{font-size:clamp(32px,5.4vmin,46px)}#quitQ p{font-size:clamp(21px,3.4vmin,29px);line-height:1.35;word-break:keep-all;text-wrap:balance}#quitQ .keys{gap:18px;margin-top:6px}#quitQ .keys button{font-size:clamp(26px,4vmin,36px);padding:14px 34px}
+/* 가로 화면: 모양 카드 여섯 장이 너무 커서 '이걸로 할게요'가 화면 아래로 밀리지 않게 */
+@media (orientation:landscape){.kit.picks .kcards:has(>.kc.svg:nth-child(5)>.shp){width:min(1080px,100%,calc((100vh - 310px)*1.5))}}
+/* TV: 문제 판이 떠 있을 때는 소식이 제목을 가리지 않게 아래에 */
+body.tv:has(#board:not([hidden])) #news{top:auto;bottom:calc(26px + var(--sb))}
+/* 말 칸이 맨 아래에 있는 창문 고르기에서는 단서가 비켜 줌 */
+body.quit_ #desk.wins>.msg{width:100%;margin-left:0}body.quit_ #desk.wins>.clues{padding-left:calc(var(--qw) + 8px)}
+/* 가로 화면에서 혼자 할 때(조각 칸 셋): 말 칸과 '맷돌에 넣기'에 겹치지 않게 조각을 작게 */
+@media (orientation:landscape){.trays:has(>.tray:nth-child(3)){gap:9px}.trays:has(>.tray:nth-child(3)) .tray{padding:6px 18px 12px;gap:6px}.trays:has(>.tray:nth-child(3)) .pc{width:12.4vmin;height:12.4vmin;font-size:9.6vmin;border-radius:22px}.trays:has(>.tray:nth-child(3)) .see img{height:9.5vmin}.trays:has(>.tray:nth-child(3)) .see .spk{padding:4px 0 5px;width:9.5vmin;min-height:0}.trays:has(>.tray:nth-child(3)) .see .spk svg{width:4.4vmin}}
+/* 카드 속의 점 그림이 카드 밖으로 나가지 않게(12챕터 '차가 6인 두 수'에서 8개가 여섯 개만 보이던 일) */
+.kit .kc .art:is(.dots,.broad,.cards){width:min(100%,clamp(110px,26vmin,250px))}
