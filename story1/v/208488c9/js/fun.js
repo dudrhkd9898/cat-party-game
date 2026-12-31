@@ -9,7 +9,7 @@ import { sfx, ding } from './sound.js';
 import { el } from './talk.js';
 import { stars, puff } from './mill.js';
 import { float1 } from './dress.js';
-import { inn, spotOf } from './tent.js';
+import { inn, spotOf, lights } from './tent.js';
 import { rail, RAIL } from './gear.js';
 import { STARS } from './goods.js';
 const DO = { swing: '그네 타기', piano: '피아노 치기', music: '태엽 감기', corn: '팝콘 튀기기', fount: '물 뿜기', train: '기차 출발!', globe: '빙글 돌리기', sky: '별밤 켜기' };
@@ -35,7 +35,7 @@ function kernel() { if (!cornG) { cornG = new THREE.IcosahedronGeometry(.0175, 1
 let night = 0, lit = null; const TW = {}, tex1 = (id) => (TW[id] ??= (() => { const t = new THREE.TextureLoader().load(`img/g-${id}.webp`); t.colorSpace = THREE.SRGBColorSpace; return t; })());
 const twinkle = () => (TW.star ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const k = c.getContext('2d'), g = k.createRadialGradient(32, 32, 0, 32, 32, 30); for (const [a, b] of [[0, 'rgba(255,252,230,1)'], [.18, 'rgba(255,240,180,.9)'], [.5, 'rgba(190,200,255,.22)'], [1, 'rgba(190,200,255,0)']]) g.addColorStop(a, b); k.fillStyle = g; k.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })());
 const DAY = new THREE.Color('#ffffff'), NIGHT = new THREE.Color(.15, .25, .62), q3 = new THREE.Vector3(), glowOf = (o = {}) => new THREE.Sprite(new THREE.SpriteMaterial({ map: twinkle(), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0, ...o }));
-function dusk(n) { const W = G.W; if (!W?.sun) return; lit ??= { s: W.sun.intensity, h: W.hemi.intensity, c: W.hemi.color.clone(), n: new THREE.Color('#7f97f2') }; night = n; W.sun.intensity = lit.s * (1 - .88 * n); W.hemi.intensity = lit.h * (1 - .46 * n); W.hemi.color.copy(lit.c).lerp(lit.n, .85 * n); inn?.g.getObjectByName('dome')?.material.color.copy(DAY).lerp(NIGHT, n); if (n <= 0) lit = null; }
+function dusk(n) { const W = G.W; if (!W?.sun) return; lit ??= { s: W.sun.intensity, h: W.hemi.intensity, c: W.hemi.color.clone(), n: new THREE.Color('#7f97f2') }; night = n; W.sun.intensity = lit.s * (1 - .88 * n); W.hemi.intensity = lit.h * (1 - .46 * n); W.hemi.color.copy(lit.c).lerp(lit.n, .85 * n); inn?.g.getObjectByName('dome')?.material.color.copy(DAY).lerp(NIGHT, n); if (n <= 0) { lit = null; lights(); } }
 /** 밤하늘에 뜨는 것: far 먼 별(점), near 방 안에 떠다니는 별, ring 둘레를 도는 별자리, halo 램프의 빛 */
 function heaven(q) {
   const g = new THREE.Group(), { w, d } = inn.hall, far = [0, 1, 2].map((k) => { const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q3.set(Math.random() - .5, Math.random() - .62, Math.random() - .5).normalize().multiplyScalar(18.5).toArray(p, i * 3); } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(p, 3)); const o = new THREE.Points(b, new THREE.PointsMaterial({ map: twinkle(), color: ['#fff3cf', '#cfe0ff', '#ffffff'][k], size: [15, 10, 22][k] * Math.min(2, devicePixelRatio), sizeAttenuation: false, fog: false, depthWrite: false, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })); if (k === 2) b.setDrawRange(0, 90); o.renderOrder = -7; o.frustumCulled = false; g.add(o); return o; });

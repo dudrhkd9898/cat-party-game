@@ -1,4 +1,4 @@
-// 텐트 셋: 바깥 모습과 이름표, 안(네모칸 방), 꾸미기, 친구 텐트에 놀러 가기(주인의 허락을 받음), 앉기와 눕기
+// 텐트: 바깥 모습과 이름표, 안(네모칸 방), 꾸미기, 친구 텐트에 놀러 가기(주인의 허락을 받음), 앉기와 눕기
 import * as THREE from 'three';
 import { G, shot, tween, wait, E, height, halls, pick } from './stage.js';
 import { at } from './world.js';
@@ -14,10 +14,10 @@ import { rbox, rod } from './goods.js';
 import { stars, puff } from './mill.js';
 import { loadFine } from './fine.js';
 import { cars, sway, piano } from './fun.js';
-import { CELL as C, TENT, GEAR, KINDS, gearOf, tentOf, has, foot, fits, laid, vacant, layer } from './gear.js';
+import { CELL as C, GEAR, KINDS, gearOf, tentOf, has, foot, fits, laid, vacant, layer } from './gear.js';
 const $ = (i) => document.getElementById(i), HX = 50, HY = (s) => s * 22, who = (s) => X.get('slot' + s)?.kid, nickOf = (s) => V.kids[who(s)]?.nick || '친구';
 /** 텐트 셋이 서는 곳(문은 앞쪽) */
-export const SPOT = [[-2.85, 2.72], [-.10, 2.98], [2.65, 2.80]], DOOR = [.86, .92, 1.30];
+export const SPOT = [[-2.85, 2.72], [-.10, 2.98], [2.65, 2.80]];
 // 또렷하게 빚은 가구·텐트·상점(tools/fine). 캠핑장을 열기 전에 불러 둠
 let FG = null, FC = null, FY = null, FP = null; export const fineReady = () => Promise.all(['fine_gear', 'fine_camp', 'fine_yard', 'fine_play'].map((n) => loadFine(n))).then((L) => { [FG, FC, FY, FP] = L; });
 /** 섬에 심은 것들 [[이름, x, y, 크기, 각]…]을 한 덩어리로 */
@@ -34,26 +34,26 @@ function plate(s) { const c = document.createElement('canvas'), x = c.getContext
 /** 텐트를 저장에 적힌 대로 세움. 바뀌면 다시 세움 */
 export function pitch() {
   for (const s of [0, 1, 2]) {
-    const k = who(s), T = k ? tentOf(k) : null, q = out[s] ??= { id: null, g: new THREE.Group(), sign: plate(s), wall: [] }, [x, y] = SPOT[s], n = TENT.indexOf(T); if (!q.g.parent) { G.scene.add(q.g); G.scene.add(q.sign); }
-    q.sign.visible = !!k; if (k) { q.sign.userData.say(nickOf(s)); const w = n === 2 ? 1.16 : 1.03, d = n === 2 ? 1.04 : .92; q.sign.position.copy(at(x + w, y - d, height(x + w, y - d))); q.sign.rotation.y = -.10; }
-    /* 자리를 두른 울타리(앞이 열림) */ const big = n === 2 ? 1.13 : 1; if (q.big !== big) { if (q.ring) { G.scene.remove(q.ring); G.blocks = G.blocks.filter((b) => !q.fence.includes(b)); } q.big = big; q.ring = fineMesh('Site'); q.ring.scale.set(big, 1, big); q.ring.position.copy(at(x, y, height(x, y - .5) - .01)); G.scene.add(q.ring); const p = (i) => { const a = (34 + i * 292 / 10) * Math.PI / 180; return [x + 1.10 * big * Math.sin(a), y - 1.0 * big * Math.cos(a)]; }; q.fence = Array.from({ length: 10 }, (_, i) => { const [a, b] = p(i), [c, d2] = p(i + 1); return { x: (a + c) / 2, y: (b + d2) / 2, r: .05, seg: [a, b, c, d2] }; }); G.blocks.push(...q.fence); }
-    const id = T ? T.id + s : 'none'; if (q.id === id) continue; const first = q.id == null; q.id = id; q.g.clear(); for (const b of q.wall) G.blocks.splice(G.blocks.indexOf(b), 1); q.wall = []; const wall = (dx, dy, r) => { const b = { x: x + dx, y: y + dy, r }; q.wall.push(b); G.blocks.push(b); };
+    const k = who(s), T = k ? tentOf(k) : null, q = out[s] ??= { id: null, g: new THREE.Group(), sign: plate(s), wall: [] }, [x, y] = SPOT[s]; if (!q.g.parent) { G.scene.add(q.g); G.scene.add(q.sign); }
+    q.sign.visible = !!k; if (k) { q.sign.userData.say(nickOf(s)); const w = T.big ? 1.16 : 1.03, d = T.big ? 1.04 : .92; q.sign.position.copy(at(x + w, y - d, height(x + w, y - d))); q.sign.rotation.y = -.10; }
+    /* 자리를 두른 울타리(앞이 열림) */ const big = T?.big ? 1.13 : 1; if (q.big !== big) { if (q.ring) { G.scene.remove(q.ring); G.blocks = G.blocks.filter((b) => !q.fence.includes(b)); } q.big = big; q.ring = fineMesh('Site'); q.ring.scale.set(big, 1, big); q.ring.position.copy(at(x, y, height(x, y - .5) - .01)); G.scene.add(q.ring); const p = (i) => { const a = (34 + i * 292 / 10) * Math.PI / 180; return [x + 1.10 * big * Math.sin(a), y - 1.0 * big * Math.cos(a)]; }; q.fence = Array.from({ length: 10 }, (_, i) => { const [a, b] = p(i), [c, d2] = p(i + 1); return { x: (a + c) / 2, y: (b + d2) / 2, r: .05, seg: [a, b, c, d2] }; }); G.blocks.push(...q.fence); }
+    const id = T ? T.id + s : 'none'; if (q.id === id) continue; if (T?.pack && !fineMesh(T.mesh)) { gearReady(T).catch(() => {}); continue; } /* 묶음이 오면 다음 번에 세움 */ const first = q.id == null; q.id = id; q.g.clear(); for (const b of q.wall) G.blocks.splice(G.blocks.indexOf(b), 1); q.wall = []; const wall = (dx, dy, r) => { const b = { x: x + dx, y: y + dy, r }; q.wall.push(b); G.blocks.push(b); };
     if (!T) continue;
-    const m = fineMesh(T.mesh), z = 1; m.position.copy(at(x, y, height(x, y) - .01)); m.rotation.y = (s - 1) * -.10; q.g.add(m); if (n === 2) wall(0, .02, .86); else { wall(-.30, .1, n ? .52 : .36); wall(.30, .1, n ? .52 : .36); }
+    const m = fineMesh(T.mesh), z = 1; m.position.copy(at(x, y, height(x, y) - .01)); m.rotation.y = (s - 1) * -.10; q.g.add(m); for (const w of T.wall) wall(...w);
     if (!first && !G.rush) { sfx('appear-up'); puff(x, y - .5, .2, 12, 1.3); stars(x, y - .4, .8, 20, '#ffe08a'); tween(.7, (u) => m.scale.setScalar(Math.max(.01, z * E.back(u)))); }
   }
 }
 /** 문 앞의 자리 */
-export const doorOf = (s) => [SPOT[s][0], SPOT[s][1] - DOOR[TENT.indexOf(tentOf(who(s)))] - .12];
+export const doorOf = (s) => { const T = tentOf(who(s)); return [SPOT[s][0] + (T.dx || 0), SPOT[s][1] - T.door]; };
 
 // ───────── 안 ─────────
 /** 지금 들어가 있는 방: {s 주인 자리, k 주인, T 텐트, g 묶음, hall, items [{g, o 물건, …}]} */
 export let inn = null; const Fl = {};
 const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-/** 텐트 안의 방: 네모칸 바닥, 천 벽, 알전구(tools/fine/tents.py 의 Room1~3) */
+/** 텐트 안의 방: 네모칸 바닥과 벽(tools/fine/tents.py 의 Room1~3, room8.py 의 Room4~11) */
 function shell(T) {
-  const g = new THREE.Group(), b = T.d * C / 2; g.add(fineMesh('Room' + (TENT.indexOf(T) + 1)));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 18), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(4, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#54406e'); q.addColorStop(.5, '#8a5c78'); q.addColorStop(1, '#6a4a5e'); x.fillStyle = q; x.fillRect(0, 0, w, h); }) })); dome.renderOrder = -8; dome.name = 'dome'; g.add(dome);
+  const g = new THREE.Group(), b = T.d * C / 2; g.add(fineMesh(T.room)); const S = T.sky || ['#54406e', '#8a5c78', '#6a4a5e'];
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 18), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(4, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, 0, h); S.forEach((c, i) => q.addColorStop(i / 2, c)); x.fillStyle = q; x.fillRect(0, 0, w, h); }) })); dome.renderOrder = -8; dome.name = 'dome'; g.add(dome);
   const mat_ = fineMesh('DoorMat'); mat_.position.set(0, -.012, b + .22); g.add(mat_); return g;
 }
 /** 나중에 부르는 가구의 묶음을 불러 둠 */
@@ -62,7 +62,8 @@ const build = (g) => { const o = fineMesh(g.mesh) || (() => { const q = new THRE
   for (const [n, x, h, z] of g.part || []) { const p = fineMesh(n), t = new THREE.Group(); t.position.set(x, h, z); if (g.fun === 'globe') t.rotation.z = -.401; t.add(p); q.add(t); (q.userData.part ??= {})[n] = g.fun === 'train' ? t : p; } if (g.fun === 'train') cars(q.userData.part, .22); q.userData.ready = true; return q; };
 /** 가구 하나. 아직 못 받은 묶음이면 빈 채로 두었다가 오는 대로 채움 */
 const model = (g) => { if (!g.pack || fineMesh(g.mesh)) return build(g); const q = new THREE.Group(), go = (k = 0) => gearReady(g).then(() => { const b = build(g); q.add(...b.children); Object.assign(q.userData, b.userData); }, () => { if (k < 8) setTimeout(() => go(k + 1), 1500 * (k + 1)); }); go(); return q; };
-export const gearMesh = (g) => (g.slot === 'tent' ? fineMesh(g.mesh) : model(g));
+/** 상점에서 보여 줄 모양. room = 텐트의 안 */
+export const gearMesh = (g, room = false) => (g.slot === 'tent' ? fineMesh(room ? g.room : g.mesh) : model(g));
 /** 가구를 그 칸에 놓음 */
 function seat(o, g, p, T, h = 0) { const [a, b] = foot(g, p.r); o.position.set((p.x + a / 2) * C - T.w * C / 2, h + (layer(g) === 'body' || layer(g) === 'lamp' ? .001 : 0), -((p.y + b / 2) * C - T.d * C / 2)); o.rotation.y = -p.r * Math.PI / 2; }
 function furnish(keep = null) {
@@ -73,18 +74,21 @@ function furnish(keep = null) {
 /** 방 안의 물건이 놓인 자리 */
 export const spotOf = (q) => [HX + q.o.position.x, HY(inn.s) - q.o.position.z];
 /** 방 전체가 보이는 카메라 */
-export const look_ = (now = false) => { const T = inn.T, W = T.w * C, D = T.d * C, port = innerHeight > innerWidth; shot(G.deco ? { x: HX, y: HY(inn.s) + .10, h: .10, w: Math.max(W * 1.25 + .5, D * 2.0), min: port ? W + .42 : (W + .55) / .68, pit: 56 } : { x: HX, y: HY(inn.s) + (port ? .15 : .12), h: [.34, .46, .42][TENT.indexOf(T)], w: port ? Math.max(W * 1.18 + .5, D * 1.75 + .5) : D * 1.95 + 1.1, min: W + .50, pit: 38 }, { now }); };
+export const look_ = (now = false) => { const T = inn.T, W = T.w * C, D = T.d * C, port = innerHeight > innerWidth; shot(G.deco ? { x: HX, y: HY(inn.s) + .10, h: .10, w: Math.max(W * 1.25 + .5, D * 2.0), min: port ? W + .42 : (W + .55) / .68, pit: 56 } : { x: HX, y: HY(inn.s) + (port ? .15 : .12), h: { tent1: .34, tent2: .46 }[T.id] || .42, w: port ? Math.max(W * 1.18 + .5, D * 1.75 + .5) : D * 1.95 + 1.1, min: W + .50, pit: 38 }, { now }); };
+/** 방마다 다른 빛. 방이 없으면 캠핑장의 빛으로 되돌림 */
+export function lights(T = inn?.T) { const W = G.W, [a, b, c] = T?.light || [W.place.sun, ...W.place.hemi]; W.sun.color.set(a); W.hemi.color.set(b); W.hemi.groundColor.set(c); }
 const veil = async (v) => { $('fade').classList.toggle('off', !v); await new Promise((r) => setTimeout(r, v ? 420 : 60)); };
 let back = null;
 /** 그 자리의 텐트로 들어감 */
 export async function enter(s) {
-  const m = G.me; if (!m || inn) return; G.on = false; m.path = null; sfx('swish'); await veil(true); const k = who(s), T = tentOf(k); await Promise.race([Promise.all(laid(k).map((q) => gearReady(q.g).catch(() => {}))), new Promise((r) => setTimeout(r, 6000))]); back = doorOf(s); inn = { s, k, T, g: shell(T), items: [], wall: [], done: false }; inn.g.position.copy(at(HX, HY(s), 0)); G.scene.add(inn.g); G.W.water.visible = false; inn.hall = { x: HX, y: HY(s), w: T.w * C, d: T.d * C }; halls.push(inn.hall); furnish();
+  const m = G.me; if (!m || inn) return; G.on = false; m.path = null; sfx('swish'); await veil(true); const k = who(s), T = tentOf(k), late = (t) => new Promise((r) => setTimeout(r, t)); await Promise.all([Promise.race([gearReady(T).catch(() => {}), late(12000)]), Promise.race([Promise.all(laid(k).map((q) => gearReady(q.g).catch(() => {}))), late(6000)])]);
+  if (!fineMesh(T.room)) { await veil(false); G.on = !!G.roam; goal('텐트를 아직 받는 중이에요. 조금 뒤에 다시 해 봐요.'); await late(2400); goal(null); return; } back = doorOf(s); inn = { s, k, T, g: shell(T), items: [], wall: [], done: false }; inn.g.position.copy(at(HX, HY(s), 0)); G.scene.add(inn.g); G.W.water.visible = false; lights(); inn.hall = { x: HX, y: HY(s), w: T.w * C, d: T.d * C }; halls.push(inn.hall); furnish();
   m.x = HX + (my() === s ? 0 : (my() - 1) * .2); m.y = HY(s) - T.d * C / 2 + .16; m.h = 0; m.px = m.x; m.py = m.y; m.face = Math.PI; m.lift = 0; document.body.classList.add('inn_'); look_(true); bar(); await veil(false); sfx('land', { v: .4 }); G.on = !!G.roam;
 }
 export async function leave() {
   const m = G.me; if (!inn) return; if (G.deco) stopDeco(); G.on = false; if (m) m.path = null; sfx('swish'); await veil(true); drop_(); if (m && back) { [m.x, m.y] = back; m.px = m.x; m.py = m.y; m.h = null; m.face = 0; m.lift = 0; m.tilt = 0; m.clip = null; } shot('follow', { now: true }); await veil(false); G.on = !!G.roam;
 }
-function drop_() { for (const b of inn.wall) G.blocks.splice(G.blocks.indexOf(b), 1); halls.splice(halls.indexOf(inn.hall), 1); G.scene.remove(inn.g); G.W.water.visible = true; inn = null; $('innBar').hidden = true; document.body.classList.remove('inn_'); }
+function drop_() { for (const b of inn.wall) G.blocks.splice(G.blocks.indexOf(b), 1); halls.splice(halls.indexOf(inn.hall), 1); G.scene.remove(inn.g); G.W.water.visible = true; inn = null; lights(); $('innBar').hidden = true; document.body.classList.remove('inn_'); }
 /** 텐트 안의 단추들: 꾸미기, 옷장, 도감, 나가기 */
 let extra = []; export const setBar = (L) => { extra = L; };
 function bar() { const b = $('innBar'), mine = inn.s === my(), B = (t, f, c = '') => { const q = el('button', c, t); q.onclick = () => { if (G.on) { sfx('tap'); f(); } }; return q; }; b.replaceChildren(el('b', '', mine ? '내 텐트' : `${nickOf(inn.s)}의 텐트`), ...(mine ? [B('꾸미기', () => deco(), 'go'), ...extra.map(([t, f]) => B(t, f))] : []), B('나가기', () => leave())); b.hidden = false; }
