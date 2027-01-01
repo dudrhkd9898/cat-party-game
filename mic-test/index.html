@@ -97,11 +97,11 @@ footer a{color:var(--sea-d)}
       <div>
         <p id="m1">듣기 프로그램은 240MB예요. 와이파이에서 한 번만 받으면 돼요.</p>
         <div id="b1w" class="wide" hidden><div class="bar"><i id="bar"></i></div></div>
-        <button id="b1">받기</button>
+        <button id="b1">받기</button><button id="b1x" class="plain" hidden>받은 것 지우기</button>
       </div></section>
     <section class="card step" id="s2"><span class="num" aria-hidden="true">2</span><h2>켜기</h2>
       <div>
-        <p id="m2">몇 초 걸려요. 켜지면 저장해 둔 소리로 먼저 확인해요.</p>
+        <p id="m2">몇 초 걸려요. 켜지면 시험 소리로 먼저 확인해요.</p>
         <div class="row"><button id="b2" disabled>켜기</button><button id="b2x" class="plain" hidden>끄기</button></div>
       </div></section>
     <section class="card step" id="s3"><span class="num" aria-hidden="true">3</span><h2>읽기</h2>
@@ -168,7 +168,9 @@ const err = (at, e) => { log.err.push(at + ': ' + (e.name && e.name !== 'Error' 
 
 /* ═══ 1. 받기 ═══ */
 const ui1 = (t, bad) => { $('m1').textContent = t; $('m1').classList.toggle('bad', !!bad); };
-function got(t) { ui1(t); $('s1').classList.add('done'); $('b1').hidden = true; $('b1w').hidden = true; $('b2').disabled = false; }
+function got(t) { ui1(t); $('s1').classList.add('done'); $('b1').hidden = true; $('b1w').hidden = true; $('b1x').hidden = false; $('b2').disabled = false; }
+function ungot(t) { ui1(t); $('s1').classList.remove('done'); $('b1').hidden = false; $('b1').textContent = '받기'; $('b1x').hidden = true; $('b2').disabled = true; }
+$('b1x').onclick = async () => { if (!$('b2x').hidden) $('b2x').onclick(); try { await ask('wipe'); ungot('지웠어요. 다시 해 보려면 새로 받으면 돼요.'); ui2('몇 초 걸려요. 켜지면 시험 소리로 먼저 확인해요.'); } catch (e) { err('지우기', e); ui1(why(e), true); } };
 async function look() {
   const back = log.back.at(-1); if (was === 'start' || was === 'on') { $('m2').textContent = back === 'start' ? '지난번에 켜다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다른 앱과 창을 닫고 한 번 더 켜 봐 주세요.' : '지난번에 쓰다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다시 켜 봐 주세요.'; $('m2').classList.add('bad'); }
   const look_ = async (k = 0) => { try { return await ask('have'); } catch (e) { if (k > 5 || !BUSY.test(e.name + e.message)) throw e; await new Promise((y) => setTimeout(y, 1000)); return look_(k + 1); } };
@@ -198,7 +200,7 @@ $('b2').onclick = async () => {
   $('b2').disabled = false; show();
 };
 /** 끄기: 일꾼을 내보내면 쓰던 메모리가 모두 돌아온다. 저장을 못 하는 브라우저에서는 받은 것도 함께 사라진다 */
-function off() { W?.terminate(); W = null; fail('껐어요'); log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { $('s1').classList.remove('done'); $('b1').hidden = false; ui1('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
+function off() { W?.terminate(); W = null; fail('껐어요'); log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { ungot('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
 $('b2x').onclick = () => { stop?.('off'); mute(); off(); ready(false); ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
 
 /* ═══ 3. 읽기 ═══ */

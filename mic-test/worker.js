@@ -8,6 +8,7 @@ let store = null;   // 저장할 수 있는지: 진짜로 한 번 열어 본다.
 async function canStore() { if (store === null) try { await (await openFile()).close(); store = true; } catch (e) { if (/active|NoModificationAllowed|locked/i.test(e.name + e.message)) throw e; store = false; } return store; }
 async function openFile() { const d = await navigator.storage.getDirectory(), f = await d.getFileHandle(FILE, { create: true }); return f.createSyncAccessHandle(); }
 async function have() { if (!await canStore()) return { store: false, n: mem ? SIZE : 0 }; const h = await openFile(); try { return { store: true, n: await h.getSize() }; } finally { await h.close(); } }
+async function wipe() { mem = null; if (await canStore()) await (await navigator.storage.getDirectory()).removeEntry(FILE); return {}; }   // 시험이 끝나면 240MB 돌려주기
 
 const T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
 const crc = (b, c) => { for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return c; };
@@ -81,6 +82,6 @@ async function hear(x, sr) {
 
 self.onmessage = async ({ data: { id, cmd, a } }) => {
   const t = performance.now(), say = (q) => self.postMessage({ id, p: q });
-  try { const r = cmd === 'have' ? await have() : cmd === 'get' ? await get(a, say) : cmd === 'start' ? await start() : cmd === 'hear' ? await hear(a.x, a.sr) : cmd === 'feats' ? (meta ||= await (await fetch('meta.json')).json(), { f: feats(to16k(a.x, a.sr))[0] }) : {}; self.postMessage({ id, ok: true, sec: (performance.now() - t) / 1000, ...r }); }
+  try { const r = cmd === 'have' ? await have() : cmd === 'wipe' ? await wipe() : cmd === 'get' ? await get(a, say) : cmd === 'start' ? await start() : cmd === 'hear' ? await hear(a.x, a.sr) : cmd === 'feats' ? (meta ||= await (await fetch('meta.json')).json(), { f: feats(to16k(a.x, a.sr))[0] }) : {}; self.postMessage({ id, ok: true, sec: (performance.now() - t) / 1000, ...r }); }
   catch (e) { self.postMessage({ id, ok: false, err: String(e?.message || e), name: e?.name || '' }); }
 };
