@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>마이크 시험</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="마이크 시험">
+<meta name="theme-color" content="#FBF3E2">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<!-- 패드에서 큰 듣기 프로그램(240MB)이 도는지 보는 시험 쪽. 목소리는 이 기기 밖으로 나가지 않는다. 시험이 끝나면 이 폴더만 지우면 된다.
+     글꼴과 낱말 그림은 story1/ 것을 함께 쓴다 -->
+<style>
+@font-face{font-family:Jua;src:url(../story1/fonts/Jua.woff2) format("woff2");font-display:swap}
+:root{--sand:#FBF3E2;--paper:#FFFDF8;--ink:#4A2F24;--soft:#846857;--line:#EADCC3;--sea:#22776F;--sea-d:#195B55;--coral:#D9532C;--coral-d:#B03F1F;--sun:#FFD35A;--leaf:#4E7F31;--wash:#E4F1EC}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--sand);color:var(--ink);font:17px/1.6 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:break-word;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,button,.word,.say,.chip,.num,.big{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-weight:400}
+.wrap{max-width:1180px;margin:0 auto;padding:16px 22px 36px;display:grid;gap:14px 18px}
+header h1{font-size:30px;line-height:1.2;margin:0 0 2px}
+header p{margin:0;color:var(--soft)}
+.steps{display:grid;gap:14px;align-content:start}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:18px 20px}
+.step{display:grid;grid-template-columns:38px 1fr;gap:4px 12px;align-items:start}
+.num{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--wash);color:var(--sea-d);font-size:20px}
+.done .num{background:var(--leaf);color:#fff}
+.step h2{font-size:23px;line-height:38px;margin:0}
+.step>div{grid-column:2}
+.step>div{display:grid;gap:12px;justify-items:start}
+.step p{margin:0;font-size:16px}
+.step .wide{width:100%}
+.bad{color:var(--coral-d)}
+button{font-size:21px;line-height:1.25;color:#fff;background:var(--sea);border:0;border-radius:16px;padding:13px 24px;min-height:52px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active{transform:translateY(1px)}
+button:disabled{background:#E9E0CF;color:#8D7B6B;cursor:default;transform:none}
+button:focus-visible,.chip:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+button.plain{background:transparent;color:var(--sea-d);box-shadow:inset 0 0 0 2px var(--sea)}
+button.plain:disabled{color:#8D7B6B;box-shadow:inset 0 0 0 2px var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.bar{height:16px;border-radius:9px;background:var(--wash);overflow:hidden;}
+.bar i{display:block;height:100%;width:0;background:var(--sea);border-radius:9px;transition:width .15s linear}
+.stage{display:grid;gap:12px;justify-items:center;text-align:center;padding:18px 22px 20px;align-content:start}
+.talk{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;width:100%;text-align:left}
+.port{--v:0;position:relative;width:100px;height:100px;flex:none}
+.port::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--sun);transform:scale(calc(1 + var(--v)*.34));opacity:calc(.25 + var(--v)*.75);transition:transform .08s linear}
+.port img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;border:4px solid var(--paper);background:var(--wash)}
+.say{position:relative;font-size:27px;line-height:1.35;background:var(--wash);border-radius:20px;padding:14px 20px;min-height:66px;display:flex;align-items:center}
+.say::before{content:"";position:absolute;left:-9px;top:50%;width:20px;height:20px;background:var(--wash);transform:translateY(-50%) rotate(45deg);border-radius:4px}
+.say span{position:relative}
+.pic{height:128px;display:grid;place-items:center}
+.pic img{max-height:128px;max-width:180px}
+.word{font-size:clamp(64px,12vw,112px);line-height:1.1;min-height:1.1em;letter-spacing:.01em}
+.word.long{font-size:clamp(40px,7vw,76px);line-height:1.2}
+.word.free{font-size:clamp(28px,5vw,46px);color:var(--soft)}
+.heard{min-height:27px;color:var(--soft);margin:0}
+.mic{background:var(--coral);font-size:28px;border-radius:24px;padding:16px 40px;min-width:min(360px,100%);min-height:70px}
+.mic.on{background:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{font-size:18px;line-height:1.2;color:var(--ink);background:var(--sand);border:2px solid var(--line);border-radius:999px;padding:10px 16px;min-height:44px}
+.chip[aria-pressed=true]{border-color:var(--ink)}
+.chip.ok{background:#E8F1DD;border-color:#BBD29F}
+.chip.ok[aria-pressed=true]{border-color:var(--ink)}
+.chip.ok::after{content:" ✓";color:var(--leaf)}
+.off .stagein{opacity:.45}
+.stagein{display:grid;gap:12px;justify-items:center;width:100%}
+.hop{animation:hop .9s cubic-bezier(.3,.9,.4,1)}
+@keyframes hop{0%{transform:none}18%{transform:scale(1.12,.86)}42%{transform:translateY(-34px) scale(.94,1.08)}68%{transform:translateY(0) scale(1.08,.92)}84%{transform:translateY(-8px)}100%{transform:none}}
+textarea{width:100%;height:150px;font:14px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--sand);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical}
+summary{font-family:Jua,sans-serif;font-size:20px;cursor:pointer;padding:4px 0}
+details ol{margin:8px 0 0;padding-left:22px;font-size:16px}
+details p{font-size:16px;margin:10px 0 0}
+footer{color:var(--soft);font-size:14px}
+footer a{color:var(--sea-d)}
+[hidden]{display:none!important}
+@media(min-width:900px){.wrap{grid-template-columns:360px 1fr}header,footer{grid-column:1/-1}.stage{position:sticky;top:12px;align-self:start}}
+@media(hover:hover){button:hover{background:var(--sea-d)}button.plain:hover,.chip:hover{background:var(--wash)}.mic:hover{background:var(--coral-d)}button:disabled{background:#E9E0CF}.mic.on:hover{background:var(--ink)}.chip.ok:hover{background:#DCE9CC}}
+/* 세로로 놓은 패드와 휴대폰: 읽는 칸이 3번 바로 아래에 오게 */
+@media(max-width:899px){.steps{display:contents}#stage{order:1}#s4{order:2}details{order:3}footer{order:4}}
+@media(max-width:560px){.wrap{padding:16px 14px 32px}.port{width:84px;height:84px}.talk{gap:14px}.say{font-size:21px;padding:12px 15px;min-height:56px}.pic{height:110px}.pic img{max-height:110px}}
+@media(prefers-reduced-motion:reduce){.hop{animation:none}.port::before{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>마이크 시험</h1>
+    <p>이 패드에서 끼룩이가 아이 목소리를 잘 알아듣는지 봐요. 목소리는 패드 밖으로 나가지 않아요.</p>
+  </header>
+
+  <div class="steps">
+    <section class="card step" id="s1"><span class="num" aria-hidden="true">1</span><h2>받기</h2>
+      <div>
+        <p id="m1">듣기 프로그램은 240MB예요. 와이파이에서 한 번만 받으면 돼요.</p>
+        <div id="b1w" class="wide" hidden><div class="bar"><i id="bar"></i></div></div>
+        <button id="b1">받기</button>
+      </div></section>
+    <section class="card step" id="s2"><span class="num" aria-hidden="true">2</span><h2>켜기</h2>
+      <div>
+        <p id="m2">몇 초 걸려요. 켜지면 저장해 둔 소리로 먼저 확인해요.</p>
+        <div class="row"><button id="b2" disabled>켜기</button><button id="b2x" class="plain" hidden>끄기</button></div>
+      </div></section>
+    <section class="card step" id="s3"><span class="num" aria-hidden="true">3</span><h2>읽기</h2>
+      <div><p id="m3">낱말과 문장을 소리 내어 읽어요. 알아들으면 ‘딩동’ 소리가 나요. 소리가 안 나거나 아주 작으면 그것도 알려 주세요.</p>
+        <button id="b3" class="plain" disabled>다음 아이가 읽기</button></div></section>
+    <section class="card step" id="s4"><span class="num" aria-hidden="true">4</span><h2>결과 보내기</h2>
+      <div>
+        <p id="m4">다 읽으면 결과를 복사해서 클로드에게 붙여 주세요.</p>
+        <textarea id="rep" readonly hidden aria-label="시험 결과"></textarea>
+        <div class="row"><button id="b4">결과 복사하기</button><button id="b4x" class="plain" hidden>기록 지우기</button></div>
+      </div></section>
+    <details class="card"><summary>홈 화면에 추가해서 한 번 더</summary>
+      <ol>
+        <li><b>아이패드:</b> 사파리의 공유 단추를 누르고 ‘홈 화면에 추가’를 골라요.</li>
+        <li><b>갤럭시 탭:</b> 크롬의 점 셋 단추를 누르고 ‘홈 화면에 추가’를 골라요.</li>
+        <li>홈 화면에 생긴 끼룩이 그림으로 열어서 1번부터 다시 해 봐요.</li>
+      </ol>
+      <p>아이패드는 홈 화면에서 연 것과 사파리에서 연 것이 저장하는 곳이 달라서, 240MB를 한 번 더 받아요.</p>
+    </details>
+  </div>
+
+  <main class="card stage off" id="stage">
+    <div class="talk">
+      <div class="port" id="port"><img src="gull.webp" alt="끼룩이"></div>
+      <div class="say" role="status" aria-live="polite"><span id="say">1번과 2번을 먼저 해 줘!</span></div>
+    </div>
+    <div class="stagein">
+      <div class="pic"><img id="pic" alt=""></div>
+      <div class="word" id="word"></div>
+      <p class="heard" id="heard"></p>
+      <button class="mic" id="mic" disabled>눌러서 읽기</button>
+      <div class="chips" id="chips"></div>
+    </div>
+  </main>
+
+  <footer>듣기 프로그램: SenseVoice Small, Alibaba Group FunAudioLLM(<a href="https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE">쓰는 조건</a>). 돌리는 도구: onnxruntime-web(MIT). 글꼴: 주아체(OFL).</footer>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id), HF = 'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx';
+const SP = new URLSearchParams(location.search).get('src'), SRC = SP?.startsWith('/') && !SP.startsWith('//') ? SP : HF, SIZE = 239233841;
+const PIC = '../story1/img/', ITEMS = [['나무', 'w-tree'], ['포도', 'w-grape'], ['기차', 'w-train'], ['토끼', 'w-rabbit'], ['고구마', 'w-sweetpotato'], ['오이', 'w-cucumber'], ['우유', 'w-milk'], ['곰', 'w-bear'], ['기차가 가요.', 'w-train'], ['토끼가 타요.', 'w-rabbit'], ['곰도 타요.', 'w-bear'], ['치즈도 타고 가요!', 'cat-orange'], ['', '']];
+
+/* ═══ 기록: 이 기기에만 남는다. 쪽이 저절로 새로 열렸는지도 여기로 안다 ═══ */
+const KEY = 'mic-test', blank = () => ({ get: [], on: [], back: [], err: [], read: [], who: 1, now: '' });
+let log = blank(); try { Object.assign(log, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장을 못 하면 이번만 기억 */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(log)); } catch { /* 위와 같음 */ } };
+const was = log.now; log.now = ''; if (was === 'start' || was === 'on') log.back.push(was); keep();
+addEventListener('pagehide', () => { log.now = ''; keep(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (log.now) log.now = '뒤:' + log.now; } else log.now = log.now.replace('뒤:', ''); keep(); });
+const sec = (s) => s < 10 ? s.toFixed(1) + '초' : s < 60 ? Math.round(s) + '초' : Math.floor(s / 60) + '분 ' + Math.round(s % 60) + '초', MB = (n) => Math.round(n / 1e6);
+
+/* ═══ 일꾼과 이야기하기 ═══ */
+let W = null, no = 0; const wait = new Map();
+const fail = (m) => { for (const k of wait.values()) k.x(new Error(m)); wait.clear(); };
+function ask(cmd, a, p, tr = []) {
+  return new Promise((y, x) => {
+    if (!W) { W = new Worker('worker.js', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
+    const id = ++no; wait.set(id, { y, x, p }); W.postMessage({ id, cmd, a }, tr);
+  });
+}
+const BUSY = /handle is active|NoModificationAllowed|locked/i, why = (e) => BUSY.test(e.name + e.message) ? '다른 창에서 이 쪽이 열려 있어요. 그 창을 닫고 다시 눌러 주세요.' : /quota|space/i.test(e.name + e.message) ? '저장할 자리가 모자라요. 패드의 빈 공간을 늘려 주세요.' : /memory|allocat/i.test(e.name + e.message) ? '메모리가 모자라요. 다른 앱과 창을 닫고 다시 해 봐 주세요.' : e.message;
+const err = (at, e) => { log.err.push(at + ': ' + (e.name && e.name !== 'Error' ? e.name + ' ' : '') + e.message); keep(); };
+
+/* ═══ 1. 받기 ═══ */
+const ui1 = (t, bad) => { $('m1').textContent = t; $('m1').classList.toggle('bad', !!bad); };
+function got(t) { ui1(t); $('s1').classList.add('done'); $('b1').hidden = true; $('b1w').hidden = true; $('b2').disabled = false; }
+async function look() {
+  const back = log.back.at(-1); if (was === 'start' || was === 'on') { $('m2').textContent = back === 'start' ? '지난번에 켜다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다른 앱과 창을 닫고 한 번 더 켜 봐 주세요.' : '지난번에 쓰다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다시 켜 봐 주세요.'; $('m2').classList.add('bad'); }
+  const look_ = async (k = 0) => { try { return await ask('have'); } catch (e) { if (k > 5 || !BUSY.test(e.name + e.message)) throw e; await new Promise((y) => setTimeout(y, 1000)); return look_(k + 1); } };
+  try { const r = await look_(); log.store = r.store; keep(); if (r.n === SIZE) got('이미 받아 뒀어요. 바로 켜면 돼요.'); else if (r.n) { ui1(`${MB(r.n)}MB까지 받아 뒀어요. 이어서 받으면 돼요.`); $('b1').textContent = '이어서 받기'; } else if (!r.store) ui1('이 브라우저는 파일을 저장하지 못해요. 그래도 받아서 이번 한 번은 해 볼 수 있어요.'); } catch (e) { err('저장소', e); ui1(why(e), true); }
+}
+$('b1').onclick = async () => {
+  const t0 = performance.now(); let lock = null, from = null; $('b1').disabled = true; $('b1w').hidden = false; ui1('받는 곳에 이어지는 중이에요.');
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* 화면이 꺼지지 않게 하는 기능이 없으면 그냥 받음 */ }
+  try {
+    try { await navigator.storage?.persist?.(); } catch { /* 부탁일 뿐이라 안 되어도 됨 */ }
+    await ask('get', SRC, ({ n, check, anew }) => { if (anew) from = null; from ??= n; $('bar').style.width = n / SIZE * 100 + '%'; if (check) return ui1('다 받았어요. 깨진 곳이 없는지 보는 중이에요.'); const s = (performance.now() - t0) / 1000, v = (n - from) / s, left = (SIZE - n) / v; if (n > from) ui1(`${MB(n)} / ${MB(SIZE)}MB` + (s > 3 && v > 0 ? ` · ${sec(left)}쯤 남았어요` : '') + '. 이 화면을 켜 둔 채로 기다려 주세요.'); });
+    const s = (performance.now() - t0) / 1000; log.get.push({ s: +s.toFixed(1), from: MB(from ?? SIZE) }); keep(); got(`다 받았어요. ${sec(s)} 걸렸어요.`);
+  } catch (e) { err('받기', e); $('b1w').hidden = true; ui1((/fetch|network|load failed/i.test(e.message) ? '받다가 끊겼어요. 와이파이를 확인하고 다시 눌러 주세요.' : why(e)) + (log.store ? ' 받은 데까지는 남아 있어요.' : ''), true); if (log.store) $('b1').textContent = '이어서 받기'; }
+  $('b1').disabled = false; lock?.release?.(); show();
+};
+
+/* ═══ 2. 켜기 ═══ */
+const ui2 = (t, bad) => { $('m2').textContent = t; $('m2').classList.toggle('bad', !!bad); };
+async function wav(u) { const b = await (await fetch(u)).arrayBuffer(), i = new Int16Array(b, 44), x = new Float32Array(i.length); for (let k = 0; k < i.length; k++) x[k] = i[k] / 32768; return x; }
+const ready = (on) => { $('stage').classList.toggle('off', !on); $('mic').disabled = !on; $('b2').hidden = on; $('b2x').hidden = !on; $('s2').classList.toggle('done', on); };
+$('b2').onclick = async () => {
+  $('b2').disabled = true; ui2('켜는 중이에요. 잠깐만 기다려 주세요.'); log.now = 'start'; keep(); const t0 = performance.now();
+  try {
+    await ask('start'); const s = (performance.now() - t0) / 1000, r = await ask('hear', { x: await wav('hello.wav'), sr: 16000 }); log.on.push({ s: +s.toFixed(1), t: r.text, h: +r.sec.toFixed(2) }); log.now = 'on'; keep();
+    ui2(`${sec(s)} 만에 켜졌어요. 시험 소리 “기차가 가요”는 “${r.text || '아무것도 못 들음'}”라고 들었어요.`); ready(true); tell('준비됐어! 눌러서 읽어 줘.'); if ($('mic').getBoundingClientRect().bottom > innerHeight) $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { log.now = ''; err('켜기', e); off(); show(); ui2('켜지 못했어요. ' + why(e), true); return; }
+  $('b2').disabled = false; show();
+};
+/** 끄기: 일꾼을 내보내면 쓰던 메모리가 모두 돌아온다. 저장을 못 하는 브라우저에서는 받은 것도 함께 사라진다 */
+function off() { W?.terminate(); W = null; fail('껐어요'); log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { $('s1').classList.remove('done'); $('b1').hidden = false; ui1('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
+$('b2x').onclick = () => { stop?.('off'); mute(); off(); ready(false); ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
+
+/* ═══ 3. 읽기 ═══ */
+let ac = null, st = null, node = null, stop = null, cur = 0, tries = 0;
+const tell = (t) => { $('say').textContent = t; };
+function mute() { st?.getTracks().forEach((t) => t.stop()); st = null; node?.disconnect(); node = null; }
+async function mic() {
+  ac ||= new (window.AudioContext || window.webkitAudioContext)(); const up = ac.resume(); up.catch(() => {});
+  if (!(st?.active && node && !st.getAudioTracks()[0].muted)) {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저에서는 마이크를 쓸 수 없어요.'); mute();
+    st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  }
+  ac.resume().catch(() => {}); for (let k = 0; ac.state !== 'running'; k++) { if (k > 30) throw new Error('쪽을 새로 열고 다시 해 봐.'); await new Promise((y) => setTimeout(y, 50)); }
+  if (node) return; if (!ac.rec) { await ac.audioWorklet.addModule('rec.js'); ac.rec = true; }
+  const s = ac.createMediaStreamSource(st), z = ac.createGain(); z.gain.value = 0; node = new AudioWorkletNode(ac, 'rec'); s.connect(node); node.connect(z); z.connect(ac.destination); node.src = s;
+}
+/** 딩동: 알아들었다는 소리. 마이크를 켠 채로도 소리가 제대로 나는지 함께 본다 */
+function ding() { const t = ac.currentTime + .02; [[659.3, 0], [880, .13]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.3, t + d + .012); g.gain.exponentialRampToValueAtTime(.001, t + d + .4); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + .45); }); }
+/** 말이 시작되면 모으고, 조용해지면 멈춘다. 문장은 띄엄띄엄 읽어도 기다려 준다 */
+function listen(long) {
+  return new Promise((done) => {
+    const C = [], sr = ac.sampleRate, Q = long ? 1.8 : 1.1, MAX = long ? 14 : 7; let n = 0, on = 0, hush = 0, floor = 1, top = 0;
+    stop = (w) => { stop = null; node && (node.port.onmessage = null); $('port').style.setProperty('--v', 0); const a = Math.max(0, Math.floor((on || 0) - .4 * sr)), x = new Float32Array(n); let k = 0; for (const c of C) { x.set(c, k); k += c.length; } done({ x: x.slice(a), sr, w: on ? w : 'none', dur: (n - a) / sr, top, floor }); };
+    node.port.onmessage = ({ data: b }) => {
+      C.push(b); n += b.length; let s = 0; for (const v of b) s += v * v; const r = Math.sqrt(s / b.length), d = b.length / sr; floor = Math.min(floor, r); top = Math.max(top, r); $('port').style.setProperty('--v', Math.min(1, Math.sqrt(r) * 2.4).toFixed(2));
+      if (!on && r > Math.max(.008, floor * 3) && n / sr > .12) on = n; if (on) hush = r < Math.max(.006, top * .18, floor * 1.6) ? hush + d : 0;
+      if (on && hush > Q) stop?.('end'); else if (n / sr > MAX || (!on && n / sr > 6)) stop?.('max');
+    };
+  });
+}
+/* 들린 말과 읽을 말을 자모로 풀어 견준다. ㅐ와 ㅔ처럼 소리가 같은 것은 같게 본다. 절반 넘게 비슷하면 들은 것 */
+const V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', EQ = { ㅔ: 'ㅐ', ㅖ: 'ㅐ', ㅒ: 'ㅐ', ㅚ: 'ㅙ', ㅞ: 'ㅙ' }, NUM = '영일이삼사오육칠팔구';
+const jamo = (s) => [...s.replace(/\d/g, (d) => NUM[d]).replace(/[^가-힣]/g, '')].flatMap((c) => { const k = c.charCodeAt(0) - 0xAC00, v = V[Math.floor(k / 28) % 21]; return ['c' + Math.floor(k / 588), EQ[v] || v, 't' + k % 28]; });
+function far(a, b) { const D = Array.from({ length: b.length + 1 }, (_, i) => i); a.forEach((x, i) => { let p = D[0]; D[0] = i + 1; b.forEach((y, j) => { const o = D[j + 1]; D[j + 1] = Math.min(o + 1, D[j] + 1, p + (x !== y)); p = o; }); }); return D.at(-1); }
+const same = (t, h) => { const a = jamo(t), b = jamo(h); return b.length > 0 && far(a, b) <= a.length * .5; };
+
+function pick(i) {
+  cur = i; tries = 0; const [t, p] = ITEMS[i]; $('word').textContent = t || '하고 싶은 말을 해 봐요'; $('word').className = 'word' + (!t ? ' free' : t.length > 4 ? ' long' : ''); $('pic').hidden = !p; if (p) $('pic').src = PIC + p + '.webp'; $('heard').textContent = '';
+  [...$('chips').children].forEach((c, k) => c.setAttribute('aria-pressed', k === i));
+}
+ITEMS.forEach(([t], i) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t || '아무 말'; b.onclick = () => { if (stop) return; pick(i); if (!$('mic').disabled) tell(t ? '눌러서 읽어 줘!' : '눌러서 말해 봐!'); }; $('chips').append(b); });
+const marks = () => [...$('chips').children].forEach((c, i) => c.classList.toggle('ok', log.read.some((r) => r.i === i && r.ok && r.who === log.who)));
+const hop = (e) => { e.classList.remove('hop'); void e.offsetWidth; e.classList.add('hop'); };
+
+$('mic').onclick = async () => {
+  if (stop) return stop('hand'); const i = cur, [t] = ITEMS[i], B = $('mic');
+  try { B.disabled = true; await mic(); } catch (e) { B.disabled = false; err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : '마이크가 켜지지 않아. ' + e.message); }
+  B.disabled = false; B.classList.add('on'); B.textContent = '다 읽었어요'; $('heard').textContent = ''; tell('듣고 있어…');
+  const r = await listen(t.length > 4 || !t); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
+  if (r.w === 'none') { log.read.push({ who: log.who, i, t, h: '', ok: false, s: 0, d: +r.dur.toFixed(1), none: true, top: +r.top.toFixed(3) }); keep(); show(); return tell('소리가 안 들렸어. 조금 더 크게 읽어 줘!'); }
+  B.disabled = true; tell('음…');
+  try {
+    const h = await ask('hear', { x: r.x, sr: r.sr }, null, [r.x.buffer]), ok = !t || same(t, h.text); tries++; log.read.push({ who: log.who, i, t, h: h.text, ok, s: +h.sec.toFixed(2), d: +r.dur.toFixed(1), top: +r.top.toFixed(3) }); keep(); marks(); show();
+    const h_ = h.text.replace(/\d/g, (d) => NUM[d]); $('heard').textContent = `들린 말: ${h_ || '없음'} · ${h.sec.toFixed(1)}초`; if (ok && h_) ding();
+    if (!t) { tell(h_ ? `“${h_}”라고 들었어!` : '한 번 더 들려줘!'); hop($('port')); }
+    else if (ok) { tell('들었어!'); hop($('pic')); hop($('port')); setTimeout(() => { if (cur === i && !stop) next(); }, 1900); }
+    else if (tries < 2) tell('한 번 더 들려줘!'); else { tell('고마워! 다음 것도 읽어 줘.'); setTimeout(() => { if (cur === i && !stop) next(); }, 1900); }
+  } catch (e) { err('듣기', e); tell('듣다가 멈췄어. 껐다가 다시 켜 줘.'); }
+  B.disabled = false;
+};
+$('b3').onclick = () => { if (stop) return; log.who++; keep(); marks(); show(); pick(0); tell('반가워! 눌러서 읽어 줘.'); };
+function next() { const k = ITEMS.findIndex((x, j) => j > cur && x[0]); if (k < 0) { tell('다 읽었다! 4번에서 결과를 복사해 줘.'); return; } pick(k); tell('다음은 이거야. 눌러서 읽어 줘!'); }
+
+/* ═══ 4. 결과 ═══ */
+let dev = '';
+(async () => {
+  const u = navigator.userAgent, v = (r) => (r.exec(u) || [])[1]; let m = '';
+  if (/iPhone|iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) m = (/iPhone/.test(u) ? '아이폰' : '아이패드') + ', 사파리 엔진 ' + (v(/Version\/([\d.]+)/) || v(/CriOS\/([\d.]+)/) || '?');
+  else { let h = {}; try { h = await navigator.userAgentData?.getHighEntropyValues(['model', 'platformVersion']) || {}; } catch { /* 알려 주지 않는 브라우저 */ } m = [h.model || v(/Android [\d.]+; ([^;)]+)/) || v(/\(([^)]+)\)/), h.platform ? `${h.platform} ${h.platformVersion}` : '', v(/SamsungBrowser\/([\d.]+)/) ? '삼성 인터넷 ' + v(/SamsungBrowser\/([\d.]+)/) : '크롬 계열 ' + (v(/Chrome\/([\d.]+)/) || '?')].filter(Boolean).join(', '); }
+  dev = `${m}, 화면 ${screen.width}×${screen.height}` + (navigator.deviceMemory ? `, 메모리 ${navigator.deviceMemory}GB쯤` : ''); show();
+})();
+function report() {
+  const A = (a) => a.reduce((s, x) => s + x, 0) / a.length, alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone, O = log.on.at(-1);
+  const kid = (w, R) => { const T = R.filter((r) => r.t), n = (f) => new Set(T.filter(f).map((r) => r.i)).size, q = T.filter((r) => r.s).map((r) => r.s); return [`아이 ${w}: ` + (T.length ? `${n(() => true)}개 가운데 ${n((r) => r.ok)}개 들음` : '아무 말만 함') + (q.length ? `, 알아듣는 데 평균 ${sec(A(q))}` : ''), ...R.map((r) => `- ${r.t || '(아무 말)'} → ${r.none ? '소리가 안 들림' : `“${r.h}” ${r.ok ? '들음' : '못 들음'}`} (읽은 시간 ${r.d}초, 알아듣기 ${r.s}초, 크기 ${r.top})`)]; };
+  return ['[마이크 시험 결과]', '기기: ' + dev, '연 곳: ' + (alone ? '홈 화면' : '브라우저') + (log.store === false ? ' (파일 저장 안 됨)' : ''), '받기: ' + (log.get.length ? log.get.map((g) => sec(g.s) + (g.from > 1 ? `(${g.from}MB부터 이어서)` : '')).join(', ') : '이번 기록에 없음'),
+    '켜기: ' + (O ? `${log.on.length}번, 평균 ${sec(A(log.on.map((x) => x.s)))}, 시험 소리 “${O.t}” ${O.h}초` : '아직'), '저절로 새로 열림: ' + (log.back.length ? `${log.back.length}번 (${log.back.map((x) => x === 'start' ? '켜다가' : '쓰다가').join(', ')})` : '없음'),
+    ...(log.read.length ? [...new Set(log.read.map((r) => r.who))].flatMap((w) => kid(w, log.read.filter((r) => r.who === w))) : ['읽기: 아직']), ...(log.err.length ? ['오류:', ...log.err.slice(-8).map((e) => '- ' + e)] : [])].join('\n');
+}
+function show() { const any = log.get.length || log.on.length || log.read.length || log.back.length || log.err.length; $('rep').hidden = $('b4x').hidden = !any; $('b4').disabled = !any; $('rep').value = report(); $('b3').disabled = !log.read.some((r) => r.who === log.who); $('s3').classList.toggle('done', ITEMS.every(([t], i) => !t || log.read.some((r) => r.i === i && r.who === log.who))); }
+$('b4').onclick = async () => { const t = report(); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { $('rep').focus(); $('rep').select(); $('rep').setSelectionRange(0, t.length); ok = document.execCommand('copy'); } $('m4').textContent = ok ? '복사했어요. 클로드와 이야기하는 곳에 붙여 넣어 주세요.' : '아래 글을 길게 눌러서 모두 복사해 주세요.'; $('s4').classList.toggle('done', ok); };
+$('b4x').onclick = () => { const n = log.now, s = log.store; log = blank(); log.now = n; log.store = s; keep(); marks(); show(); $('m4').textContent = '기록을 지웠어요. 받아 둔 프로그램은 그대로 있어요.'; };
+
+pick(0); marks(); show(); look();
+</script>
+</body>
+</html>
