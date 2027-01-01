@@ -72,12 +72,15 @@ function fbank(x) {
 function feats(x) { const F = fbank(x), W = meta.W, H = meta.H, D = W * M, n = Math.floor((F.length / M - W) / H) + 1; if (n < 1) return [null, 0]; const o = new Float32Array(n * D); for (let i = 0; i < n; i++) for (let k = 0; k < D; k++) o[i * D + k] = (F[i * H * M + k] + meta.neg[k]) * meta.inv[k]; return [o, n]; }
 
 /** 소리(−1~1)와 1초에 몇 칸인지를 받아 들린 말을 돌려준다 */
+let KO = null;
 async function hear(x, sr) {
   x = to16k(x, sr); let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); if (p > .005) { const k = .5 / p; x = x.map((v) => v * k); }
   const [f, n] = feats(x); if (!n) return { text: '' };
   const i = (v) => new ort.Tensor('int32', Int32Array.of(v), [1]), o = (await ses.run({ x: new ort.Tensor('float32', f, [1, n, meta.W * M]), x_length: i(n), language: i(meta.ko), text_norm: i(meta.itn) })).logits, V = o.dims[2], A = o.data;
-  let last = -1, s = ''; for (let k = 0; k < o.dims[1]; k++) { let b = 0, bv = -1e9; for (let v = 0, a = k * V; v < V; v++) if (A[a + v] > bv) { bv = A[a + v]; b = v; } if (b && b !== last) s += meta.tok[b]; last = b; }
-  return { text: s.replace(/<\|.*?\|>/g, '').replace(/▁/g, ' ').trim() };
+  // 앞 네 칸은 말의 종류 표시라 건너뛴다. 한글 조각만 고른 것이 text, 아무 글자나 고른 것이 raw(‘2차’, ‘co구ma’ 같은 것이 얼마나 나오는지 보려고 함께 준다)
+  KO ||= Uint8Array.from(meta.tok, (t, k) => +(k === 0 || /^▁?[가-힣]*$/.test(t))); let la = -1, lk = -1, all = '', ko = '';
+  for (let k = 4; k < o.dims[1]; k++) { let b = 0, bv = -1e9, c = 0, cv = -1e9; for (let v = 0, a = k * V; v < V; v++) { const q = A[a + v]; if (q > bv) { bv = q; b = v; } if (KO[v] && q > cv) { cv = q; c = v; } } if (b && b !== la) all += meta.tok[b]; la = b; if (c && c !== lk) ko += meta.tok[c]; lk = c; }
+  const neat = (s) => s.replace(/<\|.*?\|>/g, '').replace(/▁/g, ' ').trim(), text = neat(ko), raw = neat(all); return raw === text ? { text } : { text, raw };
 }
 
 self.onmessage = async ({ data: { id, cmd, a } }) => {

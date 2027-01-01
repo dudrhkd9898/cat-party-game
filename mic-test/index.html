@@ -159,7 +159,7 @@ let W = null, no = 0; const wait = new Map();
 const fail = (m) => { for (const k of wait.values()) k.x(new Error(m)); wait.clear(); };
 function ask(cmd, a, p, tr = []) {
   return new Promise((y, x) => {
-    if (!W) { W = new Worker('worker.js?v=3', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
+    if (!W) { W = new Worker('worker.js?v=4', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
     const id = ++no; wait.set(id, { y, x, p }); W.postMessage({ id, cmd, a }, tr);
   });
 }
@@ -201,10 +201,10 @@ $('b2').onclick = async () => {
 };
 /** 끄기: 일꾼을 내보내면 쓰던 메모리가 모두 돌아온다. 저장을 못 하는 브라우저에서는 받은 것도 함께 사라진다 */
 function off() { W?.terminate(); W = null; fail('껐어요'); log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { ungot('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
-$('b2x').onclick = () => { stop?.('off'); mute(); off(); ready(false); ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
+$('b2x').onclick = () => { clearTimeout(later); stop?.('off'); mute(); off(); ready(false); ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
 
 /* ═══ 3. 읽기 ═══ */
-let ac = null, st = null, node = null, stop = null, cur = 0, tries = 0;
+let ac = null, st = null, node = null, stop = null, cur = 0, tries = 0, busy = false, later = 0, hearing = 0;   // busy = 듣거나 알아듣는 중, later = 다음 카드로 넘어가려고 기다리는 중
 const tell = (t) => { $('say').textContent = t; };
 function mute() { st?.getTracks().forEach((t) => t.stop()); st = null; node?.disconnect(); node = null; }
 async function mic() {
@@ -219,14 +219,18 @@ async function mic() {
 }
 /** 딩동: 알아들었다는 소리. 마이크를 켠 채로도 소리가 제대로 나는지 함께 본다 */
 function ding() { const t = ac.currentTime + .02; [[659.3, 0], [880, .13]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.3, t + d + .012); g.gain.exponentialRampToValueAtTime(.001, t + d + .4); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + .45); }); }
-/** 말이 시작되면 모으고, 조용해지면 멈춘다. 문장은 띄엄띄엄 읽어도 기다려 준다 */
-function listen(long) {
+const hear = (x, sr) => { hearing++; return ask('hear', { x, sr }, null, [x.buffer]).finally(() => hearing--); };
+/** 말이 시작되면 모으고, 조용해지면 멈춘다. 문장은 띄엄띄엄 읽어도 기다려 준다.
+ *  조용해지자마자 일꾼에게 미리 듣게 하고(pre), 끝까지 읽은 것 같으면(full) 더 기다리지 않는다. 말이 이어지면 미리 들은 것은 버린다 */
+function listen(long, full) {
   return new Promise((done) => {
-    const C = [], sr = ac.sampleRate, Q = long ? 1.8 : 1.1, MAX = long ? 14 : 7; let n = 0, on = 0, hush = 0, floor = 1, top = 0;
-    stop = (w) => { stop = null; node && (node.port.onmessage = null); $('port').style.setProperty('--v', 0); const a = Math.max(0, Math.floor((on || 0) - .4 * sr)), x = new Float32Array(n); let k = 0; for (const c of C) { x.set(c, k); k += c.length; } done({ x: x.slice(a), sr, w: on ? w : 'none', dur: (n - a) / sr, top, floor }); };
+    const C = [], sr = ac.sampleRate, Q = long ? 1.8 : 1.1, MAX = long ? 14 : 7; let n = 0, on = 0, hush = 0, floor = 1, top = 0, pre = null;
+    const from = () => Math.max(0, Math.floor(on - .4 * sr)), cut = () => { const x = new Float32Array(n); let k = 0; for (const c of C) { x.set(c, k); k += c.length; } return x.slice(from()); };
+    stop = (w) => { stop = null; if (node) node.port.onmessage = null; $('port').style.setProperty('--v', 0); done({ w: on ? w : 'none', pre: pre?.p, x: pre ? null : cut(), sr, d: (n - from()) / sr, v: Math.max(0, (n - on) / sr - hush), hush, at: performance.now(), top }); };
     node.port.onmessage = ({ data: b }) => {
       C.push(b); n += b.length; let s = 0; for (const v of b) s += v * v; const r = Math.sqrt(s / b.length), d = b.length / sr; floor = Math.min(floor, r); top = Math.max(top, r); $('port').style.setProperty('--v', Math.min(1, Math.sqrt(r) * 2.4).toFixed(2));
-      if (!on && r > Math.max(.008, floor * 3) && n / sr > .12) on = n; if (on) hush = r < Math.max(.006, top * .18, floor * 1.6) ? hush + d : 0;
+      if (!on && r > Math.max(.008, floor * 3) && n / sr > .12) on = n; if (on) { if (r < Math.max(.006, top * .18, floor * 1.6)) hush += d; else { hush = 0; pre = null; } }
+      if (on && !pre && !hearing && hush > .45) { const q = pre = { p: hear(cut(), sr) }; q.p.then((h) => { if (pre === q && full(h.text)) stop?.('full'); }, () => { /* 아래에서 다시 만난다 */ }); }
       if (on && hush > Q) stop?.('end'); else if (n / sr > MAX || (!on && n / sr > 6)) stop?.('max');
     };
   });
@@ -235,33 +239,36 @@ function listen(long) {
 const V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', EQ = { ㅔ: 'ㅐ', ㅖ: 'ㅐ', ㅒ: 'ㅐ', ㅚ: 'ㅙ', ㅞ: 'ㅙ' }, NUM = '영일이삼사오육칠팔구';
 const jamo = (s) => [...s.replace(/\d/g, (d) => NUM[d]).replace(/[^가-힣]/g, '')].flatMap((c) => { const k = c.charCodeAt(0) - 0xAC00, v = V[Math.floor(k / 28) % 21]; return ['c' + Math.floor(k / 588), EQ[v] || v, 't' + k % 28]; });
 function far(a, b) { const D = Array.from({ length: b.length + 1 }, (_, i) => i); a.forEach((x, i) => { let p = D[0]; D[0] = i + 1; b.forEach((y, j) => { const o = D[j + 1]; D[j + 1] = Math.min(o + 1, D[j] + 1, p + (x !== y)); p = o; }); }); return D.at(-1); }
-const same = (t, h) => { const a = jamo(t), b = jamo(h); return b.length > 0 && far(a, b) <= a.length * .5; };
+const same = (t, h) => { const a = jamo(t), b = jamo(h); return b.length > 0 && far(a, b) <= a.length * .5; }, exact = (t, h) => far(jamo(t), jamo(h)) === 0;
+/** 끝까지 읽은 것 같은지: 들은 것이고, 글자 수가 모자라지 않고, 마지막 글자가 같다 */
+const whole = (t, h) => { const a = jamo(t), b = jamo(h); return same(t, h) && b.length >= a.length && a.slice(-3).join() === b.slice(-3).join(); };
 
 function pick(i) {
   cur = i; tries = 0; const [t, p] = ITEMS[i]; $('word').textContent = t || '하고 싶은 말을 해 봐요'; $('word').className = 'word' + (!t ? ' free' : t.length > 4 ? ' long' : ''); $('pic').hidden = !p; if (p) $('pic').src = PIC + p + '.webp'; $('heard').textContent = '';
-  [...$('chips').children].forEach((c, k) => c.setAttribute('aria-pressed', k === i));
+  clearTimeout(later); $('mic').disabled = $('b2x').hidden; [...$('chips').children].forEach((c, k) => c.setAttribute('aria-pressed', k === i));
 }
-ITEMS.forEach(([t], i) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t || '아무 말'; b.onclick = () => { if (stop) return; pick(i); if (!$('mic').disabled) tell(t ? '눌러서 읽어 줘!' : '눌러서 말해 봐!'); }; $('chips').append(b); });
+ITEMS.forEach(([t], i) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t || '아무 말'; b.onclick = () => { if (busy) return; pick(i); if (!$('mic').disabled) tell(t ? '눌러서 읽어 줘!' : '눌러서 말해 봐!'); }; $('chips').append(b); });
 const marks = () => [...$('chips').children].forEach((c, i) => c.classList.toggle('ok', log.read.some((r) => r.i === i && r.ok && r.who === log.who)));
 const hop = (e) => { e.classList.remove('hop'); void e.offsetWidth; e.classList.add('hop'); };
 
 $('mic').onclick = async () => {
-  if (stop) return stop('hand'); const i = cur, [t] = ITEMS[i], B = $('mic');
-  try { B.disabled = true; await mic(); } catch (e) { B.disabled = false; err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : e.name === 'NotFoundError' ? '이 기기에서 마이크를 찾지 못했어.' : e.name === 'NotReadableError' ? '다른 앱이 마이크를 쓰고 있어. 그 앱을 닫고 다시 눌러 줘.' : '마이크가 켜지지 않아. ' + (/[가-힣]/.test(e.message) ? e.message : '쪽을 새로 열고 다시 해 봐.')); }
-  B.disabled = false; B.classList.add('on'); B.textContent = '다 읽었어요'; $('heard').textContent = ''; tell('듣고 있어…');
-  const r = await listen(t.length > 4 || !t); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
-  if (r.w === 'none') { log.read.push({ who: log.who, i, t, h: '', ok: false, s: 0, d: +r.dur.toFixed(1), none: true, top: +r.top.toFixed(3) }); keep(); show(); return tell('소리가 안 들렸어. 조금 더 크게 읽어 줘!'); }
-  B.disabled = true; tell('음…');
+  if (stop) return stop('hand'); if (busy) return; busy = true; const i = cur, [t] = ITEMS[i], B = $('mic'), put = (o) => { log.read.push({ who: log.who, i, t, ...o }); keep(); marks(); show(); }, o2 = (v) => +v.toFixed(2); let go = 0;
   try {
-    const h = await ask('hear', { x: r.x, sr: r.sr }, null, [r.x.buffer]), ok = !t || same(t, h.text); tries++; log.read.push({ who: log.who, i, t, h: h.text, ok, s: +h.sec.toFixed(2), d: +r.dur.toFixed(1), top: +r.top.toFixed(3) }); keep(); marks(); show();
-    const h_ = h.text.replace(/\d/g, (d) => NUM[d]); $('heard').textContent = `들린 말: ${h_ || '없음'} · ${h.sec.toFixed(1)}초`; if (ok && h_) ding();
-    if (!t) { tell(h_ ? `“${h_}”라고 들었어!` : '한 번 더 들려줘!'); hop($('port')); }
-    else if (ok) { tell('들었어!'); hop($('pic')); hop($('port')); setTimeout(() => { if (cur === i && !stop) next(); }, 1900); }
-    else if (tries < 2) tell('한 번 더 들려줘!'); else { tell('고마워! 다음 것도 읽어 줘.'); setTimeout(() => { if (cur === i && !stop) next(); }, 1900); }
+    B.disabled = true;
+    try { await mic(); } catch (e) { err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : e.name === 'NotFoundError' ? '이 기기에서 마이크를 찾지 못했어.' : e.name === 'NotReadableError' ? '다른 앱이 마이크를 쓰고 있어. 그 앱을 닫고 다시 눌러 줘.' : '마이크가 켜지지 않아. ' + (/[가-힣]/.test(e.message) ? e.message : '쪽을 새로 열고 다시 해 봐.')); }
+    B.disabled = false; B.classList.add('on'); B.textContent = '다 읽었어요'; $('heard').textContent = ''; tell('듣고 있어…');
+    const r = await listen(t.length > 4 || !t, (h) => !!t && whole(t, h)); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
+    if (r.w === 'none') { put({ h: '', ok: false, none: true, s: 0, d: o2(r.d), top: +r.top.toFixed(3) }); return tell('소리가 안 들렸어. 조금 더 크게 읽어 줘!'); }
+    B.disabled = true; if (r.w !== 'full') tell('음…');
+    const h = await (r.pre || hear(r.x, r.sr)), ok = !t || same(t, h.text), lag = r.hush + (performance.now() - r.at) / 1000; tries++; put({ h: h.text, raw: h.raw, ok, s: o2(h.sec), v: o2(r.v), lag: o2(lag), top: +r.top.toFixed(3) });
+    $('heard').textContent = `들린 말: ${h.text || '없음'} · ${lag.toFixed(1)}초 만에 대답`; if (ok && h.text) ding();
+    if (!t) { tell(h.text ? `“${h.text}”라고 들었어!` : '한 번 더 들려줘!'); hop($('port')); }
+    else if (ok) { tell('들었어!'); hop($('pic')); hop($('port')); go = 1400; }
+    else if (tries < 2) tell('한 번 더 들려줘!'); else { tell('고마워! 다음 것도 읽어 줘.'); go = 1900; }
   } catch (e) { err('듣기', e); tell('듣다가 멈췄어. 껐다가 다시 켜 줘.'); }
-  B.disabled = false;
+  finally { busy = false; if (go) later = setTimeout(next, go); else B.disabled = $('b2x').hidden; }   // 다음 카드가 나올 때까지는 단추를 잠가 둔다: 안 그러면 앞 카드로 다음 낱말을 듣는다
 };
-$('b3').onclick = () => { if (stop) return; log.who++; keep(); marks(); show(); pick(0); tell('반가워! 눌러서 읽어 줘.'); };
+$('b3').onclick = () => { if (busy) return; log.who++; keep(); marks(); show(); pick(0); tell('반가워! 눌러서 읽어 줘.'); };
 function next() { const k = ITEMS.findIndex((x, j) => j > cur && x[0]); if (k < 0) { tell('다 읽었다! 4번에서 결과를 복사해 줘.'); return; } pick(k); tell('다음은 이거야. 눌러서 읽어 줘!'); }
 
 /* ═══ 4. 결과 ═══ */
@@ -274,7 +281,7 @@ let dev = '';
 })();
 function report() {
   const A = (a) => a.reduce((s, x) => s + x, 0) / a.length, alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone, O = log.on.at(-1);
-  const kid = (w, R) => { const T = R.filter((r) => r.t), n = (f) => new Set(T.filter(f).map((r) => r.i)).size, q = T.filter((r) => r.s).map((r) => r.s); return [`아이 ${w}: ` + (T.length ? `${n(() => true)}개 가운데 ${n((r) => r.ok)}개 들음` : '아무 말만 함') + (q.length ? `, 알아듣는 데 평균 ${sec(A(q))}` : ''), ...R.map((r) => `- ${r.t || '(아무 말)'} → ${r.none ? '소리가 안 들림' : `“${r.h}” ${r.ok ? '들음' : '못 들음'}`} (읽은 시간 ${r.d}초, 알아듣기 ${r.s}초, 크기 ${r.top})`)]; };
+  const kid = (w, R) => { const T = R.filter((r) => r.t), n = (f) => new Set(T.filter(f).map((r) => r.i)).size, q = T.filter((r) => r.s).map((r) => r.s), g = T.filter((r) => r.lag).map((r) => r.lag); return [`아이 ${w}: ` + (T.length ? `${n(() => true)}개 가운데 ${n((r) => r.ok)}개 들음, 글자까지 똑같이 ${n((r) => r.ok && exact(r.t, r.h))}개` : '아무 말만 함') + (q.length ? `, 알아듣는 데 평균 ${sec(A(q))}` : '') + (g.length ? `, 말이 끝나고 대답까지 평균 ${sec(A(g))}` : ''), ...R.map((r) => `- ${r.t || '(아무 말)'} → ${r.none ? '소리가 안 들림' : `“${r.h}” ${r.ok ? '들음' : '못 들음'}`}${r.raw ? ` [그냥 적으면 “${r.raw}”]` : ''} (${r.lag ? `말한 시간 ${r.v}초, 대답까지 ${r.lag}초` : `읽은 시간 ${r.d}초`}, 알아듣기 ${r.s}초, 크기 ${r.top})`)]; };
   return ['[마이크 시험 결과]', '기기: ' + dev, '연 곳: ' + (alone ? '홈 화면' : '브라우저') + (log.store === false ? ' (파일 저장 안 됨)' : ''), '받기: ' + (log.get.length ? log.get.map((g) => sec(g.s) + (g.from > 1 ? `(${g.from}MB부터 이어서)` : '')).join(', ') : '이번 기록에 없음'),
     '켜기: ' + (O ? `${log.on.length}번, 평균 ${sec(A(log.on.map((x) => x.s)))}, 시험 소리 “${O.t}” ${O.h}초` : '아직'), '저절로 새로 열림: ' + (log.back.length ? `${log.back.length}번 (${log.back.map((x) => x === 'start' ? '켜다가' : '쓰다가').join(', ')})` : '없음'),
     ...(log.read.length ? [...new Set(log.read.map((r) => r.who))].flatMap((w) => kid(w, log.read.filter((r) => r.who === w))) : ['읽기: 아직']), ...(log.err.length ? ['오류:', ...log.err.slice(-8).map((e) => '- ' + e)] : [])].join('\n');
