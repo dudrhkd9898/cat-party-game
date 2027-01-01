@@ -154,12 +154,12 @@ addEventListener('pagehide', () => { log.now = ''; keep(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (log.now) log.now = '뒤:' + log.now; } else log.now = log.now.replace('뒤:', ''); keep(); });
 const sec = (s) => s < 10 ? s.toFixed(1) + '초' : s < 60 ? Math.round(s) + '초' : Math.floor(s / 60) + '분 ' + Math.round(s % 60) + '초', MB = (n) => Math.round(n / 1e6);
 
-/* ═══ 일꾼과 이야기하기 ═══ */
+/* ═══ 일꾼과 이야기하기: worker.js 를 고치면 v 의 숫자를 올린다(브라우저가 10분 동안 옛것을 기억함) ═══ */
 let W = null, no = 0; const wait = new Map();
 const fail = (m) => { for (const k of wait.values()) k.x(new Error(m)); wait.clear(); };
 function ask(cmd, a, p, tr = []) {
   return new Promise((y, x) => {
-    if (!W) { W = new Worker('worker.js', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
+    if (!W) { W = new Worker('worker.js?v=3', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
     const id = ++no; wait.set(id, { y, x, p }); W.postMessage({ id, cmd, a }, tr);
   });
 }
