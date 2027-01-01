@@ -247,7 +247,7 @@ const hop = (e) => { e.classList.remove('hop'); void e.offsetWidth; e.classList.
 
 $('mic').onclick = async () => {
   if (stop) return stop('hand'); const i = cur, [t] = ITEMS[i], B = $('mic');
-  try { B.disabled = true; await mic(); } catch (e) { B.disabled = false; err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : '마이크가 켜지지 않아. ' + e.message); }
+  try { B.disabled = true; await mic(); } catch (e) { B.disabled = false; err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : e.name === 'NotFoundError' ? '이 기기에서 마이크를 찾지 못했어.' : e.name === 'NotReadableError' ? '다른 앱이 마이크를 쓰고 있어. 그 앱을 닫고 다시 눌러 줘.' : '마이크가 켜지지 않아. ' + (/[가-힣]/.test(e.message) ? e.message : '쪽을 새로 열고 다시 해 봐.')); }
   B.disabled = false; B.classList.add('on'); B.textContent = '다 읽었어요'; $('heard').textContent = ''; tell('듣고 있어…');
   const r = await listen(t.length > 4 || !t); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
   if (r.w === 'none') { log.read.push({ who: log.who, i, t, h: '', ok: false, s: 0, d: +r.dur.toFixed(1), none: true, top: +r.top.toFixed(3) }); keep(); show(); return tell('소리가 안 들렸어. 조금 더 크게 읽어 줘!'); }
