@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#FBF3E2">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<!-- 패드에서 큰 듣기 프로그램(240MB)이 도는지 보는 시험 쪽. 목소리는 이 기기 밖으로 나가지 않는다. 시험이 끝나면 이 폴더만 지우면 된다.
+<!-- 패드에서 듣기 프로그램(TinyASR, 38MB)이 아이 목소리를 알아듣는지 보는 시험 쪽. 목소리는 이 기기 밖으로 나가지 않는다. 시험이 끝나면 이 폴더만 지우면 된다.
      글꼴과 낱말 그림은 story1/ 것을 함께 쓴다 -->
 <style>
 @font-face{font-family:Jua;src:url(../story1/fonts/Jua.woff2) format("woff2");font-display:swap}
@@ -60,6 +60,8 @@ button.plain:disabled{color:#8D7B6B;box-shadow:inset 0 0 0 2px var(--line)}
 .heard{min-height:27px;color:var(--soft);margin:0}
 .mic{background:var(--coral);font-size:28px;border-radius:24px;padding:16px 40px;min-width:min(360px,100%);min-height:70px}
 .mic.on{background:var(--ink)}
+.who{justify-content:center}
+.who button{font-size:28px;border-radius:24px;padding:16px 40px;min-height:70px;min-width:150px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .chip{font-size:18px;line-height:1.2;color:var(--ink);background:var(--sand);border:2px solid var(--line);border-radius:999px;padding:10px 16px;min-height:44px}
 .chip[aria-pressed=true]{border-color:var(--ink)}
@@ -95,7 +97,8 @@ footer a{color:var(--sea-d)}
   <div class="steps">
     <section class="card step" id="s1"><span class="num" aria-hidden="true">1</span><h2>받기</h2>
       <div>
-        <p id="m1">듣기 프로그램은 240MB예요. 와이파이에서 한 번만 받으면 돼요.</p>
+        <p id="m1">듣기 프로그램은 38MB예요. 한 번만 받으면 돼요.</p>
+        <p id="m1b" hidden>전에 받은 큰 것(240MB)도 이 기기에 있어요. 둘이 같은 소리를 듣고, 결과에 나란히 적어요.</p>
         <div id="b1w" class="wide" hidden><div class="bar"><i id="bar"></i></div></div>
         <button id="b1">받기</button><button id="b1x" class="plain" hidden>받은 것 지우기</button>
       </div></section>
@@ -106,7 +109,7 @@ footer a{color:var(--sea-d)}
       </div></section>
     <section class="card step" id="s3"><span class="num" aria-hidden="true">3</span><h2>읽기</h2>
       <div><p id="m3">낱말과 문장을 소리 내어 읽어요. 알아들으면 ‘딩동’ 소리가 나요. 소리가 안 나거나 아주 작으면 그것도 알려 주세요.</p>
-        <button id="b3" class="plain" disabled>다음 아이가 읽기</button></div></section>
+        <button id="b3" class="plain" disabled>다음 사람이 읽기</button></div></section>
     <section class="card step" id="s4"><span class="num" aria-hidden="true">4</span><h2>결과 보내기</h2>
       <div>
         <p id="m4">다 읽으면 결과를 복사해서 클로드에게 붙여 주세요.</p>
@@ -119,7 +122,7 @@ footer a{color:var(--sea-d)}
         <li><b>갤럭시 탭:</b> 크롬의 점 셋 단추를 누르고 ‘홈 화면에 추가’를 골라요.</li>
         <li>홈 화면에 생긴 끼룩이 그림으로 열어서 1번부터 다시 해 봐요.</li>
       </ol>
-      <p>아이패드는 홈 화면에서 연 것과 사파리에서 연 것이 저장하는 곳이 달라서, 240MB를 한 번 더 받아요.</p>
+      <p>아이패드는 홈 화면에서 연 것과 사파리에서 연 것이 저장하는 곳이 달라서, 38MB를 한 번 더 받아요.</p>
     </details>
   </div>
 
@@ -132,49 +135,53 @@ footer a{color:var(--sea-d)}
       <div class="pic"><img id="pic" alt=""></div>
       <div class="word" id="word"></div>
       <p class="heard" id="heard"></p>
+      <div class="row who" id="who" hidden><button>아이</button><button>어른</button></div>
       <button class="mic" id="mic" disabled>눌러서 읽기</button>
       <div class="chips" id="chips"></div>
     </div>
   </main>
 
-  <footer>듣기 프로그램: SenseVoice Small, Alibaba Group FunAudioLLM(<a href="https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE">쓰는 조건</a>). 돌리는 도구: onnxruntime-web(MIT). 글꼴: 주아체(OFL).</footer>
+  <footer>듣기 프로그램: TinyASR, Telegram Messenger(Apache 2.0)와 Silero VAD(MIT). <a href="licenses.txt">쓰는 조건</a>. 견주어 보는 큰 것: SenseVoice Small, Alibaba Group FunAudioLLM(<a href="https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE">쓰는 조건</a>), onnxruntime-web(MIT). 글꼴: 주아체(OFL).</footer>
 </div>
 
 <script type="module">
-const $ = (id) => document.getElementById(id), HF = 'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx';
-const SP = new URLSearchParams(location.search).get('src'), SRC = SP?.startsWith('/') && !SP.startsWith('//') ? SP : HF, SIZE = 239233841;
+const $ = (id) => document.getElementById(id), HF = 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/688bb321efd4609a4ff1378647faba0a6ce4e48e/models/ko.tzf.gz';
+const SP = new URLSearchParams(location.search).get('src'), SRC = SP?.startsWith('/') && !SP.startsWith('//') ? SP : HF, SIZE = 37771646;
 const PIC = '../story1/img/', ITEMS = [['나무', 'w-tree'], ['포도', 'w-grape'], ['기차', 'w-train'], ['토끼', 'w-rabbit'], ['고구마', 'w-sweetpotato'], ['오이', 'w-cucumber'], ['우유', 'w-milk'], ['곰', 'w-bear'], ['기차가 가요.', 'w-train'], ['토끼가 타요.', 'w-rabbit'], ['곰도 타요.', 'w-bear'], ['치즈도 타고 가요!', 'cat-orange'], ['', '']];
 
 /* ═══ 기록: 이 기기에만 남는다. 쪽이 저절로 새로 열렸는지도 여기로 안다 ═══ */
-const KEY = 'mic-test', blank = () => ({ get: [], on: [], back: [], err: [], read: [], who: 1, now: '' });
+const KEY = 'mic-test-2', blank = () => ({ get: [], on: [], back: [], err: [], read: [], who: 1, kind: {}, now: '' });
 let log = blank(); try { Object.assign(log, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장을 못 하면 이번만 기억 */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(log)); } catch { /* 위와 같음 */ } };
-const was = log.now; log.now = ''; if (was === 'start' || was === 'on') log.back.push(was); keep();
+const was = log.now; log.now = ''; if (was === 'start' || was === 'on') { log.back.push(was); if (log.both) log.solo = true; } log.both = false; keep();   // 둘을 함께 켰다가 쪽이 죽었으면 다음부터는 작은 것만 켠다
 addEventListener('pagehide', () => { log.now = ''; keep(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (log.now) log.now = '뒤:' + log.now; } else log.now = log.now.replace('뒤:', ''); keep(); });
 const sec = (s) => s < 10 ? s.toFixed(1) + '초' : s < 60 ? Math.round(s) + '초' : Math.floor(s / 60) + '분 ' + Math.round(s % 60) + '초', MB = (n) => Math.round(n / 1e6);
 
-/* ═══ 일꾼과 이야기하기: worker.js 를 고치면 v 의 숫자를 올린다(브라우저가 10분 동안 옛것을 기억함) ═══ */
-let W = null, no = 0; const wait = new Map();
-const fail = (m) => { for (const k of wait.values()) k.x(new Error(m)); wait.clear(); };
-function ask(cmd, a, p, tr = []) {
-  return new Promise((y, x) => {
-    if (!W) { W = new Worker('worker.js?v=4', { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
-    const id = ++no; wait.set(id, { y, x, p }); W.postMessage({ id, cmd, a }, tr);
-  });
+/* ═══ 일꾼과 이야기하기: 일꾼 파일을 고치면 v 의 숫자를 올린다(브라우저가 10분 동안 옛것을 기억함) ═══ */
+function helper(file) {
+  let W = null, no = 0; const wait = new Map(), fail = (m) => { for (const k of wait.values()) k.x(new Error(m)); wait.clear(); };
+  return {
+    ask: (cmd, a, p, tr = []) => new Promise((y, x) => {
+      if (!W) { W = new Worker(file, { type: 'module' }); W.onmessage = ({ data: d }) => { const k = wait.get(d.id); if (!k) return; if (d.p) return k.p?.(d.p); wait.delete(d.id); d.ok ? k.y(d) : k.x(Object.assign(new Error(d.err), { name: d.name })); }; W.onerror = (e) => { W = null; fail(e.message || '일꾼이 멈췄어요'); }; }
+      const id = ++no; wait.set(id, { y, x, p }); W.postMessage({ id, cmd, a }, tr);
+    }),
+    end: () => { W?.terminate(); W = null; fail('껐어요'); }
+  };
 }
-const BUSY = /handle is active|NoModificationAllowed|locked/i, why = (e) => BUSY.test(e.name + e.message) ? '다른 창에서 이 쪽이 열려 있어요. 그 창을 닫고 다시 눌러 주세요.' : /quota|space/i.test(e.name + e.message) ? '저장할 자리가 모자라요. 패드의 빈 공간을 늘려 주세요.' : /memory|allocat/i.test(e.name + e.message) ? '메모리가 모자라요. 다른 앱과 창을 닫고 다시 해 봐 주세요.' : e.message;
+const tiny = helper('tiny.js?v=1'), big = helper('worker.js?v=4'), ask = tiny.ask; let both = false;   // big = 전에 받아 둔 큰 것. 견주기에만 쓴다. both = 지금 둘 다 켜져 있는지
+const BUSY = /handle is active|NoModificationAllowed|locked/i, why = (e) => BUSY.test(e.name + e.message) ? '다른 창에서 이 쪽이 열려 있어요. 그 창을 닫고 다시 눌러 주세요.' : /quota|space/i.test(e.name + e.message) ? '저장할 자리가 모자라요. 패드의 빈 공간을 늘려 주세요.' : /compress|gzip|decod|푼 크기|짜임/i.test(e.message) ? '받은 파일이 깨진 것 같아요. 1번에서 지우고 새로 받아 주세요.' : /memory|allocat/i.test(e.name + e.message) ? '메모리가 모자라요. 다른 앱과 창을 닫고 다시 해 봐 주세요.' : e.message;
 const err = (at, e) => { log.err.push(at + ': ' + (e.name && e.name !== 'Error' ? e.name + ' ' : '') + e.message); keep(); };
 
 /* ═══ 1. 받기 ═══ */
 const ui1 = (t, bad) => { $('m1').textContent = t; $('m1').classList.toggle('bad', !!bad); };
 function got(t) { ui1(t); $('s1').classList.add('done'); $('b1').hidden = true; $('b1w').hidden = true; $('b1x').hidden = false; $('b2').disabled = false; }
 function ungot(t) { ui1(t); $('s1').classList.remove('done'); $('b1').hidden = false; $('b1').textContent = '받기'; $('b1x').hidden = true; $('b2').disabled = true; }
-$('b1x').onclick = async () => { if (!$('b2x').hidden) $('b2x').onclick(); try { await ask('wipe'); ungot('지웠어요. 다시 해 보려면 새로 받으면 돼요.'); ui2('몇 초 걸려요. 켜지면 시험 소리로 먼저 확인해요.'); } catch (e) { err('지우기', e); ui1(why(e), true); } };
+$('b1x').onclick = async () => { if (!$('b2x').hidden) $('b2x').onclick(); try { await ask('wipe'); ungot('지웠어요. 다시 해 보려면 새로 받으면 돼요.'); ui2('몇 초 걸려요. 켜지면 시험 소리로 먼저 확인해요.'); $('m1b').hidden = true; } catch (e) { err('지우기', e); ui1(why(e), true); } };
 async function look() {
   const back = log.back.at(-1); if (was === 'start' || was === 'on') { $('m2').textContent = back === 'start' ? '지난번에 켜다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다른 앱과 창을 닫고 한 번 더 켜 봐 주세요.' : '지난번에 쓰다가 쪽이 저절로 새로 열렸어요. 메모리가 모자란 것 같아요. 다시 켜 봐 주세요.'; $('m2').classList.add('bad'); }
   const look_ = async (k = 0) => { try { return await ask('have'); } catch (e) { if (k > 5 || !BUSY.test(e.name + e.message)) throw e; await new Promise((y) => setTimeout(y, 1000)); return look_(k + 1); } };
-  try { const r = await look_(); log.store = r.store; keep(); if (r.n === SIZE) got('이미 받아 뒀어요. 바로 켜면 돼요.'); else if (r.n) { ui1(`${MB(r.n)}MB까지 받아 뒀어요. 이어서 받으면 돼요.`); $('b1').textContent = '이어서 받기'; } else if (!r.store) ui1('이 브라우저는 파일을 저장하지 못해요. 그래도 받아서 이번 한 번은 해 볼 수 있어요.'); } catch (e) { err('저장소', e); ui1(why(e), true); }
+  try { const r = await look_(); log.store = r.store; log.big = r.big && !log.solo; $('m1b').hidden = !log.big; keep(); if (r.n === SIZE) got('이미 받아 뒀어요. 바로 켜면 돼요.'); else if (r.n) { ui1(`${MB(r.n)}MB까지 받아 뒀어요. 이어서 받으면 돼요.`); $('b1').textContent = '이어서 받기'; } else if (!r.store) ui1('이 브라우저는 파일을 저장하지 못해요. 그래도 받아서 이번 한 번은 해 볼 수 있어요.'); } catch (e) { err('저장소', e); ui1(why(e), true); }
 }
 $('b1').onclick = async () => {
   const t0 = performance.now(); let lock = null, from = null; $('b1').disabled = true; $('b1w').hidden = false; ui1('받는 곳에 이어지는 중이에요.');
@@ -195,13 +202,18 @@ $('b2').onclick = async () => {
   $('b2').disabled = true; ui2('켜는 중이에요. 잠깐만 기다려 주세요.'); log.now = 'start'; keep(); const t0 = performance.now();
   try {
     await ask('start'); const s = (performance.now() - t0) / 1000, r = await ask('hear', { x: await wav('hello.wav'), sr: 16000 }); log.on.push({ s: +s.toFixed(1), t: r.text, h: +r.sec.toFixed(2) }); log.now = 'on'; keep();
-    ui2(`${sec(s)} 만에 켜졌어요. 시험 소리 “기차가 가요”는 “${r.text || '아무것도 못 들음'}”라고 들었어요.`); ready(true); tell('준비됐어! 눌러서 읽어 줘.'); if ($('mic').getBoundingClientRect().bottom > innerHeight) $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const T = `${sec(s)} 만에 켜졌어요. 시험 소리 “기차가 가요”는 “${r.text || '아무것도 못 들음'}”라고 들었어요.`; ui2(T);
+    if (log.big) { ui2(T + ' 큰 것도 켜는 중이에요.'); log.both = true; keep(); try { await big.ask('start'); both = true; ui2(T + ' 큰 것도 켜졌어요.'); } catch (e) { big.end(); log.both = false; keep(); err('큰 것 켜기', e); ui2(T + ' 큰 것은 켜지 못해서 작은 것만 써요.'); } }
+    ready(true); whoAsk(); if (($('who').hidden ? $('mic') : $('who')).getBoundingClientRect().bottom > innerHeight) $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { log.now = ''; err('켜기', e); off(); show(); ui2('켜지 못했어요. ' + why(e), true); return; }
   $('b2').disabled = false; show();
 };
+/** 누가 읽는지 먼저 물어본다: 어른 목소리와 아이 목소리의 결과를 나누어 보려고 */
+function whoAsk() { const ask_ = !log.kind[log.who] && !$('b2x').hidden; $('who').hidden = !ask_; $('mic').hidden = ask_; tell(ask_ ? '누가 읽을 거야?' : '준비됐어! 눌러서 읽어 줘.'); }
+for (const b of $('who').children) b.onclick = () => { log.kind[log.who] = b.textContent; keep(); whoAsk(); show(); tell('좋아! 눌러서 읽어 줘.'); };
 /** 끄기: 일꾼을 내보내면 쓰던 메모리가 모두 돌아온다. 저장을 못 하는 브라우저에서는 받은 것도 함께 사라진다 */
-function off() { W?.terminate(); W = null; fail('껐어요'); log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { ungot('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
-$('b2x').onclick = () => { clearTimeout(later); stop?.('off'); mute(); off(); ready(false); ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
+function off() { tiny.end(); big.end(); both = log.both = false; log.now = ''; keep(); $('b2').disabled = log.store === false; if (log.store === false) { ungot('이 브라우저는 저장을 못 해서, 다시 켜려면 새로 받아야 해요.'); } }
+$('b2x').onclick = () => { clearTimeout(later); stop?.('off'); mute(); off(); ready(false); $('who').hidden = true; $('mic').hidden = false; ui2('껐어요. 메모리도 비웠어요.' + (log.store ? ' 다시 켤 때 새로 받지 않아도 돼요.' : '')); tell('2번에서 다시 켜 줘!'); };
 
 /* ═══ 3. 읽기 ═══ */
 let ac = null, st = null, node = null, stop = null, cur = 0, tries = 0, busy = false, later = 0, hearing = 0;   // busy = 듣거나 알아듣는 중, later = 다음 카드로 넘어가려고 기다리는 중
@@ -219,18 +231,26 @@ async function mic() {
 }
 /** 딩동: 알아들었다는 소리. 마이크를 켠 채로도 소리가 제대로 나는지 함께 본다 */
 function ding() { const t = ac.currentTime + .02; [[659.3, 0], [880, .13]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.3, t + d + .012); g.gain.exponentialRampToValueAtTime(.001, t + d + .4); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + .45); }); }
-const hear = (x, sr) => { hearing++; return ask('hear', { x, sr }, null, [x.buffer]).finally(() => hearing--); };
+/** 일꾼에게 듣게 한다. 못 알아들었으면 같은 소리를 두 번 이어서 한 번 더 듣는다: “커 코”처럼 두 번 적히므로, 어디선가 나눈 것 가운데 읽을 말과 가장 비슷한 것을 고른다 */
+async function hear(x, sr, t) {
+  hearing++; const neat = (h) => t && !/[.!?]$/.test(t) ? h.replace(/[,.!?]+$/, '') : h;
+  try {
+    const h = await ask('hear', { x, sr }, null, [x.buffer]); h.text = neat(h.text); if (!t || same(t, h.text)) return h;
+    const g = await ask('again'), W = g.text.split(/\s+/), gap = (p) => far(jamo(t), jamo(p)), y = W.flatMap((_, k) => [W.slice(0, k), W.slice(k)]).map((p) => neat(p.join(' ')).replace(/^([가-힣])\1$/, '$1')).filter((p) => jamo(p).length).sort((p, q) => gap(p) - gap(q))[0]; h.sec += g.sec;
+    return y && same(t, y) ? { ...h, text: y, first: h.text } : h;
+  } finally { hearing--; }
+}
 /** 말이 시작되면 모으고, 조용해지면 멈춘다. 문장은 띄엄띄엄 읽어도 기다려 준다.
- *  조용해지자마자 일꾼에게 미리 듣게 하고(pre), 끝까지 읽은 것 같으면(full) 더 기다리지 않는다. 말이 이어지면 미리 들은 것은 버린다 */
-function listen(long, full) {
+ *  조용해지자마자 일꾼에게 미리 듣게 하고(pre), 끝까지 읽은 것 같으면(whole) 더 기다리지 않는다. 말이 이어지면 미리 들은 것은 버린다 */
+function listen(t) {
   return new Promise((done) => {
-    const C = [], sr = ac.sampleRate, Q = long ? 1.8 : 1.1, MAX = long ? 14 : 7; let n = 0, on = 0, hush = 0, floor = 1, top = 0, pre = null;
+    const long = t.length > 4 || !t, C = [], sr = ac.sampleRate, Q = long ? 1.8 : 1.1, MAX = long ? 14 : 7; let n = 0, on = 0, hush = 0, floor = 1, top = 0, pre = null;
     const from = () => Math.max(0, Math.floor(on - .4 * sr)), cut = () => { const x = new Float32Array(n); let k = 0; for (const c of C) { x.set(c, k); k += c.length; } return x.slice(from()); };
-    stop = (w) => { stop = null; if (node) node.port.onmessage = null; $('port').style.setProperty('--v', 0); done({ w: on ? w : 'none', pre: pre?.p, x: pre ? null : cut(), sr, d: (n - from()) / sr, v: Math.max(0, (n - on) / sr - hush), hush, at: performance.now(), top }); };
+    stop = (w) => { stop = null; if (node) node.port.onmessage = null; $('port').style.setProperty('--v', 0); done({ w: on ? w : 'none', pre: pre?.p, x: pre ? null : cut(), y: both && on ? cut() : null, sr, d: (n - from()) / sr, v: Math.max(0, (n - on) / sr - hush), hush, at: performance.now(), top }); };
     node.port.onmessage = ({ data: b }) => {
       C.push(b); n += b.length; let s = 0; for (const v of b) s += v * v; const r = Math.sqrt(s / b.length), d = b.length / sr; floor = Math.min(floor, r); top = Math.max(top, r); $('port').style.setProperty('--v', Math.min(1, Math.sqrt(r) * 2.4).toFixed(2));
       if (!on && r > Math.max(.008, floor * 3) && n / sr > .12) on = n; if (on) { if (r < Math.max(.006, top * .18, floor * 1.6)) hush += d; else { hush = 0; pre = null; } }
-      if (on && !pre && !hearing && hush > .45) { const q = pre = { p: hear(cut(), sr) }; q.p.then((h) => { if (pre === q && full(h.text)) stop?.('full'); }, () => { /* 아래에서 다시 만난다 */ }); }
+      if (on && !pre && !hearing && hush > .45) { const q = pre = { p: hear(cut(), sr, t) }; q.p.then((h) => { if (pre === q && t && whole(t, h.text)) stop?.('full'); }, () => { /* 아래에서 다시 만난다 */ }); }
       if (on && hush > Q) stop?.('end'); else if (n / sr > MAX || (!on && n / sr > 6)) stop?.('max');
     };
   });
@@ -257,10 +277,11 @@ $('mic').onclick = async () => {
     B.disabled = true;
     try { await mic(); } catch (e) { err('마이크', e); return tell(/NotAllowed|Permission/i.test(e.name) ? '마이크를 쓰게 해 줘! 주소 옆 설정에서 마이크를 ‘허용’으로 바꾸면 돼.' : e.name === 'NotFoundError' ? '이 기기에서 마이크를 찾지 못했어.' : e.name === 'NotReadableError' ? '다른 앱이 마이크를 쓰고 있어. 그 앱을 닫고 다시 눌러 줘.' : '마이크가 켜지지 않아. ' + (/[가-힣]/.test(e.message) ? e.message : '쪽을 새로 열고 다시 해 봐.')); }
     B.disabled = false; B.classList.add('on'); B.textContent = '다 읽었어요'; $('heard').textContent = ''; tell('듣고 있어…');
-    const r = await listen(t.length > 4 || !t, (h) => !!t && whole(t, h)); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
+    const r = await listen(t); B.classList.remove('on'); B.textContent = '눌러서 읽기'; if (r.w === 'off') return;
     if (r.w === 'none') { put({ h: '', ok: false, none: true, s: 0, d: o2(r.d), top: +r.top.toFixed(3) }); return tell('소리가 안 들렸어. 조금 더 크게 읽어 줘!'); }
     B.disabled = true; if (r.w !== 'full') tell('음…');
-    const h = await (r.pre || hear(r.x, r.sr)), ok = !t || same(t, h.text), lag = r.hush + (performance.now() - r.at) / 1000; tries++; put({ h: h.text, raw: h.raw, ok, s: o2(h.sec), v: o2(r.v), lag: o2(lag), top: +r.top.toFixed(3) });
+    const h = await (r.pre || hear(r.x, r.sr, t)), ok = !t || same(t, h.text), lag = r.hush + (performance.now() - r.at) / 1000; tries++; put({ h: h.text, first: h.first, ok, s: o2(h.sec), v: o2(r.v), lag: o2(lag), top: +r.top.toFixed(3) });
+    if (r.y) { const E = log.read.at(-1); big.ask('hear', { x: r.y, sr: r.sr }, null, [r.y.buffer]).then((g) => { E.b = g.text; E.bs = o2(g.sec); keep(); show(); }, (e) => err('큰 것', e)); }
     $('heard').textContent = `들린 말: ${h.text || '없음'} · ${lag.toFixed(1)}초 만에 대답`; if (ok && h.text) ding();
     if (!t) { tell(h.text ? `“${h.text}”라고 들었어!` : '한 번 더 들려줘!'); hop($('port')); }
     else if (ok) { tell('들었어!'); hop($('pic')); hop($('port')); go = 1400; }
@@ -268,7 +289,7 @@ $('mic').onclick = async () => {
   } catch (e) { err('듣기', e); tell('듣다가 멈췄어. 껐다가 다시 켜 줘.'); }
   finally { busy = false; if (go) later = setTimeout(next, go); else B.disabled = $('b2x').hidden; }   // 다음 카드가 나올 때까지는 단추를 잠가 둔다: 안 그러면 앞 카드로 다음 낱말을 듣는다
 };
-$('b3').onclick = () => { if (busy) return; log.who++; keep(); marks(); show(); pick(0); tell('반가워! 눌러서 읽어 줘.'); };
+$('b3').onclick = () => { if (busy) return; log.who++; keep(); marks(); show(); pick(0); whoAsk(); };
 function next() { const k = ITEMS.findIndex((x, j) => j > cur && x[0]); if (k < 0) { tell('다 읽었다! 4번에서 결과를 복사해 줘.'); return; } pick(k); tell('다음은 이거야. 눌러서 읽어 줘!'); }
 
 /* ═══ 4. 결과 ═══ */
@@ -281,14 +302,18 @@ let dev = '';
 })();
 function report() {
   const A = (a) => a.reduce((s, x) => s + x, 0) / a.length, alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone, O = log.on.at(-1);
-  const kid = (w, R) => { const T = R.filter((r) => r.t), n = (f) => new Set(T.filter(f).map((r) => r.i)).size, q = T.filter((r) => r.s).map((r) => r.s), g = T.filter((r) => r.lag).map((r) => r.lag); return [`아이 ${w}: ` + (T.length ? `${n(() => true)}개 가운데 ${n((r) => r.ok)}개 들음, 글자까지 똑같이 ${n((r) => r.ok && exact(r.t, r.h))}개` : '아무 말만 함') + (q.length ? `, 알아듣는 데 평균 ${sec(A(q))}` : '') + (g.length ? `, 말이 끝나고 대답까지 평균 ${sec(A(g))}` : ''), ...R.map((r) => `- ${r.t || '(아무 말)'} → ${r.none ? '소리가 안 들림' : `“${r.h}” ${r.ok ? '들음' : '못 들음'}`}${r.raw ? ` [그냥 적으면 “${r.raw}”]` : ''} (${r.lag ? `말한 시간 ${r.v}초, 대답까지 ${r.lag}초` : `읽은 시간 ${r.d}초`}, 알아듣기 ${r.s}초, 크기 ${r.top})`)]; };
-  return ['[마이크 시험 결과]', '기기: ' + dev, '연 곳: ' + (alone ? '홈 화면' : '브라우저') + (log.store === false ? ' (파일 저장 안 됨)' : ''), '받기: ' + (log.get.length ? log.get.map((g) => sec(g.s) + (g.from > 1 ? `(${g.from}MB부터 이어서)` : '')).join(', ') : '이번 기록에 없음'),
+  const kid = (w, R) => {
+    const T = R.filter((r) => r.t), n = (f) => new Set(T.filter(f).map((r) => r.i)).size, q = T.filter((r) => r.s).map((r) => r.s), g = T.filter((r) => r.lag).map((r) => r.lag), C = T.filter((r) => r.b !== undefined), how = (f, h, L = T) => { const c = (k) => new Set(L.filter((r) => f(r) && k(r.t, r[h])).map((r) => r.i)).size; return `${c(same)}개 들음, 글자까지 똑같이 ${c(exact)}개`; };
+    return [`${w}번 (${log.kind[w] || '누군지 안 고름'}): ` + (T.length ? `${n(() => true)}개 가운데 ${how((r) => !r.none, 'h')}` : '아무 말만 함') + (C.length ? `. 큰 것은 ${how(() => true, 'b', C)}` : '') + (q.length ? `. 알아듣는 데 평균 ${sec(A(q))}` + (C.length ? `(큰 것 ${sec(A(C.map((r) => r.bs)))})` : '') : '') + (g.length ? `, 말이 끝나고 대답까지 평균 ${sec(A(g))}` : ''),
+      ...R.map((r) => `- ${r.t || '(아무 말)'} → ${r.none ? '소리가 안 들림' : `“${r.h}” ${r.ok ? '들음' : '못 들음'}`}${r.first !== undefined ? ` [두 번 듣고 앎, 처음에는 “${r.first}”]` : ''}${r.b !== undefined ? ` | 큰 것 “${r.b}”` : ''} (${r.lag ? `말한 시간 ${r.v}초, 대답까지 ${r.lag}초` : `읽은 시간 ${r.d}초`}, 알아듣기 ${r.s}초, 크기 ${r.top})`)];
+  };
+  return ['[마이크 시험 결과]', '듣기 프로그램: TinyASR 38MB' + (log.read.some((r) => r.b !== undefined) ? ', 견주기 SenseVoice 240MB' : '') + (log.solo ? ' (둘을 함께 켜다가 쪽이 새로 열려서 작은 것만 씀)' : ''), '기기: ' + dev, '연 곳: ' + (alone ? '홈 화면' : '브라우저') + (log.store === false ? ' (파일 저장 안 됨)' : ''), '받기: ' + (log.get.length ? log.get.map((g) => sec(g.s) + (g.from > 1 ? `(${g.from}MB부터 이어서)` : '')).join(', ') : '이번 기록에 없음'),
     '켜기: ' + (O ? `${log.on.length}번, 평균 ${sec(A(log.on.map((x) => x.s)))}, 시험 소리 “${O.t}” ${O.h}초` : '아직'), '저절로 새로 열림: ' + (log.back.length ? `${log.back.length}번 (${log.back.map((x) => x === 'start' ? '켜다가' : '쓰다가').join(', ')})` : '없음'),
     ...(log.read.length ? [...new Set(log.read.map((r) => r.who))].flatMap((w) => kid(w, log.read.filter((r) => r.who === w))) : ['읽기: 아직']), ...(log.err.length ? ['오류:', ...log.err.slice(-8).map((e) => '- ' + e)] : [])].join('\n');
 }
 function show() { const any = log.get.length || log.on.length || log.read.length || log.back.length || log.err.length; $('rep').hidden = $('b4x').hidden = !any; $('b4').disabled = !any; $('rep').value = report(); $('b3').disabled = !log.read.some((r) => r.who === log.who); $('s3').classList.toggle('done', ITEMS.every(([t], i) => !t || log.read.some((r) => r.i === i && r.who === log.who))); }
 $('b4').onclick = async () => { const t = report(); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { $('rep').focus(); $('rep').select(); $('rep').setSelectionRange(0, t.length); ok = document.execCommand('copy'); } $('m4').textContent = ok ? '복사했어요. 클로드와 이야기하는 곳에 붙여 넣어 주세요.' : '아래 글을 길게 눌러서 모두 복사해 주세요.'; $('s4').classList.toggle('done', ok); };
-$('b4x').onclick = () => { const n = log.now, s = log.store; log = blank(); log.now = n; log.store = s; keep(); marks(); show(); $('m4').textContent = '기록을 지웠어요. 받아 둔 프로그램은 그대로 있어요.'; };
+$('b4x').onclick = () => { const o = log; log = blank(); Object.assign(log, { now: o.now, store: o.store, big: o.big, both: o.both }); keep(); try { localStorage.removeItem('mic-test'); } catch { /* 지난 판의 기록. 없으면 그만 */ } marks(); show(); if (!$('b2x').hidden) whoAsk(); $('m4').textContent = '기록을 지웠어요. 받아 둔 프로그램은 그대로 있어요.'; };
 
 pick(0); marks(); show(); look();
 </script>
